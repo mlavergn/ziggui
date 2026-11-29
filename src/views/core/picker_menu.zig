@@ -92,7 +92,7 @@ pub const PickerMenu = struct {
     /// - Returns: true when it is.
     pub fn isOpenFor(self: *const Self, selection: renderer.Binding(i64)) bool {
         const open_picker = self.open_picker orelse return false;
-        return open_picker.selection.context == selection.context and open_picker.selection.get_fn == selection.get_fn;
+        return open_picker.selection.sameAs(selection);
     }
 
     /// Opens the menu of the first picker bound to `selection` that paints,

@@ -1,4 +1,5 @@
 //! A headless window for the unit tests: draws a view tree and replays taps and pointer moves (a test fixture).
+//! It also checks that a frame's tap regions keep within a bound, and saves a frame as a BMP to look at.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_test_window);
@@ -50,6 +51,9 @@ pub const TestWindow = struct {
 
     /// The overlays (popovers, sheets, alerts) the last `render` drew.
     overlays: std.ArrayList(mod.OverlayRequest) = .empty,
+
+    /// How far past an edge `hitOutside` still counts a region inside: layout's float rounding.
+    const hit_slack: f32 = 0.01;
 
     /// Makes a window.
     ///
@@ -162,6 +166,55 @@ pub const TestWindow = struct {
     pub fn hover(self: *const Self, from: ?renderer.Point, to: ?renderer.Point) bool {
         return mod.PointerInput.shared().hover(self.hovers.items, from, to);
     }
+
+    /// The first tap region the last `render` registered that reaches past
+    /// `bounds`, for a test that asserts nothing spills out of a sheet or a
+    /// pane. A region within a hundredth of a point of an edge counts as inside.
+    ///
+    /// - `self`: the window.
+    /// - `bounds`: the rect every region should lie in, in points.
+    /// - Returns: the first region past it, or null when every region lies within.
+    pub fn hitOutside(self: *const Self, bounds: renderer.Rect) ?mod.HitRegion {
+        for (self.hits.items) |hit| {
+            if (!bounds.containsRect(hit.rect, hit_slack)) return hit;
+        }
+        return null;
+    }
+
+    /// Fails when a tap region of the last `render` reaches past `bounds`,
+    /// naming the region on stderr: "nothing spills past the sheet" in one line.
+    ///
+    /// - `self`: the window.
+    /// - `bounds`: the rect every region should lie in, in points.
+    /// - Returns: `error.HitOutsideBounds` when a region reaches past it.
+    pub fn expectHitsWithin(self: *const Self, bounds: renderer.Rect) error{HitOutsideBounds}!void {
+        const hit = self.hitOutside(bounds) orelse return;
+        std.debug.print("tap region {t} at x {d}..{d}, y {d}..{d} lies outside x {d}..{d}, y {d}..{d}\n", .{
+            hit.action,    hit.rect.minX(), hit.rect.maxX(), hit.rect.minY(), hit.rect.maxY(),
+            bounds.minX(), bounds.maxX(),   bounds.minY(),   bounds.maxY(),
+        });
+        return error.HitOutsideBounds;
+    }
+
+    /// Writes `framebuffer` to `path` as a BMP, to look at a headless render
+    /// while working on a layout (`sips -s format png` turns it into a PNG).
+    /// For local inspection only, never a committed golden image: no test
+    /// should compare against a file it wrote.
+    ///
+    /// - `self`: the window.
+    /// - `io`: the I/O the file is written through.
+    /// - `framebuffer`: a frame `render` returned.
+    /// - `path`: the file, absolute or relative to the working directory; replaced if it exists.
+    /// - Returns: nothing; propagates allocation, encoding and file failures.
+    pub fn saveBmp(self: *const Self, io: std.Io, framebuffer: *const renderer.Framebuffer, path: []const u8) !void {
+        log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
+
+        const rgba = try framebuffer.toRgba8Alloc(self.allocator);
+        defer self.allocator.free(rgba);
+        const image = try mod.Screenshot.bmp(self.allocator, rgba, framebuffer.width, framebuffer.height);
+        defer self.allocator.free(image);
+        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = image });
+    }
 };
 
 // -----------------------------------------------------------------------------
@@ -169,8 +222,6 @@ pub const TestWindow = struct {
 
 test {
     std.testing.refAllDecls(@This());
-    // Nothing here does I/O to trace.
-    _ = log;
 }
 
 test "a test window draws a view and replays a tap on it" {
@@ -196,4 +247,73 @@ test "a test window draws a view and replays a tap on it" {
     try std.testing.expect(frame.at(10, 10).r > 0.9);
     try std.testing.expect(window.tap(.{ .x = 10, .y = 10 }));
     try std.testing.expect(probe.tapped);
+}
+
+/// The frame the bounds and image tests draw.
+const TestSupport = struct {
+    const Self = @This();
+
+    /// A 20×10 tappable box at the top-left of a 40×20 window.
+    ///
+    /// - `window`: the window, between `begin` and `end`.
+    /// - Returns: the tree.
+    fn tappableBox(window: *TestWindow) mod.View {
+        _ = window;
+        return mod.VStack(.{
+            mod.HStack(.{ mod.Rectangle(renderer.Color.red).frame(20, 10).onTapGesture(mod.Callback.action(Self.ignore)), mod.Spacer() }),
+            mod.Spacer(),
+        }).spacing(0);
+    }
+
+    /// A tap that does nothing.
+    fn ignore() void {}
+};
+
+test "a test window names a tap region past the bounds given" {
+    const window = try TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    window.begin(renderer.MacosTheme.light);
+    const view = TestSupport.tappableBox(window);
+    window.end();
+    var frame = try window.render(view, 40, 20);
+    defer frame.deinit();
+    // Within the window: nothing to name.
+    try std.testing.expectEqual(@as(?mod.HitRegion, null), window.hitOutside(.{ .x = 0, .y = 0, .width = 40, .height = 20 }));
+    try window.expectHitsWithin(.{ .x = 0, .y = 0, .width = 40, .height = 20 });
+    // A bound narrower than the box: the box is named.
+    const outside = window.hitOutside(.{ .x = 0, .y = 0, .width = 15, .height = 20 }) orelse return error.TestExpectedRegion;
+    try std.testing.expectEqual(@as(f32, 20), outside.rect.width);
+    // Rounding past an edge still counts as inside.
+    try std.testing.expectEqual(@as(?mod.HitRegion, null), window.hitOutside(.{ .x = 0.005, .y = 0, .width = 19.99, .height = 10 }));
+}
+
+test "a test window saves a frame as a BMP" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    var temporary = std.testing.tmpDir(.{});
+    defer temporary.cleanup();
+    const directory = try temporary.dir.realPathFileAlloc(io, ".", allocator);
+    defer allocator.free(directory);
+    const path = try std.Io.Dir.path.join(allocator, &.{ directory, "frame.bmp" });
+    defer allocator.free(path);
+
+    const window = try TestWindow.create(allocator);
+    defer window.destroy();
+    window.begin(renderer.MacosTheme.light);
+    const view = TestSupport.tappableBox(window);
+    window.end();
+    var frame = try window.render(view, 40, 20);
+    defer frame.deinit();
+    try window.saveBmp(io, &frame, path);
+
+    const image = try temporary.dir.readFileAlloc(io, "frame.bmp", allocator, .limited(1 << 20));
+    defer allocator.free(image);
+    // A 40×20 24-bit BMP: 120-byte rows, bottom-up, BGR.
+    try std.testing.expectEqualStrings("BM", image[0..2]);
+    try std.testing.expectEqual(@as(usize, 54 + 120 * 20), image.len);
+    try std.testing.expectEqual(@as(i32, 40), std.mem.readInt(i32, image[18..22], .little));
+    try std.testing.expectEqual(@as(i32, 20), std.mem.readInt(i32, image[22..26], .little));
+    // The top-left pixel (the last row in the file) is the red box's.
+    const top_left = image[54 + 120 * 19 ..][0..3];
+    try std.testing.expectEqualSlices(u8, &.{ 0, 0, 255 }, top_left);
 }

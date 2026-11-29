@@ -35,6 +35,36 @@ pub const AuthenticationStatus = @import("authentication_context.zig").Authentic
 pub const AuthenticationContext = @import("authentication_context.zig").AuthenticationContext;
 /// A fake authentication backend for tests.
 pub const TestAuthentication = @import("test_authentication.zig").TestAuthentication;
+/// A file dialog's filter: a label and its extensions (`.{ .name = "Images", .pattern = "png;gif" }`).
+pub const FileFilter = @import("file_dialog_backend.zig").FileFilter;
+/// Which panel a `FileDialogRequest` asks for: open a file, choose a folder, save a file.
+pub const FileDialogKind = @import("file_dialog_backend.zig").FileDialogKind;
+/// One panel as `FileDialog` hands it to the backend.
+pub const FileDialogRequest = @import("file_dialog_backend.zig").FileDialogRequest;
+/// The platform's open and save panels, installed by the runtime.
+pub const FileDialogBackend = @import("file_dialog_backend.zig").FileDialogBackend;
+/// What an open panel offers (filters, macOS content types) and the folder it opens in.
+pub const FileDialogOptions = @import("file_dialog.zig").FileDialogOptions;
+/// What a save panel offers, the folder it opens in and the name it starts with.
+pub const FileSaveOptions = @import("file_dialog.zig").FileSaveOptions;
+/// What a finished `FileDialog` returned.
+pub const FileDialogResult = @import("file_dialog.zig").FileDialogResult;
+/// The system's open and save panels, one at a time, polled with `takeResult`.
+pub const FileDialog = @import("file_dialog.zig").FileDialog;
+/// A fake file dialog backend for tests.
+pub const TestFileDialog = @import("test_file_dialog.zig").TestFileDialog;
+/// The platform's clipboard and URL handler, installed by the runtime.
+pub const ClipboardBackend = @import("clipboard_backend.zig").ClipboardBackend;
+/// The system clipboard and the OS URL handler.
+pub const Clipboard = @import("clipboard.zig").Clipboard;
+/// A fake clipboard backend for tests.
+pub const TestClipboard = @import("test_clipboard.zig").TestClipboard;
+/// The platform's keychain (generic-password items by service and account), installed by the runtime.
+pub const KeychainBackend = @import("keychain_backend.zig").KeychainBackend;
+/// One service's secrets in the system keychain (none kept headless).
+pub const Keychain = @import("keychain.zig").Keychain;
+/// A fake keychain backend for tests, held in memory.
+pub const TestKeychain = @import("test_keychain.zig").TestKeychain;
 
 // -----------------------------------------------------------------------------
 // From the views module
@@ -63,6 +93,8 @@ pub const AudioOutputs = @import("../module.zig").AudioOutputs;
 pub const Player = @import("../module.zig").Player;
 /// A headless window for the unit tests (from the views module).
 pub const TestWindow = @import("../module.zig").TestWindow;
+/// A text field's buffer, caret and selection (`Clipboard.copySelection`, `.paste`), from the views module.
+pub const TextFieldState = @import("../module.zig").TextFieldState;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -77,4 +109,13 @@ test {
     _ = @import("authentication_backend.zig");
     _ = @import("authentication_context.zig");
     _ = @import("test_authentication.zig");
+    _ = @import("file_dialog_backend.zig");
+    _ = @import("file_dialog.zig");
+    _ = @import("test_file_dialog.zig");
+    _ = @import("clipboard_backend.zig");
+    _ = @import("clipboard.zig");
+    _ = @import("test_clipboard.zig");
+    _ = @import("keychain_backend.zig");
+    _ = @import("keychain.zig");
+    _ = @import("test_keychain.zig");
 }

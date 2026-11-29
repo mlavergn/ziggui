@@ -134,7 +134,8 @@ pub const Modifiers = struct {
     glass_effect: bool = false,
     /// Single-line text that shrinks to its proposed width and is tail-truncated
     /// with an ellipsis when it doesn't fit (SwiftUI `.lineLimit(1).truncationMode(.tail)`).
-    /// Only meaningful on a `Text`. See `.truncated()`.
+    /// Every `Text` now truncates, so this only records that the caller expects
+    /// it. Only meaningful on a `Text`. See `.truncated()`.
     truncate: bool = false,
     /// An `Image` that scales to fit its frame, preserving aspect ratio and
     /// centering (letterboxed) — instead of rendering at fixed native pixels.

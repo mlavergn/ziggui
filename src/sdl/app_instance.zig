@@ -134,6 +134,7 @@ pub const AppInstance = struct {
     pub fn activate(pid: i32) void {
         if (pid <= 0 or mod.os_tag == .windows) return;
         if (mod.os_tag == .macos and !mod.Cocoa.activateProcess(pid)) log.info("AppKit did not activate process {d}", .{pid});
+        // std.Io sends no signals, so this one call stays on std.posix (ZIGSTYLE B.4.c).
         std.posix.kill(pid, activation_signal) catch |err| log.info("cannot signal process {d} [{t}]", .{ pid, err });
     }
 
@@ -179,6 +180,7 @@ pub const AppInstance = struct {
     /// failing with `EINTR` in code that does not retry (C libraries).
     fn catchActivation() void {
         if (mod.os_tag == .windows) return;
+        // std.Io catches no signals, so the handler goes in through std.posix (ZIGSTYLE B.4.c).
         const action: std.posix.Sigaction = .{ .handler = .{ .handler = Self.onActivationSignal }, .mask = std.posix.sigemptyset(), .flags = std.posix.SA.RESTART };
         std.posix.sigaction(activation_signal, &action, null);
     }

@@ -38,6 +38,8 @@ struct SceneHitInstance {
     float shininess;
     int texture;
     float emission;
+    // x the emission's strength; y, z, w unused.
+    float4 glow;
 };
 
 // A mesh triangle's three vertex normals, in the mesh's space, and their
@@ -202,6 +204,12 @@ struct Unshadowed {
     }
 };
 
+// The drawn surface's normal at a fragment, facing the eye (as `shade` turns it).
+static float3 drawn_normal(SceneVaryings in, constant SceneLights &lights) {
+    const float3 normal = normalize(in.normal);
+    return dot(normal, lights.eye.xyz - in.world) < 0.0 ? -normal : normal;
+}
+
 // Shadows found by tracing rays toward each light, and reflections by
 // tracing one along the mirror direction.
 struct TracedLighting {
@@ -213,6 +221,21 @@ struct TracedLighting {
     texture2d<float> cookie;
     texture2d<float> environment;
     array<texture2d<float>, 4> overlays;
+    // The point as drawn and the drawn surface's normal (toward the eye): a
+    // modifier's surface body may move the point shaded under it (into a
+    // footprint), and its rays then leave where they cross back out (`leaving`).
+    float3 drawn;
+    float3 drawn_normal;
+
+    // Where a ray from `world` toward `toward` starts: just off the surface
+    // there, or, for a point under the drawn surface, where the ray comes back
+    // out through it, so the drawn surface doesn't shadow what lies under it.
+    float3 leaving(float3 world, float3 normal, float3 toward) const {
+        const float below = dot(drawn - world, drawn_normal);
+        const float rise = dot(toward, drawn_normal);
+        if (below <= 1e-5 || rise <= 1e-3) return off_surface(world, normal);
+        return off_surface(world + toward * (below / rise), drawn_normal);
+    }
 
     // The light that reaches a point: its shadow's share, through its cookie.
     float3 directional(constant SceneLights &lights, int index, float3 to_light, float3 world, float3 normal, float2 pixel) const {
@@ -224,7 +247,7 @@ struct TracedLighting {
     // How much of a directional light's source a point sees, by rays toward it.
     float shadowed(constant SceneLights &lights, int index, float3 to_light, float3 world, float3 normal, float2 pixel) const {
         if (int(lights.directional_direction[index].w) < 0) return 1.0;
-        float3 origin = off_surface(world, normal);
+        float3 origin = leaving(world, normal, to_light);
         float spread = lights.directional_color[index].w;
         if (spread <= 0.0) return blocked(shapes, origin, to_light, INFINITY) ? 0.0 : 1.0;
         const int soft_samples = int(tracing->sky.w);
@@ -252,8 +275,8 @@ struct TracedLighting {
     float point(constant SceneLights &lights, int index, float3 world, float3 normal, float2 pixel) const {
         float radius = lights.point_color[index].w;
         if (radius < 0.0) return 1.0;
-        float3 origin = off_surface(world, normal);
         float3 center = lights.point_position[index].xyz;
+        float3 origin = leaving(world, normal, normalize(center - world));
         float3 toward = center - origin;
         float reach = length(toward);
         // Past its shadow range, unshadowed: no rays; over the range's last fifth, the shadow fades out.
@@ -290,7 +313,7 @@ struct TracedLighting {
         float facing = 1.0 - saturate(dot(normal, to_eye));
         float share = reflectivity + (1.0 - reflectivity) * facing * facing * facing * facing * facing;
         float3 direction = reflect(-to_eye, normal);
-        raytracing::ray mirror_ray(off_surface(world, normal), direction, 0.0, INFINITY);
+        raytracing::ray mirror_ray(leaving(world, normal, direction), direction, 0.0, INFINITY);
         raytracing::intersector<raytracing::instancing, raytracing::triangle_data> query;
         query.assume_geometry_type(raytracing::geometry_type::triangle);
         query.force_opacity(raytracing::forced_opacity::opaque);
@@ -321,9 +344,10 @@ struct TracedLighting {
             albedo *= textures[instance.texture].sample(reflected_sampler, uv, level(0.0)).rgb;
         }
         Unshadowed unshadowed = { tracing, cookie };
-        float3 color = light_point(lights, unshadowed, albedo, world, normal, to_viewer, instance.color.w, max(instance.shininess, 1.0), true, float2(0.0));
+        float3 color = light_point(lights, unshadowed, albedo, world, normal, to_viewer, instance.color.w, max(instance.shininess, 1.0), true, float2(0.0), 1.0);
         // An emissive surface shows its own color, unlit, by its share.
-        return clamp(mix(color, albedo, instance.emission), 0.0, 1.0);
+        // Unclamped, at its strength: the surface reflecting it tone maps it with the rest.
+        return mix(color, albedo * instance.glow.x, instance.emission);
     }
 };
 
@@ -340,6 +364,6 @@ fragment float4 scene_traced_fragment(SceneVaryings in [[stage_in]],
                                       texture2d<float> cookie [[texture(16)]],
                                       texture2d<float> environment [[texture(17)]],
                                       array<texture2d<float>, 4> overlays [[texture(18)]]) {
-    TracedLighting lighting = { shapes, instances, triangles, &tracing, textures, cookie, environment, overlays };
-    return shade(in, lights, surface, base_texture, base_sampler, lighting);
+    TracedLighting lighting = { shapes, instances, triangles, &tracing, textures, cookie, environment, overlays, in.world, drawn_normal(in, lights) };
+    return shade(in, lights, surface, base_texture, base_sampler, lighting, 1.0);
 }

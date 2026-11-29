@@ -367,7 +367,7 @@ pub const Context = struct {
     /// Tail-truncates `string` to fit `max_width` at `pixel_size`, appending an
     /// ellipsis (returns `string` unchanged when it already fits, and nothing
     /// when not even the ellipsis fits). The clipped string is built in the
-    /// frame arena. Used for `.truncated()` single-line Text.
+    /// frame arena. Used for a `Text` laid out narrower than its line.
     ///
     /// - `self`: the context.
     /// - `string`: the text.

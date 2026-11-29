@@ -204,13 +204,13 @@ pub const Section = enum {
             .layout => &.{ "ziggui.HStack · ziggui.VStack · ziggui.ZStack · ziggui.Spacer · ziggui.MinSpacer · ziggui.ForEach · ziggui.Empty", "ziggui.FlowStack", "ziggui.LazyVGrid", "ziggui.LazyHGrid", "ziggui.Divider · ziggui.VDivider", ".frameMinWidth · .frameCap · .fixedSize", "ziggui.GeometryReader", "ziggui.ScrollView · ziggui.ScrollViewState · ziggui.ScrollViewStateBoth · ziggui.ScrollViewOffset", ".scrollIndicators · ziggui.ScrollIndicatorVisibility" },
             .lists => &.{ "ziggui.PaneHeader", "ziggui.SelectableRow", "ziggui.SelectableLabeledRow", "ziggui.ReorderableRow", "ziggui.OutlineState · ziggui.OutlineRow", "ziggui.DisclosureGroup · ziggui.DisclosureGroupAccessory", "ziggui.EditableText · ziggui.EditableTextState", "ziggui.CheckList · ziggui.CheckRow", "ziggui.List", "ziggui.PaneTitle · ziggui.EmptyState", "ziggui.VirtualListBoth", "ziggui.VirtualList", ".hoverFill · .hoverScope · .revealOnHover · .onSecondaryTap", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId" },
             .table => &.{ "ziggui.Table · ziggui.TableColumn", "ziggui.TableState · ziggui.TableOptions · ziggui.SortColumn", "TableOptions.header_accessory · .empty", "TableOptions.highlighted · .row_height", "ziggui.TableRows · ziggui.TableLayout", "ziggui.Visibility · TableOptions.column_headers", "ziggui.TableSelectionMode · ziggui.TableCell" },
-            .navigation => &.{ "ziggui.TabView", "ziggui.HSplitView · ziggui.VSplitView", "ziggui.NavigationLinkIcon · ziggui.NavigationPath", "ziggui.NavigationLink · ziggui.NavigationBackButton", "ziggui.NavigationSplitView · ziggui.Sidebar", "ziggui.NavigationSplitViewInset · ziggui.SidebarStyled" },
+            .navigation => &.{ "ziggui.TabView", "ziggui.TabBar · ziggui.TabBarItem", "ziggui.HSplitView · ziggui.VSplitView", "ziggui.NavigationLinkIcon · ziggui.NavigationPath", "ziggui.NavigationLink · ziggui.NavigationBackButton", "ziggui.NavigationSplitView · ziggui.Sidebar", "ziggui.NavigationSplitViewInset · ziggui.SidebarStyled" },
             .presentations => &.{ ".sheet · .alert", "ziggui.ConfirmAlert · ziggui.Confirm", ".popover", ".popover · .popoverPassthrough", ".onHover", "ziggui.HoverPopover" },
             .menus => &.{ "ziggui.MenuBar", "ziggui.MenuTable · Entry.listing · ziggui.ListedMenuItem · App.replaceSubmenu", "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem", "ziggui.App.setKeyUpHandler · ziggui.Toggle" },
             .windows => &.{ "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", "ziggui.WindowChrome.topBar", "ziggui.WindowChrome.topBarLeading · ziggui.IconSegmentedControl", "ziggui.WindowChrome.topBarLeading", "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine", "ziggui.KeyHintBar", "ziggui.NoticeBar" },
             .effects => &.{ "ziggui.Animator · ziggui.ProgressView", ".glassEffect", ".opacity · .border · .cornerRadius", ".backgroundMaterial(.regular)", ".backgroundFill · ziggui.Fill · ziggui.GradientFill" },
             .forms => &.{ "ziggui.SettingRow", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor", "ziggui.TokenField", "ziggui.ThemeFamilyPicker", "ziggui.Settings · ziggui.Form · ziggui.Section · ziggui.LabeledContent · ziggui.Toggle · ziggui.AppearancePicker · ziggui.ThemePicker", "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType" },
-            .files => &.{ "ziggui.FileBrowser · FileBrowserState.shows_file", "ziggui.FileDialog.openFile · .saveFile · .takeResult" },
+            .files => &.{ "ziggui.FileBrowser · FileBrowserState.shows_file", "ziggui.FileDialog.open · .saveFile · .takeResult" },
             .mediaAudio => &.{ "ziggui.AudioPlayerControls · ziggui.AudioPlayerControlsState · ziggui.Player", "ziggui.AudioRecorder · ziggui.AudioClipPlayer · ziggui.AudioClip · ziggui.AudioDevices", "ziggui.AudioInfoView · ziggui.AudioOutputs" },
             .mediaVideo => &.{ "ziggui.VideoPlayer · ziggui.VideoPlayerControls · ziggui.Player", "ziggui.VideoPlayerControlsWith · ziggui.VideoPlayerControlButton · ziggui.VideoPlayerControlMenu", "ziggui.VideoInfoView · ziggui.SystemInfo", "ziggui.SystemInfoView · ziggui.SystemReport" },
             .mediaWeb => &.{"ziggui.WebView · ziggui.WebPage · ziggui.WebPageMessageCallback"},
@@ -666,50 +666,6 @@ pub const Gallery = struct {
         return self.showcase.presentations(root, active_theme);
     }
 
-    /// The window's top band: the sidebar's list switch (sections or
-    /// components) after the inset, the title centred. On macOS the band is
-    /// the unified title bar, the traffic lights in its inset.
-    ///
-    /// - `self`: the gallery.
-    /// - `active_theme`: the theme this frame draws with.
-    /// - Returns: the band.
-    fn topBar(self: *Self, active_theme: ziggui.Theme) ziggui.View {
-        const title = ziggui.Text("Zig Gallery").font(.headline).foregroundStyle(active_theme.colors.label).truncated();
-        return ziggui.WindowChrome.topBarLeading(
-            ziggui.IconSegmentedControl(self.listingBinding(), &listing_segments),
-            ziggui.IconSegment.controlWidth(listing_segments.len),
-            title,
-            gallery.is_macos,
-        );
-    }
-
-    /// The top bar's switch: which list the sidebar shows.
-    ///
-    /// - `self`: the gallery.
-    /// - Returns: the binding, 0 for the sections, 1 for the components.
-    fn listingBinding(self: *Self) ziggui.Binding(i64) {
-        return .{ .context = self, .get_fn = Self.listingIndex, .set_fn = Self.chooseListing };
-    }
-
-    /// The list the sidebar shows (`listingBinding`'s reader).
-    ///
-    /// - `context`: the gallery.
-    /// - Returns: 0 for the sections, 1 for the components.
-    fn listingIndex(context: *anyopaque) i64 {
-        const self: *Self = @ptrCast(@alignCast(context));
-        return if (self.search.listing == .components) 1 else 0;
-    }
-
-    /// Switches the sidebar's list (`listingBinding`'s writer), the section
-    /// shown kept and its row scrolled into view once drawn.
-    ///
-    /// - `context`: the gallery.
-    /// - `index`: 0 for the sections, 1 for the components.
-    fn chooseListing(context: *anyopaque, index: i64) void {
-        const self: *Self = @ptrCast(@alignCast(context));
-        if (self.search.setListing(if (index == 1) .components else .sections)) self.reveal_pending = true;
-    }
-
     /// The Menus & Commands section's menus, each entry's action recording its title
     /// in `menu_choice`. Rebuilt in place on each call (no allocation), so
     /// the actions point at the gallery where it is now.
@@ -890,6 +846,50 @@ pub const Gallery = struct {
         return self.hover.waiting(ziggui.FrameClock.shared().time());
     }
 
+    /// The window's top band: the sidebar's list switch (sections or
+    /// components) after the inset, the title centred. On macOS the band is
+    /// the unified title bar, the traffic lights in its inset.
+    ///
+    /// - `self`: the gallery.
+    /// - `active_theme`: the theme this frame draws with.
+    /// - Returns: the band.
+    fn topBar(self: *Self, active_theme: ziggui.Theme) ziggui.View {
+        const title = ziggui.Text("Zig Gallery").font(.headline).foregroundStyle(active_theme.colors.label).truncated();
+        return ziggui.WindowChrome.topBarLeading(
+            ziggui.IconSegmentedControl(self.listingBinding(), &listing_segments),
+            ziggui.IconSegment.controlWidth(listing_segments.len),
+            title,
+            gallery.is_macos,
+        );
+    }
+
+    /// The top bar's switch: which list the sidebar shows.
+    ///
+    /// - `self`: the gallery.
+    /// - Returns: the binding, 0 for the sections, 1 for the components.
+    fn listingBinding(self: *Self) ziggui.Binding(i64) {
+        return .{ .context = self, .get_fn = Self.listingIndex, .set_fn = Self.chooseListing };
+    }
+
+    /// The list the sidebar shows (`listingBinding`'s reader).
+    ///
+    /// - `context`: the gallery.
+    /// - Returns: 0 for the sections, 1 for the components.
+    fn listingIndex(context: *anyopaque) i64 {
+        const self: *Self = @ptrCast(@alignCast(context));
+        return if (self.search.listing == .components) 1 else 0;
+    }
+
+    /// Switches the sidebar's list (`listingBinding`'s writer), the section
+    /// shown kept and its row scrolled into view once drawn.
+    ///
+    /// - `context`: the gallery.
+    /// - `index`: 0 for the sections, 1 for the components.
+    fn chooseListing(context: *anyopaque, index: i64) void {
+        const self: *Self = @ptrCast(@alignCast(context));
+        if (self.search.setListing(if (index == 1) .components else .sections)) self.reveal_pending = true;
+    }
+
     /// The sidebar: the title, a row per section, then the switchers.
     ///
     /// - `self`: the gallery.
@@ -1004,7 +1004,7 @@ pub const Gallery = struct {
             .layout => Self.cards(.{ self.showcase.stacksCard(active_theme), self.showcase.flowStackCard(active_theme), self.showcase.verticalGridCard(active_theme), self.showcase.horizontalGridCard(active_theme), self.showcase.dividersCard(active_theme), self.modifiers_demo.framesCard(active_theme), self.showcase.geometryPanel(active_theme), self.showcase.scrollViewsCard(active_theme), self.showcase.scrollIndicatorsCard(active_theme) }),
             .lists => Self.cards(.{ self.kit.rowsPanel(active_theme), self.kit.reorderPanel(active_theme), self.kit.outlinePanel(active_theme), self.kit.disclosureCard(active_theme), self.kit.editablePanel(active_theme), self.kit.checkListCard(active_theme), self.kit.listCard(active_theme), self.kit.paneCard(active_theme), self.wideListCard(active_theme), self.virtualListCard(active_theme), self.modifiers_demo.hoverRowsCard(active_theme), self.modifiers_demo.logCard(active_theme) }),
             .table => Self.cards(.{ self.showcase.tableCard(active_theme), self.manyRowsTableCard(active_theme), self.showcase.filterTableCard(active_theme), self.showcase.highlightTableCard(active_theme), self.showcase.fittedTableCard(active_theme), self.showcase.headerlessTableCard(active_theme), self.showcase.cellTableCard(active_theme) }),
-            .navigation => self.showcase.navigationPanel(active_theme, section.label(), Self.cards(.{ self.showcase.tabViewCard(active_theme), self.splitPanel(active_theme) })),
+            .navigation => self.showcase.navigationPanel(active_theme, section.label(), Self.cards(.{ self.showcase.tabViewCard(active_theme), self.showcase.tabBarCard(active_theme), self.splitPanel(active_theme) })),
             .presentations => Self.cards(.{ self.showcase.modalCard(active_theme), self.showcase.confirmAlertCard(active_theme), self.showcase.popoverCard(active_theme), self.showcase.passthroughCard(active_theme), self.showcase.onHoverCard(active_theme), self.hoverPanel(active_theme) }),
             .menus => Self.cards(.{ self.menuBarPanel(active_theme), self.recents.card(active_theme), self.showcase.menuCard(active_theme), self.showcase.contextMenuCard(active_theme), self.showcase.menuListCard(active_theme), self.showcase.keyUpsCard(active_theme) }),
             .windows => Self.cards(.{ self.titleBarPanel(active_theme), self.topBarPanel(active_theme), self.showcase.customTitleBarCard(active_theme), Self.statusLinePanel(active_theme), self.kit.keyHintBarCard(active_theme), self.noticeBarCard(active_theme) }),

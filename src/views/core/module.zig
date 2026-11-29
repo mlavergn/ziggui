@@ -255,6 +255,10 @@ pub const ClipboardOperations = @import("text_context_menu.zig").ClipboardOperat
 
 /// A text field's buffer, caret and selection (from the views module).
 pub const TextFieldState = @import("../module.zig").TextFieldState;
+/// The system clipboard the context menu falls back to (from the views module).
+pub const Clipboard = @import("../module.zig").Clipboard;
+/// A fake clipboard backend for the context menu's tests (from the views module).
+pub const TestClipboard = @import("../module.zig").TestClipboard;
 /// Text made safe to draw (from the views module).
 pub const DisplayText = @import("../module.zig").DisplayText;
 /// One styled run of a `RichText` (from the views module).

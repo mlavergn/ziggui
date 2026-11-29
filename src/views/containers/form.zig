@@ -40,9 +40,12 @@ pub fn Section(rows: anytype) mod.View {
 }
 
 /// A form row: `label` right-aligned in its `Form`'s label column, `content`
-/// beside it (a control, or a stack of controls and their help). An empty
-/// label leaves the column blank, so the content lines up under the others'.
-/// Outside a `Form` the label is as wide as its text.
+/// beside it (a control, or a stack of controls and their help) in the width
+/// the label leaves: content that fills (`.frameMaxWidth()`) takes all of it,
+/// content that does not keeps to its leading edge, and a line of text too
+/// long for it is truncated. An empty label leaves the column blank, so the
+/// content lines up under the others'. Outside a `Form` the label is as wide
+/// as its text.
 ///
 /// - `label`: the row's label, its colon included ("Startup:").
 /// - `content`: the row's controls.
@@ -50,7 +53,11 @@ pub fn Section(rows: anytype) mod.View {
 pub fn LabeledContent(label: []const u8, content: mod.View) mod.View {
     var title = mod.Text(label);
     title.modifiers.form_label = true;
-    return mod.HStack(.{ title, content, mod.Spacer() }).spacing(8).alignment(.top).frameMaxWidth();
+    // A column of its own that fills what the label leaves, the content at its
+    // leading edge: a `Spacer` beside the content would take half the room
+    // from content that fills.
+    const column = mod.StackBuilder.make(.vertical, 0, .leading, .{content}).frameMaxWidth().frameAlign(.leading);
+    return mod.HStack(.{ title, column }).spacing(8).alignment(.top).frameMaxWidth();
 }
 
 // -----------------------------------------------------------------------------

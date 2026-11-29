@@ -28,6 +28,11 @@ pub const has_vulkan_interop = @import("sdl_config").vulkan_interop;
 /// Direct3D 12 GPU backend (Windows, from the release), so `D3d12Interop`
 /// can put it on WARP (a compile-time invariant).
 pub const has_d3d12_interop = @import("sdl_config").d3d12_interop;
+/// Whether the app opted into WebKit's INTERNAL (private) API
+/// (`AppOptions.webkit_private_api`): unsupported, liable to change in any
+/// macOS release, and grounds for Mac App Store rejection. Off by default, and
+/// off, nothing private is compiled in (a compile-time invariant).
+pub const has_webkit_private_api = @import("sdl_config").webkit_private_api;
 
 /// SDL3's C API, translated from `c.h` (keycodes, modifier masks, events).
 pub const sdl_c = @import("sdl_c");
@@ -62,16 +67,20 @@ pub const CommandItem = views.CommandItem;
 pub const PopoverWindow = @import("popover_window.zig").PopoverWindow;
 /// What the popover window shows and how big it is.
 pub const PopoverWindowSpecification = @import("popover_window_specification.zig").PopoverWindowSpecification;
-/// The system clipboard and the OS URL handler.
-pub const Clipboard = @import("clipboard.zig").Clipboard;
+/// The system clipboard and the OS URL handler: the core's, which `SdlClipboard` backs.
+pub const Clipboard = views.Clipboard;
+/// SDL's clipboard and URL handler for `Clipboard`, installed as the loop starts.
+pub const SdlClipboard = @import("sdl_clipboard.zig").SdlClipboard;
 /// Shows a local file in the system's file manager.
 pub const FileManager = @import("file_manager.zig").FileManager;
-/// The native open-file and open-folder dialogs.
-pub const FileDialog = @import("file_dialog.zig").FileDialog;
-/// What a finished `FileDialog` returned.
-pub const FileDialogResult = @import("file_dialog.zig").FileDialogResult;
-/// A `FileDialog` file filter.
-pub const FileFilter = @import("file_dialog.zig").FileFilter;
+/// The native open and save panels: the core's, which `SdlFileDialog` backs.
+pub const FileDialog = views.FileDialog;
+/// What a finished `FileDialog` returned: the core's.
+pub const FileDialogResult = views.FileDialogResult;
+/// A `FileDialog` file filter: the core's.
+pub const FileFilter = views.FileFilter;
+/// SDL's open and save panels for `FileDialog` (and AppKit's for content types), installed as the loop starts.
+pub const SdlFileDialog = @import("sdl_file_dialog.zig").SdlFileDialog;
 /// A system-tray icon with an OS-drawn menu.
 pub const MenuBarExtra = @import("menu_bar_extra.zig").MenuBarExtra;
 /// A `MenuBarExtra` menu or submenu.
@@ -93,11 +102,11 @@ pub const Win32 = @import("windows/module.zig").Win32;
 /// The window manager's hit test: the drag band and the resize edges.
 pub const WindowHitTest = @import("window_hit_test.zig").WindowHitTest;
 /// The SDL_GPU backend.
-pub const Gpu = @import("gpu/gpu.zig").Gpu;
+pub const Gpu = @import("gpu/module.zig").Gpu;
 /// Draws 3D scenes (`SceneView`) on the GPU device `Gpu` draws with.
-pub const SceneRenderer = @import("gpu/scene_renderer.zig").SceneRenderer;
+pub const SceneRenderer = @import("gpu/module.zig").SceneRenderer;
 /// The shaders a `SceneRenderer`'s pipelines are made from.
-pub const SceneShaders = @import("gpu/scene_renderer.zig").SceneShaders;
+pub const SceneShaders = @import("gpu/module.zig").SceneShaders;
 /// This OS's media player for `Player`, and the placement of its pictures.
 pub const VideoBackend = @import("video_backend.zig").VideoBackend;
 /// This OS's audio output listing for `AudioOutputs`.
@@ -132,6 +141,12 @@ pub const WkWebViewBackend = @import("macos/module.zig").WkWebViewBackend;
 pub const LocalAuthenticationBackend = @import("local_authentication_backend.zig").LocalAuthenticationBackend;
 /// The macOS device-owner authentication: LocalAuthentication's `LAContext` (Touch ID).
 pub const LaContextBackend = @import("macos/module.zig").LaContextBackend;
+/// The macOS open panel for content types: AppKit's `NSOpenPanel`, which can offer packages (apps).
+pub const NsOpenPanel = @import("macos/module.zig").NsOpenPanel;
+/// This OS's keychain for `Keychain`, installed as the loop starts (and by an app before `App.run`, to read a key sooner).
+pub const SystemKeychainBackend = @import("system_keychain_backend.zig").SystemKeychainBackend;
+/// The macOS keychain: the login keychain's generic-password items through the Security framework.
+pub const SecItemKeychainBackend = @import("macos/module.zig").SecItemKeychainBackend;
 /// The Linux web view: a WebKitGTK `WebKitWebView` per `WebPage`, placed by the native-view host.
 pub const WebKitGtkBackend = @import("linux/module.zig").WebKitGtkBackend;
 /// GTK 3, WebKitGTK and the Xlib calls around them (Linux), loaded at run time.
@@ -156,21 +171,21 @@ pub const Com = @import("windows/module.zig").Com;
 /// SDL's Direct3D 12 backend put on WARP, the CPU renderer Windows ships.
 pub const D3d12Interop = @import("windows/module.zig").D3d12Interop;
 /// SDL_GPU's Vulkan device, its functions and command buffers, for Vulkan work SDL_GPU has no API for.
-pub const VulkanInterop = @import("gpu/vulkan_interop.zig").VulkanInterop;
+pub const VulkanInterop = @import("gpu/module.zig").VulkanInterop;
 /// The Vulkan functions `VulkanInterop` loads from SDL's device.
-pub const VulkanFunctions = @import("gpu/vulkan_interop.zig").VulkanFunctions;
+pub const VulkanFunctions = @import("gpu/module.zig").VulkanFunctions;
 /// A buffer of ziggui's own on SDL's Vulkan device (`VulkanInterop.makeBuffer`).
-pub const VulkanBuffer = @import("gpu/vulkan_interop.zig").VulkanBuffer;
+pub const VulkanBuffer = @import("gpu/module.zig").VulkanBuffer;
 /// Where a `VulkanBuffer` lives: shared with the CPU, or the GPU's alone.
-pub const VulkanMemory = @import("gpu/vulkan_interop.zig").VulkanMemory;
+pub const VulkanMemory = @import("gpu/module.zig").VulkanMemory;
 /// SDL_GPU's Metal objects (device, textures, command buffers), for Metal work SDL_GPU has no API for.
 pub const MetalInterop = @import("macos/module.zig").MetalInterop;
 /// The Metal ray tracing behind a scene's ray-traced shadows and reflections: its shapes' acceleration structures.
 pub const MetalSceneRayTracer = @import("macos/module.zig").MetalSceneRayTracer;
 /// The Vulkan ray tracing behind a scene's ray-traced shadows and reflections, on SDL's Vulkan device.
-pub const VulkanSceneRayTracer = @import("gpu/vulkan_scene_ray_tracer.zig").VulkanSceneRayTracer;
+pub const VulkanSceneRayTracer = @import("gpu/module.zig").VulkanSceneRayTracer;
 /// The ray tracer where SDL is built with neither interop: never made.
-pub const SceneRayTracerStub = @import("gpu/scene_ray_tracer_stub.zig").SceneRayTracerStub;
+pub const SceneRayTracerStub = @import("gpu/module.zig").SceneRayTracerStub;
 /// This build's ray tracer, which `SceneRenderer` traces a scene's rays with:
 /// Metal's on macOS, Vulkan's where SDL is built with `vulkan_interop.c`
 /// (Windows and Linux, from the release), else the stub. Each says whether a
@@ -178,13 +193,13 @@ pub const SceneRayTracerStub = @import("gpu/scene_ray_tracer_stub.zig").SceneRay
 /// SDL chose Direct3D 12 does not.
 pub const SceneRayTracer = if (os_tag == .macos) MetalSceneRayTracer else if (has_vulkan_interop) VulkanSceneRayTracer else SceneRayTracerStub;
 /// An opaque shape rays meet, as `SceneRayTracer.prepare` takes it.
-pub const SceneRayShape = @import("gpu/scene_ray_shape.zig").SceneRayShape;
+pub const SceneRayShape = @import("gpu/module.zig").SceneRayShape;
 /// A directional light's cookie, as `SceneRayTracer.bind` takes it.
-pub const SceneRayCookie = @import("gpu/scene_ray_cookie.zig").SceneRayCookie;
+pub const SceneRayCookie = @import("gpu/module.zig").SceneRayCookie;
 /// A texture on a plane, as `SceneRayTracer.bind` takes a cookie's or an overlay's.
-pub const SceneRayPlane = @import("gpu/scene_ray_plane.zig").SceneRayPlane;
+pub const SceneRayPlane = @import("gpu/module.zig").SceneRayPlane;
 /// A scene's environment, as `SceneRayTracer.bind` takes it.
-pub const SceneRayEnvironment = @import("gpu/scene_ray_environment.zig").SceneRayEnvironment;
+pub const SceneRayEnvironment = @import("gpu/module.zig").SceneRayEnvironment;
 /// The Objective-C runtime bridge the AVFoundation player uses.
 pub const ObjectiveC = @import("macos/module.zig").ObjectiveC;
 /// An Objective-C object pointer (`id`).
@@ -226,7 +241,7 @@ test {
         /// declarations: every struct's, except `sdl_c` (all of SDL's C API)
         /// and the structs built for one OS (`Cocoa`, `AvFoundationPlayer`,
         /// `AppKitNativeHost`, `WkWebViewBackend`, `CoreAudioOutputs`,
-        /// `ObjectiveC`, `MetalInterop`, `MetalSceneRayTracer` and `LaContextBackend` on macOS,
+        /// `ObjectiveC`, `MetalInterop`, `MetalSceneRayTracer`, `LaContextBackend`, `NsOpenPanel` and `SecItemKeychainBackend` on macOS,
         /// `Win32`, `Win32NativeHost`, `Com`, `WebView2Backend` and
         /// `MediaFoundationPlayer` and `MmDeviceAudioOutputs` on Windows, `StatusNotifier`, `Gtk`,
         /// `GlibPump`, `GtkNativeHost`, `WebKitGtkBackend`, `Gstreamer`,
@@ -240,7 +255,7 @@ test {
         /// - Returns: true when the test references its declarations.
         fn descends(comptime name: []const u8) bool {
             if (std.mem.eql(u8, name, "sdl_c")) return false;
-            if (std.mem.eql(u8, name, "Cocoa") or std.mem.eql(u8, name, "AvFoundationPlayer") or std.mem.eql(u8, name, "AppKitNativeHost") or std.mem.eql(u8, name, "WkWebViewBackend") or std.mem.eql(u8, name, "CoreAudioOutputs") or std.mem.eql(u8, name, "ObjectiveC") or std.mem.eql(u8, name, "MetalInterop") or std.mem.eql(u8, name, "MetalSceneRayTracer") or std.mem.eql(u8, name, "LaContextBackend")) return os_tag == .macos;
+            if (std.mem.eql(u8, name, "Cocoa") or std.mem.eql(u8, name, "AvFoundationPlayer") or std.mem.eql(u8, name, "AppKitNativeHost") or std.mem.eql(u8, name, "WkWebViewBackend") or std.mem.eql(u8, name, "CoreAudioOutputs") or std.mem.eql(u8, name, "ObjectiveC") or std.mem.eql(u8, name, "MetalInterop") or std.mem.eql(u8, name, "MetalSceneRayTracer") or std.mem.eql(u8, name, "LaContextBackend") or std.mem.eql(u8, name, "NsOpenPanel") or std.mem.eql(u8, name, "SecItemKeychainBackend")) return os_tag == .macos;
             if (std.mem.eql(u8, name, "Win32") or std.mem.eql(u8, name, "Win32NativeHost") or std.mem.eql(u8, name, "Com") or std.mem.eql(u8, name, "WebView2Backend") or std.mem.eql(u8, name, "MediaFoundationPlayer") or std.mem.eql(u8, name, "MmDeviceAudioOutputs")) return os_tag == .windows;
             if (std.mem.eql(u8, name, "VulkanInterop") or std.mem.eql(u8, name, "VulkanFunctions") or std.mem.eql(u8, name, "VulkanBuffer") or std.mem.eql(u8, name, "VulkanSceneRayTracer")) return has_vulkan_interop;
             if (std.mem.eql(u8, name, "SceneRayTracer")) return os_tag == .macos or has_vulkan_interop;

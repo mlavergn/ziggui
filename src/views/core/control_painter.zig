@@ -72,12 +72,15 @@ pub const ControlPainter = struct {
             }
         }
         const pixel_size = context.theme.typography.body.size;
-        const label_width = renderer.TextShaper.init(context.cache.face).measureLineWidth(button.label, pixel_size);
         const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(pixel_size);
         const color = label_color.multiplyAlpha(context.opacity * dim);
         const icon_width: f32 = if (button.icon != null) mod.ControlMetrics.button_icon_size + mod.ControlMetrics.button_icon_gap else 0;
         const key_size: renderer.Size = if (button.shortcut) |key| Self.keyCapSize(context, key) else .{};
         const key_width: f32 = if (button.shortcut != null) mod.ControlMetrics.button_key_gap + key_size.width else 0;
+        // Given less than its ideal width (`ViewLowering.shrinkingLabel`), the label is cut to what is left.
+        const label_room = rect.width - icon_width - key_width - 2 * mod.ControlMetrics.control_horizontal_padding;
+        const label = try context.truncateToWidth(button.label, pixel_size, label_room);
+        const label_width = renderer.TextShaper.init(context.cache.face).measureLineWidth(label, pixel_size);
         const start_x = rect.x + (rect.width - (icon_width + label_width + key_width)) / 2;
         if (button.icon) |icon| {
             if (context.icon_cache) |cache| {
@@ -94,7 +97,7 @@ pub const ControlPainter = struct {
             .x = start_x + icon_width,
             .y = rect.y + (rect.height - line_height) / 2,
         };
-        context.drawText(display_list, button.label, pixel_size, color, origin) catch |err| log.debug("text not drawn [{t}]", .{err});
+        context.drawText(display_list, label, pixel_size, color, origin) catch |err| log.debug("text not drawn [{t}]", .{err});
         if (button.shortcut) |key| {
             const key_rect = renderer.Rect{
                 .x = origin.x + label_width + mod.ControlMetrics.button_key_gap,
@@ -174,7 +177,8 @@ pub const ControlPainter = struct {
         // label on the leading edge
         if (toggle.label.len > 0) {
             const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(pixel_size);
-            context.drawText(display_list, toggle.label, pixel_size, context.foreground.multiplyAlpha(opacity), .{ .x = rect.x, .y = Self.verticalCenter(rect, line_height) }) catch |err| log.debug("text not drawn [{t}]", .{err});
+            const label = try context.truncateToWidth(toggle.label, pixel_size, rect.width - 8 - mod.ControlMetrics.switch_width);
+            context.drawText(display_list, label, pixel_size, context.foreground.multiplyAlpha(opacity), .{ .x = rect.x, .y = Self.verticalCenter(rect, line_height) }) catch |err| log.debug("text not drawn [{t}]", .{err});
         }
         // switch on the trailing edge
         const track = renderer.Rect{ .x = rect.maxX() - mod.ControlMetrics.switch_width, .y = Self.verticalCenter(rect, mod.ControlMetrics.switch_height), .width = mod.ControlMetrics.switch_width, .height = mod.ControlMetrics.switch_height };
@@ -532,7 +536,8 @@ pub const ControlPainter = struct {
             const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(measures.label_size);
             const origin = renderer.Point{ .x = box.maxX() + measures.gap, .y = Self.verticalCenter(rect, line_height) };
             const label_color = if (context.checkbox_style == .compact and !on) colors.secondary_label else context.foreground;
-            context.drawText(display_list, toggle.label, measures.label_size, label_color.multiplyAlpha(opacity), origin) catch |err| log.debug("text not drawn [{t}]", .{err});
+            const label = try context.truncateToWidth(toggle.label, measures.label_size, rect.maxX() - origin.x);
+            context.drawText(display_list, label, measures.label_size, label_color.multiplyAlpha(opacity), origin) catch |err| log.debug("text not drawn [{t}]", .{err});
         }
         try context.hit_regions.append(context.arena, .{ .rect = rect, .action = .{ .toggle = toggle.value }, .disabled = context.disabled });
     }
@@ -564,14 +569,13 @@ pub const ControlPainter = struct {
             .square => 0,
             .circular => box.width / 2,
         };
-        const line_width = mod.ControlMetrics.checkbox_line_width;
         if (on and (style == .square or style == .circular)) {
             try display_list.fillRoundedRect(box, radius, color);
             try Self.paintBoldCheck(box, colors.on_accent.multiplyAlpha(opacity), display_list);
             return;
         }
-        const half = line_width / 2;
-        try display_list.strokeRoundedRect(box.insetBy(half, half), @max(radius - half, 0), line_width, color);
+        const half = mod.ControlMetrics.checkbox_line_width / 2;
+        try display_list.strokeRoundedRect(box.insetBy(half, half), @max(radius - half, 0), mod.ControlMetrics.checkbox_line_width, color);
         if (on) try Self.paintBoldCheck(box, color, display_list);
     }
 

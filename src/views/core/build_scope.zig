@@ -45,6 +45,9 @@ pub const BuildScope = struct {
     /// `scrollViewKey`; `begin` and `beginPopoverWindow` empty it.
     scroll_count: u32 = 0,
 
+    /// How many stacks the frame has built so far, for `stackScrollKey`; `open` empties it.
+    stack_count: u32 = 0,
+
     /// Whether the frame being built is a second window's (`beginPopoverWindow`),
     /// so its scroll views keep positions apart from the main window's.
     popover_window: bool = false,
@@ -184,6 +187,18 @@ pub const BuildScope = struct {
         const ordinal = self.scroll_count;
         self.scroll_count += 1;
         return (@as(u64, @intFromBool(self.popover_window)) << 32) | ordinal;
+    }
+
+    /// The key that keeps an overflowing stack's scroll position
+    /// (`ScrollMemory`): its place among the frame's stacks, in build order,
+    /// and the window it is built for, apart from `scrollViewKey`'s keys.
+    ///
+    /// - `self`: the scope.
+    /// - Returns: the key.
+    pub fn stackScrollKey(self: *Self) u64 {
+        const ordinal = self.stack_count;
+        self.stack_count +%= 1;
+        return (@as(u64, 1) << 33) | (@as(u64, @intFromBool(self.popover_window)) << 32) | ordinal;
     }
 
     /// Formats a string in the build arena (for state-derived text).
@@ -327,6 +342,7 @@ pub const BuildScope = struct {
         if (self.wrap_cache) |cache| cache.beginFrame();
         self.selection_counts.clearRetainingCapacity();
         self.scroll_count = 0;
+        self.stack_count = 0;
         self.arena = arena;
     }
 };

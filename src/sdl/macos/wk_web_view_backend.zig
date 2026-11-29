@@ -5,6 +5,18 @@
 //! the address, title and history, and a navigation delegate the failures.
 //! macOS only; nothing here is analyzed on other targets, as `WebBackend`
 //! reaches it only behind `os_tag == .macos`. Ported from zigwebview.
+//!
+//! The media volume (`WebPage.setMediaVolume`) is WebKit's INTERNAL API:
+//! `WKPageSetMediaVolume(WKPageRef, float)` on the page `WKWebView`'s
+//! `_pageRefForTransitionToWKWebView` returns. It is unsupported, may change
+//! or vanish in any macOS release, and gets an app rejected from the Mac App
+//! Store, so it is compiled in only when the app opts in
+//! (`AppOptions.webkit_private_api`); off, neither the call nor the symbol's
+//! name is in the binary. On, both are looked up at run time and skipped
+//! (logged once) when missing, never sent blind. The same option gates the
+//! other INTERNAL API used here: the context menu's Download Linked File
+//! (`_webView:contextMenuDidCreateDownload:`) and the in-app developer tools
+//! (`_setDeveloperExtrasEnabled:`, `_inspector`).
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_wk_web_view_backend);
@@ -31,6 +43,8 @@ const NativePage = struct {
     observer: mod.Id,
     /// The navigation delegate (the view holds it weakly).
     navigation: mod.Id,
+    /// The UI delegate, which hears a request for a new window (the view holds it weakly).
+    ui: mod.Id,
     /// The origin the bridges hear (`WebPage` tells it: the first address
     /// the app asked for), or nil before it is told, when they hear none.
     trusted_url: mod.Id = null,
@@ -79,7 +93,37 @@ pub const WkWebViewBackend = struct {
         .go_forward = Self.goForward,
         .reload = Self.reload,
         .add_bridge = Self.addBridge,
+        .set_media_volume = if (mod.has_webkit_private_api) Self.setMediaVolume else null,
+        .set_inspectable = Self.setInspectable,
+        .set_developer_tools = if (mod.has_webkit_private_api) Self.setDeveloperTools else null,
+        .show_inspector = if (mod.has_webkit_private_api) Self.showInspector else null,
     };
+
+    /// The navigation delegate's methods: failures and commits, and what
+    /// turns a navigation into a download. The context menu's Download Linked
+    /// File reaches an app only through WebKit's INTERNAL
+    /// `_webView:contextMenuDidCreateDownload:`, so that one is built in only
+    /// with `AppOptions.webkit_private_api` (never for the Mac App Store).
+    const navigation_methods = [_]mod.ObjectiveCMethod{
+        .{ .selector = "webView:didFailNavigation:withError:", .implementation = @ptrCast(&Self.onFail), .types = "v@:@@@" },
+        .{ .selector = "webView:didFailProvisionalNavigation:withError:", .implementation = @ptrCast(&Self.onFail), .types = "v@:@@@" },
+        .{ .selector = "webView:didCommitNavigation:", .implementation = @ptrCast(&Self.onCommit), .types = "v@:@@" },
+        .{ .selector = "webView:decidePolicyForNavigationAction:decisionHandler:", .implementation = @ptrCast(&Self.onDecideAction), .types = "v@:@@@?" },
+        .{ .selector = "webView:decidePolicyForNavigationResponse:decisionHandler:", .implementation = @ptrCast(&Self.onDecideResponse), .types = "v@:@@@?" },
+        .{ .selector = "webView:navigationAction:didBecomeDownload:", .implementation = @ptrCast(&Self.onBecameDownload), .types = "v@:@@@" },
+        .{ .selector = "webView:navigationResponse:didBecomeDownload:", .implementation = @ptrCast(&Self.onBecameDownload), .types = "v@:@@@" },
+    } ++ (if (mod.has_webkit_private_api) [_]mod.ObjectiveCMethod{
+        .{ .selector = "_webView:contextMenuDidCreateDownload:", .implementation = @ptrCast(&Self.onContextMenuDownload), .types = "v@:@@" },
+    } else [_]mod.ObjectiveCMethod{});
+
+    /// `WKNavigationActionPolicyAllow` and `WKNavigationResponsePolicyAllow`.
+    const policy_allow: i64 = 1;
+
+    /// `WKNavigationActionPolicyDownload` and `WKNavigationResponsePolicyDownload` (macOS 11.3).
+    const policy_download: i64 = 2;
+
+    /// A navigation decision handler, taking the policy.
+    const DecisionInvoke = fn (*anyopaque, i64) callconv(.c) void;
 
     /// The view properties key-value observing reports.
     const watched_key_paths = [_][*:0]const u8{ "URL", "title", "canGoBack", "canGoForward" };
@@ -96,6 +140,12 @@ pub const WkWebViewBackend = struct {
     /// released, so they outlive the notification WebKit is still in.
     var delivering: u32 = 0;
 
+    /// Whether the missing private media-volume API was logged already.
+    var media_volume_missing_logged: bool = false;
+
+    /// The website data store ephemeral pages share, retained; null until one is made.
+    var ephemeral_store: mod.Id = null;
+
     /// Makes a `WKWebView` with nothing loaded, its observer, navigation
     /// delegate and bridge handler.
     ///
@@ -109,27 +159,43 @@ pub const WkWebViewBackend = struct {
         if (configuration == null) return null;
         // The view keeps a copy of its own.
         defer mod.ObjectiveC.release(configuration);
+        // A private page's cookies, caches and storage live in memory only, in
+        // one store every private page shares, gone at quit.
+        if (page.ephemeral) {
+            const store = Self.ephemeralStore();
+            if (store == null) return null;
+            mod.ObjectiveC.send(void, configuration, "setWebsiteDataStore:", .{store});
+        }
+        // WebKit's user agent ends at its engine tokens; the app's product
+        // and version follow them (public API, macOS 10.11).
+        if (page.application_name) |name| {
+            mod.ObjectiveC.send(void, configuration, "setApplicationNameForUserAgent:", .{mod.ObjectiveC.string(name.ptr)});
+        }
+        // Pages may go full screen (the Fullscreen API: a video player's full
+        // screen button), which `WKWebView` leaves off; public since macOS 12.3.
+        const preferences = mod.ObjectiveC.send(mod.Id, configuration, "preferences", .{});
+        if (preferences != null and mod.ObjectiveC.send(u8, preferences, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed("setElementFullscreenEnabled:")}) != 0) {
+            mod.ObjectiveC.send(void, preferences, "setElementFullscreenEnabled:", .{@as(u8, 1)});
+        }
         const controller = mod.ObjectiveC.retain(mod.ObjectiveC.send(mod.Id, configuration, "userContentController", .{}));
         // The host sets the real frame on its first frame.
         const web_view = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("WKWebView"), "alloc", .{}), "initWithFrame:configuration:", .{ mod.CGRect{}, configuration });
         const handler = Self.instance("ZigguiWebBridge", &.{.{ .selector = "userContentController:didReceiveScriptMessage:", .implementation = @ptrCast(&Self.onMessage), .types = "v@:@@" }});
         const observer = Self.instance("ZigguiWebObserver", &.{.{ .selector = "observeValueForKeyPath:ofObject:change:context:", .implementation = @ptrCast(&Self.onObserve), .types = "v@:@@@^v" }});
-        const navigation = Self.instance("ZigguiWebNavigation", &.{
-            .{ .selector = "webView:didFailNavigation:withError:", .implementation = @ptrCast(&Self.onFail), .types = "v@:@@@" },
-            .{ .selector = "webView:didFailProvisionalNavigation:withError:", .implementation = @ptrCast(&Self.onFail), .types = "v@:@@@" },
-            .{ .selector = "webView:didCommitNavigation:", .implementation = @ptrCast(&Self.onCommit), .types = "v@:@@" },
-        });
+        const navigation = Self.instance("ZigguiWebNavigation", &navigation_methods);
+        const ui = Self.instance("ZigguiWebUI", &.{.{ .selector = "webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:", .implementation = @ptrCast(&Self.onCreateWebView), .types = "@@:@@@@" }});
         const native = std.heap.c_allocator.create(NativePage) catch |err| blk: {
             log.warn("page not made: {s}", .{@errorName(err)});
             break :blk null;
         };
-        if (controller == null or web_view == null or handler == null or observer == null or navigation == null or native == null) {
-            for ([_]mod.Id{ controller, web_view, handler, observer, navigation }) |object| mod.ObjectiveC.release(object);
+        if (controller == null or web_view == null or handler == null or observer == null or navigation == null or ui == null or native == null) {
+            for ([_]mod.Id{ controller, web_view, handler, observer, navigation, ui }) |object| mod.ObjectiveC.release(object);
             if (native) |unused| std.heap.c_allocator.destroy(unused);
             return null;
         }
-        native.?.* = .{ .page = page, .view = web_view, .controller = controller, .handler = handler, .observer = observer, .navigation = navigation, .next = first };
+        native.?.* = .{ .page = page, .view = web_view, .controller = controller, .handler = handler, .observer = observer, .navigation = navigation, .ui = ui, .next = first };
         mod.ObjectiveC.send(void, web_view, "setNavigationDelegate:", .{navigation});
+        mod.ObjectiveC.send(void, web_view, "setUIDelegate:", .{ui});
         mod.ObjectiveC.send(void, web_view, "setAllowsBackForwardNavigationGestures:", .{@as(u8, 1)});
         for (watched_key_paths) |key_path| {
             mod.ObjectiveC.send(void, web_view, "addObserver:forKeyPath:options:context:", .{ observer, mod.ObjectiveC.string(key_path), @as(u64, 0), @as(?*anyopaque, null) });
@@ -145,11 +211,12 @@ pub const WkWebViewBackend = struct {
     fn destroy(handle: *anyopaque) void {
         const native = Self.nativeOf(handle);
         Self.detach(native);
+        mod.WkDownloadDelegate.forget(native.page);
         // Inside a WebKit notification (the app freed the page from a
         // callback), WebKit is still using these: the run loop's pool frees
         // them once it returns. Outside one, at once (there may be no pool).
         const free = if (delivering > 0) &mod.ObjectiveC.autorelease else &mod.ObjectiveC.release;
-        for ([_]mod.Id{ native.view, native.controller, native.handler, native.observer, native.navigation, native.trusted_url }) |object| free(object);
+        for ([_]mod.Id{ native.view, native.controller, native.handler, native.observer, native.navigation, native.ui, native.trusted_url }) |object| free(object);
         if (native.previous) |previous| previous.next = native.next else first = native.next;
         if (native.next) |next| next.previous = native.previous;
         std.heap.c_allocator.destroy(native);
@@ -167,6 +234,7 @@ pub const WkWebViewBackend = struct {
             mod.ObjectiveC.send(void, native.view, "removeObserver:forKeyPath:context:", .{ native.observer, mod.ObjectiveC.string(key_path), @as(?*anyopaque, null) });
         }
         mod.ObjectiveC.send(void, native.view, "setNavigationDelegate:", .{@as(mod.Id, null)});
+        mod.ObjectiveC.send(void, native.view, "setUIDelegate:", .{@as(mod.Id, null)});
         mod.ObjectiveC.send(void, native.controller, "removeAllScriptMessageHandlers", .{});
         // Stopped and blanked now: the native-view host keeps the view until
         // its next frame drops it, and a page left running would keep
@@ -255,6 +323,119 @@ pub const WkWebViewBackend = struct {
         const key = mod.ObjectiveC.string(name.ptr);
         mod.ObjectiveC.send(void, native.controller, "removeScriptMessageHandlerForName:", .{key});
         mod.ObjectiveC.send(void, native.controller, "addScriptMessageHandler:name:", .{ native.handler, key });
+    }
+
+    /// The website data store every ephemeral page shares, which keeps nothing on disk.
+    ///
+    /// - Returns: the store, or null when WebKit will not make one (the page is then not made, rather than made persistent).
+    fn ephemeralStore() mod.Id {
+        // WebKit's non-persistent store, made on first need and kept for the process.
+        if (ephemeral_store == null) {
+            ephemeral_store = mod.ObjectiveC.retain(mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("WKWebsiteDataStore"), "nonPersistentDataStore", .{}));
+        }
+        return ephemeral_store;
+    }
+
+    /// Lets Safari's Web Inspector attach to the page (`isInspectable`, macOS
+    /// 13.3); nothing on an older WebKit.
+    ///
+    /// - `handle`: the page.
+    /// - `inspectable`: whether it may.
+    fn setInspectable(handle: *anyopaque, inspectable: bool) void {
+        const web_view = Self.nativeOf(handle).view;
+        if (mod.ObjectiveC.send(u8, web_view, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed("setInspectable:")}) == 0) return;
+        mod.ObjectiveC.send(void, web_view, "setInspectable:", .{@as(u8, @intFromBool(inspectable))});
+    }
+
+    /// Turns the page's developer tools on or off through WebKit's INTERNAL
+    /// `developerExtrasEnabled` preference (only built in with
+    /// `AppOptions.webkit_private_api`; never for the Mac App Store). Off, an
+    /// open inspector closes.
+    ///
+    /// - `handle`: the page.
+    /// - `enabled`: whether they are on.
+    fn setDeveloperTools(handle: *anyopaque, enabled: bool) void {
+        const web_view = Self.nativeOf(handle).view;
+        // The view's configuration is a copy, but it shares the view's live preferences.
+        const configuration = mod.ObjectiveC.send(mod.Id, web_view, "configuration", .{});
+        const preferences = mod.ObjectiveC.send(mod.Id, configuration, "preferences", .{});
+        if (preferences == null or mod.ObjectiveC.send(u8, preferences, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed("_setDeveloperExtrasEnabled:")}) == 0) {
+            return log.warn("WebKit's internal developer tools are missing on this macOS", .{});
+        }
+        if (!enabled) if (Self.inspectorOf(web_view)) |inspector| mod.ObjectiveC.send(void, inspector, "close", .{});
+        mod.ObjectiveC.send(void, preferences, "_setDeveloperExtrasEnabled:", .{@as(u8, @intFromBool(enabled))});
+    }
+
+    /// Shows the page's Web Inspector in a window of its own, through WebKit's
+    /// INTERNAL `_inspector` (only built in with `AppOptions.webkit_private_api`).
+    ///
+    /// - `handle`: the page.
+    fn showInspector(handle: *anyopaque) void {
+        const web_view = Self.nativeOf(handle).view;
+        const inspector = Self.inspectorOf(web_view) orelse return log.warn("WebKit's internal Web Inspector is missing on this macOS", .{});
+        mod.ObjectiveC.send(void, inspector, "show", .{});
+        // Detached, never docked: docked, WebKit would share the view's
+        // superview with it and resize the view, which the native host places each frame.
+        if (mod.ObjectiveC.send(u8, inspector, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed("detach")}) != 0) mod.ObjectiveC.send(void, inspector, "detach", .{});
+    }
+
+    /// The view's Web Inspector (`_WKInspector`), when this WebKit has one.
+    ///
+    /// - `web_view`: the `WKWebView`.
+    /// - Returns: the inspector, or null.
+    fn inspectorOf(web_view: mod.Id) ?mod.Id {
+        if (mod.ObjectiveC.send(u8, web_view, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed("_inspector")}) == 0) return null;
+        const inspector = mod.ObjectiveC.send(mod.Id, web_view, "_inspector", .{});
+        if (inspector == null) return null;
+        for ([_][:0]const u8{ "show", "close" }) |name| {
+            if (mod.ObjectiveC.send(u8, inspector, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed(name)}) == 0) return null;
+        }
+        return inspector;
+    }
+
+    /// Sets the page's media volume through WebKit's INTERNAL API (only built
+    /// in with `AppOptions.webkit_private_api`; never for the Mac App Store).
+    ///
+    /// - `handle`: the page.
+    /// - `volume`: the level, 0…1.
+    fn setMediaVolume(handle: *anyopaque, volume: f32) void {
+        Self.applyMediaVolume(Self.nativeOf(handle).view, volume);
+    }
+
+    /// Calls the INTERNAL `WKPageSetMediaVolume` on `web_view`'s page, after
+    /// checking that this macOS has both it and `_pageRefForTransitionToWKWebView`
+    /// (an Objective-C exception would abort the process); missing, logs once
+    /// and does nothing.
+    ///
+    /// - `web_view`: the `WKWebView`.
+    /// - `volume`: the level, 0…1.
+    fn applyMediaVolume(web_view: mod.Id, volume: f32) void {
+        if (comptime !mod.has_webkit_private_api) return;
+        const set = Self.privateSetMediaVolume() orelse return Self.logMediaVolumeMissing("WKPageSetMediaVolume");
+        if (mod.ObjectiveC.send(u8, web_view, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed("_pageRefForTransitionToWKWebView")}) == 0) {
+            return Self.logMediaVolumeMissing("-[WKWebView _pageRefForTransitionToWKWebView]");
+        }
+        const page_ref = mod.ObjectiveC.send(?*anyopaque, web_view, "_pageRefForTransitionToWKWebView", .{}) orelse return;
+        set(page_ref, volume);
+    }
+
+    /// WebKit's INTERNAL `WKPageSetMediaVolume`, looked up in the loaded images.
+    ///
+    /// - Returns: the function, or null when this macOS has none.
+    fn privateSetMediaVolume() ?*const fn (page: ?*anyopaque, volume: f32) callconv(.c) void {
+        // `RTLD_DEFAULT`: every image loaded, WebKit among them.
+        const every_image: ?*anyopaque = @ptrFromInt(@as(usize, @bitCast(@as(isize, -2))));
+        const symbol = std.c.dlsym(every_image, "WKPageSetMediaVolume") orelse return null;
+        return @ptrCast(@alignCast(symbol));
+    }
+
+    /// Logs, once, that this macOS lacks a piece of the private media-volume API.
+    ///
+    /// - `what`: the missing function or method.
+    fn logMediaVolumeMissing(what: []const u8) void {
+        if (media_volume_missing_logged) return;
+        media_volume_missing_logged = true;
+        log.warn("WebKit's internal {s} is missing on this macOS; the media volume stays as the page plays it", .{what});
     }
 
     /// The live page whose view is `web_view`.
@@ -351,6 +532,110 @@ pub const WkWebViewBackend = struct {
         native.report();
     }
 
+    /// `-[ZigguiWebNavigation webView:decidePolicyForNavigationAction:decisionHandler:]`:
+    /// a link marked to download (`<a download>`) downloads; anything else goes ahead.
+    ///
+    /// - `receiver`: the delegate; unused.
+    /// - `selector`: the message; unused.
+    /// - `web_view`: the `WKWebView`; unused.
+    /// - `action`: the navigation action.
+    /// - `handler`: the decision handler.
+    fn onDecideAction(receiver: mod.Id, selector: mod.Id, web_view: mod.Id, action: mod.Id, handler: *anyopaque) callconv(.c) void {
+        _ = receiver;
+        _ = selector;
+        _ = web_view;
+        const download = mod.ObjectiveC.send(u8, action, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed("shouldPerformDownload")}) != 0 and
+            mod.ObjectiveC.send(u8, action, "shouldPerformDownload", .{}) != 0;
+        mod.ObjectiveCBlock(DecisionInvoke).invokerOf(handler)(handler, if (download) policy_download else policy_allow);
+    }
+
+    /// `-[ZigguiWebNavigation webView:decidePolicyForNavigationResponse:decisionHandler:]`:
+    /// a response the page cannot show, or one sent as an attachment, downloads;
+    /// anything else shows.
+    ///
+    /// - `receiver`: the delegate; unused.
+    /// - `selector`: the message; unused.
+    /// - `web_view`: the `WKWebView`; unused.
+    /// - `navigation_response`: the navigation response.
+    /// - `handler`: the decision handler.
+    fn onDecideResponse(receiver: mod.Id, selector: mod.Id, web_view: mod.Id, navigation_response: mod.Id, handler: *anyopaque) callconv(.c) void {
+        _ = receiver;
+        _ = selector;
+        _ = web_view;
+        const shows = mod.ObjectiveC.send(u8, navigation_response, "canShowMIMEType", .{}) != 0;
+        const download = !shows or Self.isAttachment(mod.ObjectiveC.send(mod.Id, navigation_response, "response", .{}));
+        mod.ObjectiveCBlock(DecisionInvoke).invokerOf(handler)(handler, if (download) policy_download else policy_allow);
+    }
+
+    /// Whether a response is sent as an attachment (`Content-Disposition: attachment`).
+    ///
+    /// - `response`: the `NSURLResponse`.
+    /// - Returns: true for an attachment.
+    fn isAttachment(response: mod.Id) bool {
+        if (response == null or mod.ObjectiveC.send(u8, response, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed("valueForHTTPHeaderField:")}) == 0) return false;
+        const value = mod.ObjectiveC.utf8(mod.ObjectiveC.send(mod.Id, response, "valueForHTTPHeaderField:", .{mod.ObjectiveC.string("Content-Disposition")}));
+        return std.ascii.startsWithIgnoreCase(std.mem.trim(u8, value, " "), "attachment");
+    }
+
+    /// `-[ZigguiWebNavigation webView:navigationAction:didBecomeDownload:]` and
+    /// its `navigationResponse:` twin: the download is followed for the page.
+    ///
+    /// - `receiver`: the delegate; unused.
+    /// - `selector`: the message; unused.
+    /// - `web_view`: the `WKWebView`.
+    /// - `navigation`: the action or response; unused.
+    /// - `download`: the `WKDownload`.
+    fn onBecameDownload(receiver: mod.Id, selector: mod.Id, web_view: mod.Id, navigation: mod.Id, download: mod.Id) callconv(.c) void {
+        _ = receiver;
+        _ = selector;
+        _ = navigation;
+        const native = Self.pageFor(web_view) orelse return;
+        mod.WkDownloadDelegate.adopt(download, native.page);
+    }
+
+    /// `-[ZigguiWebNavigation _webView:contextMenuDidCreateDownload:]`, WebKit's
+    /// INTERNAL hook for the context menu's Download Linked File (built in only
+    /// with `AppOptions.webkit_private_api`): the download is followed for the page.
+    ///
+    /// - `receiver`: the delegate; unused.
+    /// - `selector`: the message; unused.
+    /// - `web_view`: the `WKWebView`.
+    /// - `download`: the `WKDownload`.
+    fn onContextMenuDownload(receiver: mod.Id, selector: mod.Id, web_view: mod.Id, download: mod.Id) callconv(.c) void {
+        _ = receiver;
+        _ = selector;
+        const native = Self.pageFor(web_view) orelse return;
+        mod.WkDownloadDelegate.adopt(download, native.page);
+    }
+
+    /// `-[ZigguiWebUI webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:]`:
+    /// a page asked for a new window (`target="_blank"`, `window.open`); its
+    /// address goes to `WebPage.requestOpen`, and WebKit gets no web view of
+    /// its own (nil), so it opens nothing itself.
+    ///
+    /// - `receiver`: the delegate.
+    /// - `selector`: the message.
+    /// - `web_view`: the asking `WKWebView`.
+    /// - `configuration`: the configuration a new view would take; unused.
+    /// - `action`: the navigation action, holding the request.
+    /// - `features`: the window's features; unused.
+    /// - Returns: nil.
+    fn onCreateWebView(receiver: mod.Id, selector: mod.Id, web_view: mod.Id, configuration: mod.Id, action: mod.Id, features: mod.Id) callconv(.c) mod.Id {
+        _ = receiver;
+        _ = selector;
+        _ = configuration;
+        _ = features;
+        const native = Self.pageFor(web_view) orelse return null;
+        const request = mod.ObjectiveC.send(mod.Id, action, "request", .{});
+        const address = mod.ObjectiveC.send(mod.Id, request, "URL", .{});
+        const url = mod.ObjectiveC.utf8(mod.ObjectiveC.send(mod.Id, address, "absoluteString", .{}));
+        if (url.len == 0) return null;
+        delivering += 1;
+        defer delivering -= 1;
+        native.page.requestOpen(url);
+        return null;
+    }
+
     /// `-[ZigguiWebNavigation webView:didCommitNavigation:]`: a page started
     /// showing, so no failure stands.
     ///
@@ -363,6 +648,15 @@ pub const WkWebViewBackend = struct {
         _ = selector;
         _ = navigation;
         const native = Self.pageFor(web_view) orelse return;
+        // Keep the page's volume across a navigation that swaps its web
+        // process. WebKit drops a set equal to the level it last had, and one
+        // set before the page had a process may never have reached it, so
+        // nudge it off and back: the second set is always sent.
+        if (mod.has_webkit_private_api and native.page.media_volume != 1) {
+            const level = native.page.media_volume;
+            Self.applyMediaVolume(native.view, if (level > 0.5) level - 0.01 else level + 0.01);
+            Self.applyMediaVolume(native.view, level);
+        }
         if (native.failure_length == 0) return;
         native.failure_length = 0;
         native.report();
@@ -475,4 +769,62 @@ test "wk web view backend answers the navigation and edit actions it sends" {
     for ([_][*:0]const u8{ "goBack", "goForward", "reload", "canGoBack", "canGoForward", "stopLoading", "loadHTMLString:baseURL:", "copy:", "cut:", "paste:", "selectAll:" }) |action| {
         try std.testing.expect(mod.ObjectiveC.send(u8, class, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed(action)}) != 0);
     }
+}
+
+test "wk web view backend finds WebKit's internal media volume when built in" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    // Off (the default), nothing private is built in: there is nothing to find.
+    if (comptime !mod.has_webkit_private_api) {
+        try std.testing.expect(WkWebViewBackend.backend.set_media_volume == null);
+        try std.testing.expect(WkWebViewBackend.backend.set_developer_tools == null);
+        try std.testing.expect(WkWebViewBackend.backend.show_inspector == null);
+        return;
+    }
+    try std.testing.expect(WkWebViewBackend.backend.set_media_volume != null);
+    try std.testing.expect(WkWebViewBackend.backend.set_developer_tools != null);
+    try std.testing.expect(WkWebViewBackend.backend.show_inspector != null);
+    try std.testing.expect(WkWebViewBackend.privateSetMediaVolume() != null);
+    const class = mod.ObjectiveC.class("WKWebView");
+    try std.testing.expect(mod.ObjectiveC.send(u8, class, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed("_pageRefForTransitionToWKWebView")}) != 0);
+}
+
+test "wk web view backend can let pages go full screen" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const class = mod.ObjectiveC.class("WKPreferences");
+    try std.testing.expect(mod.ObjectiveC.send(u8, class, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed("setElementFullscreenEnabled:")}) != 0);
+}
+
+test "wk web view backend names the app in a page's user agent" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const pool = mod.ObjectiveC.pushPool();
+    defer mod.ObjectiveC.popPool(pool);
+    const configuration = mod.ObjectiveC.new("WKWebViewConfiguration");
+    defer mod.ObjectiveC.release(configuration);
+    try std.testing.expect(configuration != null);
+    mod.ObjectiveC.send(void, configuration, "setApplicationNameForUserAgent:", .{mod.ObjectiveC.string("Version/27.2 Safari/605.1.15")});
+    try std.testing.expectEqualStrings("Version/27.2 Safari/605.1.15", mod.ObjectiveC.utf8(mod.ObjectiveC.send(mod.Id, configuration, "applicationNameForUserAgent", .{})));
+}
+
+test "wk web view backend can let Safari's Web Inspector attach" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const class = mod.ObjectiveC.class("WKWebView");
+    try std.testing.expect(mod.ObjectiveC.send(u8, class, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed("setInspectable:")}) != 0);
+}
+
+test "wk web view backend's private pages share a store that keeps nothing on disk" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const pool = mod.ObjectiveC.pushPool();
+    defer mod.ObjectiveC.popPool(pool);
+    const store = WkWebViewBackend.ephemeralStore();
+    try std.testing.expect(store != null);
+    try std.testing.expect(store == WkWebViewBackend.ephemeralStore());
+    try std.testing.expect(mod.ObjectiveC.send(u8, store, "isPersistent", .{}) == 0);
+}
+
+test "wk web view backend finds WebKit's internal developer tools on this macOS" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const preferences = mod.ObjectiveC.class("WKPreferences");
+    try std.testing.expect(mod.ObjectiveC.send(u8, preferences, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed("_setDeveloperExtrasEnabled:")}) != 0);
+    const web_view = mod.ObjectiveC.class("WKWebView");
+    try std.testing.expect(mod.ObjectiveC.send(u8, web_view, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed("_inspector")}) != 0);
 }

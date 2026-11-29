@@ -127,6 +127,12 @@ pub const WebPage = struct {
     /// What a bridge message calls.
     on_message: ?WebPageMessageCallback = null,
 
+    /// What a request to open an address in a new window calls; null loads it here.
+    on_open_request: ?mod.WebPageOpenCallback = null,
+
+    /// What each report on the page's downloads calls; null for none.
+    on_download: ?mod.WebPageDownloadCallback = null,
+
     /// The address showing, as the platform last reported it.
     current_url: []u8 = &.{},
 
@@ -141,6 +147,24 @@ pub const WebPage = struct {
 
     /// The history has a page after this one.
     can_go_forward: bool = false,
+
+    /// The media playback volume asked for (0 to 1), which a page made later gets too.
+    media_volume: f32 = 1,
+
+    /// Whether developer tools may attach to the page; a page made later gets it too.
+    inspectable: bool = false,
+
+    /// Whether the page's own developer tools are on; a page made later gets it too.
+    developer_tools: bool = false,
+
+    /// Whether the page keeps its website data (cookies, caches, storage) in
+    /// memory only, as private browsing does; read when the platform page is made.
+    ephemeral: bool = false,
+
+    /// What the page names itself after the platform's user agent
+    /// (`setApplicationName`), or null for the platform's own; read when the
+    /// platform page is made.
+    application_name: ?[:0]u8 = null,
 
     /// The backend new pages use, installed by the SDL runtime as its loop
     /// starts; null headless and in tests, unless a test installs one.
@@ -163,6 +187,7 @@ pub const WebPage = struct {
         if (self.handle) |handle| self.backend.?.destroy(handle);
         if (self.requested_url) |requested| self.allocator.free(requested);
         if (self.trusted_url) |trusted| self.allocator.free(trusted);
+        if (self.application_name) |name| self.allocator.free(name);
         self.allocator.free(self.refusal);
         for (self.bridges.items) |name| self.allocator.free(name);
         self.bridges.deinit(self.allocator);
@@ -249,6 +274,128 @@ pub const WebPage = struct {
         if (self.handle) |handle| self.backend.?.add_bridge(handle, copy);
     }
 
+    /// Sets how loud the page's video and audio play (0 silent, 1 as the page
+    /// plays them), apart from the system's volume; a page made later gets it
+    /// too. Where the platform cannot (`mediaVolumeSupported` false) the level
+    /// is only kept. On macOS it is WebKit's INTERNAL API
+    /// (`WKPageSetMediaVolume`), built in only when the app opts in with
+    /// `AppOptions.webkit_private_api`: unsupported, liable to change in any
+    /// macOS release, and grounds for Mac App Store rejection.
+    ///
+    /// - `self`: the page.
+    /// - `level`: the volume; clamped to 0…1.
+    pub fn setMediaVolume(self: *Self, level: f32) void {
+        self.media_volume = std.math.clamp(level, 0, 1);
+        const handle = self.handle orelse return;
+        const apply = self.backend.?.set_media_volume orelse return;
+        apply(handle, self.media_volume);
+    }
+
+    /// Keeps the page's website data — cookies, caches, local storage — in
+    /// memory only, shared with the other ephemeral pages and gone when the
+    /// app quits, as a private browsing window does; nothing reaches the disk.
+    /// Takes effect when the platform page is made (the first `nativeView`),
+    /// so call it before the page is first shown; later, it is logged and ignored.
+    ///
+    /// - `self`: the page.
+    /// - `ephemeral`: whether its data stays in memory.
+    pub fn setEphemeral(self: *Self, ephemeral: bool) void {
+        if (self.handle != null and self.ephemeral != ephemeral) {
+            log.warn("a page's website data store is chosen when it is made; this one is made already", .{});
+            return;
+        }
+        self.ephemeral = ephemeral;
+    }
+
+    /// Names the app at the end of the user agent the page sends and shows
+    /// (`navigator.userAgent`), after the platform's own engine tokens: a
+    /// browser passes its product and version (`Version/27.2 Safari/605.1.15`),
+    /// which sites' video players look for. Empty keeps the platform's own.
+    /// Takes effect when the platform page is made (the first `nativeView`),
+    /// so call it before the page is first shown; later, it is logged and
+    /// ignored. macOS's `WKWebView` applies it; the other platforms keep it.
+    ///
+    /// - `self`: the page.
+    /// - `name`: the product tokens, as the user agent ends with them.
+    /// - Returns: nothing; propagates allocation failure, keeping the name it had.
+    pub fn setApplicationName(self: *Self, name: []const u8) std.mem.Allocator.Error!void {
+        if (self.handle != null) {
+            log.warn("a page's user agent is chosen when it is made; this one is made already", .{});
+            return;
+        }
+        const copy: ?[:0]u8 = if (name.len == 0) null else try self.allocator.dupeSentinel(u8, name, 0);
+        if (self.application_name) |old| self.allocator.free(old);
+        self.application_name = copy;
+    }
+
+    /// Lets the platform's developer tools attach to the page, to read its
+    /// console (script and media errors), network and elements: on macOS
+    /// Safari's Web Inspector, through its Develop menu (public API, macOS
+    /// 13.3). Off by default, as in WebKit; a page made later gets it too.
+    ///
+    /// - `self`: the page.
+    /// - `inspectable`: whether they may.
+    pub fn setInspectable(self: *Self, inspectable: bool) void {
+        self.inspectable = inspectable;
+        const handle = self.handle orelse return;
+        const apply = self.backend.?.set_inspectable orelse return;
+        apply(handle, inspectable);
+    }
+
+    /// Turns the page's own developer tools on or off: Inspect Element in its
+    /// context menu, and a Web Inspector `showInspector` opens in a window of
+    /// the app's. Unlike `setInspectable`, nothing outside the app lists the
+    /// page. On macOS WebKit's INTERNAL API, built in only with
+    /// `AppOptions.webkit_private_api` — never in a Mac App Store build; see
+    /// `developerToolsSupported`. Off by default; a page made later gets it too.
+    ///
+    /// - `self`: the page.
+    /// - `enabled`: whether they are on.
+    pub fn setDeveloperTools(self: *Self, enabled: bool) void {
+        self.developer_tools = enabled;
+        const handle = self.handle orelse return;
+        const apply = self.backend.?.set_developer_tools orelse return;
+        apply(handle, enabled);
+    }
+
+    /// Shows the page's Web Inspector (its elements, console, network,
+    /// sources), when its developer tools are on; nothing otherwise, or before
+    /// the page is shown.
+    ///
+    /// - `self`: the page.
+    pub fn showInspector(self: *Self) void {
+        if (!self.developer_tools) return;
+        const handle = self.handle orelse return;
+        const show = self.backend.?.show_inspector orelse return;
+        show(handle);
+    }
+
+    /// Whether this platform's web view has developer tools an app can turn
+    /// on (`setDeveloperTools`), so it offers them only where they work.
+    ///
+    /// - Returns: true when the installed backend has them.
+    pub fn developerToolsSupported() bool {
+        const backend = installed_backend orelse return false;
+        return backend.set_developer_tools != null and backend.show_inspector != null;
+    }
+
+    /// The media playback volume asked for.
+    ///
+    /// - `self`: the page.
+    /// - Returns: the level, 0…1.
+    pub fn mediaVolume(self: *const Self) f32 {
+        return self.media_volume;
+    }
+
+    /// Whether this platform's web view can set a page's media volume, so an
+    /// app shows a volume control only where it works.
+    ///
+    /// - Returns: true when the installed backend sets it.
+    pub fn mediaVolumeSupported() bool {
+        const backend = installed_backend orelse return false;
+        return backend.set_media_volume != null;
+    }
+
     /// Sets what a change of address, title, history or failure calls.
     ///
     /// - `self`: the page.
@@ -263,6 +410,49 @@ pub const WebPage = struct {
     /// - `callback`: the callback, or null for none; replaces any earlier one.
     pub fn onMessage(self: *Self, callback: ?WebPageMessageCallback) void {
         self.on_message = callback;
+    }
+
+    /// Sets what the page's requests to open an address in a new window
+    /// (`target="_blank"`, `window.open`) call; without one, the address
+    /// loads in this page.
+    ///
+    /// - `self`: the page.
+    /// - `callback`: the callback, or null for none; replaces any earlier one.
+    pub fn onOpenRequest(self: *Self, callback: ?mod.WebPageOpenCallback) void {
+        self.on_open_request = callback;
+    }
+
+    /// Sets what each report on the page's downloads calls: a download starts
+    /// (into the user's Downloads folder, under a name of its own), finishes,
+    /// or fails. Downloads run whether or not anything listens.
+    ///
+    /// - `self`: the page.
+    /// - `callback`: the callback, or null for none; replaces any earlier one.
+    pub fn onDownload(self: *Self, callback: ?mod.WebPageDownloadCallback) void {
+        self.on_download = callback;
+    }
+
+    /// Takes the platform's report on one of the page's downloads (for
+    /// backends): hands it to `onDownload`'s callback and wakes the window.
+    ///
+    /// - `self`: the page.
+    /// - `report`: the report, borrowed for the call.
+    pub fn reportDownload(self: *Self, report: mod.WebPageDownload) void {
+        if (self.on_download) |callback| callback.call(report);
+        mod.FrameClock.shared().wake();
+    }
+
+    /// Takes the platform's report that the page asked to open `url` in a new
+    /// window (for backends): hands `address` to `onOpenRequest`'s callback,
+    /// else loads it here, and wakes the window.
+    ///
+    /// - `self`: the page.
+    /// - `address`: the address, borrowed for the call.
+    pub fn requestOpen(self: *Self, address: []const u8) void {
+        if (self.on_open_request) |callback| {
+            callback.call(address);
+        } else self.load(address) catch |err| log.warn("the address asked for was not loaded [{t}]", .{err});
+        mod.FrameClock.shared().wake();
     }
 
     /// The address of the page showing now; before the platform reports one,
@@ -334,6 +524,9 @@ pub const WebPage = struct {
         self.handle = handle;
         self.backend = backend;
         for (self.bridges.items) |name| backend.add_bridge(handle, name);
+        if (backend.set_media_volume) |apply| if (self.media_volume != 1) apply(handle, self.media_volume);
+        if (backend.set_inspectable) |apply| if (self.inspectable) apply(handle, true);
+        if (backend.set_developer_tools) |apply| if (self.developer_tools) apply(handle, true);
         if (self.trusted_url) |trusted| backend.trust(handle, trusted);
         if (self.requested_url) |requested| self.loadNow(handle, requested) catch |err| log.warn("refusal not kept [{t}]", .{err});
         return backend.view(handle);
@@ -446,11 +639,29 @@ const TestBackend = struct {
         .add_bridge = Self.addBridge,
     };
 
+    /// The backend, able to set a page's media volume.
+    const volume_backend: mod.WebPageBackend = .{
+        .create = Self.create,
+        .destroy = Self.destroy,
+        .view = Self.view,
+        .trust = Self.trust,
+        .load = Self.load,
+        .go_back = Self.goBack,
+        .go_forward = Self.goForward,
+        .reload = Self.reload,
+        .add_bridge = Self.addBridge,
+        .set_media_volume = Self.setMediaVolume,
+    };
+
+    /// The last media volume set, or null when none was.
+    var media_volume: ?f32 = null;
+
     /// Forgets what was asked.
     fn reset() void {
         page = null;
         calls_length = 0;
         refuse_create = false;
+        media_volume = null;
     }
 
     /// What the backend was asked, in order.
@@ -533,6 +744,14 @@ const TestBackend = struct {
     fn addBridge(_: *anyopaque, name: [:0]const u8) void {
         Self.note(name);
     }
+
+    /// Records the media volume.
+    ///
+    /// - `volume`: the level.
+    fn setMediaVolume(_: *anyopaque, volume: f32) void {
+        Self.note("volume");
+        media_volume = volume;
+    }
 };
 
 /// What the tests' callbacks heard.
@@ -610,6 +829,36 @@ test "web page: the platform page is made on first need and given what was asked
     try std.testing.expectEqualStrings("create clipboard trust: https://example.com/ https://example.com/ back forward reload destroy ", TestBackend.record());
 }
 
+test "web page: the media volume is clamped, kept, given to a page made later, and only where supported" {
+    TestBackend.reset();
+    WebPage.setBackend(null);
+    try std.testing.expect(!WebPage.mediaVolumeSupported());
+    WebPage.setBackend(&TestBackend.backend);
+    try std.testing.expect(!WebPage.mediaVolumeSupported());
+    WebPage.setBackend(&TestBackend.volume_backend);
+    defer WebPage.setBackend(null);
+    try std.testing.expect(WebPage.mediaVolumeSupported());
+
+    var page = WebPage.init(std.testing.allocator);
+    defer page.deinit();
+    page.setMediaVolume(1.5);
+    try std.testing.expectEqual(@as(f32, 1), page.mediaVolume());
+    page.setMediaVolume(0.4);
+    // No platform page yet: kept, then given to the one made.
+    try std.testing.expect(TestBackend.media_volume == null);
+    try std.testing.expect(page.nativeView() != null);
+    try std.testing.expectEqual(@as(?f32, 0.4), TestBackend.media_volume);
+    page.setMediaVolume(-1);
+    try std.testing.expectEqual(@as(?f32, 0), TestBackend.media_volume);
+
+    // A full volume is the platform's own: a page made at 1 is told nothing.
+    TestBackend.reset();
+    var full = WebPage.init(std.testing.allocator);
+    defer full.deinit();
+    try std.testing.expect(full.nativeView() != null);
+    try std.testing.expect(TestBackend.media_volume == null);
+}
+
 test "web page: a report is kept and heard, a message is heard, a bad address fails" {
     TestBackend.reset();
     WebPage.setBackend(&TestBackend.backend);
@@ -683,4 +932,100 @@ test "web page: a platform that will not make a page is asked once, and says so"
     try std.testing.expect(page.nativeView() == null);
     try std.testing.expectEqualStrings("create ", TestBackend.record());
     try std.testing.expectEqualStrings("The web view could not be made.", page.failure());
+}
+
+test "web page: a request for a new window goes to its handler, else loads here" {
+    TestBackend.reset();
+    WebPage.setBackend(&TestBackend.backend);
+    defer WebPage.setBackend(null);
+    var page = WebPage.init(std.testing.allocator);
+    defer page.deinit();
+    try page.load("https://example.com/");
+    _ = page.nativeView();
+    // No handler: it loads in this page.
+    page.requestOpen("https://example.org/");
+    try std.testing.expectEqualStrings("https://example.org/", page.url());
+
+    const Opened = struct {
+        const Self = @This();
+
+        /// The address the page asked to open.
+        address: [64]u8 = undefined,
+        /// How much of `address` holds it.
+        length: usize = 0,
+
+        /// Keeps the address.
+        ///
+        /// - `self`: the record.
+        /// - `url`: the address.
+        fn keep(self: *Self, url: []const u8) void {
+            @memcpy(self.address[0..url.len], url);
+            self.length = url.len;
+        }
+    };
+    var opened: Opened = .{};
+    page.onOpenRequest(mod.WebPageOpenCallback.init(Opened, &opened, Opened.keep));
+    page.requestOpen("https://example.net/");
+    try std.testing.expectEqualStrings("https://example.net/", opened.address[0..opened.length]);
+    // Handed off, not loaded here.
+    try std.testing.expectEqualStrings("https://example.org/", page.url());
+}
+
+test "web page: inspectable is kept and given to a page made later" {
+    TestBackend.reset();
+    WebPage.setBackend(&TestBackend.backend);
+    defer WebPage.setBackend(null);
+    var page = WebPage.init(std.testing.allocator);
+    defer page.deinit();
+    page.setInspectable(true);
+    try std.testing.expect(page.inspectable);
+    // The test backend has no developer tools: made all the same, nothing applied.
+    try std.testing.expect(page.nativeView() != null);
+}
+
+test "web page: ephemeral is chosen before the platform page is made, not after" {
+    TestBackend.reset();
+    WebPage.setBackend(&TestBackend.backend);
+    defer WebPage.setBackend(null);
+    var page = WebPage.init(std.testing.allocator);
+    defer page.deinit();
+    page.setEphemeral(true);
+    try std.testing.expect(page.ephemeral);
+    try std.testing.expect(page.nativeView() != null);
+    // Made: the store cannot change, so the choice stands.
+    page.setEphemeral(false);
+    try std.testing.expect(page.ephemeral);
+}
+
+test "web page: the application name is chosen before the platform page is made, not after" {
+    TestBackend.reset();
+    WebPage.setBackend(&TestBackend.backend);
+    defer WebPage.setBackend(null);
+    var page = WebPage.init(std.testing.allocator);
+    defer page.deinit();
+    try page.setApplicationName("Version/1.0 Example/1.0");
+    try page.setApplicationName("Version/27.2 Safari/605.1.15");
+    try std.testing.expectEqualStrings("Version/27.2 Safari/605.1.15", page.application_name.?);
+    try page.setApplicationName("");
+    try std.testing.expect(page.application_name == null);
+    try page.setApplicationName("Version/27.2 Safari/605.1.15");
+    try std.testing.expect(page.nativeView() != null);
+    // Made: the user agent cannot change, so the name stands.
+    try page.setApplicationName("Other/1.0");
+    try std.testing.expectEqualStrings("Version/27.2 Safari/605.1.15", page.application_name.?);
+}
+
+test "web page: developer tools are kept, and the inspector shows only while they are on" {
+    TestBackend.reset();
+    WebPage.setBackend(&TestBackend.backend);
+    defer WebPage.setBackend(null);
+    // The test backend has none to offer.
+    try std.testing.expect(!WebPage.developerToolsSupported());
+    var page = WebPage.init(std.testing.allocator);
+    defer page.deinit();
+    page.showInspector();
+    page.setDeveloperTools(true);
+    try std.testing.expect(page.developer_tools);
+    try std.testing.expect(page.nativeView() != null);
+    page.showInspector();
 }

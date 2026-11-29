@@ -177,6 +177,8 @@ pub const View = struct {
 
     /// Keeps a `Text` on one line, shrinking it to the width it's offered and
     /// adding a trailing ellipsis when it overflows (SwiftUI `.lineLimit(1)`).
+    /// Every `Text` now does this; the modifier says so where a cut is
+    /// expected, and becomes `.lineLimit(1)` when `Text` wraps by default.
     ///
     /// - `self`: the view.
     /// - Returns: the truncating view.

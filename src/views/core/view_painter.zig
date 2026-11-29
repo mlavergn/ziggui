@@ -11,6 +11,9 @@ const renderer = @import("renderer");
 pub const ViewPainter = struct {
     const Self = @This();
 
+    /// How far a stack's children may reach past its main axis, in points, before it scrolls: float rounding, not overflow.
+    const overflow_slack: f32 = 0.5;
+
     /// Paints `view` and its subtree into the frames `layout` arranged.
     ///
     /// - `context`: the context the view inherits.
@@ -160,7 +163,7 @@ pub const ViewPainter = struct {
             .divider, .verticalDivider => try display_list.fillRect(rect, context.theme.colors.separator.multiplyAlpha(opacity)),
             .text => |text| {
                 const pixel_size = context.resolvedFontSize(view);
-                const string = if (view.modifiers.truncate) try context.truncateToWidth(text.string, pixel_size, rect.width) else text.string;
+                const string = try context.truncateToWidth(text.string, pixel_size, rect.width);
                 context.drawText(display_list, string, pixel_size, context.foreground.multiplyAlpha(opacity), rect.origin()) catch |err| log.debug("text not drawn [{t}]", .{err});
                 // Accessibility always exposes the full, untruncated string.
                 try context.emitAccessibility(view, rect, .staticText, text.string, "");
@@ -249,6 +252,7 @@ pub const ViewPainter = struct {
                 },
             },
             .stack => |stack| {
+                if (Self.stackExtent(stack.direction, content_layout) > Self.stackLength(stack.direction, rect) + overflow_slack) return Self.paintScrollingStack(context, stack, content_layout, display_list);
                 for (stack.children, 0..) |child, index| {
                     try Self.paint(context, child, content_layout.children[index], display_list);
                 }
@@ -317,6 +321,88 @@ pub const ViewPainter = struct {
                 try Self.paintFill(display_list, square, radius, shape.fill, opacity, palette);
             },
         }
+    }
+
+    /// Paints a stack whose children's minimums run past its main axis: clipped
+    /// to its frame and scrolled along that axis by the position it keeps in
+    /// `ScrollMemory` (`StackData.scroll_key`), with the overlay bar across
+    /// that axis, as a `ScrollViewState` draws, though not one to drag.
+    ///
+    /// - `context`: the context.
+    /// - `stack`: the stack.
+    /// - `layout`: its arranged frames, unscrolled.
+    /// - `display_list`: where it is painted.
+    /// - Returns: nothing; propagates allocation failure.
+    fn paintScrollingStack(context: *const mod.Context, stack: mod.StackData, layout: renderer.LayoutResult, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
+        const rect = layout.frame;
+        const horizontal = stack.direction == .horizontal;
+        const extent = Self.stackExtent(stack.direction, layout);
+        const state = mod.ScrollMemory.shared().state(stack.scroll_key, mod.BuildScope.shared().frame_number);
+        // The cross axis fits, so a delta along it goes on to what is behind.
+        state.content_width = if (horizontal) extent else rect.width;
+        state.viewport_width = rect.width;
+        state.content_height = if (horizontal) rect.height else extent;
+        state.viewport_height = rect.height;
+        state.offset = std.math.clamp(state.offset, 0, state.maxOffset());
+        state.offset_x = std.math.clamp(state.offset_x, 0, state.maxOffsetX());
+        state.viewport_x = rect.x;
+        state.viewport_y = rect.y;
+        try display_list.pushClip(rect, 0);
+        defer display_list.popClip() catch |err| log.debug("clip not popped [{t}]", .{err});
+        var inner = context.*;
+        inner.visible = if (context.visible) |visible| (visible.intersection(rect) orelse renderer.Rect{}) else rect;
+        // Registered before the children, so a scroll view inside takes the wheel first.
+        if (context.scroll_regions) |regions| try regions.append(context.arena, .{ .rect = rect, .state = state, .horizontal = horizontal });
+        const marks = context.markInput();
+        for (stack.children, 0..) |child, index| {
+            try Self.paint(&inner, child, try Self.shifted(context.arena, layout.children[index], -state.offset_x, -state.offset), display_list);
+        }
+        context.clipInput(marks, rect);
+        // The bar shows where the row stands but takes no clicks: a strip along
+        // a control-high row would cover half its controls.
+        if (horizontal) try mod.Scrollbar.paintHorizontal(context, state, rect, display_list) else try mod.Scrollbar.paint(context, state, rect, display_list);
+    }
+
+    /// How far a stack's children reach along its main axis from its leading
+    /// edge; 0 for a `ZStack` or a `FlowStack`, which never overflow it.
+    ///
+    /// - `direction`: the stack's direction.
+    /// - `layout`: its arranged frames.
+    /// - Returns: the reach, in points.
+    fn stackExtent(direction: renderer.Direction, layout: renderer.LayoutResult) f32 {
+        var reach: f32 = 0;
+        for (layout.children) |child| switch (direction) {
+            .horizontal => reach = @max(reach, child.frame.maxX() - layout.frame.x),
+            .vertical => reach = @max(reach, child.frame.maxY() - layout.frame.y),
+            else => {},
+        };
+        return reach;
+    }
+
+    /// A stack's length along its main axis.
+    ///
+    /// - `direction`: the stack's direction.
+    /// - `rect`: its frame.
+    /// - Returns: the length, in points.
+    fn stackLength(direction: renderer.Direction, rect: renderer.Rect) f32 {
+        return if (direction == .vertical) rect.height else rect.width;
+    }
+
+    /// A copy of `layout` moved by `dx`, `dy`, children and all, in `arena`.
+    ///
+    /// - `arena`: the frame arena.
+    /// - `layout`: the arranged frames.
+    /// - `dx`: the move across.
+    /// - `dy`: the move down.
+    /// - Returns: the moved copy; propagates allocation failure.
+    fn shifted(arena: std.mem.Allocator, layout: renderer.LayoutResult, dx: f32, dy: f32) std.mem.Allocator.Error!renderer.LayoutResult {
+        var moved = layout;
+        moved.frame.x += dx;
+        moved.frame.y += dy;
+        if (dx == 0 and dy == 0) return moved;
+        moved.children = try arena.alloc(renderer.LayoutResult, layout.children.len);
+        for (layout.children, moved.children) |child, *out| out.* = try Self.shifted(arena, child, dx, dy);
+        return moved;
     }
 
     /// Paints a fixed-offset scroll view: its content, clipped.

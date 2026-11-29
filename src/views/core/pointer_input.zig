@@ -155,6 +155,25 @@ pub const PointerInput = struct {
             return;
         };
         if (self.text_drag == null and self.slider_drag == null) return;
+        // One binding may drive two sliders (a toolbar's and a sheet's): the one pressed is the one under the press.
+        if (self.slider_drag) |held| {
+            var pressed: ?mod.SliderTrack = null;
+            var fallback: ?mod.SliderTrack = null;
+            var at = regions.len;
+            while (at > 0) {
+                at -= 1;
+                if (regions[at].disabled) continue;
+                switch (regions[at].action) {
+                    .slider => |slider| if (held.sameAs(slider.binding)) {
+                        if (fallback == null) fallback = slider;
+                        if (pressed == null and regions[at].rect.contains(self.press_point)) pressed = slider;
+                    },
+                    else => {},
+                }
+            }
+            if (pressed orelse fallback) |slider| slider.binding.set(slider.valueForX(point.x));
+            return;
+        }
         var index = regions.len;
         while (index > 0) {
             index -= 1;
@@ -166,24 +185,9 @@ pub const PointerInput = struct {
                     click.state.preferred_column = null;
                     return;
                 },
-                .slider => |slider| if (Self.isDragged(self.slider_drag, slider.binding)) {
-                    slider.binding.set(slider.valueForX(point.x));
-                    return;
-                },
                 else => {},
             }
         }
-    }
-
-    /// Whether a slider's binding is the one being dragged: the same context
-    /// and the same functions.
-    ///
-    /// - `dragged`: the dragged slider's binding, or null.
-    /// - `binding`: a slider's binding.
-    /// - Returns: true when they're one.
-    fn isDragged(dragged: ?mod.Binding(f32), binding: mod.Binding(f32)) bool {
-        const held = dragged orelse return false;
-        return held.context == binding.context and held.get_fn == binding.get_fn and held.set_fn == binding.set_fn;
     }
 
     /// Dispatches a tap at `point` to the top-most enabled hit region containing

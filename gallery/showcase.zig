@@ -41,6 +41,9 @@ const demo_image = blk: {
     break :blk pixels;
 };
 
+/// The TabBar card's tab titles, one per tab it can show.
+const browser_titles = [_][]const u8{ "Start Page", "Zig Programming Language", "A page whose title is far too long to fit", "Docs", "News", "Mail", "Maps", "Music" };
+
 /// The Layout panel's scrolling tab's rows.
 const scroll_labels = blk: {
     var labels: [20][]const u8 = undefined;
@@ -294,6 +297,17 @@ pub const Showcase = struct {
     /// The Layout panel's selected tab.
     tab: ziggui.State(i64),
 
+    /// The TabBar card's selected tab.
+    browser_tab: ziggui.State(i64),
+
+    /// How many tabs the TabBar card shows (its close buttons and + change it).
+    browser_tabs: usize = 3,
+
+    /// The TabBar card's tabs as indices into `browser_titles`: the first
+    /// `browser_tabs` are shown in order, the rest wait for +, the most
+    /// recently closed first.
+    browser_order: [browser_titles.len]u8 = std.simd.iota(u8, browser_titles.len),
+
     /// The Table panel's table: its scroll, widths and selection.
     table: ziggui.TableState,
 
@@ -411,6 +425,7 @@ pub const Showcase = struct {
             .name = ziggui.TextFieldState.init(allocator),
             .password = ziggui.TextFieldState.init(allocator),
             .tab = ziggui.State(i64).init(allocator, 0),
+            .browser_tab = ziggui.State(i64).init(allocator, 0),
             .progress = ziggui.State(f32).init(allocator, 0.3),
             .show_sheet = ziggui.State(bool).init(allocator, false),
             .show_alert = ziggui.State(bool).init(allocator, false),
@@ -453,6 +468,7 @@ pub const Showcase = struct {
         self.show_alert.deinit();
         self.show_sheet.deinit();
         self.progress.deinit();
+        self.browser_tab.deinit();
         self.tab.deinit();
         self.password.deinit();
         self.name.deinit();
@@ -571,23 +587,6 @@ pub const Showcase = struct {
             ziggui.VStack(.{ self.checkboxRow(0), self.checkboxRow(1), self.checkboxRow(2), self.checkboxRow(3) }).spacing(10),
             ziggui.Toggle("Remember this choice", self.remember.binding()).toggleStyle(.checkbox).checkboxStyle(.circular).frameMaxWidth().frameAlign(.leading),
         }).spacing(8));
-    }
-
-    /// One of the Toggles card's checkbox rows: the style's title, then its
-    /// off and on checkboxes, given the style's tint if it has one and its
-    /// labels.
-    ///
-    /// - `self`: the showcase.
-    /// - `index`: the row, an index into `checkbox_styles`.
-    /// - Returns: the row.
-    fn checkboxRow(self: *Self, index: usize) ziggui.View {
-        const style = checkbox_styles[index];
-        var pair: [2]ziggui.View = undefined;
-        for (&pair, 0..) |*checkbox, column| {
-            checkbox.* = ziggui.Toggle(style.labels[column], self.checkboxes[2 * index + column].binding());
-            if (style.tint) |tint| checkbox.* = checkbox.foregroundStyle(tint);
-        }
-        return Self.row(style.title, ziggui.HStack(.{ pair[0], pair[1] }).spacing(14).toggleStyle(.checkbox).checkboxStyle(style.style));
     }
 
     /// The Slider card: a slider and the progress bar it drives, then a
@@ -944,6 +943,41 @@ pub const Showcase = struct {
         return gallery.Card.view(theme, "TabView", "ziggui.TabView", ziggui.TabView(self.tab.binding(), &tabs).frameMaxWidth().frameHeight(170));
     }
 
+    /// The TabBar card: a browser's tabs, each closable, and + for another (up to eight).
+    ///
+    /// - `self`: the showcase.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    pub fn tabBarCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        const items = ziggui.BuildScope.shared().allocator().alloc(ziggui.TabBarItem, self.browser_tabs) catch @panic("oom");
+        for (items, self.browser_order[0..self.browser_tabs], 0..) |*item, title, index| item.* = .{ .title = browser_titles[title], .icon = .globe, .on_close = ziggui.Callback.tagged(Self, self, Self.closeBrowserTab, index) };
+        const bar = ziggui.TabBar(self.browser_tab.binding(), items, if (self.browser_tabs < browser_titles.len) ziggui.Callback.init(Self, self, Self.openBrowserTab) else null, null);
+        return gallery.Card.view(theme, "TabBar", "ziggui.TabBar · ziggui.TabBarItem", bar.frameMaxWidth());
+    }
+
+    /// Closes one of the TabBar card's tabs, keeping one at least; + opens it again first.
+    ///
+    /// - `self`: the showcase.
+    /// - `index`: the tab's place in the bar.
+    fn closeBrowserTab(self: *Self, index: usize) void {
+        if (self.browser_tabs <= 1 or index >= self.browser_tabs) return;
+        const closed = self.browser_order[index];
+        @memmove(self.browser_order[index .. self.browser_tabs - 1], self.browser_order[index + 1 .. self.browser_tabs]);
+        self.browser_tabs -= 1;
+        self.browser_order[self.browser_tabs] = closed;
+        const selected: usize = @intCast(@max(self.browser_tab.get(), 0));
+        if (index < selected or selected >= self.browser_tabs) self.browser_tab.set(@intCast(selected -| 1));
+    }
+
+    /// Opens another of the TabBar card's tabs and selects it.
+    ///
+    /// - `self`: the showcase.
+    fn openBrowserTab(self: *Self) void {
+        if (self.browser_tabs >= browser_titles.len) return;
+        self.browser_tabs += 1;
+        self.browser_tab.set(@intCast(self.browser_tabs - 1));
+    }
+
     /// The Scroll indicators card: one column per visibility.
     ///
     /// - `self`: the showcase.
@@ -1083,100 +1117,6 @@ pub const Showcase = struct {
             if (filter == field) return true;
         }
         return false;
-    }
-
-    /// Chooses the filtered table's rows again once a filter field changed.
-    /// A typed key has the gallery invalidate the table first, between frames
-    /// (`Gallery.tableKeyDown`), so a ⇧-range is kept by IDs; this call, during
-    /// the build, is the fallback for a change no key made (a paste from the
-    /// field's menu), which drops a range it can no longer read.
-    ///
-    /// - `self`: the showcase.
-    fn filterPeople(self: *Self) void {
-        var changed = false;
-        for (&self.people_filters, &self.people_revisions) |*field, *revision| {
-            if (field.revision == revision.*) continue;
-            revision.* = field.revision;
-            changed = true;
-        }
-        if (!changed) return;
-        self.people_table.invalidate();
-        self.people_shown_count = 0;
-        for (people_rows, 0..) |person, index| {
-            if (!self.keepsPerson(person)) continue;
-            self.people_shown[self.people_shown_count] = index;
-            self.people_shown_count += 1;
-        }
-    }
-
-    /// Whether every filled filter field is found in its column's cell, case aside.
-    ///
-    /// - `self`: the showcase.
-    /// - `person`: the row's cells.
-    /// - Returns: true to keep the row.
-    fn keepsPerson(self: *const Self, person: []const []const u8) bool {
-        for (&self.people_filters, person) |*field, cell| {
-            const wanted = field.text();
-            if (wanted.len > 0 and std.ascii.findIgnoreCase(cell, wanted) == null) return false;
-        }
-        return true;
-    }
-
-    /// A cell of the filtered table.
-    ///
-    /// - `self`: the showcase.
-    /// - `position`: the row's position among the rows kept.
-    /// - `column`: the column.
-    /// - Returns: the cell.
-    fn personCell(self: *const Self, position: usize, column: usize) ziggui.View {
-        return ziggui.Text(people_rows[self.people_shown[position]][column]).truncated();
-    }
-
-    /// A row's ID in the filtered table: its person's place in `people_rows`,
-    /// so a selection keeps its people through a change of filter.
-    ///
-    /// - `self`: the showcase.
-    /// - `position`: the row's position among the rows kept.
-    /// - Returns: the ID.
-    fn personId(self: *const Self, position: usize) u64 {
-        return self.people_shown[position];
-    }
-
-    /// The filter field under a column's title.
-    ///
-    /// - `self`: the showcase.
-    /// - `column`: the column.
-    /// - Returns: the field.
-    fn personFilter(self: *const Self, column: usize) ziggui.View {
-        // The field's state is the showcase's; the table only reads the showcase.
-        return ziggui.TextField("Filter", @constCast(&self.people_filters[column]));
-    }
-
-    /// A cell of the highlighted table.
-    ///
-    /// - `self`: the showcase.
-    /// - `position`: the row.
-    /// - `column`: the column.
-    /// - Returns: the cell.
-    fn plainCell(self: *const Self, position: usize, column: usize) ziggui.View {
-        _ = self;
-        return ziggui.Text(plain_rows[position][column]).truncated();
-    }
-
-    /// Whether a row of the highlighted table is the current match.
-    ///
-    /// - `self`: the showcase.
-    /// - `position`: the row.
-    /// - Returns: true for the match.
-    fn isMatch(self: *const Self, position: usize) bool {
-        return position == self.match_row;
-    }
-
-    /// Steps the highlighted table's match to the next row, the first after the last.
-    ///
-    /// - `self`: the showcase.
-    fn nextMatch(self: *Self) void {
-        self.match_row = (self.match_row + 1) % plain_rows.len;
     }
 
     /// The fitted table card: rows of text read through a `TableRows`, the
@@ -1517,6 +1457,117 @@ pub const Showcase = struct {
     pub fn confirmQuit(self: *Self) void {
         self.show_quit.set(false);
         self.platform.quit();
+    }
+
+    /// One of the Toggles card's checkbox rows: the style's title, then its
+    /// off and on checkboxes, given the style's tint if it has one and its
+    /// labels.
+    ///
+    /// - `self`: the showcase.
+    /// - `index`: the row, an index into `checkbox_styles`.
+    /// - Returns: the row.
+    fn checkboxRow(self: *Self, index: usize) ziggui.View {
+        const style = checkbox_styles[index];
+        var pair: [2]ziggui.View = undefined;
+        for (&pair, 0..) |*checkbox, column| {
+            checkbox.* = ziggui.Toggle(style.labels[column], self.checkboxes[2 * index + column].binding());
+            if (style.tint) |tint| checkbox.* = checkbox.foregroundStyle(tint);
+        }
+        return Self.row(style.title, ziggui.HStack(.{ pair[0], pair[1] }).spacing(14).toggleStyle(.checkbox).checkboxStyle(style.style));
+    }
+
+    /// Chooses the filtered table's rows again once a filter field changed.
+    /// A typed key has the gallery invalidate the table first, between frames
+    /// (`Gallery.tableKeyDown`), so a ⇧-range is kept by IDs; this call, during
+    /// the build, is the fallback for a change no key made (a paste from the
+    /// field's menu), which drops a range it can no longer read.
+    ///
+    /// - `self`: the showcase.
+    fn filterPeople(self: *Self) void {
+        var changed = false;
+        for (&self.people_filters, &self.people_revisions) |*field, *revision| {
+            if (field.revision == revision.*) continue;
+            revision.* = field.revision;
+            changed = true;
+        }
+        if (!changed) return;
+        self.people_table.invalidate();
+        self.people_shown_count = 0;
+        for (people_rows, 0..) |person, index| {
+            if (!self.keepsPerson(person)) continue;
+            self.people_shown[self.people_shown_count] = index;
+            self.people_shown_count += 1;
+        }
+    }
+
+    /// Whether every filled filter field is found in its column's cell, case aside.
+    ///
+    /// - `self`: the showcase.
+    /// - `person`: the row's cells.
+    /// - Returns: true to keep the row.
+    fn keepsPerson(self: *const Self, person: []const []const u8) bool {
+        for (&self.people_filters, person) |*field, cell| {
+            const wanted = field.text();
+            if (wanted.len > 0 and std.ascii.findIgnoreCase(cell, wanted) == null) return false;
+        }
+        return true;
+    }
+
+    /// A cell of the filtered table.
+    ///
+    /// - `self`: the showcase.
+    /// - `position`: the row's position among the rows kept.
+    /// - `column`: the column.
+    /// - Returns: the cell.
+    fn personCell(self: *const Self, position: usize, column: usize) ziggui.View {
+        return ziggui.Text(people_rows[self.people_shown[position]][column]).truncated();
+    }
+
+    /// A row's ID in the filtered table: its person's place in `people_rows`,
+    /// so a selection keeps its people through a change of filter.
+    ///
+    /// - `self`: the showcase.
+    /// - `position`: the row's position among the rows kept.
+    /// - Returns: the ID.
+    fn personId(self: *const Self, position: usize) u64 {
+        return self.people_shown[position];
+    }
+
+    /// The filter field under a column's title.
+    ///
+    /// - `self`: the showcase.
+    /// - `column`: the column.
+    /// - Returns: the field.
+    fn personFilter(self: *const Self, column: usize) ziggui.View {
+        // The field's state is the showcase's; the table only reads the showcase.
+        return ziggui.TextField("Filter", @constCast(&self.people_filters[column]));
+    }
+
+    /// A cell of the highlighted table.
+    ///
+    /// - `self`: the showcase.
+    /// - `position`: the row.
+    /// - `column`: the column.
+    /// - Returns: the cell.
+    fn plainCell(self: *const Self, position: usize, column: usize) ziggui.View {
+        _ = self;
+        return ziggui.Text(plain_rows[position][column]).truncated();
+    }
+
+    /// Whether a row of the highlighted table is the current match.
+    ///
+    /// - `self`: the showcase.
+    /// - `position`: the row.
+    /// - Returns: true for the match.
+    fn isMatch(self: *const Self, position: usize) bool {
+        return position == self.match_row;
+    }
+
+    /// Steps the highlighted table's match to the next row, the first after the last.
+    ///
+    /// - `self`: the showcase.
+    fn nextMatch(self: *Self) void {
+        self.match_row = (self.match_row + 1) % plain_rows.len;
     }
 
     /// The `onHover` box's handler: records whether the pointer is inside.

@@ -11,9 +11,13 @@ const views = @import("views");
 /// COM's `HRESULT`: negative is a failure.
 pub const HRESULT = i32;
 
+/// `CoInitializeEx`.
 extern "ole32" fn CoInitializeEx(reserved: ?*anyopaque, flags: u32) callconv(.winapi) HRESULT;
+/// `CoCreateInstance`.
 extern "ole32" fn CoCreateInstance(class: *const std.os.windows.GUID, outer: ?*anyopaque, context: u32, interface: *const std.os.windows.GUID, object: *?*anyopaque) callconv(.winapi) HRESULT;
+/// `CoTaskMemFree`.
 extern "ole32" fn CoTaskMemFree(memory: ?*anyopaque) callconv(.winapi) void;
+/// `PropVariantClear`.
 extern "ole32" fn PropVariantClear(value: *PROPVARIANT) callconv(.winapi) HRESULT;
 
 /// COM's `PROPVARIANT`, as far as a string or GUID value reads it.
@@ -172,6 +176,30 @@ pub const Com = struct {
         };
     }
 
+    /// Converts a NUL-terminated UTF-16 string to UTF-8.
+    ///
+    /// - `allocator`: owns the result.
+    /// - `text`: the UTF-16 text, or null for an empty one.
+    /// - Returns: the UTF-8 copy (unpaired surrogates replaced); propagates allocation failure.
+    pub fn narrow(allocator: std.mem.Allocator, text: ?[*:0]const u16) std.mem.Allocator.Error![]u8 {
+        const units = std.mem.span(text orelse return allocator.alloc(u8, 0));
+        return std.unicode.utf16LeToUtf8Alloc(allocator, units) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                var buffer: std.ArrayList(u8) = .empty;
+                errdefer buffer.deinit(allocator);
+                var iterator = std.unicode.Wtf16LeIterator.init(units);
+                while (iterator.nextCodepoint()) |codepoint| {
+                    const scalar: u21 = if (codepoint >= 0xD800 and codepoint <= 0xDFFF) 0xFFFD else codepoint;
+                    var encoded: [4]u8 = undefined;
+                    const length = std.unicode.utf8Encode(scalar, &encoded) catch @panic("a scalar value with its surrogates replaced always encodes");
+                    try buffer.appendSlice(allocator, encoded[0..length]);
+                }
+                return buffer.toOwnedSlice(allocator);
+            },
+        };
+    }
+
     /// Converts UTF-8 that does not all decode to UTF-16, stepping over it as
     /// every UTF-8 step in ziggui does (`TextLines.nextCodepointEnd`): a
     /// sequence that decodes is kept, a byte that does not is U+FFFD.
@@ -198,30 +226,6 @@ pub const Com = struct {
             index = end;
         }
         return units.toOwnedSliceSentinel(allocator, 0);
-    }
-
-    /// Converts a NUL-terminated UTF-16 string to UTF-8.
-    ///
-    /// - `allocator`: owns the result.
-    /// - `text`: the UTF-16 text, or null for an empty one.
-    /// - Returns: the UTF-8 copy (unpaired surrogates replaced); propagates allocation failure.
-    pub fn narrow(allocator: std.mem.Allocator, text: ?[*:0]const u16) std.mem.Allocator.Error![]u8 {
-        const units = std.mem.span(text orelse return allocator.alloc(u8, 0));
-        return std.unicode.utf16LeToUtf8Alloc(allocator, units) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => {
-                var buffer: std.ArrayList(u8) = .empty;
-                errdefer buffer.deinit(allocator);
-                var iterator = std.unicode.Wtf16LeIterator.init(units);
-                while (iterator.nextCodepoint()) |codepoint| {
-                    const scalar: u21 = if (codepoint >= 0xD800 and codepoint <= 0xDFFF) 0xFFFD else codepoint;
-                    var encoded: [4]u8 = undefined;
-                    const length = std.unicode.utf8Encode(scalar, &encoded) catch @panic("a scalar value with its surrogates replaced always encodes");
-                    try buffer.appendSlice(allocator, encoded[0..length]);
-                }
-                return buffer.toOwnedSlice(allocator);
-            },
-        };
     }
 };
 

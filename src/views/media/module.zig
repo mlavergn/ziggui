@@ -51,6 +51,14 @@ pub const WebPageState = @import("web_page.zig").WebPageState;
 pub const WebPageMessage = @import("web_page.zig").WebPageMessage;
 /// What `WebPage.onMessage` calls with each message.
 pub const WebPageMessageCallback = @import("web_page.zig").WebPageMessageCallback;
+/// What `WebPage.onOpenRequest` calls with an address the page asked to open in a new window.
+pub const WebPageOpenCallback = @import("web_page_open_callback.zig").WebPageOpenCallback;
+/// Where a page's download stands.
+pub const WebPageDownloadState = @import("web_page_download_state.zig").WebPageDownloadState;
+/// One report on a page's download.
+pub const WebPageDownload = @import("web_page_download.zig").WebPageDownload;
+/// What `WebPage.onDownload` calls with each report.
+pub const WebPageDownloadCallback = @import("web_page_download_callback.zig").WebPageDownloadCallback;
 /// A web page modeled on SwiftUI's `WebPage` (`load`, navigation, bridges, `onChange`).
 pub const WebPage = @import("web_page.zig").WebPage;
 /// A platform web view's operations, installed by the SDL runtime.
@@ -129,6 +137,10 @@ test {
     _ = @import("audio_player_controls.zig");
     _ = @import("audio_player_controls_state.zig");
     _ = @import("web_page.zig");
+    _ = @import("web_page_open_callback.zig");
+    _ = @import("web_page_download_state.zig");
+    _ = @import("web_page_download.zig");
+    _ = @import("web_page_download_callback.zig");
     _ = @import("web_page_backend.zig");
     _ = @import("web_view.zig");
 }

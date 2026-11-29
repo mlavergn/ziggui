@@ -19,7 +19,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_renderer);
-const mod = @import("../module.zig");
+const mod = @import("module.zig");
 const renderer = @import("renderer");
 const scenes = @import("scenes");
 const sdl_c = @import("sdl_c");
@@ -141,7 +141,7 @@ const modifier_suffix =
 /// function: the function it is the body of.
 const surface_prefix =
     \\
-    \\static void scene_surface_modifier(float3 world, float3 eye, float4 custom, thread float3 &normal, thread float2 &uv, thread float4 &tint, constant float4 *values, SceneModifierTextures textures, SceneModifierSamplers samplers) {
+    \\static void scene_surface_modifier(thread float3 &world, float3 eye, float4 custom, thread float3 &normal, thread float2 &uv, thread float4 &tint, thread float &direct, constant float4 *values, SceneModifierTextures textures, SceneModifierSamplers samplers) {
     \\
 ;
 /// What follows a surface body: the lit fragment function that runs it,
@@ -150,9 +150,10 @@ const surface_suffix =
     \\
     \\}
     \\
-    \\static SceneVaryings scene_surface_modified(SceneVaryings in, constant SceneLights &lights, constant SceneModifierValues &modifier, SceneModifierTextures textures, SceneModifierSamplers samplers) {
+    \\static SceneVaryings scene_surface_modified(SceneVaryings in, constant SceneLights &lights, constant SceneModifierValues &modifier, SceneModifierTextures textures, SceneModifierSamplers samplers, thread float &direct) {
     \\    SceneVaryings modified = in;
-    \\    scene_surface_modifier(in.world, lights.eye.xyz, in.custom, modified.normal, modified.uv, modified.tint, modifier.values, textures, samplers);
+    \\    direct = 1.0;
+    \\    scene_surface_modifier(modified.world, lights.eye.xyz, in.custom, modified.normal, modified.uv, modified.tint, direct, modifier.values, textures, samplers);
     \\    return modified;
     \\}
     \\
@@ -174,7 +175,9 @@ const surface_suffix =
     \\                                        SceneModifierSamplers samplers [[sampler(5)]]) {
     \\    MappedLighting lighting = { shadow_map0, shadow_sampler0, shadow_map1, shadow_sampler1,
     \\                                shadow_map2, shadow_sampler2, shadow_map3, shadow_sampler3 };
-    \\    return shade(scene_surface_modified(in, lights, modifier, textures, samplers), lights, surface, base_texture, base_sampler, lighting);
+    \\    float direct;
+    \\    const SceneVaryings modified = scene_surface_modified(in, lights, modifier, textures, samplers, direct);
+    \\    return shade(modified, lights, surface, base_texture, base_sampler, lighting, direct);
     \\}
     \\
 ;
@@ -199,8 +202,11 @@ const surface_traced_suffix =
     \\                                               texture2d<float> cookie [[texture(16)]],
     \\                                               texture2d<float> environment [[texture(17)]],
     \\                                               array<texture2d<float>, 4> overlays [[texture(18)]]) {
-    \\    TracedLighting lighting = { shapes, instances, triangles, &tracing, textures, cookie, environment, overlays };
-    \\    return shade(scene_surface_modified(in, lights, modifier, modifier_textures, modifier_samplers), lights, surface, base_texture, base_sampler, lighting);
+    \\    // Its rays leave from the surface as drawn, wherever the surface body moved the point shaded.
+    \\    TracedLighting lighting = { shapes, instances, triangles, &tracing, textures, cookie, environment, overlays, in.world, drawn_normal(in, lights) };
+    \\    float direct;
+    \\    const SceneVaryings modified = scene_surface_modified(in, lights, modifier, modifier_textures, modifier_samplers, direct);
+    \\    return shade(modified, lights, surface, base_texture, base_sampler, lighting, direct);
     \\}
     \\
 ;
@@ -241,6 +247,8 @@ const TextureEntry = struct {
     key: u64,
     /// `SceneTexture.source`: its pixels, whatever their generation.
     source: u64 = 0,
+    /// The generation its pixels are: a dirty region refreshes it only from the one before.
+    generation: u64 = 0,
     /// The texture.
     texture: *sdl_c.SDL_GPUTexture,
     /// The frame it last drew in.
@@ -251,8 +259,11 @@ const TextureEntry = struct {
 const VertexUniforms = extern struct {
     const Self = @This();
 
+    /// The shape's placement in the scene.
     model: scenes.Mat4,
+    /// What turns its normals into the scene's space.
     normal_matrix: scenes.Mat4,
+    /// The camera's view and projection.
     view_projection: scenes.Mat4,
 };
 
@@ -260,7 +271,9 @@ const VertexUniforms = extern struct {
 const ShadowUniforms = extern struct {
     const Self = @This();
 
+    /// The shape's placement in the scene.
     model: scenes.Mat4,
+    /// The light's projection into its shadow map.
     light: scenes.Mat4,
 };
 
@@ -269,15 +282,23 @@ const ShadowUniforms = extern struct {
 const LightUniforms = extern struct {
     const Self = @This();
 
+    /// The camera's position; w how many directional lights.
     eye: [4]f32,
+    /// The ambient light, linear; w how many point lights.
     ambient: [4]f32,
+    /// Each directional light's direction; w its shadow's index, −1 for none.
     directional_direction: [scenes.SceneFrame.max_directional_lights][4]f32,
+    /// Each one's color times its intensity; w its soft shadow's spread.
     directional_color: [scenes.SceneFrame.max_directional_lights][4]f32,
+    /// Each point light's position; w its range.
     point_position: [scenes.SceneFrame.max_point_lights][4]f32,
+    /// Each one's color times its intensity; w its source's radius, −1 casting no shadow.
     point_color: [scenes.SceneFrame.max_point_lights][4]f32,
+    /// Each shadow map's projection from the scene's space.
     shadow: [scenes.SceneFrame.max_directional_lights]scenes.Mat4,
+    /// One over the shadow map's side, the depth bias, and whether to encode sRGB.
     shadow_parameters: [4]f32,
-    /// The exposure, and the tone curve (0 none, 1 filmic); z, w unused.
+    /// The exposure, the tone curve (0 none, 1 filmic), and the saturation; w unused.
     tone: [4]f32,
     /// Each point light's shadow range and soft rays (traced scenes); z, w unused.
     point_shadow: [scenes.SceneFrame.max_point_lights][4]f32,
@@ -287,7 +308,9 @@ const LightUniforms = extern struct {
 const SurfaceUniforms = extern struct {
     const Self = @This();
 
+    /// The surface's color, linear, and its alpha.
     base_color: [4]f32,
+    /// Its specular, shininess, whether it receives shadows, and its reflectivity when traced.
     surface: [4]f32,
     /// x the emission (`SceneMaterial.emissionShare`), y its strength; z, w unused.
     emission: [4]f32,
@@ -400,6 +423,13 @@ pub const SceneRenderer = struct {
     frame_counter: u64 = 0,
     /// The frame a scene last drew in.
     drawn_in: u64 = 0,
+    /// The upload buffer small uploads share (`transferFor`), cycled as the GPU
+    /// still reads it; null until the first.
+    staging: ?*sdl_c.SDL_GPUTransferBuffer = null,
+
+    /// The most bytes an upload stages through the shared buffer; larger
+    /// ones (a sky, a whole map) get their own, freed after.
+    const staging_limit: u32 = 4 * 1024 * 1024;
 
     /// Makes the pipelines and samplers.
     ///
@@ -410,94 +440,7 @@ pub const SceneRenderer = struct {
     /// - Returns: the renderer, or null when the device cannot make them (logged).
     pub fn init(allocator: std.mem.Allocator, device: *sdl_c.SDL_GPUDevice, target_format: sdl_c.SDL_GPUTextureFormat, shaders: SceneShaders) ?Self {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
-        const depth_usage = sdl_c.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
-        const depth_format = Self.firstSupported(device, &.{ sdl_c.SDL_GPU_TEXTUREFORMAT_D32_FLOAT, sdl_c.SDL_GPU_TEXTUREFORMAT_D24_UNORM, sdl_c.SDL_GPU_TEXTUREFORMAT_D16_UNORM }, depth_usage) orelse {
-            log.warn("no depth format for 3D scenes", .{});
-            return null;
-        };
-        const shadow_format = Self.firstSupported(device, &.{ sdl_c.SDL_GPU_TEXTUREFORMAT_D32_FLOAT, sdl_c.SDL_GPU_TEXTUREFORMAT_D16_UNORM }, depth_usage | sdl_c.SDL_GPU_TEXTUREUSAGE_SAMPLER) orelse {
-            log.warn("no sampled depth format for shadow maps", .{});
-            return null;
-        };
-
-        var color_target = sdl_c.SDL_GPUColorTargetDescription{ .format = target_format, .blend_state = .{} };
-        var create_info = Self.litPipelineInfo(shaders.lit_vertex, shaders.lit_fragment, &color_target, depth_format);
-        const lit_pipeline = sdl_c.SDL_CreateGPUGraphicsPipeline(device, &create_info) orelse {
-            log.warn("no lit pipeline for 3D scenes [{s}]", .{sdl_c.SDL_GetError()});
-            return null;
-        };
-        errdefer sdl_c.SDL_ReleaseGPUGraphicsPipeline(device, lit_pipeline);
-        const lit_info = create_info;
-
-        color_target.blend_state = over_blend;
-        create_info.depth_stencil_state.enable_depth_write = false;
-        const blended_pipeline = sdl_c.SDL_CreateGPUGraphicsPipeline(device, &create_info) orelse {
-            log.warn("no blended pipeline for 3D scenes [{s}]", .{sdl_c.SDL_GetError()});
-            return null;
-        };
-        errdefer sdl_c.SDL_ReleaseGPUGraphicsPipeline(device, blended_pipeline);
-
-        create_info.vertex_shader = shaders.shadow_vertex;
-        create_info.fragment_shader = shaders.shadow_fragment;
-        create_info.depth_stencil_state.enable_depth_write = true;
-        create_info.rasterizer_state.enable_depth_bias = true;
-        create_info.rasterizer_state.depth_bias_slope_factor = 1.0;
-        create_info.target_info = .{ .num_color_targets = 0, .depth_stencil_format = shadow_format, .has_depth_stencil_target = true };
-        const shadow_pipeline = sdl_c.SDL_CreateGPUGraphicsPipeline(device, &create_info) orelse {
-            log.warn("no shadow pipeline for 3D scenes [{s}]", .{sdl_c.SDL_GetError()});
-            return null;
-        };
-        errdefer sdl_c.SDL_ReleaseGPUGraphicsPipeline(device, shadow_pipeline);
-
-        const base_sampler = sdl_c.SDL_CreateGPUSampler(device, &.{
-            .min_filter = sdl_c.SDL_GPU_FILTER_LINEAR,
-            .mag_filter = sdl_c.SDL_GPU_FILTER_LINEAR,
-            .mipmap_mode = sdl_c.SDL_GPU_SAMPLERMIPMAPMODE_LINEAR,
-            .address_mode_u = sdl_c.SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
-            .address_mode_v = sdl_c.SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
-            .address_mode_w = sdl_c.SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
-            .max_lod = 1000,
-        }) orelse return null;
-        errdefer sdl_c.SDL_ReleaseGPUSampler(device, base_sampler);
-        const shadow_sampler = sdl_c.SDL_CreateGPUSampler(device, &.{
-            .min_filter = sdl_c.SDL_GPU_FILTER_NEAREST,
-            .mag_filter = sdl_c.SDL_GPU_FILTER_NEAREST,
-            .mipmap_mode = sdl_c.SDL_GPU_SAMPLERMIPMAPMODE_NEAREST,
-            .address_mode_u = sdl_c.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
-            .address_mode_v = sdl_c.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
-            .address_mode_w = sdl_c.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
-        }) orelse return null;
-
-        var traced_pipelines: ?TracedPipelines = null;
-        var ray_tracer: ?mod.SceneRayTracer = null;
-        if (shaders.traced_fragment) |traced_fragment| {
-            traced_pipelines = Self.makeTracedPipelines(device, lit_info, target_format, traced_fragment);
-            if (traced_pipelines != null) ray_tracer = mod.SceneRayTracer.init(allocator, device);
-            if (ray_tracer == null) if (traced_pipelines) |pipelines| {
-                log.warn("scenes draw rasterized: no ray tracer", .{});
-                Self.releaseTracedPipelines(device, pipelines);
-                traced_pipelines = null;
-            };
-        }
-
-        const self = Self{
-            .allocator = allocator,
-            .device = device,
-            .lit_pipeline = lit_pipeline,
-            .blended_pipeline = blended_pipeline,
-            .shadow_pipeline = shadow_pipeline,
-            .base_sampler = base_sampler,
-            .shadow_sampler = shadow_sampler,
-            .depth_format = depth_format,
-            .shadow_format = shadow_format,
-            .encode_srgb = target_format != sdl_c.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB and target_format != sdl_c.SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB,
-            .traced_pipelines = traced_pipelines,
-            .ray_tracer = ray_tracer,
-            .target_format = target_format,
-            .msl = shaders.msl,
-            .traced_msl = shaders.traced_msl,
-        };
-        return self;
+        return Self.make(allocator, device, target_format, shaders) catch null;
     }
 
     /// Releases the pipelines, samplers, textures and buffers.
@@ -505,6 +448,7 @@ pub const SceneRenderer = struct {
     /// - `self`: the renderer.
     pub fn deinit(self: *Self) void {
         const device = self.device;
+        if (self.staging) |buffer| sdl_c.SDL_ReleaseGPUTransferBuffer(device, buffer);
         if (self.ray_tracer) |*ray_tracer| ray_tracer.deinit();
         if (self.traced_pipelines) |pipelines| Self.releaseTracedPipelines(device, pipelines);
         for (self.modified.items) |entry| {
@@ -677,12 +621,115 @@ pub const SceneRenderer = struct {
             const surface = SurfaceUniforms{
                 .base_color = .{ base.x, base.y, base.z, std.math.clamp(shape.material.base_color.a, 0, 1) },
                 .surface = .{ @max(shape.material.specular, 0), shape.material.shininess, if (shape.receives_shadows) 1 else 0, if (traced) Self.reflectivityOf(shape.material) else 0 },
-                .emission = .{ shape.material.emissionShare(), Self.strengthOf(shape.material), 0, 0 },
+                .emission = .{ shape.material.emissionShare(), shape.material.emissionStrength(), 0, 0 },
             };
             sdl_c.SDL_PushGPUFragmentUniformData(command_buffer, 1, &surface, @sizeOf(SurfaceUniforms));
             sdl_c.SDL_DrawGPUIndexedPrimitives(pass, entry.index_count, 1, 0, 0, 0);
         }
         return true;
+    }
+
+    /// Makes the pipelines and samplers, releasing what it made when one fails.
+    ///
+    /// - `allocator`: owns the caches.
+    /// - `device`: the GPU device.
+    /// - `target_format`: the format of the texture scenes are drawn into.
+    /// - `shaders`: the shaders, which the caller releases afterwards.
+    /// - Returns: the renderer; `error.Unsupported` when the device cannot make them (logged).
+    fn make(allocator: std.mem.Allocator, device: *sdl_c.SDL_GPUDevice, target_format: sdl_c.SDL_GPUTextureFormat, shaders: SceneShaders) error{Unsupported}!Self {
+        const depth_format = Self.firstSupported(device, &.{ sdl_c.SDL_GPU_TEXTUREFORMAT_D32_FLOAT, sdl_c.SDL_GPU_TEXTUREFORMAT_D24_UNORM, sdl_c.SDL_GPU_TEXTUREFORMAT_D16_UNORM }, sdl_c.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET) orelse {
+            log.warn("no depth format for 3D scenes", .{});
+            return error.Unsupported;
+        };
+        const shadow_format = Self.firstSupported(device, &.{ sdl_c.SDL_GPU_TEXTUREFORMAT_D32_FLOAT, sdl_c.SDL_GPU_TEXTUREFORMAT_D16_UNORM }, sdl_c.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | sdl_c.SDL_GPU_TEXTUREUSAGE_SAMPLER) orelse {
+            log.warn("no sampled depth format for shadow maps", .{});
+            return error.Unsupported;
+        };
+
+        var color_target = sdl_c.SDL_GPUColorTargetDescription{ .format = target_format, .blend_state = .{} };
+        var create_info = Self.litPipelineInfo(shaders.lit_vertex, shaders.lit_fragment, &color_target, depth_format);
+        const lit_pipeline = sdl_c.SDL_CreateGPUGraphicsPipeline(device, &create_info) orelse {
+            log.warn("no lit pipeline for 3D scenes [{s}]", .{sdl_c.SDL_GetError()});
+            return error.Unsupported;
+        };
+        errdefer sdl_c.SDL_ReleaseGPUGraphicsPipeline(device, lit_pipeline);
+        const lit_info = create_info;
+
+        color_target.blend_state = over_blend;
+        create_info.depth_stencil_state.enable_depth_write = false;
+        const blended_pipeline = sdl_c.SDL_CreateGPUGraphicsPipeline(device, &create_info) orelse {
+            log.warn("no blended pipeline for 3D scenes [{s}]", .{sdl_c.SDL_GetError()});
+            return error.Unsupported;
+        };
+        errdefer sdl_c.SDL_ReleaseGPUGraphicsPipeline(device, blended_pipeline);
+
+        create_info.vertex_shader = shaders.shadow_vertex;
+        create_info.fragment_shader = shaders.shadow_fragment;
+        create_info.depth_stencil_state.enable_depth_write = true;
+        create_info.rasterizer_state.enable_depth_bias = true;
+        create_info.rasterizer_state.depth_bias_slope_factor = 1.0;
+        create_info.target_info = .{ .num_color_targets = 0, .depth_stencil_format = shadow_format, .has_depth_stencil_target = true };
+        const shadow_pipeline = sdl_c.SDL_CreateGPUGraphicsPipeline(device, &create_info) orelse {
+            log.warn("no shadow pipeline for 3D scenes [{s}]", .{sdl_c.SDL_GetError()});
+            return error.Unsupported;
+        };
+        errdefer sdl_c.SDL_ReleaseGPUGraphicsPipeline(device, shadow_pipeline);
+
+        const base_sampler = sdl_c.SDL_CreateGPUSampler(device, &.{
+            .min_filter = sdl_c.SDL_GPU_FILTER_LINEAR,
+            .mag_filter = sdl_c.SDL_GPU_FILTER_LINEAR,
+            .mipmap_mode = sdl_c.SDL_GPU_SAMPLERMIPMAPMODE_LINEAR,
+            .address_mode_u = sdl_c.SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
+            .address_mode_v = sdl_c.SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
+            .address_mode_w = sdl_c.SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
+            .max_lod = 1000,
+        }) orelse {
+            log.warn("no texture sampler for 3D scenes [{s}]", .{sdl_c.SDL_GetError()});
+            return error.Unsupported;
+        };
+        errdefer sdl_c.SDL_ReleaseGPUSampler(device, base_sampler);
+        const shadow_sampler = sdl_c.SDL_CreateGPUSampler(device, &.{
+            .min_filter = sdl_c.SDL_GPU_FILTER_NEAREST,
+            .mag_filter = sdl_c.SDL_GPU_FILTER_NEAREST,
+            .mipmap_mode = sdl_c.SDL_GPU_SAMPLERMIPMAPMODE_NEAREST,
+            .address_mode_u = sdl_c.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
+            .address_mode_v = sdl_c.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
+            .address_mode_w = sdl_c.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
+        }) orelse {
+            log.warn("no shadow map sampler for 3D scenes [{s}]", .{sdl_c.SDL_GetError()});
+            return error.Unsupported;
+        };
+
+        var traced_pipelines: ?TracedPipelines = null;
+        var ray_tracer: ?mod.SceneRayTracer = null;
+        if (shaders.traced_fragment) |traced_fragment| {
+            traced_pipelines = Self.makeTracedPipelines(device, lit_info, target_format, traced_fragment);
+            if (traced_pipelines != null) ray_tracer = mod.SceneRayTracer.init(allocator, device);
+            if (ray_tracer == null) if (traced_pipelines) |pipelines| {
+                log.warn("scenes draw rasterized: no ray tracer", .{});
+                Self.releaseTracedPipelines(device, pipelines);
+                traced_pipelines = null;
+            };
+        }
+
+        const self = Self{
+            .allocator = allocator,
+            .device = device,
+            .lit_pipeline = lit_pipeline,
+            .blended_pipeline = blended_pipeline,
+            .shadow_pipeline = shadow_pipeline,
+            .base_sampler = base_sampler,
+            .shadow_sampler = shadow_sampler,
+            .depth_format = depth_format,
+            .shadow_format = shadow_format,
+            .encode_srgb = target_format != sdl_c.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB and target_format != sdl_c.SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB,
+            .traced_pipelines = traced_pipelines,
+            .ray_tracer = ray_tracer,
+            .target_format = target_format,
+            .msl = shaders.msl,
+            .traced_msl = shaders.traced_msl,
+        };
+        return self;
     }
 
     /// A lit pipeline's create info: scene vertices, no face culled, depth
@@ -964,15 +1011,6 @@ pub const SceneRenderer = struct {
         return true;
     }
 
-    /// How strongly a surface gives off its own color: its emission strength
-    /// (`factorOf`).
-    ///
-    /// - `material`: the surface.
-    /// - Returns: the strength.
-    fn strengthOf(material: scenes.SceneMaterial) f32 {
-        return Self.factorOf(material.emission_strength);
-    }
-
     /// A light's multiplier as the shaders take it: 1 for one that is not a
     /// finite number above 0 (an emission's or an environment's strength).
     ///
@@ -1084,10 +1122,11 @@ pub const SceneRenderer = struct {
         }
         for (frame.point_lights, 0..) |light, index| {
             lights.point_position[index] = .{ light.position.x, light.position.y, light.position.z, light.range };
-            lights.point_color[index] = .{ light.color.x, light.color.y, light.color.z, 0 };
+            // −1: no shadow (a traced frame sets the source's radius for one that casts).
+            lights.point_color[index] = .{ light.color.x, light.color.y, light.color.z, -1 };
         }
         lights.shadow_parameters = .{ 1.0 / @as(f32, shadow_map_side), shadow_bias, if (self.encode_srgb) 1 else 0, 0 };
-        lights.tone = .{ frame.exposure, if (frame.tone_mapping == .filmic) 1 else 0, 0, 0 };
+        lights.tone = .{ frame.exposure, if (frame.tone_mapping == .filmic) 1 else 0, frame.saturation, 0 };
         return lights;
     }
 
@@ -1342,8 +1381,18 @@ pub const SceneRenderer = struct {
         const source = texture.source();
         for (self.textures.items) |*entry| {
             if (entry.source != source or entry.used_in == self.frame_counter) continue;
+            // A region alone only onto the generation just before, so no change a skipped frame held is lost.
+            if (texture.dirty) |region| if (region.fits(image.width, image.height) and entry.generation +% 1 == texture.generation) {
+                // Only the part that changed, into the same memory (cycling would lose the rest).
+                if (!self.fillRegion(copy, texture, entry.texture, region)) return null;
+                entry.key = texture.key();
+                entry.generation = texture.generation;
+                entry.used_in = self.frame_counter;
+                return entry.texture;
+            };
             if (!self.fillTransfer(copy, bytes, .{ .texture = .{ .texture = entry.texture, .width = image.width, .height = image.height, .cycle = true } })) return null;
             entry.key = texture.key();
+            entry.generation = texture.generation;
             entry.used_in = self.frame_counter;
             return entry.texture;
         }
@@ -1353,6 +1402,7 @@ pub const SceneRenderer = struct {
             .format = switch (texture.format) {
                 .srgb8 => sdl_c.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB,
                 .float16 => sdl_c.SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
+                .rg8 => sdl_c.SDL_GPU_TEXTUREFORMAT_R8G8_UNORM,
             },
             .usage = sdl_c.SDL_GPU_TEXTUREUSAGE_SAMPLER | sdl_c.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
             .width = image.width,
@@ -1367,12 +1417,72 @@ pub const SceneRenderer = struct {
             sdl_c.SDL_ReleaseGPUTexture(self.device, made);
             return null;
         }
-        self.textures.append(self.allocator, .{ .key = texture.key(), .source = source, .texture = made, .used_in = self.frame_counter }) catch |err| {
+        self.textures.append(self.allocator, .{ .key = texture.key(), .source = source, .generation = texture.generation, .texture = made, .used_in = self.frame_counter }) catch |err| {
             log.warn("scene texture not kept: {s}", .{@errorName(err)});
             sdl_c.SDL_ReleaseGPUTexture(self.device, made);
             return null;
         };
         return made;
+    }
+
+    /// Uploads a region of a texture's pixels into its GPU texture's first
+    /// level, row by row through a transfer buffer of the region's size.
+    ///
+    /// - `self`: the renderer.
+    /// - `copy`: the open copy pass.
+    /// - `texture`: the texture; whole (`SceneTexture.isWhole`).
+    /// - `made`: its GPU texture.
+    /// - `region`: the region; it fits the texture.
+    /// - Returns: false when the transfer buffer could not be made or mapped (logged).
+    fn fillRegion(self: *Self, copy: *sdl_c.SDL_GPUCopyPass, texture: scenes.SceneTexture, made: *sdl_c.SDL_GPUTexture, region: scenes.SceneTextureRegion) bool {
+        const pixel_bytes: usize = @intCast(texture.format.bytesPerPixel());
+        const row_bytes = region.width * pixel_bytes;
+        const size: u32 = std.math.cast(u32, row_bytes * region.height) orelse return false;
+        const transfer = self.transferFor(size) orelse return false;
+        defer self.releaseTransfer(transfer, size);
+        const mapped: [*]u8 = @ptrCast(sdl_c.SDL_MapGPUTransferBuffer(self.device, transfer, size <= staging_limit) orelse {
+            log.warn("scene upload not mapped [{s}]", .{sdl_c.SDL_GetError()});
+            return false;
+        });
+        const stride = @as(usize, texture.image.width) * pixel_bytes;
+        for (0..region.height) |row| {
+            const from = (region.y + row) * stride + region.x * pixel_bytes;
+            @memcpy(mapped[row * row_bytes ..][0..row_bytes], texture.image.pixels[from..][0..row_bytes]);
+        }
+        sdl_c.SDL_UnmapGPUTransferBuffer(self.device, transfer);
+        sdl_c.SDL_UploadToGPUTexture(
+            copy,
+            &.{ .transfer_buffer = transfer, .offset = 0, .pixels_per_row = region.width, .rows_per_layer = region.height },
+            &.{ .texture = made, .x = region.x, .y = region.y, .w = region.width, .h = region.height, .d = 1 },
+            false,
+        );
+        return true;
+    }
+
+    /// The upload buffer for so many bytes: the shared one for a small
+    /// upload (made on first need), a new one for a large.
+    ///
+    /// - `self`: the renderer.
+    /// - `size`: the bytes.
+    /// - Returns: the buffer, or null when it could not be made (logged).
+    fn transferFor(self: *Self, size: u32) ?*sdl_c.SDL_GPUTransferBuffer {
+        if (size <= staging_limit) if (self.staging) |buffer| return buffer;
+        const made = sdl_c.SDL_CreateGPUTransferBuffer(self.device, &.{ .usage = sdl_c.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = @max(size, if (size <= staging_limit) staging_limit else size) }) orelse {
+            log.warn("scene upload not made [{s}]", .{sdl_c.SDL_GetError()});
+            return null;
+        };
+        if (size <= staging_limit) self.staging = made;
+        return made;
+    }
+
+    /// Lets an upload buffer go once its upload is recorded: a large one's own
+    /// is released; the shared one is kept.
+    ///
+    /// - `self`: the renderer.
+    /// - `buffer`: the buffer.
+    /// - `size`: the bytes it held.
+    fn releaseTransfer(self: *Self, buffer: *sdl_c.SDL_GPUTransferBuffer, size: u32) void {
+        if (size > staging_limit) sdl_c.SDL_ReleaseGPUTransferBuffer(self.device, buffer);
     }
 
     /// Copies bytes into a buffer or a texture's first level through a
@@ -1385,12 +1495,9 @@ pub const SceneRenderer = struct {
     /// - Returns: false when the transfer buffer could not be made or mapped (logged).
     fn fillTransfer(self: *Self, copy: *sdl_c.SDL_GPUCopyPass, bytes: []const u8, destination: UploadDestination) bool {
         const size: u32 = std.math.cast(u32, bytes.len) orelse return false;
-        const transfer = sdl_c.SDL_CreateGPUTransferBuffer(self.device, &.{ .usage = sdl_c.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = size }) orelse {
-            log.warn("scene upload not made [{s}]", .{sdl_c.SDL_GetError()});
-            return false;
-        };
-        defer sdl_c.SDL_ReleaseGPUTransferBuffer(self.device, transfer);
-        const mapped: [*]u8 = @ptrCast(sdl_c.SDL_MapGPUTransferBuffer(self.device, transfer, false) orelse {
+        const transfer = self.transferFor(size) orelse return false;
+        defer self.releaseTransfer(transfer, size);
+        const mapped: [*]u8 = @ptrCast(sdl_c.SDL_MapGPUTransferBuffer(self.device, transfer, size <= staging_limit) orelse {
             log.warn("scene upload not mapped [{s}]", .{sdl_c.SDL_GetError()});
             return false;
         });
@@ -1961,6 +2068,67 @@ test "a modifier reads a float texture per vertex and per pixel, hands a value o
     try std.testing.expect(quarter[2] > 120 and quarter[2] < 155);
 }
 
+test "a dirty region refreshes only that part of a texture, keeping the rest" {
+    var tracing = try TracingGpu.start();
+    defer tracing.stop();
+    if (!tracing.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.ambient_intensity = 0;
+    // Four texels, red and green bytes each (`rg8`): the plane shows their red, left to right.
+    var texels = [8]u8{ 0, 0, 0, 0, 0, 0, 0, 0 };
+    var modifier = scenes.SceneShaderModifier{ .surface = "tint = float4(textures[0].sample(samplers[0], uv).rrr, 1.0);" };
+    modifier.textures[0] = .{ .image = .{ .width = 4, .height = 1, .pixels = &texels }, .format = .rg8 };
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 4, .height = 4 } }, .material = .{ .emission = 1, .shader_modifier = &modifier } });
+    const arena = tracing.arena.allocator();
+    const first = TestDraw.render(&tracing.gpu, arena, &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(first.pixels);
+    try std.testing.expect((try first.at(arena, &scene, scenes.Vec3.init(1.5, 0, 0)))[0] < 20);
+    // The rightmost texel alone changes, and says so.
+    texels[6] = 255;
+    modifier.textures[0].?.generation += 1;
+    modifier.textures[0].?.dirty = .{ .x = 3, .y = 0, .width = 1, .height = 1 };
+    const second = TestDraw.render(&tracing.gpu, arena, &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(second.pixels);
+    try std.testing.expect((try second.at(arena, &scene, scenes.Vec3.init(1.5, 0, 0)))[0] > 235);
+    try std.testing.expect((try second.at(arena, &scene, scenes.Vec3.init(-1.5, 0, 0)))[0] < 20);
+    // Then the leftmost alone: the rightmost keeps what the last refresh gave it.
+    texels[0] = 255;
+    modifier.textures[0].?.generation += 1;
+    modifier.textures[0].?.dirty = .{ .x = 0, .y = 0, .width = 1, .height = 1 };
+    const third = TestDraw.render(&tracing.gpu, arena, &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(third.pixels);
+    try std.testing.expect((try third.at(arena, &scene, scenes.Vec3.init(-1.5, 0, 0)))[0] > 235);
+    try std.testing.expect((try third.at(arena, &scene, scenes.Vec3.init(1.5, 0, 0)))[0] > 235);
+}
+
+test "a surface body's point moved under its surface is lit through it, and its direct share dims the light alone" {
+    var tracing = try TracingGpu.start();
+    defer tracing.stop();
+    if (!tracing.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    // As `shadowedBox`, its floor's points shaded 5 cm under it (a footprint's floor).
+    scene.ambient_intensity = 0.1;
+    var camera = scenes.SceneNode{ .camera = .{}, .transform = .{ .position = scenes.Vec3.init(0, 3, 5) } };
+    camera.lookAt(scenes.Vec3.zero, scenes.Vec3.up);
+    scene.point_of_view = try scene.addChild(scene.root(), camera);
+    const down = scenes.Quaternion.fromAxisAngle(scenes.Vec3.init(1, 0, 0), -std.math.pi / 2.0);
+    var modifier = scenes.SceneShaderModifier{ .surface = "world.y -= 0.05; direct = values[0].x;" };
+    modifier.values[0] = .{ 1, 0, 0, 0 };
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 6, .height = 6 } }, .transform = .{ .position = scenes.Vec3.init(0, -1, 0), .rotation = down }, .material = .{ .specular = 0, .shader_modifier = &modifier } });
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{} }, .material = .{ .specular = 0 } });
+    _ = try scene.addChild(scene.root(), .{ .light = .{}, .transform = .{ .rotation = down } });
+    // Its rays leave where they cross back out through the floor: lit in the open, shadowed under the box.
+    const lit = try tracing.redAt(&scene, scenes.Vec3.init(1.8, -1, 0.3));
+    try std.testing.expect(lit > 150);
+    try std.testing.expect(try tracing.redAt(&scene, scenes.Vec3.init(0, -1, 0.3)) < 100);
+    // A quarter of the direct light: dimmer than in full light, brighter than the ambient alone (89).
+    modifier.values[0] = .{ 0.25, 0, 0, 0 };
+    const dimmed = try tracing.redAt(&scene, scenes.Vec3.init(1.8, -1, 0.3));
+    try std.testing.expect(dimmed < lit - 30 and dimmed > 100);
+}
+
 test "a geometry modifier's tint multiplies the surface's color" {
     var tracing = try TracingGpu.start();
     defer tracing.stop();
@@ -2122,6 +2290,29 @@ test "a scene's exposure brightens it, a filmic curve rolls light past white off
     defer std.testing.allocator.free(filmic.pixels);
     const rolled = (try filmic.at(tracing.arena.allocator(), &scene, scenes.Vec3.zero))[0];
     try std.testing.expect(rolled > 230 and rolled < 252);
+}
+
+test "a scene's saturation grays or deepens its colors, about their luminance" {
+    var tracing = try TracingGpu.start();
+    defer tracing.stop();
+    if (!tracing.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.ambient_intensity = 0;
+    // A muted orange, wholly emissive.
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 4, .height = 4 } }, .material = .{ .base_color = renderer.Color.rgb(0.8, 0.5, 0.3), .emission = 1 } });
+    var spreads: [3]i32 = undefined;
+    for ([_]f32{ 0, 1, 1.6 }, &spreads) |saturation, *spread| {
+        scene.saturation = saturation;
+        const drawn = TestDraw.render(&tracing.gpu, tracing.arena.allocator(), &scene) orelse return error.SkipZigTest;
+        defer std.testing.allocator.free(drawn.pixels);
+        const pixel = try drawn.at(tracing.arena.allocator(), &scene, scenes.Vec3.zero);
+        spread.* = @as(i32, pixel[0]) - @as(i32, pixel[2]);
+    }
+    // Gray at 0; its own at 1; further from gray above.
+    try std.testing.expect(@abs(spreads[0]) <= 2);
+    try std.testing.expect(spreads[1] > 60);
+    try std.testing.expect(spreads[2] > spreads[1] + 20);
 }
 
 test "a ray-traced mirror samples the reflected shape's texture, not its average" {

@@ -9,10 +9,15 @@ const sdl_build = @import("build/sdl_build.zig");
 const Config = struct {
     const Self = @This();
 
+    /// The package's name, from build.zig.zon.
     name: []const u8,
+    /// The gallery executable's name.
     gallery_name: []const u8,
+    /// The target every step builds for.
     target: std.Build.ResolvedTarget,
+    /// The optimize mode every step builds with.
     optimize: std.lang.Optimize,
+    /// The package's version, from build.zig.zon.
     version: std.SemanticVersion,
 };
 
@@ -30,6 +35,15 @@ pub const AppOptions = struct {
     /// A prebuilt SDL3 (`include/` and `lib/` inside) instead of building it
     /// from the release.
     sdl3_prefix: ?[]const u8 = null,
+    /// Builds in WebKit's INTERNAL (private) API where ziggui uses it, all on
+    /// macOS: `WebPage.setMediaVolume` (`WKPageSetMediaVolume`), the context
+    /// menu's Download Linked File reaching `WebPage.onDownload`, and in-app
+    /// developer tools (`WebPage.setDeveloperTools`, `showInspector`). Private API
+    /// is unsupported, can change or vanish in any macOS release, and gets an
+    /// app REJECTED from the Mac App Store (review scans for its names), so it
+    /// is off unless an app asks: off, neither the call nor its symbol name is
+    /// in the binary. Never turn it on for an App Store build.
+    webkit_private_api: bool = false,
 };
 
 /// The modules every ziggui build shares: the renderer, the 3D scenes, the
@@ -57,10 +71,15 @@ const Modules = struct {
     /// built for the first call's.
     var app_options: std.AutoHashMapUnmanaged(*std.Build, AppOptions) = .empty;
 
+    /// The `renderer` module.
     renderer: *std.Build.Module,
+    /// The `scenes` module.
     scenes: *std.Build.Module,
+    /// The `views` module.
     views: *std.Build.Module,
+    /// The `charts` module.
     charts: *std.Build.Module,
+    /// The core `ziggui` barrel, without the SDL runtime.
     core: *std.Build.Module,
 
     /// Declare the renderer, scenes, views, charts and core `ziggui` modules.
@@ -177,11 +196,13 @@ const Modules = struct {
         // menu bar, template tray icons) through the Objective-C runtime,
         // av_foundation_player.zig AVFoundation, Core Media and Core Animation
         // (`VideoPlayer`), core_audio_outputs.zig Core Audio (`AudioOutputs`),
-        // and wk_web_view_backend.zig WebKit (`WebView`).
+        // wk_web_view_backend.zig WebKit (`WebView`), la_context_backend.zig
+        // LocalAuthentication (`AuthenticationContext`), and
+        // sec_item_keychain_backend.zig Security and Core Foundation (`Keychain`).
         if (options.target.result.os.tag == .macos) {
             if (options.macos_sdk) |sdk| Self.addMacosSdk(b, sdl, sdk);
             sdl.linkSystemLibrary("objc", .{});
-            for ([_][]const u8{ "AVFoundation", "CoreMedia", "CoreGraphics", "QuartzCore", "CoreAudio", "WebKit", "LocalAuthentication" }) |framework| sdl.linkFramework(framework, .{});
+            for ([_][]const u8{ "AVFoundation", "CoreMedia", "CoreGraphics", "QuartzCore", "CoreAudio", "WebKit", "LocalAuthentication", "Security", "CoreFoundation" }) |framework| sdl.linkFramework(framework, .{});
         }
 
         const barrel = b.createModule(.{
@@ -294,6 +315,7 @@ const Modules = struct {
         runtime_options.addOption(bool, "metal_interop", Self.buildsMetalInterop(options));
         runtime_options.addOption(bool, "vulkan_interop", Self.buildsVulkanInterop(options));
         runtime_options.addOption(bool, "d3d12_interop", Self.buildsD3d12Interop(options));
+        runtime_options.addOption(bool, "webkit_private_api", options.webkit_private_api);
         return runtime_options;
     }
 
@@ -338,10 +360,10 @@ const Modules = struct {
     /// - `options`: the target, optimize mode, SDK and SDL source.
     fn linkSdl(b: *std.Build, sdl: *std.Build.Module, sdl_c: *std.Build.Step.TranslateC, vulkan_c: *std.Build.Step.TranslateC, options: AppOptions) void {
         if (options.sdl3_prefix) |prefix| {
-            sdl.addIncludePath(.{ .cwd_relative = b.fmt("{s}/include", .{prefix}) });
-            sdl.addLibraryPath(.{ .cwd_relative = b.fmt("{s}/lib", .{prefix}) });
-            sdl.addRPath(.{ .cwd_relative = b.fmt("{s}/lib", .{prefix}) });
-            sdl_c.addIncludePath(.{ .cwd_relative = b.fmt("{s}/include", .{prefix}) });
+            sdl.addIncludePath(b.graph.cwdRelativePath(b.fmt("{s}/include", .{prefix})));
+            sdl.addLibraryPath(b.graph.cwdRelativePath(b.fmt("{s}/lib", .{prefix})));
+            sdl.addRPath(b.graph.cwdRelativePath(b.fmt("{s}/lib", .{prefix})));
+            sdl_c.addIncludePath(b.graph.cwdRelativePath(b.fmt("{s}/include", .{prefix})));
             // Not through pkg-config, which can find a system SDL3 before the prefix's.
             sdl.linkSystemLibrary("SDL3", .{ .use_pkg_config = .no });
             return;
@@ -371,9 +393,9 @@ const Modules = struct {
     /// - `module`: the module to point.
     /// - `sdk`: the SDK root.
     fn addMacosSdk(b: *std.Build, module: *std.Build.Module, sdk: []const u8) void {
-        module.addSystemIncludePath(.{ .cwd_relative = b.fmt("{s}/usr/include", .{sdk}) });
-        module.addSystemFrameworkPath(.{ .cwd_relative = b.fmt("{s}/System/Library/Frameworks", .{sdk}) });
-        module.addLibraryPath(.{ .cwd_relative = b.fmt("{s}/usr/lib", .{sdk}) });
+        module.addSystemIncludePath(b.graph.cwdRelativePath(b.fmt("{s}/usr/include", .{sdk})));
+        module.addSystemFrameworkPath(b.graph.cwdRelativePath(b.fmt("{s}/System/Library/Frameworks", .{sdk})));
+        module.addLibraryPath(b.graph.cwdRelativePath(b.fmt("{s}/usr/lib", .{sdk})));
     }
 };
 
@@ -398,6 +420,8 @@ const AppSteps = struct {
         // Windows executables are GUI-subsystem by default so launching one opens
         // no console; `-Dwindows-console` keeps it (log output, `--screenshot`).
         const windows_console = b.option(bool, "windows-console", "Build the Windows gallery as a console app (shows log output)") orelse false;
+        // Off by default: private WebKit API is unsupported and blocks the Mac App Store.
+        const webkit_private_api = b.option(bool, "webkit-private-api", "Build in WebKit's internal API (macOS media volume, Download Linked File, in-app developer tools); never for the Mac App Store") orelse false;
         switch (config.target.result.os.tag) {
             .macos, .windows, .linux => {},
             else => |os| {
@@ -412,6 +436,7 @@ const AppSteps = struct {
             .optimize = config.optimize,
             .macos_sdk = if (xcode.loaded) xcode.sdk else null,
             .sdl3_prefix = sdl3_prefix,
+            .webkit_private_api = webkit_private_api,
         };
         Gallery.declare(b, config, options, windows_console);
         SdlTests.declare(b, config, options, filters);

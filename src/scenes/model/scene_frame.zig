@@ -95,6 +95,8 @@ pub const SceneFrame = struct {
     exposure: f32 = 1,
     /// How it's brought into the display's range (`Scene.tone_mapping`).
     tone_mapping: mod.SceneToneMapping = .none,
+    /// How saturated the colors shown are (`Scene.saturation`).
+    saturation: f32 = 1,
     /// The point lights, at most `max_point_lights`.
     point_lights: []SceneFramePointLight,
     /// The ambient light's color times its intensity, linear.
@@ -203,6 +205,8 @@ pub const SceneFrame = struct {
             .environment = scene.environment,
             .exposure = if (std.math.isFinite(scene.exposure) and scene.exposure > 0) scene.exposure else 1,
             .tone_mapping = scene.tone_mapping,
+            // NaN or below 0 is as lit; past 4 is held there.
+            .saturation = if (scene.saturation >= 0) @min(scene.saturation, 4) else 1,
             .point_lights = points,
             .ambient = Self.linear(scene.ambient).scale(scene.ambient_intensity),
             .view = view,
@@ -220,15 +224,6 @@ pub const SceneFrame = struct {
         allocator.free(self.draws);
         allocator.free(self.directional_lights);
         allocator.free(self.point_lights);
-    }
-
-    /// A light's cookie, if it can be drawn (`ScenePlaneTexture.isUsable`).
-    ///
-    /// - `cookie`: the light's cookie, or null.
-    /// - Returns: the cookie, or null.
-    fn usableCookie(cookie: ?mod.ScenePlaneTexture) ?mod.ScenePlaneTexture {
-        const value = cookie orelse return null;
-        return if (value.isUsable()) value else null;
     }
 
     /// A color's red, green and blue in linear light, from sRGB.
@@ -267,6 +262,15 @@ pub const SceneFrame = struct {
         const margin = 0.01 * reach;
         const projection = mod.Mat4.orthographic(across.min.x - margin, across.max.x + margin, across.min.y - margin, across.max.y + margin, -along.max.z - margin, -along.min.z + margin);
         return projection.multiply(light_view);
+    }
+
+    /// A light's cookie, if it can be drawn (`ScenePlaneTexture.isUsable`).
+    ///
+    /// - `cookie`: the light's cookie, or null.
+    /// - Returns: the cookie, or null.
+    fn usableCookie(cookie: ?mod.ScenePlaneTexture) ?mod.ScenePlaneTexture {
+        const value = cookie orelse return null;
+        return if (value.isUsable()) value else null;
     }
 
     /// One sRGB channel in linear light.

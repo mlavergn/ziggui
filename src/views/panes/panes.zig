@@ -539,7 +539,7 @@ pub fn VirtualListBoth(
 /// - `on_hunk`: when set, called with the hunk a tapped row belongs to.
 /// - Returns: the diff.
 pub fn DiffView(lines: []const mod.DiffLine, selected: ?usize, scroll: *mod.ScrollState, on_hunk: ?mod.IndexCallback) mod.View {
-    return diffList(lines, selected, scroll, on_hunk, null, &.{});
+    return DiffList.rows(lines, selected, scroll, on_hunk, null, &.{});
 }
 
 /// A `DiffView` whose lines can be selected and copied: a press selects a
@@ -557,7 +557,7 @@ pub fn DiffView(lines: []const mod.DiffLine, selected: ?usize, scroll: *mod.Scro
 /// - Returns: the diff.
 pub fn SelectableDiffView(lines: []const mod.DiffLine, selected: ?usize, scroll: *mod.ScrollState, on_hunk: ?mod.IndexCallback, selection: *mod.DiffSelection) mod.View {
     selection.track(lines);
-    return diffList(lines, selected, scroll, on_hunk, selection, &.{});
+    return DiffList.rows(lines, selected, scroll, on_hunk, selection, &.{});
 }
 
 /// A `SelectableDiffView` with links on every hunk header (a hunk's Stage and
@@ -578,7 +578,7 @@ pub fn SelectableDiffView(lines: []const mod.DiffLine, selected: ?usize, scroll:
 /// - Returns: the diff.
 pub fn SelectableDiffViewWithActions(lines: []const mod.DiffLine, selected: ?usize, scroll: *mod.ScrollState, on_hunk: ?mod.IndexCallback, selection: *mod.DiffSelection, actions: []const mod.HunkAction) mod.View {
     selection.track(lines);
-    return diffList(lines, selected, scroll, on_hunk, selection, actions);
+    return DiffList.rows(lines, selected, scroll, on_hunk, selection, actions);
 }
 
 /// A diff find attached to a `FindableDiffView`: its state and whether its bar shows.
@@ -610,55 +610,60 @@ const DiffFinding = struct {
 /// - Returns: the diff, with the bar above it while it shows.
 pub fn FindableDiffView(lines: []const mod.DiffLine, selected: ?usize, scroll: *mod.ScrollState, on_hunk: ?mod.IndexCallback, selection: *mod.DiffSelection, actions: []const mod.HunkAction, find: *mod.DiffFindState, is_presented: mod.Binding(bool)) mod.View {
     selection.track(lines);
-    const diff = findableList(lines, selected, scroll, on_hunk, selection, actions, .{ .state = find, .is_presented = is_presented });
+    const diff = DiffList.findable(lines, selected, scroll, on_hunk, selection, actions, .{ .state = find, .is_presented = is_presented });
     if (!is_presented.get()) return diff;
     const bar = mod.FindBar("Find", &find.query, find.count(), find.actions());
     return mod.StackBuilder.make(.vertical, 0, .leading, .{ bar, diff });
 }
 
-/// The diff's rows over a `VirtualListBoth`, selectable when `selection` is set.
-///
-/// - `lines`: the diff.
-/// - `selected`: the hunk to mark, if any.
-/// - `scroll`: the diff's scroll position, both ways.
-/// - `on_hunk`: the hunk tap handler, if any.
-/// - `selection`: the selected lines, or null for none.
-/// - `actions`: the links on every hunk header; empty for none.
-/// - Returns: the diff.
-fn diffList(lines: []const mod.DiffLine, selected: ?usize, scroll: *mod.ScrollState, on_hunk: ?mod.IndexCallback, selection: ?*mod.DiffSelection, actions: []const mod.HunkAction) mod.View {
-    return findableList(lines, selected, scroll, on_hunk, selection, actions, null);
-}
+/// The diff's rows, as every diff view builds them.
+const DiffList = struct {
+    const Self = @This();
 
-/// The diff's rows over a `VirtualListBoth`, selectable when `selection` is
-/// set, a find's matches marked when `find` is set and shows.
-///
-/// - `lines`: the diff.
-/// - `selected`: the hunk to mark, if any.
-/// - `scroll`: the diff's scroll position, both ways.
-/// - `on_hunk`: the hunk tap handler, if any.
-/// - `selection`: the selected lines, or null for none.
-/// - `actions`: the links on every hunk header; empty for none.
-/// - `find`: the find attached and its presented flag, or null for none.
-/// - Returns: the diff.
-fn findableList(lines: []const mod.DiffLine, selected: ?usize, scroll: *mod.ScrollState, on_hunk: ?mod.IndexCallback, selection: ?*mod.DiffSelection, actions: []const mod.HunkAction, find: ?DiffFinding) mod.View {
-    const index = DiffIndex.shared();
-    index.update(lines);
-    // Attached before the rows in view are read: a match chosen as the query is typed scrolls to it.
-    if (find) |finding| {
-        // A match on a header is revealed clear of the links that cover the pane's right edge.
-        finding.state.header_reserve = mod.HunkAction.groupWidth(actions);
-        finding.state.attach(lines, index.key, index.digits, scroll, finding.is_presented);
+    /// The diff's rows over a `VirtualListBoth`, selectable when `selection` is set.
+    ///
+    /// - `lines`: the diff.
+    /// - `selected`: the hunk to mark, if any.
+    /// - `scroll`: the diff's scroll position, both ways.
+    /// - `on_hunk`: the hunk tap handler, if any.
+    /// - `selection`: the selected lines, or null for none.
+    /// - `actions`: the links on every hunk header; empty for none.
+    /// - Returns: the diff.
+    fn rows(lines: []const mod.DiffLine, selected: ?usize, scroll: *mod.ScrollState, on_hunk: ?mod.IndexCallback, selection: ?*mod.DiffSelection, actions: []const mod.HunkAction) mod.View {
+        return Self.findable(lines, selected, scroll, on_hunk, selection, actions, null);
     }
-    const model = mod.BuildScope.shared().allocator().create(DiffModel) catch @panic("oom");
-    model.* = .{ .lines = lines, .selected = selected, .on_hunk = on_hunk, .selection = selection, .actions = actions, .find = if (find) |finding| finding.state else null, .tokens = mod.BuildScope.shared().tokens() };
-    if (actions.len > 0 and scroll.viewport_width > 0) {
-        // The pane's right edge, in the row's coordinates, less the links and the row's bar.
-        const edge = scroll.offset_x + scroll.viewport_width - mod.HunkAction.groupWidth(actions);
-        model.pin = @max(0, edge - mod.DiffLayout.bar_width - mod.DiffLayout.bar_spacing);
+
+    /// The diff's rows over a `VirtualListBoth`, selectable when `selection` is
+    /// set, a find's matches marked when `find` is set and shows.
+    ///
+    /// - `lines`: the diff.
+    /// - `selected`: the hunk to mark, if any.
+    /// - `scroll`: the diff's scroll position, both ways.
+    /// - `on_hunk`: the hunk tap handler, if any.
+    /// - `selection`: the selected lines, or null for none.
+    /// - `actions`: the links on every hunk header; empty for none.
+    /// - `find`: the find attached and its presented flag, or null for none.
+    /// - Returns: the diff.
+    fn findable(lines: []const mod.DiffLine, selected: ?usize, scroll: *mod.ScrollState, on_hunk: ?mod.IndexCallback, selection: ?*mod.DiffSelection, actions: []const mod.HunkAction, find: ?DiffFinding) mod.View {
+        const index = DiffIndex.shared();
+        index.update(lines);
+        // Attached before the rows in view are read: a match chosen as the query is typed scrolls to it.
+        if (find) |finding| {
+            // A match on a header is revealed clear of the links that cover the pane's right edge.
+            finding.state.header_reserve = mod.HunkAction.groupWidth(actions);
+            finding.state.attach(lines, index.key, index.digits, scroll, finding.is_presented);
+        }
+        const model = mod.BuildScope.shared().allocator().create(DiffModel) catch @panic("oom");
+        model.* = .{ .lines = lines, .selected = selected, .on_hunk = on_hunk, .selection = selection, .actions = actions, .find = if (find) |finding| finding.state else null, .tokens = mod.BuildScope.shared().tokens() };
+        if (actions.len > 0 and scroll.viewport_width > 0) {
+            // The pane's right edge, in the row's coordinates, less the links and the row's bar.
+            const edge = scroll.offset_x + scroll.viewport_width - mod.HunkAction.groupWidth(actions);
+            model.pin = @max(0, edge - mod.DiffLayout.bar_width - mod.DiffLayout.bar_spacing);
+        }
+        model.indexRows(mod.RowRange.visible(lines.len, mod.diff_row_height, scroll));
+        return VirtualListBoth(DiffModel, model, lines.len, mod.diff_row_height, scroll, DiffModel.row, if (lines.len > 0) model.widest else null);
     }
-    model.indexRows(mod.RowRange.visible(lines.len, mod.diff_row_height, scroll));
-    return VirtualListBoth(DiffModel, model, lines.len, mod.diff_row_height, scroll, DiffModel.row, if (lines.len > 0) model.widest else null);
-}
+};
 
 // -----------------------------------------------------------------------------
 // Unit Tests

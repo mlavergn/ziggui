@@ -54,6 +54,8 @@ pub const SceneMaterial = @import("model/module.zig").SceneMaterial;
 pub const SceneTexture = @import("model/module.zig").SceneTexture;
 /// How a texture's pixels are stored.
 pub const SceneTextureFormat = @import("model/module.zig").SceneTextureFormat;
+/// A rectangle of a texture's pixels.
+pub const SceneTextureRegion = @import("model/module.zig").SceneTextureRegion;
 /// GPU code that moves a material's vertices, or shades its pixels, as it is drawn.
 pub const SceneShaderModifier = @import("model/module.zig").SceneShaderModifier;
 /// A light a node carries.

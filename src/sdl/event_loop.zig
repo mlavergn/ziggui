@@ -79,13 +79,21 @@ fn WindowFrame(comptime AppState: type) type {
     return struct {
         const Self = @This();
 
+        /// Owns the pixel buffers.
         allocator: std.mem.Allocator,
+        /// The window drawn into.
         window: *sdl_c.SDL_Window,
+        /// The window's SDL renderer, or null when it draws through `gpu_backend`.
         sdl_renderer: ?*sdl_c.SDL_Renderer,
+        /// The window's GPU backend, or null for the software path.
         gpu_backend: ?*mod.Gpu,
+        /// The text glyphs, shared by the windows.
         cache: *renderer.GlyphCache,
+        /// The icon glyphs, shared by the windows.
         icon_cache: *renderer.GlyphCache,
+        /// The window and rendering configuration.
         config: mod.AppConfig,
+        /// The app's state, handed to the bodies.
         state: *AppState,
         /// Builds the main window's tree.
         ///
@@ -116,19 +124,29 @@ fn WindowFrame(comptime AppState: type) type {
         /// Collect this frame's `NativeView` regions and place the app's
         /// platform views over them (the main window, where the OS can).
         presents_native: bool = false,
+        /// The software path's streaming texture, made again when the size changes.
         texture: *?*sdl_c.SDL_Texture,
+        /// The width `texture` was made at.
         texture_width: *c_int,
+        /// The height `texture` was made at.
         texture_height: *c_int,
         // Persistent pixel buffers reused across frames (realloc only on resize),
         // so steady-state frames allocate no per-frame framebuffer/RGBA scratch.
+        /// The software path's framebuffer.
         framebuffer: *renderer.Framebuffer,
+        /// The software path's RGBA pixels, uploaded to `texture`.
         rgba: *[]u8,
         /// The workers the software path rasterizes with, or null for the UI thread alone.
         raster_pool: ?*renderer.WorkerPool,
+        /// SDL's performance counter ticks a second, for timing frames.
         perf_frequency: u64,
+        /// Where each frame's render time is recorded (`App.setFrameLog`).
         statistics: *FrameStatistics,
+        /// The arena frames drawn during a live resize use.
         resize_arena: *std.heap.ArenaAllocator,
+        /// Receives the hit regions of frames drawn during a live resize.
         resize_hits: *std.ArrayList(views.HitRegion),
+        /// Receives the scroll regions of frames drawn during a live resize.
         resize_scrolls: *std.ArrayList(views.ScrollRegion),
 
         /// Build, rasterize and present one frame into `frame_arena`, recording
@@ -195,8 +213,10 @@ fn WindowFrame(comptime AppState: type) type {
             var scaled_height: u32 = @intFromFloat(@round(float_pixel_height * supersample));
 
             // Frame clock for time-based UI (auto-hiding scrollbars, etc.), and
-            // the display's refresh, which animating views keep pace with.
-            views.FrameClock.shared().beginFrame(sdl_c.SDL_GetTicks());
+            // the display's refresh, which animating views keep pace with. The
+            // loop began the frame (`beginFrame`, once a pass, so a second
+            // window's draw never clears a request the first made).
+            views.FrameClock.shared().setTime(sdl_c.SDL_GetTicks());
             if (sdl_c.SDL_GetCurrentDisplayMode(sdl_c.SDL_GetDisplayForWindow(self.window))) |mode| {
                 if (mode.*.refresh_rate > 1) views.FrameClock.shared().setFrameInterval(@intFromFloat(@floor(1000.0 / mode.*.refresh_rate)));
             }
@@ -441,6 +461,8 @@ const EventRouter = struct {
 
     /// The loop's run flag, cleared by a quit.
     running: *bool,
+    /// Set when a wait stopped at a press (`endsBatch`), which wants its frame at once.
+    pressed: *bool,
     /// The main window's hit regions from the last frame.
     hits: []const views.HitRegion,
     /// The main window's scroll regions from the last frame.
@@ -459,13 +481,22 @@ const EventRouter = struct {
         var event: sdl_c.SDL_Event = undefined;
         if (Self.wait(&event, timeout_ms)) {
             self.handle(&event);
-            if (Self.endsBatch(&event)) return true;
+            if (Self.endsBatch(&event)) return self.stopAtPress();
         }
         while (sdl_c.SDL_PollEvent(&event)) {
             self.handle(&event);
-            if (Self.endsBatch(&event)) return true;
+            if (Self.endsBatch(&event)) return self.stopAtPress();
         }
         return false;
+    }
+
+    /// Notes that a wait stopped at a press.
+    ///
+    /// - `self`: the router.
+    /// - Returns: true, for the wait to return.
+    fn stopAtPress(self: *const Self) bool {
+        self.pressed.* = true;
+        return true;
     }
 
     /// Whether the rest of the queue waits for the next frame after `event`:
@@ -493,11 +524,11 @@ const EventRouter = struct {
             // no frame.
             var drawn = !Self.drawsNothing(&event);
             self.handle(&event);
-            if (Self.endsBatch(&event)) return true;
+            if (Self.endsBatch(&event)) return self.stopAtPress();
             while (sdl_c.SDL_PollEvent(&event)) {
                 if (!Self.drawsNothing(&event)) drawn = true;
                 self.handle(&event);
-                if (Self.endsBatch(&event)) return true;
+                if (Self.endsBatch(&event)) return self.stopAtPress();
             }
             return drawn;
         }
@@ -555,9 +586,10 @@ const EventRouter = struct {
     /// (see `NativeView`) rather than to ziggui. A press on one is its own; a
     /// press elsewhere takes the keyboard back for ziggui. While one holds the
     /// keyboard, a key with ⌘ (or Ctrl) is offered to the app's key handler,
-    /// and ⌘C/⌘X/⌘V/⌘A it leaves go to the view (`NativeBackend.performEdit`),
-    /// since AppKit gives the view no Edit menu; every other key and typed
-    /// text is the view's alone.
+    /// ⌘C/⌘X/⌘V/⌘A it leaves go to the view (`NativeBackend.performEdit`),
+    /// since AppKit gives the view no Edit menu, and a native menu's shortcut
+    /// (⌘Q) to that menu (`NativeBackend.performMenuKey`); every other key and
+    /// typed text is the view's alone.
     ///
     /// - `event`: the event.
     /// - Returns: true when ziggui must not handle it.
@@ -573,9 +605,13 @@ const EventRouter = struct {
                 if (!mod.NativeBackend.hasFocus()) return false;
                 if ((event.key.mod & (sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_CTRL)) != 0) {
                     // The app's handler first; an editing key it leaves goes
-                    // to the view, which has no Edit menu to take it from.
+                    // to the view, which has no Edit menu to take it from;
+                    // any other a native menu has (⌘Q) goes to that menu,
+                    // which the view would otherwise keep it from.
                     const consumed = if (app.key_handler) |handler| handler(event.key.key, @intCast(event.key.mod)) else false;
-                    if (!consumed) _ = mod.NativeBackend.performEdit(event.key.key, @intCast(event.key.mod));
+                    if (!consumed and !mod.NativeBackend.performEdit(event.key.key, @intCast(event.key.mod))) {
+                        _ = mod.NativeBackend.performMenuKey(event.key.key, @intCast(event.key.mod));
+                    }
                 }
                 return true;
             },
@@ -992,6 +1028,8 @@ pub fn EventLoop(comptime AppState: type) type {
 
         /// The loop runs while this holds.
         running: bool = true,
+        /// Whether a wait in this pass stopped at a press (`EventRouter.pressed`).
+        pressed: bool = false,
 
         /// The main window's frame.
         frame: WindowFrame(AppState) = undefined,
@@ -1118,6 +1156,12 @@ pub fn EventLoop(comptime AppState: type) type {
             mod.WebBackend.install();
             // `AuthenticationContext`s ask its Touch ID.
             mod.LocalAuthenticationBackend.install();
+            // `Keychain`s keep their items in its keychain; left installed as
+            // the loop ends, so an app's shutdown can still write one.
+            mod.SystemKeychainBackend.install();
+            // `Clipboard` and `FileDialog` go through SDL's clipboard and panels.
+            mod.SdlClipboard.install();
+            mod.SdlFileDialog.install();
             app.hide_on_close = config.hide_on_close;
 
             self.frame = .{
@@ -1194,6 +1238,8 @@ pub fn EventLoop(comptime AppState: type) type {
             mod.SdlAudioDevices.uninstall();
             mod.WebBackend.uninstall();
             mod.LocalAuthenticationBackend.uninstall();
+            mod.SdlClipboard.uninstall();
+            mod.SdlFileDialog.uninstall();
             // And the app's platform views leave it; the app still owns them.
             mod.NativeBackend.detachAll();
             app.window = null;
@@ -1235,6 +1281,9 @@ pub fn EventLoop(comptime AppState: type) type {
                 mod.StatusItem.shared().takeLinuxClick();
                 // Another launch of the app asked this one to come forward (`AppInstance`).
                 if (app.takeActivationRequest()) app.showWindow();
+                // One frame for every window drawn in this pass: the requests it meets are cleared once.
+                views.FrameClock.shared().beginFrame(sdl_c.SDL_GetTicks());
+                self.pressed = false;
 
                 // Fresh per-frame region lists (arena-backed via `draw`); discarded at
                 // the next arena reset. The main window is skipped while
@@ -1261,6 +1310,7 @@ pub fn EventLoop(comptime AppState: type) type {
                 // `App.eventPoint` before dispatch (a no-op on macOS).
                 const router = EventRouter{
                     .running = &self.running,
+                    .pressed = &self.pressed,
                     .hits = hits.items,
                     .scrolls = scrolls.items,
                     .popover_mouse = if (self.popover_window) |specification| (if (specification.mouse != null) .{ .context = self, .function = Self.popoverMouse } else null) else null,
@@ -1322,6 +1372,7 @@ pub fn EventLoop(comptime AppState: type) type {
         /// - `self`: the loop.
         /// - `router`: handles the events that come.
         fn holdForCap(self: *Self, router: *const EventRouter) void {
+            if (self.pressed) return;
             const earliest = views.FrameClock.shared().earliestFrame() orelse return;
             while (self.running) {
                 const now = sdl_c.SDL_GetTicks();

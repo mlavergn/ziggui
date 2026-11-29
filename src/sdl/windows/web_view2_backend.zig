@@ -26,13 +26,21 @@ const log = std.log.scoped(.ziggui_web_view2_backend);
 const mod = @import("module.zig");
 const views = @import("views");
 
+/// `GetClientRect`.
 extern "user32" fn GetClientRect(window: mod.HWND, rect: *mod.RECT) callconv(.winapi) i32;
+/// `SetWindowLongPtrW`.
 extern "user32" fn SetWindowLongPtrW(window: mod.HWND, index: i32, value: isize) callconv(.winapi) isize;
+/// `GetWindowLongPtrW`.
 extern "user32" fn GetWindowLongPtrW(window: mod.HWND, index: i32) callconv(.winapi) isize;
+/// `LoadLibraryW`.
 extern "kernel32" fn LoadLibraryW(name: [*:0]const u16) callconv(.winapi) ?*anyopaque;
+/// `GetProcAddress`.
 extern "kernel32" fn GetProcAddress(module: ?*anyopaque, name: [*:0]const u8) callconv(.winapi) ?*const anyopaque;
+/// `GetModuleFileNameW`.
 extern "kernel32" fn GetModuleFileNameW(module: ?*anyopaque, name: [*]u16, size: u32) callconv(.winapi) u32;
+/// `GetEnvironmentVariableW`.
 extern "kernel32" fn GetEnvironmentVariableW(name: [*:0]const u16, buffer: [*]u16, size: u32) callconv(.winapi) u32;
+/// `RegGetValueW`.
 extern "advapi32" fn RegGetValueW(key: usize, sub_key: [*:0]const u16, value: [*:0]const u16, flags: u32, value_type: ?*u32, data: ?*anyopaque, size: ?*u32) callconv(.winapi) i32;
 
 /// WebView2Loader's `CreateCoreWebView2EnvironmentWithOptions`.

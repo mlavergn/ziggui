@@ -282,17 +282,6 @@ pub const TableState = struct {
         }
     }
 
-    /// Whether a column shares what the others leave of the pane: it has no
-    /// width of its own and was never dragged.
-    ///
-    /// - `self`: the state.
-    /// - `columns`: the table's columns.
-    /// - `index`: the column.
-    /// - Returns: true for a sharing column.
-    fn isSharing(self: *const Self, columns: []const mod.TableColumn, index: usize) bool {
-        return self.widths.items[index] < 0 and columns[index].width == null;
-    }
-
     /// A column's width as the user dragged it.
     ///
     /// - `self`: the state.
@@ -636,6 +625,17 @@ pub const TableState = struct {
         if (column >= self.widths.items.len or column >= self.minimums.items.len) return;
         self.drag_offset += delta_x;
         self.widths.items[column] = @max(self.minimums.items[column], self.drag_start + self.drag_offset);
+    }
+
+    /// Whether a column shares what the others leave of the pane: it has no
+    /// width of its own and was never dragged.
+    ///
+    /// - `self`: the state.
+    /// - `columns`: the table's columns.
+    /// - `index`: the column.
+    /// - Returns: true for a sharing column.
+    fn isSharing(self: *const Self, columns: []const mod.TableColumn, index: usize) bool {
+        return self.widths.items[index] < 0 and columns[index].width == null;
     }
 
     /// The drag handler `pressEdge` arms.

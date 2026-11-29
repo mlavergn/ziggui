@@ -378,6 +378,10 @@ pub const ThemePicker = @import("controls/module.zig").ThemePicker;
 pub const ColorPicker = @import("controls/module.zig").ColorPicker;
 /// An editor's settings as one plain value an app keeps and saves.
 pub const TextEditorSettings = @import("controls/module.zig").TextEditorSettings;
+/// An app's look as one plain value it keeps and saves: appearance, theme family and accent.
+pub const AppearanceSettings = @import("controls/module.zig").AppearanceSettings;
+/// A Settings page's Appearance section, its pickers bound to an `AppearanceSettings`.
+pub const AppearanceControls = @import("controls/module.zig").AppearanceControls;
 /// The theme families alone, as mini renderings with their names as hover hints.
 pub const ThemeFamilyPicker = @import("controls/module.zig").ThemeFamilyPicker;
 /// A label renamed in place: a click while it is selected makes it a field.
@@ -428,6 +432,12 @@ pub const LazyHGrid = @import("containers/module.zig").LazyHGrid;
 pub const Tab = @import("containers/module.zig").Tab;
 /// Tabs over one shown page.
 pub const TabView = @import("containers/module.zig").TabView;
+/// One tab of a `TabBar`.
+pub const TabBarItem = @import("containers/module.zig").TabBarItem;
+/// A browser's tab bar: a tab per document, close buttons, a new-tab button.
+pub const TabBar = @import("containers/module.zig").TabBar;
+/// What a `TabBar` keeps across frames to reorder its tabs by dragging.
+pub const TabBarState = @import("containers/module.zig").TabBarState;
 /// A navigation stack of routes.
 pub const NavigationPath = @import("containers/module.zig").NavigationPath;
 /// A sidebar | detail split with a fixed sidebar.
@@ -782,6 +792,14 @@ pub const WebPageState = @import("media/module.zig").WebPageState;
 pub const WebPageMessage = @import("media/module.zig").WebPageMessage;
 /// What `WebPage.onMessage` calls with each message.
 pub const WebPageMessageCallback = @import("media/module.zig").WebPageMessageCallback;
+/// What `WebPage.onOpenRequest` calls with an address the page asked to open in a new window.
+pub const WebPageOpenCallback = @import("media/module.zig").WebPageOpenCallback;
+/// Where a page's download stands.
+pub const WebPageDownloadState = @import("media/module.zig").WebPageDownloadState;
+/// One report on a page's download.
+pub const WebPageDownload = @import("media/module.zig").WebPageDownload;
+/// What `WebPage.onDownload` calls with each report.
+pub const WebPageDownloadCallback = @import("media/module.zig").WebPageDownloadCallback;
 /// A web page modeled on SwiftUI's `WebPage` (`load`, navigation, bridges, `onChange`).
 pub const WebPage = @import("media/module.zig").WebPage;
 /// A platform web view's operations, installed by the SDL runtime.
@@ -852,6 +870,36 @@ pub const AuthenticationStatus = @import("system/module.zig").AuthenticationStat
 pub const AuthenticationContext = @import("system/module.zig").AuthenticationContext;
 /// A fake authentication backend for tests.
 pub const TestAuthentication = @import("system/module.zig").TestAuthentication;
+/// A file dialog's filter: a label and its extensions (`.{ .name = "Images", .pattern = "png;gif" }`).
+pub const FileFilter = @import("system/module.zig").FileFilter;
+/// Which panel a `FileDialogRequest` asks for: open a file, choose a folder, save a file.
+pub const FileDialogKind = @import("system/module.zig").FileDialogKind;
+/// One panel as `FileDialog` hands it to the backend.
+pub const FileDialogRequest = @import("system/module.zig").FileDialogRequest;
+/// The platform's open and save panels, installed by the runtime.
+pub const FileDialogBackend = @import("system/module.zig").FileDialogBackend;
+/// What an open panel offers (filters, macOS content types) and the folder it opens in.
+pub const FileDialogOptions = @import("system/module.zig").FileDialogOptions;
+/// What a save panel offers, the folder it opens in and the name it starts with.
+pub const FileSaveOptions = @import("system/module.zig").FileSaveOptions;
+/// What a finished `FileDialog` returned.
+pub const FileDialogResult = @import("system/module.zig").FileDialogResult;
+/// The system's open and save panels, one at a time, polled with `takeResult`.
+pub const FileDialog = @import("system/module.zig").FileDialog;
+/// A fake file dialog backend for tests.
+pub const TestFileDialog = @import("system/module.zig").TestFileDialog;
+/// The platform's clipboard and URL handler, installed by the runtime.
+pub const ClipboardBackend = @import("system/module.zig").ClipboardBackend;
+/// The system clipboard and the OS URL handler.
+pub const Clipboard = @import("system/module.zig").Clipboard;
+/// A fake clipboard backend for tests.
+pub const TestClipboard = @import("system/module.zig").TestClipboard;
+/// The platform's keychain (generic-password items by service and account), installed by the runtime.
+pub const KeychainBackend = @import("system/module.zig").KeychainBackend;
+/// One service's secrets in the system keychain (none kept headless).
+pub const Keychain = @import("system/module.zig").Keychain;
+/// A fake keychain backend for tests, held in memory.
+pub const TestKeychain = @import("system/module.zig").TestKeychain;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

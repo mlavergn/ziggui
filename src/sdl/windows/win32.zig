@@ -22,9 +22,13 @@ pub const LRESULT = isize;
 pub const RECT = extern struct {
     const Self = @This();
 
+    /// `left`.
     left: i32 = 0,
+    /// `top`.
     top: i32 = 0,
+    /// `right`.
     right: i32 = 0,
+    /// `bottom`.
     bottom: i32 = 0,
 };
 
@@ -32,20 +36,35 @@ pub const RECT = extern struct {
 const NOTIFYICONDATAW = extern struct {
     const Self = @This();
 
+    /// `cbSize`.
     cbSize: u32 = @sizeOf(NOTIFYICONDATAW),
+    /// `hWnd`.
     hWnd: HWND = null,
+    /// `uID`.
     uID: u32 = 1,
+    /// `uFlags`.
     uFlags: u32 = 0,
+    /// `uCallbackMessage`.
     uCallbackMessage: u32 = 0,
+    /// `hIcon`.
     hIcon: ?*anyopaque = null,
+    /// `szTip`.
     szTip: [128]u16 = @splat(0),
+    /// `dwState`.
     dwState: u32 = 0,
+    /// `dwStateMask`.
     dwStateMask: u32 = 0,
+    /// `szInfo`.
     szInfo: [256]u16 = @splat(0),
+    /// `uVersion`.
     uVersion: u32 = 0,
+    /// `szInfoTitle`.
     szInfoTitle: [64]u16 = @splat(0),
+    /// `dwInfoFlags`.
     dwInfoFlags: u32 = 0,
+    /// `guidItem`.
     guidItem: [16]u8 = @splat(0),
+    /// `hBalloonIcon`.
     hBalloonIcon: ?*anyopaque = null,
 };
 
@@ -53,16 +72,27 @@ const NOTIFYICONDATAW = extern struct {
 const BITMAPINFOHEADER = extern struct {
     const Self = @This();
 
+    /// `biSize`.
     biSize: u32 = @sizeOf(BITMAPINFOHEADER),
+    /// `biWidth`.
     biWidth: i32,
+    /// `biHeight`.
     biHeight: i32,
+    /// `biPlanes`.
     biPlanes: u16 = 1,
+    /// `biBitCount`.
     biBitCount: u16 = 32,
+    /// `biCompression`.
     biCompression: u32 = 0, // BI_RGB
+    /// `biSizeImage`.
     biSizeImage: u32 = 0,
+    /// `biXPelsPerMeter`.
     biXPelsPerMeter: i32 = 0,
+    /// `biYPelsPerMeter`.
     biYPelsPerMeter: i32 = 0,
+    /// `biClrUsed`.
     biClrUsed: u32 = 0,
+    /// `biClrImportant`.
     biClrImportant: u32 = 0,
 };
 
@@ -70,10 +100,15 @@ const BITMAPINFOHEADER = extern struct {
 const ICONINFO = extern struct {
     const Self = @This();
 
+    /// `fIcon`.
     fIcon: i32 = 1,
+    /// `xHotspot`.
     xHotspot: u32 = 0,
+    /// `yHotspot`.
     yHotspot: u32 = 0,
+    /// `hbmMask`.
     hbmMask: ?*anyopaque,
+    /// `hbmColor`.
     hbmColor: ?*anyopaque,
 };
 
@@ -90,17 +125,29 @@ pub const Win32 = struct {
     pub const WNDCLASSEXW = extern struct {
         const Self = @This();
 
+        /// `cbSize`.
         cbSize: u32 = @sizeOf(WNDCLASSEXW),
+        /// `style`.
         style: u32 = 0,
+        /// `lpfnWndProc`.
         lpfnWndProc: WndProc,
+        /// `cbClsExtra`.
         cbClsExtra: i32 = 0,
+        /// `cbWndExtra`.
         cbWndExtra: i32 = 0,
+        /// `hInstance`.
         hInstance: ?*anyopaque,
+        /// `hIcon`.
         hIcon: ?*anyopaque = null,
+        /// `hCursor`.
         hCursor: ?*anyopaque = null,
+        /// `hbrBackground`.
         hbrBackground: ?*anyopaque = null,
+        /// `lpszMenuName`.
         lpszMenuName: ?[*:0]const u16 = null,
+        /// `lpszClassName`.
         lpszClassName: [*:0]const u16,
+        /// `hIconSm`.
         hIconSm: ?*anyopaque = null,
     };
 
@@ -150,12 +197,19 @@ pub const Win32 = struct {
     var shared_win32: Self = .{};
 
     // Resource names/types are passed as MAKEINTRESOURCE integers.
+    /// `FindResourceW`.
     extern "kernel32" fn FindResourceW(module: ?*anyopaque, name: usize, kind: usize) callconv(.winapi) ?*anyopaque;
+    /// `RegisterWindowMessageW`.
     extern "user32" fn RegisterWindowMessageW(name: [*:0]const u16) callconv(.winapi) u32;
+    /// `CreateIconIndirect`.
     extern "user32" fn CreateIconIndirect(icon_info: *const ICONINFO) callconv(.winapi) ?*anyopaque;
+    /// `DestroyIcon`.
     extern "user32" fn DestroyIcon(icon: ?*anyopaque) callconv(.winapi) i32;
+    /// `CreateDIBSection`.
     extern "gdi32" fn CreateDIBSection(hdc: ?*anyopaque, bitmap_info: *const BITMAPINFOHEADER, usage: u32, bits: *?*anyopaque, section: ?*anyopaque, offset: u32) callconv(.winapi) ?*anyopaque;
+    /// `CreateBitmap`.
     extern "gdi32" fn CreateBitmap(width: i32, height: i32, planes: u32, bits_per_pixel: u32, bits: ?*const anyopaque) callconv(.winapi) ?*anyopaque;
+    /// `Shell_NotifyIconW`.
     extern "shell32" fn Shell_NotifyIconW(message: u32, data: *NOTIFYICONDATAW) callconv(.winapi) i32;
 
     /// The process's Win32 state.

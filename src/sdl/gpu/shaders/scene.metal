@@ -35,7 +35,7 @@ struct SceneLights {
     float4 point_color[8];
     float4x4 shadow[4];
     float4 shadow_parameters;
-    // x the exposure, y the tone curve (0 clamped, 1 filmic); appended, so
+    // x the exposure, y the tone curve (0 clamped, 1 filmic), z the saturation; appended, so
     // the other backends' shaders, which don't read it, keep their layout.
     float4 tone;
     // Each point light's shadow range (x) and soft rays (y), when traced.
@@ -97,7 +97,9 @@ static float soft_shadow(depth2d<float> map, sampler smp, float4x4 projection, f
 static float3 tone_map(float3 color, float4 tone) {
     float3 exposed = max(color * tone.x, 0.0);
     if (tone.y > 0.5) exposed = (exposed * (2.51 * exposed + 0.03)) / (exposed * (2.43 * exposed + 0.59) + 0.14);
-    return clamp(exposed, 0.0, 1.0);
+    // Saturation about the color's luminance (Rec. 709), after the curve.
+    const float luminance = dot(exposed, float3(0.2126, 0.7152, 0.0722));
+    return clamp(mix(float3(luminance), exposed, tone.z), 0.0, 1.0);
 }
 
 static float3 encode_srgb(float3 linear) {
@@ -141,12 +143,15 @@ struct MappedLighting {
 // lights, unclamped: ambient, then each directional and point light's
 // diffuse and highlight, each dimmed by its shadow (`lighting.directional`,
 // a share or a color a cookie tints, and `lighting.point`) where the
-// surface `receives` shadows. `normal` faces
-// the eye; `pixel` turns the samples of a soft ray-traced shadow.
+// surface `receives` shadows, and by `direct`, the share of direct light
+// the surface lets reach the point (its own fine shadows, a modifier's), on
+// the lights that cast shadows only (a sky's fill casts none, so a dent's
+// floor keeps it).
+// `normal` faces the eye; `pixel` turns the samples of a soft ray-traced shadow.
 template <typename Lighting>
 static float3 light_point(constant SceneLights &lights, thread const Lighting &lighting, float3 albedo,
                           float3 world, float3 normal, float3 to_eye, float specular, float shininess,
-                          bool receives, float2 pixel) {
+                          bool receives, float2 pixel, float direct) {
     float3 color = lights.ambient.rgb * albedo;
     int directional_count = int(lights.eye.w);
     for (int index = 0; index < 4; index++) {
@@ -157,7 +162,8 @@ static float3 light_point(constant SceneLights &lights, thread const Lighting &l
         float highlight = pow(max(dot(normal, normalize(to_light + to_eye)), 0.0), shininess) * specular;
         float3 lit = float3(1.0);
         if (receives) lit = float3(lighting.directional(lights, index, to_light, world, normal, pixel));
-        color += (albedo * diffuse + highlight) * lights.directional_color[index].rgb * lit;
+        const float own = lights.directional_direction[index].w >= 0.0 ? direct : 1.0;
+        color += (albedo * diffuse + highlight) * lights.directional_color[index].rgb * lit * own;
     }
     int point_count = int(lights.ambient.w);
     for (int index = 0; index < 8; index++) {
@@ -173,7 +179,8 @@ static float3 light_point(constant SceneLights &lights, thread const Lighting &l
         float highlight = pow(max(dot(normal, normalize(to_light + to_eye)), 0.0), shininess) * specular;
         float lit = 1.0;
         if (receives) lit = lighting.point(lights, index, world, normal, pixel);
-        color += (albedo * diffuse + highlight) * lights.point_color[index].rgb * fade * fade * lit;
+        const float own = lights.point_color[index].w >= 0.0 ? direct : 1.0;
+        color += (albedo * diffuse + highlight) * lights.point_color[index].rgb * fade * fade * lit * own;
     }
     return color;
 }
@@ -184,7 +191,7 @@ static float3 light_point(constant SceneLights &lights, thread const Lighting &l
 // scene_traced.metal, traces rays).
 template <typename Lighting>
 static float4 shade(SceneVaryings in, constant SceneLights &lights, constant SceneSurface &surface,
-                    texture2d<float> base_texture, sampler base_sampler, thread const Lighting &lighting) {
+                    texture2d<float> base_texture, sampler base_sampler, thread const Lighting &lighting, float direct) {
     float3 normal = normalize(in.normal);
     float3 to_eye = normalize(lights.eye.xyz - in.world);
     // Lit from the side the camera sees, so a plane seen from behind is lit too.
@@ -202,7 +209,7 @@ static float4 shade(SceneVaryings in, constant SceneLights &lights, constant Sce
     float shininess = max(surface.surface.y, 1.0);
     bool receives = surface.surface.z > 0.5;
 
-    float3 color = light_point(lights, lighting, albedo, in.world, normal, to_eye, specular, shininess, receives, in.position.xy);
+    float3 color = light_point(lights, lighting, albedo, in.world, normal, to_eye, specular, shininess, receives, in.position.xy, direct);
     color = lighting.reflected(lights, surface, color, in.world, normal, to_eye, in.position.xy);
 
     // An emissive surface shows its own color, unlit, by its share.
@@ -227,7 +234,7 @@ fragment float4 scene_fragment(SceneVaryings in [[stage_in]],
                                sampler shadow_sampler3 [[sampler(4)]]) {
     MappedLighting lighting = { shadow_map0, shadow_sampler0, shadow_map1, shadow_sampler1,
                                 shadow_map2, shadow_sampler2, shadow_map3, shadow_sampler3 };
-    return shade(in, lights, surface, base_texture, base_sampler, lighting);
+    return shade(in, lights, surface, base_texture, base_sampler, lighting, 1.0);
 }
 
 struct SceneShadowVaryings {

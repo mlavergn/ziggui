@@ -25,7 +25,7 @@ pub const RasterGlyph = struct {
     ///
     /// - `self`: the glyph.
     /// - `allocator`: the allocator the bitmap came from.
-    pub fn deinit(self: *const Self, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *Self, allocator: std.mem.Allocator) void {
         if (self.data.len > 0) allocator.free(self.data);
     }
 };

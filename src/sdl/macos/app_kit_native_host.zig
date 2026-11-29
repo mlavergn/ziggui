@@ -95,6 +95,17 @@ pub const AppKitNativeHost = struct {
     /// SDL's text input is stopped for a placed view holding the keyboard.
     var text_input_stopped: bool = false;
 
+    /// `NSEventModifierFlagShift`.
+    const modifier_shift: u64 = 1 << 17;
+    /// `NSEventModifierFlagControl`.
+    const modifier_control: u64 = 1 << 18;
+    /// `NSEventModifierFlagOption`.
+    const modifier_option: u64 = 1 << 19;
+    /// `NSEventModifierFlagCommand`.
+    const modifier_command: u64 = 1 << 20;
+    /// The modifiers a key equivalent is matched on.
+    const menu_modifier_mask: u64 = modifier_shift | modifier_control | modifier_option | modifier_command;
+
     /// The mouse messages a container absorbs rather than pass up to SDL.
     const absorbed_events = [_][:0]const u8{
         "mouseDown:",      "mouseUp:",      "mouseDragged:",
@@ -103,6 +114,7 @@ pub const AppKitNativeHost = struct {
         "scrollWheel:",
     };
 
+    /// `objc_msgSendSuper`.
     extern "objc" fn objc_msgSendSuper() void;
 
     /// The view that held the keyboard when an overlay hid it, to refocus when
@@ -150,10 +162,21 @@ pub const AppKitNativeHost = struct {
         var index: usize = 0;
         while (index < host_count) {
             const host = &hosts[index];
-            // The app took its view out of the container: the host goes too.
-            if (mod.ObjectiveC.send(mod.Id, host.view, "superview", .{}) != host.container) {
-                Self.drop(index);
-                continue;
+            switch (Self.holding(mod.ObjectiveC.send(mod.Id, host.view, "superview", .{}), host.container)) {
+                .placed => {},
+                // The app took its view out of the container: the host goes too.
+                .gone => {
+                    Self.drop(index);
+                    continue;
+                },
+                // Another window holds it for now (WebKit's full screen):
+                // leave the view be, hide the empty container, keep the host
+                // for when it is put back.
+                .lent => {
+                    Self.hide(host);
+                    index += 1;
+                    continue;
+                },
             }
             if (suppressed or host.shown_in_frame != frame_number) Self.hide(host);
             index += 1;
@@ -225,6 +248,33 @@ pub const AppKitNativeHost = struct {
         defer mod.ObjectiveC.popPool(pool);
         const application = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSApplication"), "sharedApplication", .{});
         return mod.ObjectiveC.send(u8, application, "sendAction:to:from:", .{ mod.ObjectiveC.selectorNamed(action), @as(mod.Id, null), @as(mod.Id, null) }) != 0;
+    }
+
+    /// Sends a ⌘ key the view holding the keyboard was given to the main
+    /// menu's item with that key equivalent (Quit for ⌘Q, Settings… for ⌘,),
+    /// as AppKit would had the view not claimed it: `WKWebView` takes every
+    /// key equivalent to offer its page first, so a menu shortcut never
+    /// reaches the menu while it holds the keyboard.
+    ///
+    /// - `keycode`: the key's `SDL_Keycode`.
+    /// - `modifiers`: its `SDL_Keymod` mask.
+    /// - Returns: true when an enabled menu item took it.
+    pub fn performMenuKey(keycode: u32, modifiers: u16) bool {
+        if ((modifiers & sdl_c.SDL_KMOD_GUI) == 0 or keycode == 0 or keycode >= 0x80) return false;
+        const character: u8 = @intCast(keycode);
+        if (!std.ascii.isPrint(character)) return false;
+        if (Self.focusedResponder() == null) return false;
+        const pool = mod.ObjectiveC.pushPool();
+        defer mod.ObjectiveC.popPool(pool);
+        const application = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSApplication"), "sharedApplication", .{});
+        const menu = mod.ObjectiveC.send(mod.Id, application, "mainMenu", .{});
+        if (menu == null) return false;
+        const item = Self.menuItemFor(menu, character, Self.menuModifiers(modifiers));
+        if (item == null or mod.ObjectiveC.send(u8, item, "isEnabled", .{}) == 0) return false;
+        const action = mod.ObjectiveC.send(mod.Id, item, "action", .{});
+        if (action == null) return false;
+        const target = mod.ObjectiveC.send(mod.Id, item, "target", .{});
+        return mod.ObjectiveC.send(u8, application, "sendAction:to:from:", .{ action, target, item }) != 0;
     }
 
     /// Reports whether a point falls on a shown view.
@@ -380,6 +430,9 @@ pub const AppKitNativeHost = struct {
     /// - `content`: the window's content view.
     /// - `region`: where its `NativeView` is this frame.
     fn place(host: *Host, content: mod.Id, region: views.NativeRegion) void {
+        // A view lent to another window (WebKit's full screen) is not ours to
+        // move: taking it back would leave that window empty, and black.
+        if (Self.holding(mod.ObjectiveC.send(mod.Id, host.view, "superview", .{}), host.container) != .placed) return;
         if (mod.ObjectiveC.send(mod.Id, host.container, "superview", .{}) != content) {
             mod.ObjectiveC.send(void, host.container, "removeFromSuperview", .{});
             mod.ObjectiveC.send(void, content, "addSubview:positioned:relativeTo:", .{ host.container, window_above, @as(mod.Id, null) });
@@ -416,6 +469,61 @@ pub const AppKitNativeHost = struct {
             mod.ObjectiveC.send(void, host.container, "setHidden:", .{@as(u8, 0)});
             host.hidden = false;
         }
+    }
+
+    /// The menu item, in `menu` or its submenus, whose key equivalent is
+    /// `character` with exactly `wanted` modifiers (an uppercase equivalent
+    /// carrying Shift).
+    ///
+    /// - `menu`: the menu.
+    /// - `character`: the key, lowercase as SDL names it.
+    /// - `wanted`: the `NSEventModifierFlags` of Command, Shift, Option and Control the key was pressed with.
+    /// - Returns: the item, or null.
+    fn menuItemFor(menu: mod.Id, character: u8, wanted: u64) mod.Id {
+        const count = mod.ObjectiveC.send(i64, menu, "numberOfItems", .{});
+        var index: i64 = 0;
+        while (index < count) : (index += 1) {
+            const item = mod.ObjectiveC.send(mod.Id, menu, "itemAtIndex:", .{index});
+            if (item == null) continue;
+            const submenu = mod.ObjectiveC.send(mod.Id, item, "submenu", .{});
+            if (submenu != null) {
+                const found = Self.menuItemFor(submenu, character, wanted);
+                if (found != null) return found;
+                continue;
+            }
+            const equivalent = mod.ObjectiveC.utf8(mod.ObjectiveC.send(mod.Id, item, "keyEquivalent", .{}));
+            if (equivalent.len != 1 or std.ascii.toLower(equivalent[0]) != std.ascii.toLower(character)) continue;
+            var mask = mod.ObjectiveC.send(u64, item, "keyEquivalentModifierMask", .{}) & menu_modifier_mask;
+            if (std.ascii.isUpper(equivalent[0])) mask |= modifier_shift;
+            if (mask == wanted) return item;
+        }
+        return null;
+    }
+
+    /// The `NSEventModifierFlags` a menu item's key equivalent would need for these SDL modifiers.
+    ///
+    /// - `modifiers`: the `SDL_Keymod` mask.
+    /// - Returns: Command, Shift, Option and Control, as AppKit spells them.
+    fn menuModifiers(modifiers: u16) u64 {
+        var mask: u64 = 0;
+        if ((modifiers & sdl_c.SDL_KMOD_GUI) != 0) mask |= modifier_command;
+        if ((modifiers & sdl_c.SDL_KMOD_SHIFT) != 0) mask |= modifier_shift;
+        if ((modifiers & sdl_c.SDL_KMOD_ALT) != 0) mask |= modifier_option;
+        if ((modifiers & sdl_c.SDL_KMOD_CTRL) != 0) mask |= modifier_control;
+        return mask;
+    }
+
+    /// Who holds a placed view now, by its superview: the host's container
+    /// (placed), nobody (the app took it out), or some other view, as when
+    /// WebKit moves a `WKWebView` into its full-screen window until the page
+    /// leaves full screen (lent, to be left alone and kept).
+    ///
+    /// - `superview`: the view's superview now.
+    /// - `container`: the host's container.
+    /// - Returns: placed, gone or lent.
+    fn holding(superview: mod.Id, container: mod.Id) enum { placed, gone, lent } {
+        if (superview == container) return .placed;
+        return if (superview == null) .gone else .lent;
     }
 
     /// Hides a host's container, handing the keyboard back to SDL first when
@@ -519,4 +627,43 @@ test "an edit goes to a placed view for command alone" {
     try std.testing.expect(!AppKitNativeHost.isEditChord(@intCast(sdl_c.SDL_KMOD_LGUI | sdl_c.SDL_KMOD_LSHIFT)));
     try std.testing.expect(!AppKitNativeHost.isEditChord(@intCast(sdl_c.SDL_KMOD_LGUI | sdl_c.SDL_KMOD_LALT)));
     try std.testing.expect(!AppKitNativeHost.isEditChord(0));
+}
+
+test "a view another window holds is lent, not gone: full screen takes it and gives it back" {
+    var container_marker: u8 = 0;
+    var other_marker: u8 = 0;
+    const container: mod.Id = @ptrCast(&container_marker);
+    try std.testing.expect(AppKitNativeHost.holding(container, container) == .placed);
+    try std.testing.expect(AppKitNativeHost.holding(null, container) == .gone);
+    try std.testing.expect(AppKitNativeHost.holding(@ptrCast(&other_marker), container) == .lent);
+}
+
+test "a menu key goes to the item with that key equivalent and modifiers, in a submenu too" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const pool = mod.ObjectiveC.pushPool();
+    defer mod.ObjectiveC.popPool(pool);
+    const menu_class = mod.ObjectiveC.class("NSMenu");
+    const item_class = mod.ObjectiveC.class("NSMenuItem");
+    const main_menu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, menu_class, "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("Main")});
+    defer mod.ObjectiveC.release(main_menu);
+    const app_menu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, menu_class, "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("App")});
+    defer mod.ObjectiveC.release(app_menu);
+    const quit = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, item_class, "alloc", .{}), "initWithTitle:action:keyEquivalent:", .{ mod.ObjectiveC.string("Quit"), mod.ObjectiveC.selectorNamed("terminate:"), mod.ObjectiveC.string("q") });
+    defer mod.ObjectiveC.release(quit);
+    const hide_others = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, item_class, "alloc", .{}), "initWithTitle:action:keyEquivalent:", .{ mod.ObjectiveC.string("Hide Others"), mod.ObjectiveC.selectorNamed("hideOtherApplications:"), mod.ObjectiveC.string("h") });
+    defer mod.ObjectiveC.release(hide_others);
+    mod.ObjectiveC.send(void, hide_others, "setKeyEquivalentModifierMask:", .{AppKitNativeHost.modifier_command | AppKitNativeHost.modifier_option});
+    mod.ObjectiveC.send(void, app_menu, "addItem:", .{quit});
+    mod.ObjectiveC.send(void, app_menu, "addItem:", .{hide_others});
+    const holder = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, item_class, "alloc", .{}), "init", .{});
+    defer mod.ObjectiveC.release(holder);
+    mod.ObjectiveC.send(void, holder, "setSubmenu:", .{app_menu});
+    mod.ObjectiveC.send(void, main_menu, "addItem:", .{holder});
+
+    const command = AppKitNativeHost.menuModifiers(sdl_c.SDL_KMOD_GUI);
+    try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'q', command) == quit);
+    // ⌘⌥H is Hide Others; ⌘H alone and ⇧⌘Q are not these items.
+    try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'h', AppKitNativeHost.menuModifiers(sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_ALT)) == hide_others);
+    try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'h', command) == null);
+    try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'q', AppKitNativeHost.menuModifiers(sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_SHIFT)) == null);
 }

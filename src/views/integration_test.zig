@@ -153,6 +153,50 @@ const Showcase = struct {
     }
 };
 
+/// An app's settings sheet, as zigwebview's VPN pane built it when its help
+/// line, a `Text` wider than the sheet, pushed the form off both edges.
+const SettingsSheet = struct {
+    const Self = @This();
+
+    /// The selected tab.
+    tab: renderer.State(i64),
+
+    /// The VPN app field.
+    field: mod.TextFieldState,
+
+    /// How many times Done was tapped.
+    done_taps: u32 = 0,
+
+    /// Notes a tap on Done.
+    ///
+    /// - `self`: the sheet.
+    fn done(self: *Self) void {
+        self.done_taps += 1;
+    }
+
+    /// The sheet: a one-tab `Settings` holding a form row whose content is a
+    /// filling field over a help line too long for it, and Done, 520 wide.
+    ///
+    /// - `self`: the sheet.
+    /// - Returns: the sheet.
+    fn body(self: *Self) mod.View {
+        const page = mod.Form(.{mod.Section(.{
+            mod.LabeledContent("VPN app:", mod.VStack(.{
+                mod.TextField("Tailscale, or /Applications/Tailscale.app", &self.field).frameMaxWidth(),
+                mod.Text("The shield beside Go opens it. Zig WebView only launches the app; connecting is the VPN app's job. Empty hides the button.").font(.callout),
+            }).spacing(4).alignment(.leading)),
+        })});
+        const tabs = [_]mod.Tab{.{ .label = "VPN", .icon = .shield, .content = page, .help = "The VPN app the shield opens" }};
+        return mod.VStack(.{
+            mod.Settings(self.tab.binding(), &tabs),
+            mod.HStack(.{ mod.Spacer(), mod.ButtonRoled("Done", .prominent, mod.Callback.init(Self, self, Self.done)) }),
+        }).spacing(0).frameWidth(sheet_width);
+    }
+
+    /// The sheet's width.
+    const sheet_width: f32 = 520;
+};
+
 // -----------------------------------------------------------------------------
 // Unit Tests
 
@@ -306,4 +350,26 @@ test "integration: nav + tabs + sheet + material + a11y compose in one render" {
     }
     try std.testing.expect(switched);
     try std.testing.expectEqual(@as(i64, 1), showcase.tab.get());
+}
+
+test "integration: a form row's text too long for its column keeps the sheet's controls within it" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var sheet: SettingsSheet = .{ .tab = renderer.State(i64).init(std.testing.allocator, 0), .field = mod.TextFieldState.init(std.testing.allocator) };
+    defer sheet.tab.deinit();
+    defer sheet.field.deinit();
+    window.begin(renderer.MacosTheme.light);
+    const view = sheet.body();
+    window.end();
+    var frame = try window.render(view, 520, 460);
+    defer frame.deinit();
+    // Nothing reaches past the sheet (the field once spanned x -65..643).
+    try window.expectHitsWithin(.{ .x = 0, .y = 0, .width = SettingsSheet.sheet_width, .height = 460 });
+    // The field fills the column the label leaves, to the form's trailing inset.
+    var field: ?renderer.Rect = null;
+    for (window.hits.items) |hit| {
+        if (hit.action == .textClick) field = hit.rect;
+    }
+    try std.testing.expect(field.?.minX() > 60);
+    try std.testing.expectApproxEqAbs(SettingsSheet.sheet_width - 20, field.?.maxX(), 0.5);
 }

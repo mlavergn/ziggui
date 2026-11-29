@@ -98,6 +98,10 @@ pub const ThemePicker = @import("theme_picker.zig").ThemePicker;
 pub const ColorPicker = @import("color_picker.zig").ColorPicker;
 /// An editor's settings as one plain value an app keeps and saves.
 pub const TextEditorSettings = @import("text_editor_settings.zig").TextEditorSettings;
+/// An app's look as one plain value it keeps and saves: appearance, theme family and accent.
+pub const AppearanceSettings = @import("appearance_settings.zig").AppearanceSettings;
+/// A Settings page's Appearance section, its pickers bound to an `AppearanceSettings`.
+pub const AppearanceControls = @import("appearance_controls.zig").AppearanceControls;
 /// The theme families alone, as mini renderings with their names as hover hints.
 pub const ThemeFamilyPicker = @import("theme_picker.zig").ThemeFamilyPicker;
 /// The frame both settings pickers draw a choice in (internal to the controls).
@@ -155,6 +159,14 @@ pub const Span = @import("../module.zig").Span;
 pub const TextRange = @import("../module.zig").TextRange;
 /// Children side by side (from the views module).
 pub const HStack = @import("../module.zig").HStack;
+/// Children one above another (from the views module).
+pub const VStack = @import("../module.zig").VStack;
+/// A settings form in columns (from the views module).
+pub const Form = @import("../module.zig").Form;
+/// A group of a form's rows (from the views module).
+pub const Section = @import("../module.zig").Section;
+/// A form row: a label in the form's label column, its controls beside it (from the views module).
+pub const LabeledContent = @import("../module.zig").LabeledContent;
 /// Flexible space in a stack (from the views module).
 pub const Spacer = @import("../module.zig").Spacer;
 /// Builds stack views from tuples or slices (from the views module).
@@ -210,6 +222,8 @@ test {
     _ = @import("theme_picker.zig");
     _ = @import("color_picker.zig");
     _ = @import("text_editor_settings.zig");
+    _ = @import("appearance_settings.zig");
+    _ = @import("appearance_controls.zig");
     _ = @import("thumbnail_choice.zig");
     _ = @import("editable_text.zig");
     _ = @import("editable_text_state.zig");

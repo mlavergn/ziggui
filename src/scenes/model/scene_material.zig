@@ -14,6 +14,9 @@ pub const SceneTextureFormat = enum(u8) {
     /// Four 16-bit floats a pixel (eight bytes), RGBA, linear and unclamped:
     /// data a shader modifier reads (heights, slopes) rather than colors.
     float16,
+    /// Two bytes a pixel, R and G, linear 0 to 1 (a shader reads them as
+    /// red and green, blue 0, alpha 1): compact data, a height and a mask.
+    rg8,
 
     /// The bytes a pixel takes.
     ///
@@ -23,12 +26,37 @@ pub const SceneTextureFormat = enum(u8) {
         return switch (self.*) {
             .srgb8 => 4,
             .float16 => 8,
+            .rg8 => 2,
         };
     }
 };
 
-/// A texture: an RGBA image (sRGB bytes, or half floats for a shader
-/// modifier's data: `format`), in the app's memory, which must outlive every
+/// A rectangle of a texture's pixels.
+pub const SceneTextureRegion = struct {
+    const Self = @This();
+
+    /// Its left column.
+    x: u32,
+    /// Its top row.
+    y: u32,
+    /// Its width, in pixels.
+    width: u32,
+    /// Its height, in pixels.
+    height: u32,
+
+    /// Whether it lies within a size and covers something.
+    ///
+    /// - `self`: the region.
+    /// - `width`: the texture's width.
+    /// - `height`: the texture's height.
+    /// - Returns: true when it does.
+    pub fn fits(self: *const Self, width: u32, height: u32) bool {
+        return self.width > 0 and self.height > 0 and self.x < width and self.y < height and self.width <= width - self.x and self.height <= height - self.y;
+    }
+};
+
+/// A texture: an RGBA image (sRGB bytes, or for a shader modifier's data
+/// half floats or two linear bytes: `format`), in the app's memory, which must outlive every
 /// frame that draws it. The GPU keeps a copy (with
 /// mipmaps) keyed by the pixels and `generation`: change `generation` after
 /// changing the pixels in place.
@@ -45,6 +73,11 @@ pub const SceneTexture = struct {
     translucent: bool = false,
     /// How its pixels are stored.
     format: SceneTextureFormat = .srgb8,
+    /// The part of its pixels a new generation changed, or null for all:
+    /// refreshed in place, only that part is uploaded (a footprint, not the
+    /// whole map). It must hold every change since the generation the GPU
+    /// last saw (the app's own, drawn every frame, does).
+    dirty: ?SceneTextureRegion = null,
 
     /// What identifies the texture on the GPU.
     ///
@@ -123,6 +156,14 @@ pub const SceneMaterial = struct {
     /// - Returns: the share.
     pub fn emissionShare(self: *const Self) f32 {
         return if (self.emission > 0) @min(self.emission, 1) else 0;
+    }
+
+    /// The emission strength as the shaders take it: 1 for one not a number or not above 0.
+    ///
+    /// - `self`: the material.
+    /// - Returns: the strength.
+    pub fn emissionStrength(self: *const Self) f32 {
+        return if (self.emission_strength > 0 and std.math.isFinite(self.emission_strength)) self.emission_strength else 1;
     }
 
     /// Whether the surface blends with what is behind it: drawn after the

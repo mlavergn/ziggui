@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_ray_tracer_stub);
-const mod = @import("../module.zig");
+const mod = @import("module.zig");
 const scenes = @import("scenes");
 const sdl_c = @import("sdl_c");
 

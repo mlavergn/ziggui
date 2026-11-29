@@ -26,7 +26,14 @@ const mod = @import("module.zig");
 /// has no screen footprint to choose one.
 ///
 /// `surface` runs per pixel, before the surface is lit: the body of a Metal
-/// function with `float3 world` (the point, in the scene's space), `float3
+/// function with `thread float3 &world` (the point, in the scene's space: it
+/// may move it, under the surface, into a dent the mesh doesn't have, and
+/// it's lit there; its ray-traced shadows and reflections leave where their
+/// rays cross back out through the surface as drawn, so the surface doesn't
+/// shadow what lies under it), `thread float &direct` (1: the share of
+/// direct light the surface lets reach the point, for its own fine shadows,
+/// on the lights that cast shadows; the others and the ambient are
+/// unaffected), `float3
 /// eye` (the camera's position), `thread float3 &normal` (in the scene's
 /// space) and `thread float2 &uv` (blended from the vertices', to change:
 /// the texture is sampled at `uv` after it), `thread float4 &tint` (as the

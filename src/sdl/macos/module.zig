@@ -1,10 +1,12 @@
 //! The macOS platform code: the Objective-C runtime bridge and what is built
 //! on it (AppKit window chrome, AVFoundation video, the AppKit native-view
-//! host, WebKit web pages, LocalAuthentication's Touch ID). Other targets
-//! reach none of it but through the compile-time selectors in the parent
-//! module (`VideoBackend`, `NativeBackend`, `WebBackend`,
-//! `LocalAuthenticationBackend`) and the macOS branches of `App` and the
-//! event loop, so their builds never link the Objective-C runtime.
+//! host, WebKit web pages, LocalAuthentication's Touch ID, AppKit's open
+//! panel for content types, the Security framework's keychain). Other
+//! targets reach none of it but through the compile-time selectors in the
+//! parent module (`VideoBackend`, `NativeBackend`, `WebBackend`,
+//! `LocalAuthenticationBackend`, `SystemKeychainBackend`), the macOS
+//! branch of `SdlFileDialog` and the macOS branches of `App` and the event
+//! loop, so their builds never link the Objective-C runtime.
 const std = @import("std");
 const log = std.log.scoped(.ziggui_macos_module);
 
@@ -38,12 +40,18 @@ pub const CoreAudioOutputs = @import("core_audio_outputs.zig").CoreAudioOutputs;
 pub const AppKitNativeHost = @import("app_kit_native_host.zig").AppKitNativeHost;
 /// The macOS web view: a `WKWebView` per `WebPage`, placed by the native-view host.
 pub const WkWebViewBackend = @import("wk_web_view_backend.zig").WkWebViewBackend;
+/// The downloads every macOS `WebPage` makes, saved into the Downloads folder.
+pub const WkDownloadDelegate = @import("wk_download_delegate.zig").WkDownloadDelegate;
 /// SDL_GPU's Metal objects (device, textures, command buffers), for Metal work SDL_GPU has no API for.
 pub const MetalInterop = @import("metal_interop.zig").MetalInterop;
 /// The Metal ray tracing behind a scene's ray-traced shadows and reflections: its shapes' acceleration structures.
 pub const MetalSceneRayTracer = @import("metal_scene_ray_tracer.zig").MetalSceneRayTracer;
 /// The macOS device-owner authentication: LocalAuthentication's `LAContext` (Touch ID).
 pub const LaContextBackend = @import("la_context_backend.zig").LaContextBackend;
+/// The macOS open panel for content types: AppKit's `NSOpenPanel`, which can offer packages (apps).
+pub const NsOpenPanel = @import("ns_open_panel.zig").NsOpenPanel;
+/// The macOS keychain: the login keychain's generic-password items through the Security framework.
+pub const SecItemKeychainBackend = @import("sec_item_keychain_backend.zig").SecItemKeychainBackend;
 
 // -----------------------------------------------------------------------------
 // From the sdl module
@@ -74,6 +82,8 @@ pub const os_tag = @import("../module.zig").os_tag;
 pub const cpu_arch = @import("../module.zig").cpu_arch;
 /// Whether SDL was built with `metal_interop.m` (`MetalInterop`), from the sdl module.
 pub const has_metal_interop = @import("../module.zig").has_metal_interop;
+/// Whether the app opted into WebKit's INTERNAL API (`AppOptions.webkit_private_api`): never for the Mac App Store.
+pub const has_webkit_private_api = @import("../module.zig").has_webkit_private_api;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

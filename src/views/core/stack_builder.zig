@@ -34,6 +34,7 @@ pub const StackBuilder = struct {
             .spacing = spacing,
             .alignment = alignment,
             .children = Self.flattenGroups(views),
+            .scroll_key = mod.BuildScope.shared().stackScrollKey(),
         } } };
     }
 

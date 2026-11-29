@@ -71,6 +71,33 @@ pub const WebPageBackend = struct {
     /// - `handle`: the native page.
     /// - `name`: the bridge's name.
     add_bridge: *const fn (handle: *anyopaque, name: [:0]const u8) void,
+    /// Sets the page's media playback volume (0 to 1), apart from the
+    /// system's; null where the platform has no way. On macOS this is
+    /// WebKit's INTERNAL API, present only when the app opted in
+    /// (`AppOptions.webkit_private_api`): never in a Mac App Store build. A
+    /// Linux or Windows backend fills it its own way (their web views mute
+    /// natively but set no level).
+    ///
+    /// - `handle`: the native page.
+    /// - `volume`: the level, 0 (silent) to 1 (as the page plays it).
+    set_media_volume: ?*const fn (handle: *anyopaque, volume: f32) void = null,
+    /// Lets the platform's developer tools attach to the page (Safari's Web
+    /// Inspector on macOS, `isInspectable`); null where the platform has none.
+    ///
+    /// - `handle`: the native page.
+    /// - `inspectable`: whether they may.
+    set_inspectable: ?*const fn (handle: *anyopaque, inspectable: bool) void = null,
+    /// Turns the page's own developer tools on or off (on macOS WebKit's
+    /// INTERNAL `developerExtrasEnabled`: Inspect Element, the in-app Web
+    /// Inspector); null where they cannot be.
+    ///
+    /// - `handle`: the native page.
+    /// - `enabled`: whether they are on.
+    set_developer_tools: ?*const fn (handle: *anyopaque, enabled: bool) void = null,
+    /// Shows the page's Web Inspector, in a window of the app's own; null where it cannot.
+    ///
+    /// - `handle`: the native page.
+    show_inspector: ?*const fn (handle: *anyopaque) void = null,
 };
 
 // -----------------------------------------------------------------------------

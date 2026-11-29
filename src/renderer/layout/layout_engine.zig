@@ -159,7 +159,10 @@ pub const LayoutEngine = struct {
                     .width = Self.frameChildProposal(frame.width, frame.max_width, rect.width),
                     .height = Self.frameChildProposal(frame.height, frame.max_height, rect.height),
                 };
-                const child_size = self.measure(frame.child.*, child_proposal);
+                // Laid out within the frame: a child that cannot be as small
+                // as the frame is still given only the frame, rather than
+                // overflowing it (centred, past both edges).
+                const child_size = Self.within(self.measure(frame.child.*, child_proposal), rect.size());
                 const position = frame.alignment.position(rect.size(), child_size);
                 const child_rect = mod.Rect.fromOriginSize(
                     .{ .x = rect.x + position.x, .y = rect.y + position.y },
@@ -509,7 +512,8 @@ pub const LayoutEngine = struct {
         var cursor: f32 = Self.mainOfPoint(axis, rect.origin());
         for (stack.children, 0..) |child, index| {
             const child_size = sizes[index];
-            const child_cross = Self.crossAxis(axis, child_size);
+            // Across the stack, a child is laid out within it, never past its edges.
+            const child_cross = @min(Self.crossAxis(axis, child_size), cross_extent);
             const cross_position = Self.crossOfPoint(axis, rect.origin()) + (cross_extent - child_cross) * cross_fraction;
             const child_rect = Self.rectFrom(axis, cursor, cross_position, Self.mainAxis(axis, child_size), child_cross);
             results[index] = try self.arrange(allocator, child, child_rect);
@@ -555,7 +559,7 @@ pub const LayoutEngine = struct {
         const results = try allocator.alloc(mod.LayoutResult, stack.children.len);
         errdefer allocator.free(results);
         for (stack.children, 0..) |child, index| {
-            const child_size = self.measure(child, mod.Proposal.fixed(rect.size()));
+            const child_size = Self.within(self.measure(child, mod.Proposal.fixed(rect.size())), rect.size());
             const position = stack.alignment.position(rect.size(), child_size);
             const child_rect = mod.Rect.fromOriginSize(
                 .{ .x = rect.x + position.x, .y = rect.y + position.y },
@@ -580,6 +584,16 @@ pub const LayoutEngine = struct {
     fn resolveAxis(proposed: ?f32, min: f32, ideal: f32, max: f32) f32 {
         if (proposed) |offered| return std.math.clamp(offered, min, max);
         return ideal;
+    }
+
+    /// A child's size cut to the bounds it is laid out in, so a child that
+    /// cannot shrink to them is placed within them rather than past their edges.
+    ///
+    /// - `size`: the child's measured size.
+    /// - `bounds`: the size of the rect it is laid out in.
+    /// - Returns: the size, no larger than `bounds` on either axis.
+    fn within(size: mod.Size, bounds: mod.Size) mod.Size {
+        return .{ .width = @min(size.width, @max(bounds.width, 0)), .height = @min(size.height, @max(bounds.height, 0)) };
     }
 
     /// `minuend - subtrahend`, keeping a null minuend null.
@@ -848,6 +862,33 @@ test "arrange: fixed frame centers child by default" {
     const result = try LayoutEngine.shared().arrange(arena.allocator(), node, .{ .x = 0, .y = 0, .width = 100, .height = 100 });
     // (100-50)/2 = 25 ; (100-20)/2 = 40
     try std.testing.expectEqual(mod.Rect{ .x = 25, .y = 40, .width = 50, .height = 20 }, result.children[0].frame);
+}
+
+test "arrange: a frame lays a child larger than itself out within it, not past both edges" {
+    const child = TestNodes.leaf(50, 20);
+    const node = mod.Node{ .frame = .{ .width = 30, .height = 10, .alignment = .center, .child = &child } };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const result = try LayoutEngine.shared().arrange(arena.allocator(), node, .{ .x = 0, .y = 0, .width = 30, .height = 10 });
+    try std.testing.expectEqual(mod.Rect{ .x = 0, .y = 0, .width = 30, .height = 10 }, result.children[0].frame);
+    // A stack in it shares the frame's width, its rigid children running on past the trailing edge only.
+    const row_children = [_]mod.Node{ TestNodes.leaf(20, 10), TestNodes.leaf(20, 10) };
+    const row = mod.Node{ .stack = .{ .direction = .horizontal, .spacing = 0, .children = &row_children } };
+    const framed = mod.Node{ .frame = .{ .max_width = LayoutEngine.infinity, .child = &row } };
+    const placed = try LayoutEngine.shared().arrange(arena.allocator(), framed, .{ .x = 0, .y = 0, .width = 30, .height = 10 });
+    try std.testing.expectEqual(mod.Rect{ .x = 0, .y = 0, .width = 30, .height = 10 }, placed.children[0].frame);
+    try std.testing.expectEqual(@as(f32, 20), placed.children[0].children[1].frame.x);
+}
+
+test "arrange: a stack lays a child wider than itself out within it across its axis" {
+    const children = [_]mod.Node{ TestNodes.leaf(50, 10), TestNodes.leaf(10, 10) };
+    const node = mod.Node{ .stack = .{ .direction = .vertical, .spacing = 0, .alignment = .center, .children = &children } };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const result = try LayoutEngine.shared().arrange(arena.allocator(), node, .{ .x = 0, .y = 0, .width = 30, .height = 20 });
+    try std.testing.expectEqual(mod.Rect{ .x = 0, .y = 0, .width = 30, .height = 10 }, result.children[0].frame);
+    // One that fits is still centred.
+    try std.testing.expectEqual(mod.Rect{ .x = 10, .y = 10, .width = 10, .height = 10 }, result.children[1].frame);
 }
 
 test "measure: frame maxWidth infinity fills proposal" {

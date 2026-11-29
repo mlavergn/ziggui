@@ -191,7 +191,7 @@ pub const VoiceMemos = struct {
     pub fn keep(self: *Self, io: std.Io, settings: ?[]const u8) void {
         const folder = settings orelse return;
         if (self.folder) |old| self.allocator.free(old);
-        self.folder = std.fs.path.join(self.allocator, &.{ folder, "memos" }) catch |err| {
+        self.folder = std.Io.Dir.path.join(self.allocator, &.{ folder, "memos" }) catch |err| {
             log.warn("memos not kept: {s}", .{@errorName(err)});
             self.folder = null;
             return;
@@ -784,7 +784,7 @@ pub const VoiceMemos = struct {
     fn pathOf(self: *const Self, name: []const u8, suffix: []const u8) std.mem.Allocator.Error![]u8 {
         const file = try self.allocator.print("{s}{s}", .{ name, suffix });
         defer self.allocator.free(file);
-        return std.fs.path.join(self.allocator, &.{ self.folder.?, file });
+        return std.Io.Dir.path.join(self.allocator, &.{ self.folder.?, file });
     }
 
     /// A name made safe for a file: the characters no file system takes in

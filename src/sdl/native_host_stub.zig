@@ -47,6 +47,17 @@ pub const NativeHostStub = struct {
         return false;
     }
 
+    /// No native menu to send a shortcut to: ziggui draws this platform's menus.
+    ///
+    /// - `keycode`: the key's `SDL_Keycode`.
+    /// - `modifiers`: its `SDL_Keymod` mask.
+    /// - Returns: false.
+    pub fn performMenuKey(keycode: u32, modifiers: u16) bool {
+        _ = keycode;
+        _ = modifiers;
+        return false;
+    }
+
     /// No platform view is shown.
     ///
     /// - `point`: the point, in the window's points.

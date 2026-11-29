@@ -32,9 +32,13 @@ const WICRect = extern struct {
     Height: i32,
 };
 
+/// `MFStartup`.
 extern "mfplat" fn MFStartup(version: u32, flags: u32) callconv(.winapi) mod.HRESULT;
+/// `MFCreateAttributes`.
 extern "mfplat" fn MFCreateAttributes(attributes: *?*anyopaque, size: u32) callconv(.winapi) mod.HRESULT;
+/// `SysAllocString`.
 extern "oleaut32" fn SysAllocString(text: [*:0]const u16) callconv(.winapi) ?[*:0]u16;
+/// `SysFreeString`.
 extern "oleaut32" fn SysFreeString(text: ?[*:0]u16) callconv(.winapi) void;
 
 /// The identifiers the player needs.

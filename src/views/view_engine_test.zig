@@ -995,6 +995,27 @@ test "view: truncateToWidth shortens overflowing text with an ellipsis" {
     try std.testing.expect(renderer.TextShaper.init(context.cache.face).measureLineWidth(out, pixel_size) <= full / 2);
 }
 
+test "view: a Text too long for its column shrinks to it, its label beside it whole" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    const long = "A line far too long for the hundred and twenty points it is offered here";
+    const natural = try mod.ViewRenderer.measure(&context, mod.Text(long), .unspecified);
+    // Open, it is as wide as its line; offered less, it takes what it is offered.
+    try std.testing.expect(natural.width > 300);
+    try std.testing.expectEqual(@as(f32, 80), (try mod.ViewRenderer.measure(&context, mod.Text(long), .{ .width = 80 })).width);
+    // Beside a short label in a row 120 wide, the label keeps its width and the
+    // long text the rest, so the row is no wider than offered.
+    const label = try mod.ViewRenderer.measure(&context, mod.Text("Name:"), .unspecified);
+    const row = mod.HStack(.{ mod.Text("Name:"), mod.Text(long) }).spacing(8);
+    try std.testing.expectEqual(@as(f32, 120), (try mod.ViewRenderer.measure(&context, row, .{ .width = 120 })).width);
+    const node = try mod.ViewLowering.buildNode(&context, row);
+    const layout = try renderer.LayoutEngine.shared().arrange(context.arena, node, .{ .x = 0, .y = 0, .width = 120, .height = 20 });
+    try std.testing.expectEqual(label.width, layout.children[0].frame.width);
+    try std.testing.expectApproxEqAbs(@as(f32, 120), layout.children[1].frame.maxX(), 0.01);
+}
+
 test "view: LazyVGrid lays items into ceil(n/cols) rows of horizontal stacks" {
     var environment = mod.TestEnvironment.init();
     environment.setup();
@@ -1875,13 +1896,14 @@ test "view: ScrollViewStateBoth lays content out at its width and scrolls it sid
     try std.testing.expectApproxEqAbs(@as(f32, 20), scroll_state.offset_x, 0.5);
     try std.testing.expect(framebuffer1.at(35, 10).approxEql(renderer.Color.blue, 0.05));
 
-    // A plain ScrollViewState records no width and registers a vertical region.
+    // A plain ScrollViewState records no width and registers a vertical region
+    // (its own, registered first; the 60-wide row it squeezes to 40 scrolls sideways itself).
     var plain = mod.ScrollState{};
     regions.clearRetainingCapacity();
     environment.hits.clearRetainingCapacity();
     var framebuffer2 = try environment.renderToFramebuffer(&context, mod.ScrollViewState(&plain, content), .{ .x = 0, .y = 0, .width = 40, .height = 20 }, 40, 20);
     defer framebuffer2.deinit();
-    try std.testing.expect(!regions.items[0].horizontal);
+    try std.testing.expect(!regions.items[regions.items.len - 1].horizontal);
     try std.testing.expectEqual(@as(f32, 0), plain.content_width);
 }
 
@@ -2381,8 +2403,8 @@ test "view: clipped keeps content inside the frame" {
     environment.setup();
     defer environment.deinit();
     var context = environment.context();
-    // A 90-wide red row centered in a 40-wide clipped frame (x -25..65)
-    // paints only the frame.
+    // A 90-wide red row laid out in a 40-wide clipped frame runs past its
+    // trailing edge (x 0..90), and paints only the frame.
     const view = mod.HStack(.{
         mod.HStack(.{ mod.Rectangle(renderer.Color.red).frame(30, 20), mod.Rectangle(renderer.Color.red).frame(60, 20) }).spacing(0).frame(40, 20).clipped(),
         mod.Spacer(),
@@ -2406,9 +2428,9 @@ test "view: clipped content takes no taps outside the frame" {
             taps += 1;
         }
     };
-    // A 90-wide row centered in a 40-wide frame overflows it: its tappable
-    // second box spans x 5..65, but only x 5..40 is visible, so only that
-    // part takes taps.
+    // A 90-wide row laid out in a 40-wide frame overflows its trailing edge:
+    // its tappable second box spans x 30..90, but only x 30..40 is visible,
+    // so only that part takes taps.
     const view = mod.HStack(.{
         mod.HStack(.{
             mod.Rectangle(renderer.Color.red).frame(30, 20),
@@ -2420,7 +2442,7 @@ test "view: clipped content takes no taps outside the frame" {
     defer display_list.deinit();
     try mod.ViewRenderer.render(&context, view, .{ .x = 0, .y = 0, .width = 100, .height = 20 }, &display_list);
     try std.testing.expect(!mod.PointerInput.shared().tap(environment.hits.items, .{ .x = 55, .y = 10 }));
-    try std.testing.expect(mod.PointerInput.shared().tap(environment.hits.items, .{ .x = 20, .y = 10 }));
+    try std.testing.expect(mod.PointerInput.shared().tap(environment.hits.items, .{ .x = 35, .y = 10 }));
     try std.testing.expectEqual(@as(u32, 1), Probe.taps);
 }
 
@@ -3266,4 +3288,92 @@ test "a compact checkbox is the small box beside a footnote label, the whole of 
     try mod.ViewRenderer.render(&context, view, .{ .x = 0, .y = 0, .width = size.width, .height = size.height }, &display_list);
     try std.testing.expectEqual(@as(usize, 1), environment.hits.items.len);
     try std.testing.expectApproxEqAbs(size.width, environment.hits.items[0].rect.width, 0.01);
+}
+
+test "view: text buttons in a row too narrow for them shrink to fit it, labels cut" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const Probe = struct {
+        const Self = @This();
+
+        /// Does nothing: the test reads the regions, not the taps.
+        fn tapped() void {}
+    };
+    const callback = mod.Callback.action(Probe.tapped);
+    window.begin(renderer.MacosTheme.light);
+    const alone = mod.Button("Alpha Bravo Charlie", callback);
+    const row = mod.HStack(.{ alone, mod.Button("Delta Echo Foxtrot", callback), mod.Button("Golf Hotel India", callback) }).spacing(4).frameMaxWidth().frameMaxHeight();
+    window.end();
+    var framebuffer = try window.render(row, 150, 40);
+    framebuffer.deinit();
+    try window.expectHitsWithin(.{ .x = 0, .y = 0, .width = 150, .height = 40 });
+    // Shrinking was enough: nothing scrolls.
+    try std.testing.expectEqual(@as(usize, 0), window.scrolls.items.len);
+    try std.testing.expectEqual(@as(usize, 3), window.hits.items.len);
+    for (window.hits.items) |hit| {
+        // Narrower than the whole label, never narrower than its chrome and "…".
+        try std.testing.expect(hit.rect.width < 120);
+        try std.testing.expect(hit.rect.width > 2 * mod.ControlMetrics.control_horizontal_padding);
+    }
+}
+
+test "view: a text button given its ideal width or more keeps its whole label" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    const Probe = struct {
+        const Self = @This();
+
+        /// Does nothing: the test reads the region, not the tap.
+        fn tapped() void {}
+    };
+    const button = mod.Button("Alpha Bravo Charlie", mod.Callback.action(Probe.tapped));
+    const ideal = try mod.ViewRenderer.measure(&context, button, .{ .width = null, .height = null });
+    try std.testing.expectApproxEqAbs(mod.ViewLowering.buttonSize(&context, button.kind.button).width, ideal.width, 0.01);
+    var display_list = renderer.DisplayList.init(std.testing.allocator);
+    defer display_list.deinit();
+    const row = mod.HStack(.{ button, mod.Spacer() }).spacing(0);
+    try mod.ViewRenderer.render(&context, row, .{ .x = 0, .y = 0, .width = ideal.width + 50, .height = 30 }, &display_list);
+    try std.testing.expectApproxEqAbs(ideal.width, environment.hits.items[environment.hits.items.len - 1].rect.width, 0.01);
+}
+
+test "view: fixed icons past a row's end scroll it sideways, clipped to it" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const Probe = struct {
+        const Self = @This();
+        var taps: u32 = 0;
+
+        /// Counts a tap on the third icon.
+        fn tapped() void {
+            taps += 1;
+        }
+    };
+    Probe.taps = 0;
+    for (0..2) |pass| {
+        window.begin(renderer.MacosTheme.light);
+        const row = mod.HStack(.{
+            mod.Icon(.heart, 40, renderer.Color.red),
+            mod.Icon(.heart, 40, renderer.Color.red),
+            mod.Icon(.heart, 40, renderer.Color.red).onTapGesture(mod.Callback.action(Probe.tapped)),
+        }).spacing(0).frame(100, 40);
+        window.end();
+        var framebuffer = try window.render(row, 100, 40);
+        framebuffer.deinit();
+        try window.expectHitsWithin(.{ .x = 0, .y = 0, .width = 100, .height = 40 });
+        try std.testing.expectEqual(@as(usize, 1), window.scrolls.items.len);
+        try std.testing.expect(window.scrolls.items[0].horizontal);
+        if (pass == 0) {
+            // The third icon (x 80..120) is cut at the row's end: x 65 is the second's; a swipe left scrolls the row.
+            try std.testing.expectApproxEqAbs(@as(f32, 20), window.hits.items[0].rect.width, 0.01);
+            try std.testing.expect(!window.tap(.{ .x = 65, .y = 20 }));
+            try std.testing.expect(window.scroll(.{ .x = 50, .y = 20 }, 100, 0));
+        } else {
+            // Scrolled to the end, the third icon is whole, at x 60..100.
+            try std.testing.expectApproxEqAbs(@as(f32, 40), window.hits.items[0].rect.width, 0.01);
+            try std.testing.expect(window.tap(.{ .x = 65, .y = 20 }));
+        }
+    }
+    try std.testing.expectEqual(@as(u32, 1), Probe.taps);
 }

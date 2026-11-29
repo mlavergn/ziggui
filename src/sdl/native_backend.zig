@@ -12,7 +12,7 @@ const sdl_c = @import("sdl_c");
 
 /// This OS's native-view host, as the event loop uses it. Each platform type
 /// has the same declarations: `presents`, `present`, `hasFocus`, `release`,
-/// `performEdit`, `contains`, `detachAll`, and `beforeWait`, `afterWait` and
+/// `performEdit`, `performMenuKey`, `contains`, `detachAll`, and `beforeWait`, `afterWait` and
 /// `isWake` for a toolkit whose own loop runs inside SDL's (GTK's on Linux).
 pub const NativeBackend = struct {
     const Self = @This();
@@ -64,6 +64,17 @@ pub const NativeBackend = struct {
     /// - Returns: true when it was an editing key a view took.
     pub fn performEdit(keycode: u32, modifiers: u16) bool {
         return Platform.performEdit(keycode, modifiers);
+    }
+
+    /// Sends a menu shortcut the platform view holding the keyboard was given
+    /// (⌘Q, ⌘W, ⌘,) to the app's menu, where the platform's menu is native and
+    /// the view would otherwise keep it (macOS).
+    ///
+    /// - `keycode`: the key's `SDL_Keycode`.
+    /// - `modifiers`: its `SDL_Keymod` mask.
+    /// - Returns: true when a menu item took it.
+    pub fn performMenuKey(keycode: u32, modifiers: u16) bool {
+        return Platform.performMenuKey(keycode, modifiers);
     }
 
     /// Reports whether a point falls on a shown platform view, whose clicks

@@ -151,39 +151,6 @@ pub const Media = struct {
         }).spacing(16);
     }
 
-    /// The controls card: the same player's standard controls with an app's
-    /// own buttons among them, a bookmark button at the top trailing corner
-    /// and a chapter menu in the transport bar, over a plain ground (one
-    /// `VideoPlayer` a player: the picture shows in the card above).
-    ///
-    /// - `self`: the panel.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    fn accessoriesCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        const allocator = ziggui.BuildScope.shared().allocator();
-        const ignore = ziggui.Callback.init(Self, self, Self.noted);
-        const chapters = allocator.dupe(ziggui.View, &.{
-            ziggui.MenuItem("Opening", ignore),
-            ziggui.MenuItem("The middle", ignore),
-            ziggui.MenuItem("Credits", ignore),
-        }) catch @panic("oom");
-        const accessories: ziggui.VideoPlayerControlsAccessories = .{
-            .top_trailing = allocator.dupe(ziggui.View, &.{ziggui.VideoPlayerControlButton(.bookmark, ignore)}) catch @panic("oom"),
-            .transport = allocator.dupe(ziggui.View, &.{ziggui.VideoPlayerControlMenu(.listVideo, &self.chapter_menu, chapters)}) catch @panic("oom"),
-        };
-        return gallery.Card.view(theme, "VideoPlayerControlsWith: an app's own buttons among the standard controls", "ziggui.VideoPlayerControlsWith · ziggui.VideoPlayerControlButton · ziggui.VideoPlayerControlMenu", ziggui.ZStack(.{
-            ziggui.RoundedRectangle(ziggui.Color.black, 8).frameMaxWidth().frameMaxHeight(),
-            ziggui.VideoPlayerControlsWith(&self.player, &self.accessory_controls, accessories),
-        }).frameHeight(170));
-    }
-
-    /// A tap on one of the controls card's own buttons, which do nothing here.
-    ///
-    /// - `self`: the panel.
-    fn noted(self: *Self) void {
-        _ = self;
-    }
-
     /// The Media Audio panel: the audio bar over its own `Player`, the
     /// item's buttons (and the output menu where outputs are listed), what
     /// the player reports, the voice memos, and the audio outputs.
@@ -259,6 +226,50 @@ pub const Media = struct {
         }).spacing(16);
     }
 
+    /// Reads the system the first time the Media Video or Media Audio panel shows,
+    /// so their views only draw what was read; the gallery calls it as the
+    /// section opens. GStreamer starts and the devices are probed here, once,
+    /// and the voice memos are read from their folder.
+    ///
+    /// - `self`: the panel.
+    pub fn showPanel(self: *Self) void {
+        if (!self.report_read) self.readReport();
+        self.memos.load();
+    }
+
+    /// The controls card: the same player's standard controls with an app's
+    /// own buttons among them, a bookmark button at the top trailing corner
+    /// and a chapter menu in the transport bar, over a plain ground (one
+    /// `VideoPlayer` a player: the picture shows in the card above).
+    ///
+    /// - `self`: the panel.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    fn accessoriesCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        const allocator = ziggui.BuildScope.shared().allocator();
+        const ignore = ziggui.Callback.init(Self, self, Self.noted);
+        const chapters = allocator.dupe(ziggui.View, &.{
+            ziggui.MenuItem("Opening", ignore),
+            ziggui.MenuItem("The middle", ignore),
+            ziggui.MenuItem("Credits", ignore),
+        }) catch @panic("oom");
+        const accessories: ziggui.VideoPlayerControlsAccessories = .{
+            .top_trailing = allocator.dupe(ziggui.View, &.{ziggui.VideoPlayerControlButton(.bookmark, ignore)}) catch @panic("oom"),
+            .transport = allocator.dupe(ziggui.View, &.{ziggui.VideoPlayerControlMenu(.listVideo, &self.chapter_menu, chapters)}) catch @panic("oom"),
+        };
+        return gallery.Card.view(theme, "VideoPlayerControlsWith: an app's own buttons among the standard controls", "ziggui.VideoPlayerControlsWith · ziggui.VideoPlayerControlButton · ziggui.VideoPlayerControlMenu", ziggui.ZStack(.{
+            ziggui.RoundedRectangle(ziggui.Color.black, 8).frameMaxWidth().frameMaxHeight(),
+            ziggui.VideoPlayerControlsWith(&self.player, &self.accessory_controls, accessories),
+        }).frameHeight(170));
+    }
+
+    /// A tap on one of the controls card's own buttons, which do nothing here.
+    ///
+    /// - `self`: the panel.
+    fn noted(self: *Self) void {
+        _ = self;
+    }
+
     /// The picture with the standard controls over it, the full-screen
     /// button wired to `toggleExpanded`.
     ///
@@ -273,17 +284,6 @@ pub const Media = struct {
             ziggui.VideoPlayer(&self.player).cornerRadius(corner_radius),
             ziggui.VideoPlayerControls(&self.player, &self.controls),
         });
-    }
-
-    /// Reads the system the first time the Media Video or Media Audio panel shows,
-    /// so their views only draw what was read; the gallery calls it as the
-    /// section opens. GStreamer starts and the devices are probed here, once,
-    /// and the voice memos are read from their folder.
-    ///
-    /// - `self`: the panel.
-    pub fn showPanel(self: *Self) void {
-        if (!self.report_read) self.readReport();
-        self.memos.load();
     }
 
     /// Plays the sample stream from its start.

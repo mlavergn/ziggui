@@ -117,6 +117,16 @@ pub const TextEditorSettings = struct {
         return view;
     }
 
+    /// Gives a document the settings' indentation and line ending (a new
+    /// document; a loaded one keeps what `TextFieldState.loadDocument` found).
+    ///
+    /// - `self`: the settings.
+    /// - `state`: the document.
+    pub fn applyTo(self: *const Self, state: *mod.TextFieldState) void {
+        state.indentation = self.indentation;
+        state.setLineEnding(self.line_ending);
+    }
+
     /// A size within range, 13 for one that is not finite.
     ///
     /// - `size`: the size read.
@@ -133,16 +143,6 @@ pub const TextEditorSettings = struct {
         const kept = color orelse return null;
         const finite = std.math.isFinite(kept.r) and std.math.isFinite(kept.g) and std.math.isFinite(kept.b) and std.math.isFinite(kept.a);
         return if (finite) kept else null;
-    }
-
-    /// Gives a document the settings' indentation and line ending (a new
-    /// document; a loaded one keeps what `TextFieldState.loadDocument` found).
-    ///
-    /// - `self`: the settings.
-    /// - `state`: the document.
-    pub fn applyTo(self: *const Self, state: *mod.TextFieldState) void {
-        state.indentation = self.indentation;
-        state.setLineEnding(self.line_ending);
     }
 };
 

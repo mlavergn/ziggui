@@ -46,6 +46,12 @@ pub const LazyHGrid = @import("grid.zig").LazyHGrid;
 pub const Tab = @import("tab.zig").Tab;
 /// Tabs over one shown page.
 pub const TabView = @import("tab_view.zig").TabView;
+/// One tab of a `TabBar`.
+pub const TabBarItem = @import("tab_bar_item.zig").TabBarItem;
+/// A browser's tab bar: a tab per document, close buttons, a new-tab button.
+pub const TabBar = @import("tab_bar.zig").TabBar;
+/// What a `TabBar` keeps across frames to reorder its tabs by dragging.
+pub const TabBarState = @import("tab_bar_state.zig").TabBarState;
 /// A navigation stack of routes.
 pub const NavigationPath = @import("navigation_path.zig").NavigationPath;
 /// A sidebar | detail split with a fixed sidebar.
@@ -221,6 +227,9 @@ test {
     _ = @import("grid.zig");
     _ = @import("tab.zig");
     _ = @import("tab_view.zig");
+    _ = @import("tab_bar_item.zig");
+    _ = @import("tab_bar.zig");
+    _ = @import("tab_bar_state.zig");
     _ = @import("navigation_path.zig");
     _ = @import("navigation.zig");
     _ = @import("menu.zig");

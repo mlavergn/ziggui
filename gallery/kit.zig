@@ -427,20 +427,6 @@ pub const Kit = struct {
         }).spacing(16);
     }
 
-    /// The labeled rows card's list: each row's icon and title, its value
-    /// at the trailing edge, the selected row in a focused list.
-    ///
-    /// - `self`: the kit.
-    /// - Returns: the list.
-    fn labeledList(self: *Self) ziggui.View {
-        const rows = ziggui.BuildScope.shared().allocator().alloc(ziggui.View, labeled_rows.len) catch @panic("oom");
-        for (labeled_rows, rows, 0..) |entry, *row, index| {
-            const tapped = ziggui.Callback.tagged(Self, self, Self.labeledTapped, index);
-            row.* = ziggui.SelectableLabeledRow(entry[0], entry[1], entry[2], index == self.labeled_selected, true, tapped);
-        }
-        return ziggui.StackBuilder.fromSlice(.vertical, row_spacing, .leading, rows).frameMaxWidth();
-    }
-
     /// The labeled field card: a label over a field drawn in the chrome a
     /// composed field draws around itself, with help under it.
     ///
@@ -481,14 +467,6 @@ pub const Kit = struct {
             ziggui.PaneTitle("Inbox", true, ziggui.Button("Refresh", call)),
             ziggui.EmptyState("No messages", "New mail shows up here."),
         }).spacing(0).frameMaxWidth().frameHeight(170).background(theme.colors.window_background).cornerRadius(theme.metrics.corner_radius));
-    }
-
-    /// A click on a row of the Lists section's labeled rows card: selects it.
-    ///
-    /// - `self`: the kit.
-    /// - `index`: the row.
-    fn labeledTapped(self: *Self, index: usize) void {
-        self.labeled_selected = index;
     }
 
     /// The Lists section's reorder cards: a list whose rows drag up and down, and one held
@@ -555,7 +533,7 @@ pub const Kit = struct {
                 ziggui.Toggle("Only .txt and .md files (folders always show)", self.text_only.binding()).toggleStyle(.checkbox),
             }).spacing(10).alignment(.leading)),
             ziggui.Text(said).foregroundStyle(secondary).truncated().frameMaxWidth().frameAlign(.leading),
-            gallery.Card.view(theme, "FileDialog: the system's open and save panels, started in the folder on show", "ziggui.FileDialog.openFile · .saveFile · .takeResult", ziggui.VStack(.{
+            gallery.Card.view(theme, "FileDialog: the system's open and save panels, started in the folder on show", "ziggui.FileDialog.open · .saveFile · .takeResult", ziggui.VStack(.{
                 ziggui.HStack(.{
                     ziggui.Button("Open File…", ziggui.Callback.attempt(Self, self, Self.openFile, "open panel not shown")),
                     ziggui.Button("Save As…", ziggui.Callback.attempt(Self, self, Self.saveFile, "save panel not shown")),
@@ -630,20 +608,6 @@ pub const Kit = struct {
         }).spacing(10).alignment(.leading));
     }
 
-    /// Opens or folds the DisclosureGroup card's first group.
-    ///
-    /// - `self`: the kit.
-    fn toggleDisclosure(self: *Self) void {
-        self.disclosure_open = !self.disclosure_open;
-    }
-
-    /// Opens or folds the DisclosureGroup card's group with an accessory.
-    ///
-    /// - `self`: the kit.
-    fn toggleAccessory(self: *Self) void {
-        self.accessory_open = !self.accessory_open;
-    }
-
     /// The CheckList card: a choice as macOS lists one, the chosen row checked;
     /// a tap anywhere on a row chooses it.
     ///
@@ -673,6 +637,42 @@ pub const Kit = struct {
             if (item.keyDown(keycode, modifiers)) return true;
         }
         return false;
+    }
+
+    /// The labeled rows card's list: each row's icon and title, its value
+    /// at the trailing edge, the selected row in a focused list.
+    ///
+    /// - `self`: the kit.
+    /// - Returns: the list.
+    fn labeledList(self: *Self) ziggui.View {
+        const rows = ziggui.BuildScope.shared().allocator().alloc(ziggui.View, labeled_rows.len) catch @panic("oom");
+        for (labeled_rows, rows, 0..) |entry, *row, index| {
+            const tapped = ziggui.Callback.tagged(Self, self, Self.labeledTapped, index);
+            row.* = ziggui.SelectableLabeledRow(entry[0], entry[1], entry[2], index == self.labeled_selected, true, tapped);
+        }
+        return ziggui.StackBuilder.fromSlice(.vertical, row_spacing, .leading, rows).frameMaxWidth();
+    }
+
+    /// A click on a row of the Lists section's labeled rows card: selects it.
+    ///
+    /// - `self`: the kit.
+    /// - `index`: the row.
+    fn labeledTapped(self: *Self, index: usize) void {
+        self.labeled_selected = index;
+    }
+
+    /// Opens or folds the DisclosureGroup card's first group.
+    ///
+    /// - `self`: the kit.
+    fn toggleDisclosure(self: *Self) void {
+        self.disclosure_open = !self.disclosure_open;
+    }
+
+    /// Opens or folds the DisclosureGroup card's group with an accessory.
+    ///
+    /// - `self`: the kit.
+    fn toggleAccessory(self: *Self) void {
+        self.accessory_open = !self.accessory_open;
     }
 
     /// The Lists section's rename card's rows' states, with their names at start;
@@ -737,7 +737,7 @@ pub const Kit = struct {
     /// - `self`: the kit.
     /// - Returns: nothing; propagates allocation failure.
     fn saveFile(self: *Self) std.mem.Allocator.Error!void {
-        const location = try std.fs.path.joinZ(self.allocator, &.{ self.files.path.items, "Untitled.txt" });
+        const location = try std.Io.Dir.path.joinZ(self.allocator, &.{ self.files.path.items, "Untitled.txt" });
         try self.showDialog(location, self.platform.saveFile(location));
     }
 

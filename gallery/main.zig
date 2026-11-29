@@ -632,7 +632,7 @@ const WindowSettings = struct {
             break :blk null;
         };
         const folder_path = Self.folder orelse return;
-        const path = std.fs.path.join(allocator, &.{ folder_path, file_name }) catch |err| {
+        const path = std.Io.Dir.path.join(allocator, &.{ folder_path, file_name }) catch |err| {
             log.warn("window place not read: {s}", .{@errorName(err)});
             return;
         };
@@ -704,7 +704,7 @@ const WindowSettings = struct {
             log.warn(what ++ " not saved: {s}", .{@errorName(err)});
             return false;
         };
-        const path = std.fs.path.join(Self.settings_allocator, &.{ folder_path, name }) catch |err| {
+        const path = std.Io.Dir.path.join(Self.settings_allocator, &.{ folder_path, name }) catch |err| {
             log.warn(what ++ " not saved: {s}", .{@errorName(err)});
             return false;
         };
@@ -744,12 +744,12 @@ const WindowSettings = struct {
     fn folderOf(allocator: std.mem.Allocator, environment: *const std.process.Environ.Map) !?[]const u8 {
         if (ziggui.sdl.os_tag == .windows) {
             const app_data = Self.absoluteVariable(environment, "APPDATA") orelse return null;
-            return try std.fs.path.join(allocator, &.{ app_data, "ziggui" });
+            return try std.Io.Dir.path.join(allocator, &.{ app_data, "ziggui" });
         }
         const home = Self.absoluteVariable(environment, "HOME");
-        if (gallery.is_macos) return try std.fs.path.join(allocator, &.{ home orelse return null, "Library", "Application Support", "ziggui" });
-        if (Self.absoluteVariable(environment, "XDG_CONFIG_HOME")) |config_home| return try std.fs.path.join(allocator, &.{ config_home, "ziggui" });
-        return try std.fs.path.join(allocator, &.{ home orelse return null, ".config", "ziggui" });
+        if (gallery.is_macos) return try std.Io.Dir.path.join(allocator, &.{ home orelse return null, "Library", "Application Support", "ziggui" });
+        if (Self.absoluteVariable(environment, "XDG_CONFIG_HOME")) |config_home| return try std.Io.Dir.path.join(allocator, &.{ config_home, "ziggui" });
+        return try std.Io.Dir.path.join(allocator, &.{ home orelse return null, ".config", "ziggui" });
     }
 
     /// An environment variable naming an absolute path.
@@ -759,7 +759,7 @@ const WindowSettings = struct {
     /// - Returns: its value, or null when it is unset, empty or relative.
     fn absoluteVariable(environment: *const std.process.Environ.Map, name: []const u8) ?[]const u8 {
         const value = environment.get(name) orelse return null;
-        return if (std.fs.path.isAbsolute(value)) value else null;
+        return if (std.Io.Dir.path.isAbsolute(value)) value else null;
     }
 };
 
@@ -804,7 +804,7 @@ const EditorSettings = struct {
         if (!read) return;
         const folder_path = WindowSettings.folder orelse return;
         const allocator = WindowSettings.settings_allocator;
-        const path = std.fs.path.join(allocator, &.{ folder_path, file_name }) catch |err| {
+        const path = std.Io.Dir.path.join(allocator, &.{ folder_path, file_name }) catch |err| {
             log.warn("editor settings not read: {s}", .{@errorName(err)});
             return;
         };
@@ -899,7 +899,7 @@ const Fonts = struct {
     /// - `file`: the file's name in the fonts folder.
     /// - Returns: the bytes, owned by the caller, or null (logged) when it cannot be read.
     fn read(allocator: std.mem.Allocator, io: std.Io, file: []const u8) ?[]u8 {
-        const path = std.fs.path.join(allocator, &.{ gallery.fonts_path, file }) catch |err| {
+        const path = std.Io.Dir.path.join(allocator, &.{ gallery.fonts_path, file }) catch |err| {
             log.warn("{s} not read: {s}", .{ file, @errorName(err) });
             return null;
         };
@@ -1154,10 +1154,10 @@ const Window = struct {
 
     /// Shows the system's open-file panel (the Files section's Open File… button).
     ///
-    /// - `location`: the folder it starts in.
+    /// - `location`: the folder it starts in, opened (not selected in its parent).
     /// - Returns: false when a dialog is already up.
     fn openFile(location: [:0]const u8) bool {
-        return ziggui.FileDialog.shared().openFile(&.{}, location);
+        return ziggui.FileDialog.shared().open(.{ .directory = location });
     }
 
     /// Shows the system's save panel (the Files section's Save As… button).

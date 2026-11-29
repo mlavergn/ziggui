@@ -12,6 +12,28 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_space_distributor);
 const mod = @import("module.zig");
 
+/// Where a sized item's length starts or stops growing with the fair share:
+/// its minimum (+1 to the items growing) or its maximum (-1).
+const ShareStep = struct {
+    const Self = @This();
+
+    /// The share at which the item starts or stops growing.
+    at: f32,
+    /// +1 at a minimum, -1 at a maximum.
+    change: i32,
+
+    /// Orders steps by their share, for the sweep.
+    ///
+    /// - `context`: unused.
+    /// - `left`: one step.
+    /// - `right`: another.
+    /// - Returns: whether `left` comes first.
+    fn lessThan(context: void, left: Self, right: Self) bool {
+        _ = context;
+        return left.at < right.at;
+    }
+};
+
 /// Shares a stack's main-axis length among its children.
 pub const SpaceDistributor = struct {
     const Self = @This();
@@ -41,7 +63,7 @@ pub const SpaceDistributor = struct {
         for (0..count) |index| order[index] = index;
         Self.sortByFlexibility(order, items);
 
-        // Items with a natural size (a truncating text) are offered the room
+        // Items with a natural size (a text) are offered the room
         // first, as if the fillers (`Spacer`, a max-width frame) were not
         // there beyond their minimums; the fillers share what is left. So a
         // name beside a spacer shows whole when it fits, and truncates only
@@ -52,15 +74,17 @@ pub const SpaceDistributor = struct {
         for (items) |item| {
             if (item.fills()) fillers_min += item.min else sized += 1;
         }
-        var for_sized = remaining - fillers_min;
-        for (order) |index| {
-            if (items[index].fills()) continue;
-            const share = for_sized / sized;
-            const length = std.math.clamp(share, items[index].min, items[index].max);
-            lengths[index] = length;
-            for_sized -= length;
-            remaining -= length;
-            sized -= 1;
+        // The sized items share their room fairly: each takes one common
+        // share clamped to its bounds, the share that uses the room up. One
+        // that needs less than an equal share leaves the rest to the others,
+        // so items that fit together all get their natural size.
+        if (sized > 0) {
+            const share = Self.fairShare(items, remaining - fillers_min);
+            for (items, lengths) |item, *length| {
+                if (item.fills()) continue;
+                length.* = std.math.clamp(share, item.min, item.max);
+                remaining -= length.*;
+            }
         }
         var fillers: f32 = @floatFromInt(count);
         for (items) |item| {
@@ -74,6 +98,55 @@ pub const SpaceDistributor = struct {
             remaining -= length;
             fillers -= 1;
         }
+    }
+
+    /// The one share that, clamped to each sized item's bounds, adds up to
+    /// `room`: the largest maximum when they all fit, the smallest minimum
+    /// when even their minimums do not.
+    ///
+    /// - `items`: the items; fillers are passed over.
+    /// - `room`: the length the sized items share.
+    /// - Returns: the share.
+    fn fairShare(items: []const mod.FlexItem, room: f32) f32 {
+        var least: f32 = 0;
+        var most: f32 = 0;
+        var lowest: f32 = std.math.inf(f32);
+        var highest: f32 = -std.math.inf(f32);
+        var growing: usize = 0;
+        for (items) |item| {
+            if (item.fills()) continue;
+            least += item.min;
+            most += item.max;
+            lowest = @min(lowest, item.min);
+            highest = @max(highest, item.max);
+            if (item.max > item.min) growing += 1;
+        }
+        if (most <= room) return highest;
+        if (least >= room or growing == 0) return lowest;
+        // Sweep the shares where items start and stop growing: between two,
+        // the total grows by the share times the items growing.
+        var steps_scratch: mod.Scratch(ShareStep) = .{};
+        defer steps_scratch.deinit();
+        const steps = steps_scratch.get(growing * 2);
+        var next: usize = 0;
+        for (items) |item| {
+            if (item.fills() or item.max <= item.min) continue;
+            steps[next] = .{ .at = item.min, .change = 1 };
+            steps[next + 1] = .{ .at = item.max, .change = -1 };
+            next += 2;
+        }
+        std.sort.pdq(ShareStep, steps, {}, ShareStep.lessThan);
+        var total = least;
+        var previous = steps[0].at;
+        var rate: f32 = 0;
+        for (steps) |step| {
+            const reached = total + rate * (step.at - previous);
+            if (reached >= room and rate > 0) return previous + (room - total) / rate;
+            total = reached;
+            previous = step.at;
+            rate += @floatFromInt(step.change);
+        }
+        return highest;
     }
 
     /// Sort `order` (indices into `items`) by ascending flexibility.
@@ -138,6 +211,25 @@ test "distribute: a truncating text beside a spacer takes what it needs first" {
     tight.distribute(&items, &lengths);
     try std.testing.expectEqual(@as(f32, 110), lengths[1]);
     try std.testing.expectEqual(@as(f32, 0), lengths[2]);
+}
+
+test "distribute: sized items that fit together all get their natural size" {
+    // A label (needs 22) and a pill (needs 23.1) sharing 45.1: an equal share
+    // (22.55) would cut the pill, though the label leaves it room.
+    const items = [_]mod.FlexItem{ .{ .min = 8, .max = 22 }, .{ .min = 16, .max = 23.1 } };
+    var lengths: [2]f32 = undefined;
+    (SpaceDistributor{ .available = 49.1, .spacing = 4 }).distribute(&items, &lengths);
+    try std.testing.expectEqual(@as(f32, 22), lengths[0]);
+    try std.testing.expectEqual(@as(f32, 23.1), lengths[1]);
+    // Short of room, each takes one share clamped to its bounds: the short
+    // one whole, the long ones the same, a minimum respected.
+    const texts = [_]mod.FlexItem{ .{ .min = 8, .max = 30 }, .{ .min = 8, .max = 200 }, .{ .min = 8, .max = 300 }, .{ .min = 90, .max = 120 } };
+    var shares: [4]f32 = undefined;
+    (SpaceDistributor{ .available = 250, .spacing = 0 }).distribute(&texts, &shares);
+    try std.testing.expectEqual(@as(f32, 30), shares[0]);
+    try std.testing.expectEqual(@as(f32, 65), shares[1]);
+    try std.testing.expectEqual(@as(f32, 65), shares[2]);
+    try std.testing.expectEqual(@as(f32, 90), shares[3]);
 }
 
 test "distribute: a flexible spacer absorbs the leftover" {

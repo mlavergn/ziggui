@@ -24,19 +24,33 @@ const sdl_c = @import("sdl_c");
 /// A GDI region handle.
 const HRGN = ?*anyopaque;
 
+/// `SetParent`.
 extern "user32" fn SetParent(child: mod.HWND, parent: mod.HWND) callconv(.winapi) mod.HWND;
+/// `GetParent`.
 extern "user32" fn GetParent(window: mod.HWND) callconv(.winapi) mod.HWND;
+/// `SetWindowPos`.
 extern "user32" fn SetWindowPos(window: mod.HWND, insert_after: mod.HWND, x: i32, y: i32, width: i32, height: i32, flags: u32) callconv(.winapi) i32;
+/// `ShowWindow`.
 extern "user32" fn ShowWindow(window: mod.HWND, command: i32) callconv(.winapi) i32;
+/// `IsWindow`.
 extern "user32" fn IsWindow(window: mod.HWND) callconv(.winapi) i32;
+/// `IsWindowVisible`.
 extern "user32" fn IsWindowVisible(window: mod.HWND) callconv(.winapi) i32;
+/// `IsChild`.
 extern "user32" fn IsChild(parent: mod.HWND, window: mod.HWND) callconv(.winapi) i32;
+/// `GetFocus`.
 extern "user32" fn GetFocus() callconv(.winapi) mod.HWND;
+/// `SetFocus`.
 extern "user32" fn SetFocus(window: mod.HWND) callconv(.winapi) mod.HWND;
+/// `SetWindowRgn`.
 extern "user32" fn SetWindowRgn(window: mod.HWND, region: HRGN, redraw: i32) callconv(.winapi) i32;
+/// `GetPropW`.
 extern "user32" fn GetPropW(window: mod.HWND, name: [*:0]const u16) callconv(.winapi) ?*anyopaque;
+/// `CreateRectRgn`.
 extern "gdi32" fn CreateRectRgn(left: i32, top: i32, right: i32, bottom: i32) callconv(.winapi) HRGN;
+/// `CreateRoundRectRgn`.
 extern "gdi32" fn CreateRoundRectRgn(left: i32, top: i32, right: i32, bottom: i32, ellipse_width: i32, ellipse_height: i32) callconv(.winapi) HRGN;
+/// `CombineRgn`.
 extern "gdi32" fn CombineRgn(destination: HRGN, first: HRGN, second: HRGN, mode: i32) callconv(.winapi) i32;
 
 /// How many platform views one window places at once.
@@ -231,6 +245,17 @@ pub const Win32NativeHost = struct {
     /// - `modifiers`: its `SDL_Keymod` mask; unused.
     /// - Returns: false.
     pub fn performEdit(keycode: u32, modifiers: u16) bool {
+        _ = keycode;
+        _ = modifiers;
+        return false;
+    }
+
+    /// No native menu to send a shortcut to: ziggui draws this platform's menus.
+    ///
+    /// - `keycode`: the key's `SDL_Keycode`.
+    /// - `modifiers`: its `SDL_Keymod` mask.
+    /// - Returns: false.
+    pub fn performMenuKey(keycode: u32, modifiers: u16) bool {
         _ = keycode;
         _ = modifiers;
         return false;

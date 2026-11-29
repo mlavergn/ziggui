@@ -53,6 +53,17 @@ pub fn ObjectiveCBlock(comptime Invoke: type) type {
         /// The captured pointer, copied with the block.
         context: ?*anyopaque,
 
+        /// The function a block runs, for one a framework made and handed
+        /// over (a completion or decision handler): call it with the block
+        /// first, then the block's arguments, as `Invoke` spells them.
+        ///
+        /// - `block`: the block.
+        /// - Returns: its function.
+        pub fn invokerOf(block: *anyopaque) *const Invoke {
+            const literal: *const Self = @ptrCast(@alignCast(block));
+            return literal.invoke;
+        }
+
         /// A block that runs `invoke` with `context` captured.
         ///
         /// - `invoke`: the function, given the block first.
@@ -102,7 +113,9 @@ test "Block_copy copies a block to the heap with its context, and the copy runs"
     const Probe = struct {
         const Self = @This();
 
+        /// `_Block_copy`.
         extern "c" fn _Block_copy(block: *const anyopaque) ?*anyopaque;
+        /// `_Block_release`.
         extern "c" fn _Block_release(block: *const anyopaque) void;
 
         /// Counts a call through the block's context.

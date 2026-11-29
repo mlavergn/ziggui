@@ -7,7 +7,7 @@
 //! nothing is available and an app offers its password alone.
 //!
 //! The answer is the app's to act on: it proves the owner is present, it is
-//! not a key. An app that keeps a secret behind it (a key in the keychain)
+//! not a key. An app that keeps a secret behind it (a key in `Keychain`)
 //! reads that secret only after `poll` says `.succeeded`.
 
 const std = @import("std");
@@ -28,7 +28,9 @@ pub const AuthenticationStatus = union(enum) {
     failed: mod.AuthenticationFailure,
 };
 
-/// One app's authentication: at most one prompt at a time.
+/// One app's authentication: at most one prompt at a time. Its `.succeeded`
+/// proves the owner is present; a key the app keeps in `Keychain` is what to
+/// read then.
 pub const AuthenticationContext = struct {
     const Self = @This();
 
@@ -50,14 +52,6 @@ pub const AuthenticationContext = struct {
     /// Where it stands, as `poll` last read it.
     state: AuthenticationStatus = .idle,
 
-    /// Installs the backend contexts ask; the SDL runtime calls this as its
-    /// loop starts and ends.
-    ///
-    /// - `backend`: the platform's authentication; null for none.
-    pub fn setBackend(backend: ?*const mod.AuthenticationBackend) void {
-        installed_backend = backend;
-    }
-
     /// A context with nothing asked.
     ///
     /// - Returns: the context.
@@ -73,6 +67,14 @@ pub const AuthenticationContext = struct {
     pub fn deinit(self: *Self) void {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         self.invalidate();
+    }
+
+    /// Installs the backend contexts ask; the SDL runtime calls this as its
+    /// loop starts and ends.
+    ///
+    /// - `backend`: the platform's authentication; null for none.
+    pub fn setBackend(backend: ?*const mod.AuthenticationBackend) void {
+        installed_backend = backend;
     }
 
     /// Whether `policy` can be evaluated now, prompting no one.

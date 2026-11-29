@@ -92,13 +92,21 @@ pub const CMTimeRange = extern struct {
 pub const ObjectiveC = struct {
     const Self = @This();
 
+    /// `objc_getClass`.
     extern "objc" fn objc_getClass(name: [*:0]const u8) Id;
+    /// `sel_registerName`.
     extern "objc" fn sel_registerName(name: [*:0]const u8) Id;
+    /// `objc_msgSend`.
     extern "objc" fn objc_msgSend() void;
+    /// `objc_autoreleasePoolPush`.
     extern "objc" fn objc_autoreleasePoolPush() ?*anyopaque;
+    /// `objc_autoreleasePoolPop`.
     extern "objc" fn objc_autoreleasePoolPop(pool: ?*anyopaque) void;
+    /// `objc_allocateClassPair`.
     extern "objc" fn objc_allocateClassPair(superclass: Id, name: [*:0]const u8, extra: usize) Id;
+    /// `objc_registerClassPair`.
     extern "objc" fn objc_registerClassPair(class: Id) void;
+    /// `class_addMethod`.
     extern "objc" fn class_addMethod(class: Id, name: Id, implementation: *const anyopaque, types: [*:0]const u8) u8;
 
     /// The class named `name`, or nil when no loaded framework defines it.

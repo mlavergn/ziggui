@@ -88,6 +88,10 @@ pub const Scene = struct {
     /// How the exposed light is brought into the display's range. Metal;
     /// elsewhere clamped.
     tone_mapping: mod.SceneToneMapping = .none,
+    /// How saturated the colors shown are, after the tone curve: 1 as lit, 0
+    /// gray, above 1 richer (a film's curve pales bright colors; this gives
+    /// them back). Metal; elsewhere 1.
+    saturation: f32 = 1,
 
     /// What the nodes are kept with.
     allocator: std.mem.Allocator,

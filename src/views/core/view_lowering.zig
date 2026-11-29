@@ -176,18 +176,17 @@ pub const ViewLowering = struct {
                 const pixel_size = context.resolvedFontSize(view);
                 const text_width = renderer.TextShaper.init(context.cache.face).measureLineWidth(text.string, pixel_size);
                 const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(pixel_size);
-                // A truncating Text may shrink below its natural width (down to an
-                // ellipsis) so the layout can fit it to a narrow cell; it's painted
-                // tail-truncated. A normal Text is rigid at its measured width.
-                if (view.modifiers.truncate) {
-                    const ellipsis_width = renderer.TextShaper.init(context.cache.face).measureLineWidth("…", pixel_size);
-                    return .{ .leaf = .{
-                        .min = .{ .width = @min(ellipsis_width, text_width), .height = line_height },
-                        .ideal = .{ .width = text_width, .height = line_height },
-                        .max = .{ .width = text_width, .height = line_height },
-                    } };
-                }
-                return .{ .leaf = renderer.SizingHints.fixedSize(.{ .width = text_width, .height = line_height }) };
+                // A line of text may shrink below its natural width (down to an
+                // ellipsis) so the layout can fit it to a narrow column; it is
+                // painted tail-truncated (SwiftUI's `.lineLimit(1)`). Were it
+                // rigid, one wider than its column would push the stack holding
+                // it past its parent's edges.
+                const ellipsis_width = renderer.TextShaper.init(context.cache.face).measureLineWidth("…", pixel_size);
+                return .{ .leaf = .{
+                    .min = .{ .width = @min(ellipsis_width, text_width), .height = line_height },
+                    .ideal = .{ .width = text_width, .height = line_height },
+                    .max = .{ .width = text_width, .height = line_height },
+                } };
             },
             .wrappedText => |wrapped| {
                 const pixel_size = context.resolvedFontSize(view);
@@ -205,7 +204,7 @@ pub const ViewLowering = struct {
                 .ideal = .{ .width = 10, .height = 10 },
                 .max = .{ .width = infinity, .height = infinity },
             } },
-            .button => |button| return .{ .leaf = renderer.SizingHints.fixedSize(Self.buttonSize(context, button)) },
+            .button => |button| return .{ .leaf = Self.shrinkingLabel(context, Self.buttonSize(context, button), button.label, context.theme.typography.body.size) },
             .toggle => |toggle| {
                 const checkbox = context.resolvedToggleStyle() == .checkbox;
                 const measures = mod.ControlMetrics.checkbox(context.checkbox_style, &context.theme.typography);
@@ -215,12 +214,13 @@ pub const ViewLowering = struct {
                 if (checkbox) {
                     // As wide as the box and its label: a click beside it is not on it.
                     const width = measures.side + (if (toggle.label.len > 0) measures.gap + label_width else 0);
-                    return .{ .leaf = renderer.SizingHints.fixedSize(.{ .width = width, .height = @max(line_height, measures.side) }) };
+                    return .{ .leaf = Self.shrinkingLabel(context, .{ .width = width, .height = @max(line_height, measures.side) }, toggle.label, pixel_size) };
                 }
                 const gap: f32 = if (toggle.label.len > 0) 8 else 0;
                 const height = @max(line_height, mod.ControlMetrics.switch_height);
+                const shrunk = Self.shrinkingLabel(context, .{ .width = label_width + gap + mod.ControlMetrics.switch_width, .height = height }, toggle.label, pixel_size);
                 return .{ .leaf = .{
-                    .min = .{ .width = label_width + gap + mod.ControlMetrics.switch_width, .height = height },
+                    .min = shrunk.min,
                     .ideal = .{ .width = label_width + gap + mod.ControlMetrics.switch_width, .height = height },
                     .max = .{ .width = infinity, .height = height },
                 } };
@@ -313,7 +313,7 @@ pub const ViewLowering = struct {
                 .max = .{ .width = infinity, .height = infinity },
             } },
             .picker => |picker| {
-                if (context.resolvedPickerStyle() == .menu) return .{ .leaf = renderer.SizingHints.fixedSize(Self.menuPickerSize(context, picker)) };
+                if (context.resolvedPickerStyle() == .menu) return .{ .leaf = Self.shrinkingMenuPicker(context, picker) };
                 // Each segment its label's width and the padding either side, as
                 // macOS sizes segments to their content (`paintPicker` divides
                 // the width given in the same proportions).
@@ -392,6 +392,41 @@ pub const ViewLowering = struct {
         // The mark's box measured from the trailing edge of a zero-width frame.
         const mark = mod.ControlPainter.menuPickerMark(context.theme.menu_picker, .{ .width = 0, .height = height });
         return .{ .width = mod.ControlMetrics.control_horizontal_padding + widest + mod.ControlMetrics.popup_chevron_gap - mark.x, .height = height };
+    }
+
+    /// A labelled control's sizing: as wide as `ideal` when there is room, and
+    /// narrowing, as a one-line `Text` does, to its chrome and the label's "…"
+    /// when there is not, so a row of them fits its stack; the painter cuts the
+    /// label to the width given (`Context.truncateToWidth`).
+    ///
+    /// - `context`: the context.
+    /// - `ideal`: the control's size with its whole label.
+    /// - `label`: the label.
+    /// - `pixel_size`: the label's size.
+    /// - Returns: the sizing.
+    pub fn shrinkingLabel(context: *const mod.Context, ideal: renderer.Size, label: []const u8, pixel_size: f32) renderer.SizingHints {
+        const shaper = renderer.TextShaper.init(context.cache.face);
+        const label_width = shaper.measureLineWidth(label, pixel_size);
+        const ellipsis_width = shaper.measureLineWidth("…", pixel_size);
+        var hints = renderer.SizingHints.fixedSize(ideal);
+        hints.min.width = ideal.width - label_width + @min(ellipsis_width, label_width);
+        return hints;
+    }
+
+    /// A menu-style picker's sizing: `menuPickerSize` when there is room,
+    /// down to its chrome and the widest title's "…" when there is not.
+    ///
+    /// - `context`: the context.
+    /// - `picker`: the picker.
+    /// - Returns: the sizing.
+    pub fn shrinkingMenuPicker(context: *const mod.Context, picker: mod.PickerData) renderer.SizingHints {
+        const pixel_size = context.theme.typography.body.size;
+        const shaper = renderer.TextShaper.init(context.cache.face);
+        var widest: []const u8 = picker.prompt;
+        for (picker.options) |option| {
+            if (shaper.measureLineWidth(option, pixel_size) > shaper.measureLineWidth(widest, pixel_size)) widest = option;
+        }
+        return Self.shrinkingLabel(context, Self.menuPickerSize(context, picker), widest, pixel_size);
     }
 
     /// A button's size: its label, icon and key cap between the control's

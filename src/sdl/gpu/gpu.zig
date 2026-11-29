@@ -35,7 +35,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gpu);
-const mod = @import("../module.zig");
+const mod = @import("module.zig");
 const renderer = @import("renderer");
 const scenes = @import("scenes");
 const views = @import("views");
@@ -192,12 +192,19 @@ const HlslCompiler = struct {
 const BlurUniform = extern struct {
     const Self = @This();
 
+    /// The snapshot's pixel bounds: left, top, right, bottom.
     region: [4]f32,
+    /// One texel's width and height, then the box radius.
     texel_br: [4]f32,
+    /// The blurred rect: x, y, width, height.
     shape: [4]f32,
+    /// The material's tint, premultiplied.
     tint: [4]f32,
+    /// The clip rect the blur draws inside.
     clip: [4]f32,
+    /// The rounded clip rect, if any.
     clip_rounded_rect: [4]f32,
+    /// The shape's corner radius, then the rounded clip's.
     radii: [4]f32,
 };
 
@@ -205,7 +212,9 @@ const BlurUniform = extern struct {
 const QuadUniform = extern struct {
     const Self = @This();
 
+    /// The target's width and height.
     viewport: [4]f32,
+    /// The quad's pixel rect: x, y, width, height.
     rect: [4]f32,
 };
 
@@ -235,12 +244,19 @@ const ShaderDescription = struct {
 const GpuEncoder = struct {
     const Self = @This();
 
+    /// The backend whose pipelines and textures it encodes with.
     gpu: *Gpu,
+    /// The frame's command buffer.
     command_buffer: *sdl_c.SDL_GPUCommandBuffer,
+    /// The scene texture's width in pixels.
     width: u32,
+    /// The scene texture's height in pixels.
     height: u32,
+    /// The color the scene texture is cleared to on its first pass.
     clear: renderer.Color,
+    /// The render pass open on the scene texture, if any.
     pass: ?*sdl_c.SDL_GPURenderPass = null,
+    /// The scene texture was cleared by an earlier pass this frame.
     cleared: bool = false,
 
     /// The scene texture as a color target.

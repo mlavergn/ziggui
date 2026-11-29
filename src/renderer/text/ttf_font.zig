@@ -1555,7 +1555,7 @@ const TestReferenceScanner = struct {
     fn expectSameCoverage(font: *const TtfFont, glyph: u16, pixel_size: f32) !void {
         const allocator = std.testing.allocator;
         const scale = font.scaleForPixelSize(pixel_size);
-        const raster = try font.rasterizeGlyph(allocator, glyph, scale);
+        var raster = try font.rasterizeGlyph(allocator, glyph, scale);
         defer raster.deinit(allocator);
         var edges: std.ArrayList(Edge) = .empty;
         defer edges.deinit(allocator);
@@ -1674,7 +1674,7 @@ test "ttf: emoji font parses and resolves via fallback chain" {
     try std.testing.expect(letter.glyph == inter.glyphIndex('A'));
     // A rasterized emoji glyph actually inks pixels.
     const scale = emoji.scaleForPixelSize(48);
-    const glyph = try emoji.rasterizeGlyph(std.testing.allocator, resolved.glyph, scale);
+    var glyph = try emoji.rasterizeGlyph(std.testing.allocator, resolved.glyph, scale);
     defer glyph.deinit(std.testing.allocator);
     try std.testing.expect(glyph.width > 5 and glyph.height > 5);
     try std.testing.expect(TestGlyphs.coverageSum(glyph) > 0);
@@ -1691,7 +1691,7 @@ test "ttf: a codepoint past the emoji face resolves to an external face, which m
     try std.testing.expect(resolved.face == &cjk);
     try std.testing.expectEqual(@as(u16, 7), resolved.glyph);
     try std.testing.expectEqual(@as(u16, 1000), resolved.face.advanceWidth(resolved.glyph));
-    const glyph = try resolved.face.rasterizeGlyph(std.testing.allocator, resolved.glyph, resolved.face.scaleForPixelSize(20));
+    var glyph = try resolved.face.rasterizeGlyph(std.testing.allocator, resolved.glyph, resolved.face.scaleForPixelSize(20));
     defer glyph.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(u32, 2), glyph.width);
     try std.testing.expectEqual(@as(f32, 20), glyph.advance);
@@ -1720,7 +1720,7 @@ test "ttf: advance widths are positive and proportional" {
 test "ttf: rasterize 'A' produces a non-empty inked bitmap" {
     const font = try TtfFont.parse(TtfFont.inter_ttf);
     const scale = font.scaleForPixelSize(48);
-    const glyph = try font.rasterizeGlyph(std.testing.allocator, font.glyphIndex('A'), scale);
+    var glyph = try font.rasterizeGlyph(std.testing.allocator, font.glyphIndex('A'), scale);
     defer glyph.deinit(std.testing.allocator);
     try std.testing.expect(glyph.width > 5 and glyph.height > 5);
     try std.testing.expect(TestGlyphs.coverageSum(glyph) > 0); // some pixels inked
@@ -1731,7 +1731,7 @@ test "ttf: rasterize 'A' produces a non-empty inked bitmap" {
 test "ttf: space glyph has zero ink but positive advance" {
     const font = try TtfFont.parse(TtfFont.inter_ttf);
     const scale = font.scaleForPixelSize(48);
-    const glyph = try font.rasterizeGlyph(std.testing.allocator, font.glyphIndex(' '), scale);
+    var glyph = try font.rasterizeGlyph(std.testing.allocator, font.glyphIndex(' '), scale);
     defer glyph.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(u64, 0), TestGlyphs.coverageSum(glyph));
     try std.testing.expect(glyph.advance > 0);
@@ -1759,10 +1759,10 @@ test "ttf: a built font parses, maps 'A' and rasterizes its triangle and composi
     try std.testing.expectEqual(@as(u16, 2), font.glyphIndex('A'));
     try std.testing.expectEqual(@as(u16, 500), font.advanceWidth(2));
     const scale = font.scaleForPixelSize(14);
-    const triangle = try font.rasterizeGlyph(std.testing.allocator, 2, scale);
+    var triangle = try font.rasterizeGlyph(std.testing.allocator, 2, scale);
     defer triangle.deinit(std.testing.allocator);
     try std.testing.expect(TestGlyphs.coverageSum(triangle) > 0);
-    const composite = try font.rasterizeGlyph(std.testing.allocator, 1, scale);
+    var composite = try font.rasterizeGlyph(std.testing.allocator, 1, scale);
     defer composite.deinit(std.testing.allocator);
     try std.testing.expectEqualSlices(u8, triangle.data, composite.data);
 }
@@ -1828,7 +1828,7 @@ test "ttf: loca and hmtx offsets past glyph 16383 do not overflow" {
     defer builder.deinit();
     const font = try TtfFont.parse(try builder.build(.{ .glyph_count = 20000, .metric_count = 20000 }));
     try std.testing.expectEqual(@as(u16, 500), font.advanceWidth(19999));
-    const empty = try font.rasterizeGlyph(std.testing.allocator, 19999, font.scaleForPixelSize(14));
+    var empty = try font.rasterizeGlyph(std.testing.allocator, 19999, font.scaleForPixelSize(14));
     defer empty.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(u32, 0), empty.width);
     try std.testing.expectEqual(@as(f32, 7), empty.advance);
@@ -1848,7 +1848,7 @@ test "ttf: composite glyphs reject self-references and missing glyphs, and cap t
     };
     for (options, [_]bool{ true, false, false, false }) |option, inked| {
         const font = try TtfFont.parse(try builder.build(option));
-        const glyph = try font.rasterizeGlyph(std.testing.allocator, 1, scale);
+        var glyph = try font.rasterizeGlyph(std.testing.allocator, 1, scale);
         defer glyph.deinit(std.testing.allocator);
         try std.testing.expectEqual(inked, TestGlyphs.coverageSum(glyph) > 0);
     }
@@ -1898,7 +1898,7 @@ test "ttf: corrupted fonts parse or fail, and rasterize or draw empty, without r
         _ = font.glyphIndex(0x10000);
         for (0..5) |glyph| {
             _ = font.advanceWidth(@intCast(glyph));
-            const raster = try font.rasterizeGlyph(std.testing.allocator, @intCast(glyph), font.scaleForPixelSize(14));
+            var raster = try font.rasterizeGlyph(std.testing.allocator, @intCast(glyph), font.scaleForPixelSize(14));
             raster.deinit(std.testing.allocator);
         }
     }

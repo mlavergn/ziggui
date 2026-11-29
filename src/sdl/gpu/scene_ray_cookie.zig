@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_ray_cookie);
-const mod = @import("../module.zig");
+const mod = @import("module.zig");
 const sdl_c = @import("sdl_c");
 
 /// A texture a directional light shines through (`SceneDirectionalLight.cookie`),

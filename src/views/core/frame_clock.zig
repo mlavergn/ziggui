@@ -19,7 +19,7 @@ pub const FrameClock = struct {
     /// The whole time a scrollbar shows after a scroll.
     pub const scrollbar_visible_ms: u64 = scrollbar_hold_ms + scrollbar_fade_ms;
 
-    /// Wall-clock time (ms) of the current frame, set by the app via `setTime`.
+    /// Wall-clock time (ms) of the current frame, set as it begins (`beginFrame`) or by `setTime`.
     /// 0 in headless/tests, which keeps scrollbars hidden there.
     time_ms: u64 = 0,
 
@@ -52,8 +52,8 @@ pub const FrameClock = struct {
         return &shared_clock;
     }
 
-    /// Sets the clock; the app calls this once per frame with its millisecond
-    /// clock so scrollbars can time their auto-hide.
+    /// Sets the clock, leaving frame requests be: each window's draw sets it
+    /// (the loop began the frame once, `beginFrame`), and tests set it.
     ///
     /// - `self`: the clock.
     /// - `milliseconds`: the frame's time.
@@ -134,7 +134,7 @@ pub const FrameClock = struct {
         if (wake_handler) |handler| handler();
     }
 
-    /// The millisecond clock the app last set with `setTime`, for views
+    /// The millisecond clock as the frame began (`beginFrame`, `setTime`), for views
     /// that time something themselves (a hover delay), as the scrollbars time
     /// their fade.
     ///
@@ -149,7 +149,7 @@ pub const FrameClock = struct {
     /// sends nothing. The earliest request wins; `frameDueIn` reads it.
     ///
     /// - `self`: the clock.
-    /// - `milliseconds`: when, on the clock `setTime` sets.
+    /// - `milliseconds`: when, on the clock `beginFrame` and `setTime` set.
     pub fn requestFrameAt(self: *Self, milliseconds: u64) void {
         if (self.frame_at_ms == 0 or milliseconds < self.frame_at_ms) self.frame_at_ms = milliseconds;
     }

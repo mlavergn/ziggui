@@ -296,7 +296,7 @@ test "settings panel: beta releases are offered only while updates are checked" 
         window.begin(ziggui.MacosTheme.light);
         const view = panel.settings(family.binding(), accent.binding());
         window.end();
-        var frame = try window.render(view, 500, 420);
+        var frame = try window.render(view, 500, 640);
         defer frame.deinit();
         // The General page's toggles in order: reopen, check, beta, crash reports.
         var toggles: usize = 0;

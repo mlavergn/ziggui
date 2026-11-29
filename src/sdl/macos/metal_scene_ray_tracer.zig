@@ -73,6 +73,8 @@ const HitInstance = extern struct {
     texture: i32,
     /// How much of its color it gives off itself (`SceneMaterial.emissionShare`).
     emission: f32 = 0,
+    /// x how strongly (`SceneMaterial.emissionStrength`), so a reflected flame is as bright as one seen; y, z, w unused.
+    glow: [4]f32 = .{ 1, 0, 0, 0 },
 };
 
 /// What a reflection that meets nothing shows, as `SceneTracing` in the shader.
@@ -698,6 +700,7 @@ pub const MetalSceneRayTracer = struct {
                 .shininess = shape.material.shininess,
                 .texture = sampled,
                 .emission = shape.material.emissionShare(),
+                .glow = .{ shape.material.emissionStrength(), 0, 0, 0 },
             };
         }
         const frame_set = &self.sets.items[set_index];
@@ -934,7 +937,11 @@ test "the instance, surface and triangle records have the shader's layout, and a
     try std.testing.expectEqual(@as(usize, 64), @sizeOf(InstanceDescriptor));
     try std.testing.expectEqual(@as(usize, 48), @offsetOf(InstanceDescriptor, "options"));
     try std.testing.expectEqual(@as(usize, 24), @sizeOf(AccelerationStructureSizes));
-    try std.testing.expectEqual(@as(usize, 80), @sizeOf(HitInstance));
+    try std.testing.expectEqual(@as(usize, 96), @sizeOf(HitInstance));
+    // `SceneTracing`'s layout, as the shader reads it through `setFragmentBytes`.
+    try std.testing.expectEqual(@as(usize, 288), @sizeOf(Tracing));
+    try std.testing.expectEqual(@as(usize, 48), @offsetOf(Tracing, "cookie"));
+    try std.testing.expectEqual(@as(usize, 96), @offsetOf(Tracing, "overlays"));
     try std.testing.expectEqual(@as(usize, 64), @offsetOf(HitInstance, "first_triangle"));
     try std.testing.expectEqual(@as(usize, 80), @sizeOf(HitTriangle));
     try std.testing.expectEqual(@as(usize, 48), @offsetOf(HitTriangle, "uvs"));

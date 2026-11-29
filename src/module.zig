@@ -574,6 +574,10 @@ pub const ThemePicker = views.ThemePicker;
 pub const ColorPicker = views.ColorPicker;
 /// An editor's settings as one plain value an app keeps and saves.
 pub const TextEditorSettings = views.TextEditorSettings;
+/// An app's look as one plain value it keeps and saves: appearance, theme family and accent.
+pub const AppearanceSettings = views.AppearanceSettings;
+/// A Settings page's Appearance section, its pickers bound to an `AppearanceSettings`.
+pub const AppearanceControls = views.AppearanceControls;
 /// The theme families alone, as mini renderings with their names as hover hints.
 pub const ThemeFamilyPicker = views.ThemeFamilyPicker;
 /// A label renamed in place: a click while it is selected makes it a field.
@@ -648,6 +652,8 @@ pub const SceneMaterial = scenes.SceneMaterial;
 pub const SceneTexture = scenes.SceneTexture;
 /// How a texture's pixels are stored.
 pub const SceneTextureFormat = scenes.SceneTextureFormat;
+/// A rectangle of a texture's pixels.
+pub const SceneTextureRegion = scenes.SceneTextureRegion;
 /// GPU code that moves a material's vertices, or shades its pixels, as it is drawn (SceneKit's shader modifiers).
 pub const SceneShaderModifier = scenes.SceneShaderModifier;
 /// A light a node carries (SceneKit's `SCNLight`).
@@ -732,6 +738,12 @@ pub const LazyHGrid = views.LazyHGrid;
 pub const Tab = views.Tab;
 /// Tabs over one shown page.
 pub const TabView = views.TabView;
+/// One tab of a `TabBar`.
+pub const TabBarItem = views.TabBarItem;
+/// A browser's tab bar: a tab per document, close buttons, a new-tab button.
+pub const TabBar = views.TabBar;
+/// What a `TabBar` keeps across frames to reorder its tabs by dragging.
+pub const TabBarState = views.TabBarState;
 /// A navigation stack of routes.
 pub const NavigationPath = views.NavigationPath;
 /// A sidebar | detail split with a fixed sidebar.
@@ -958,16 +970,8 @@ pub const SystemTheme = if (config.with_sdl) sdl.SystemTheme else void;
 pub const PopoverWindow = if (config.with_sdl) sdl.PopoverWindow else void;
 /// What the popover window shows and how big it is (app build only).
 pub const PopoverWindowSpecification = if (config.with_sdl) sdl.PopoverWindowSpecification else void;
-/// The system clipboard and the OS URL handler (app build only).
-pub const Clipboard = if (config.with_sdl) sdl.Clipboard else void;
 /// Shows a local file in the system's file manager (app build only).
 pub const FileManager = if (config.with_sdl) sdl.FileManager else void;
-/// The native open-file and open-folder dialogs (app build only).
-pub const FileDialog = if (config.with_sdl) sdl.FileDialog else void;
-/// What a finished `FileDialog` returned (app build only).
-pub const FileDialogResult = if (config.with_sdl) sdl.FileDialogResult else void;
-/// A `FileDialog` file filter (app build only).
-pub const FileFilter = if (config.with_sdl) sdl.FileFilter else void;
 /// A system-tray icon with an OS-drawn menu (app build only).
 pub const MenuBarExtra = if (config.with_sdl) sdl.MenuBarExtra else void;
 /// A `MenuBarExtra` menu or submenu (app build only).
@@ -978,6 +982,8 @@ pub const MenuBarExtraEntry = if (config.with_sdl) sdl.MenuBarExtraEntry else vo
 pub const StatusItem = if (config.with_sdl) sdl.StatusItem else void;
 /// The Linux freedesktop entry for the running executable (app build only).
 pub const DesktopInstall = if (config.with_sdl) sdl.DesktopInstall else void;
+/// This OS's keychain for `Keychain`: the loop installs it, and `install()` before `App.run` lets an app read a key sooner (app build only).
+pub const SystemKeychainBackend = if (config.with_sdl) sdl.SystemKeychainBackend else void;
 /// The SDL_GPU backend (app build only).
 pub const Gpu = if (config.with_sdl) sdl.Gpu else void;
 
@@ -1182,6 +1188,14 @@ pub const WebPageState = views.WebPageState;
 pub const WebPageMessage = views.WebPageMessage;
 /// What `WebPage.onMessage` calls with each message.
 pub const WebPageMessageCallback = views.WebPageMessageCallback;
+/// What `WebPage.onOpenRequest` calls with an address the page asked to open in a new window.
+pub const WebPageOpenCallback = views.WebPageOpenCallback;
+/// Where a page's download stands.
+pub const WebPageDownloadState = views.WebPageDownloadState;
+/// One report on a page's download.
+pub const WebPageDownload = views.WebPageDownload;
+/// What `WebPage.onDownload` calls with each report.
+pub const WebPageDownloadCallback = views.WebPageDownloadCallback;
 /// A web page modeled on SwiftUI's `WebPage` (`load`, navigation, bridges, `onChange`).
 pub const WebPage = views.WebPage;
 /// A platform web view's operations, installed by the SDL runtime.
@@ -1252,6 +1266,36 @@ pub const AuthenticationStatus = views.AuthenticationStatus;
 pub const AuthenticationContext = views.AuthenticationContext;
 /// A fake authentication backend for tests.
 pub const TestAuthentication = views.TestAuthentication;
+/// A file dialog's filter: a label and its extensions (`.{ .name = "Images", .pattern = "png;gif" }`).
+pub const FileFilter = views.FileFilter;
+/// Which panel a `FileDialogRequest` asks for: open a file, choose a folder, save a file.
+pub const FileDialogKind = views.FileDialogKind;
+/// One panel as `FileDialog` hands it to the backend.
+pub const FileDialogRequest = views.FileDialogRequest;
+/// The platform's open and save panels, installed by the SDL runtime.
+pub const FileDialogBackend = views.FileDialogBackend;
+/// What an open panel offers (filters, macOS content types) and the folder it opens in (`FileDialog.open`).
+pub const FileDialogOptions = views.FileDialogOptions;
+/// What a save panel offers, the folder it opens in and the name it starts with (`FileDialog.save`).
+pub const FileSaveOptions = views.FileSaveOptions;
+/// What a finished `FileDialog` returned.
+pub const FileDialogResult = views.FileDialogResult;
+/// The system's open and save panels, one at a time, polled with `takeResult` (none shown headless).
+pub const FileDialog = views.FileDialog;
+/// A fake file dialog backend for tests.
+pub const TestFileDialog = views.TestFileDialog;
+/// The platform's clipboard and URL handler, installed by the SDL runtime.
+pub const ClipboardBackend = views.ClipboardBackend;
+/// The system clipboard and the OS URL handler (empty and closed headless).
+pub const Clipboard = views.Clipboard;
+/// A fake clipboard backend for tests.
+pub const TestClipboard = views.TestClipboard;
+/// The platform's keychain (generic-password items by service and account), installed by the SDL runtime.
+pub const KeychainBackend = views.KeychainBackend;
+/// One service's secrets in the system keychain: read one only after `AuthenticationContext` succeeds (none kept headless).
+pub const Keychain = views.Keychain;
+/// A fake keychain backend for tests, held in memory, never the system's.
+pub const TestKeychain = views.TestKeychain;
 
 // -----------------------------------------------------------------------------
 // Testing

@@ -142,6 +142,8 @@ pub const WorkerPool = struct {
             return;
         }
         const Trampoline = struct {
+            const Self = @This();
+
             /// Calls `function` with the context's type restored.
             ///
             /// - `erased`: the context.

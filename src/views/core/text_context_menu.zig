@@ -2,9 +2,9 @@
 //! Paste / Select All).
 //! Drawn by ziggui (not a native OS menu) as a top-level popup in
 //! `ViewRenderer.render`, so it works for every app and reuses the hit-region
-//! machinery. Cut/Copy/Paste need the clipboard, which lives in the SDL layer;
-//! the app registers function pointers with `setClipboardOperations` so this core
-//! code stays platform-free.
+//! machinery. Cut/Copy/Paste go through the core `Clipboard` (whose platform
+//! backend the SDL runtime installs), unless the app registered function
+//! pointers of its own with `setClipboardOperations`.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_context_menu);
@@ -69,11 +69,11 @@ const MenuItem = struct {
             .undo => _ = field.undo() catch |err| log.warn("undo failed: {s}", .{@errorName(err)}),
             .redo => _ = field.redo() catch |err| log.warn("redo failed: {s}", .{@errorName(err)}),
             .cut => if (!field.secure) {
-                if (TextContextMenu.clipboard_operations) |operations| operations.copy(field);
+                TextContextMenu.clipboard().copy(field);
                 _ = field.deleteSelection();
             },
-            .copy => if (!field.secure) if (TextContextMenu.clipboard_operations) |operations| operations.copy(field),
-            .paste => if (TextContextMenu.clipboard_operations) |operations| operations.paste(field),
+            .copy => if (!field.secure) TextContextMenu.clipboard().copy(field),
+            .paste => TextContextMenu.clipboard().paste(field),
             .selectAll => field.selectAll(),
         }
         TextContextMenu.shared().close();
@@ -115,7 +115,7 @@ pub const TextContextMenu = struct {
         return &shared_menu;
     }
 
-    /// Registers the clipboard Cut/Copy/Paste go through.
+    /// Registers the clipboard Cut/Copy/Paste go through, in place of the core `Clipboard` they use otherwise.
     ///
     /// - `self`: the menu.
     /// - `operations`: the app's clipboard operations.
@@ -311,6 +311,13 @@ pub const TextContextMenu = struct {
     fn dismiss(_: ?*anyopaque) void {
         Self.shared().close();
     }
+
+    /// The clipboard Cut/Copy/Paste go through: the app's, else the core `Clipboard`.
+    ///
+    /// - Returns: the operations.
+    fn clipboard() ClipboardOperations {
+        return clipboard_operations orelse .{ .copy = mod.Clipboard.copySelection, .paste = mod.Clipboard.paste };
+    }
 };
 
 // -----------------------------------------------------------------------------
@@ -440,4 +447,25 @@ test "text context menu: a secure field's Cut and Copy do nothing" {
     MenuItem.perform(&cut_item);
     try std.testing.expect(!Recorder.copied);
     try std.testing.expectEqualStrings("hunter2", field.text());
+}
+
+test "text context menu: with no operations registered, Copy and Paste use the core clipboard" {
+    TextContextMenu.clipboard_operations = null;
+    const fake = mod.TestClipboard.install();
+    defer fake.uninstall();
+    const menu = TextContextMenu.shared();
+    defer menu.close();
+    var field = mod.TextFieldState.init(std.testing.allocator);
+    defer field.deinit();
+    try field.setText("hello");
+    field.selectAll();
+    var copy_item = MenuItem{ .field = &field, .action = .copy };
+    MenuItem.perform(&copy_item);
+    try std.testing.expectEqualStrings("hello", fake.contents());
+
+    fake.setContents("world");
+    field.selectAll();
+    var paste_item = MenuItem{ .field = &field, .action = .paste };
+    MenuItem.perform(&paste_item);
+    try std.testing.expectEqualStrings("world", field.text());
 }

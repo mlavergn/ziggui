@@ -74,6 +74,10 @@ pub const StackData = struct {
 
     /// The children, groups already spliced in.
     children: []const mod.View,
+
+    /// Where it keeps its scroll position (`ScrollMemory`) when its children
+    /// overflow its axis (`BuildScope.stackScrollKey`).
+    scroll_key: u64 = 0,
 };
 
 /// A push button.

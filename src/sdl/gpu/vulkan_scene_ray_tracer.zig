@@ -30,7 +30,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_vulkan_scene_ray_tracer);
-const mod = @import("../module.zig");
+const mod = @import("module.zig");
 const renderer = @import("renderer");
 const scenes = @import("scenes");
 const sdl_c = @import("sdl_c");

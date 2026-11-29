@@ -9,7 +9,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_vulkan_interop);
-const mod = @import("../module.zig");
+const mod = @import("module.zig");
 const sdl_c = @import("sdl_c");
 const vulkan_c = @import("vulkan_c");
 

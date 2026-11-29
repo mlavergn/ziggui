@@ -149,16 +149,6 @@ pub const Framebuffer = struct {
         }
     }
 
-    /// `rows` cut to the framebuffer's height.
-    ///
-    /// - `self`: the framebuffer.
-    /// - `rows`: the rows asked for.
-    /// - Returns: the rows that exist, empty when none do.
-    fn clampedRows(self: *const Self, rows: mod.RowBand) mod.RowBand {
-        const top = @min(rows.top, self.height);
-        return .{ .top = top, .bottom = std.math.clamp(rows.bottom, top, self.height) };
-    }
-
     /// Export to a freshly-allocated RGBA8 buffer (caller owns the memory).
     ///
     /// - `self`: the framebuffer.
@@ -168,6 +158,16 @@ pub const Framebuffer = struct {
         const bytes = try allocator.alloc(u8, self.width * self.height * 4);
         self.toRgba8(bytes);
         return bytes;
+    }
+
+    /// `rows` cut to the framebuffer's height.
+    ///
+    /// - `self`: the framebuffer.
+    /// - `rows`: the rows asked for.
+    /// - Returns: the rows that exist, empty when none do.
+    fn clampedRows(self: *const Self, rows: mod.RowBand) mod.RowBand {
+        const top = @min(rows.top, self.height);
+        return .{ .top = top, .bottom = std.math.clamp(rows.bottom, top, self.height) };
     }
 };
 

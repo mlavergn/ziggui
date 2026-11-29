@@ -39,6 +39,16 @@ pub const Accent = enum {
         return all[@intCast(@min(index, all.len) - 1)];
     }
 
+    /// The choice index a picker shows an accent at: `atChoice` the other way.
+    ///
+    /// - `accent`: the accent, or null for the theme family's own.
+    /// - Returns: 0 for null, else 1 and on, in `all`'s order.
+    pub fn choiceIndex(accent: ?Self) i64 {
+        const chosen = accent orelse return 0;
+        const at = std.mem.findScalar(Self, &all, chosen) orelse return 0;
+        return @intCast(at + 1);
+    }
+
     /// The accent as a Settings sheet names it.
     ///
     /// - `self`: the accent.
@@ -93,6 +103,21 @@ pub const Accent = enum {
     /// - `dark`: dark rather than light.
     /// - Returns: the theme.
     pub fn theme(self: *const Self, family: renderer.ThemeFamily, dark: bool) renderer.Theme {
+        var themed = Self.ownTheme(family, dark);
+        themed.colors.accent = self.color();
+        themed.colors.selection = self.color();
+        themed.colors.on_accent = self.onColor();
+        return themed;
+    }
+
+    /// A theme family's theme in its own accent, its macOS dark on true
+    /// black: what the theme provider draws when no accent is chosen
+    /// (`atChoice` null; GUIDESIGN E.2.j).
+    ///
+    /// - `family`: the theme family.
+    /// - `dark`: dark rather than light.
+    /// - Returns: the theme.
+    pub fn ownTheme(family: renderer.ThemeFamily, dark: bool) renderer.Theme {
         var themed = family.forScheme(if (dark) .dark else .light);
         if (dark and family == .macos) {
             // True black, where macOS's own dark is a washed-out grey; controls a step above.
@@ -102,9 +127,6 @@ pub const Accent = enum {
             themed.colors.control_background = renderer.Color.fromRgb8(24, 24, 24);
             themed.colors.glass = renderer.Color.fromRgb8(24, 24, 24).withAlpha(0.88);
         }
-        themed.colors.accent = self.color();
-        themed.colors.selection = self.color();
-        themed.colors.on_accent = self.onColor();
         return themed;
     }
 };
@@ -124,6 +146,8 @@ test "a choice index names the theme's own accent first, then every accent, clam
     try std.testing.expectEqual(@as(?Accent, .orange), Accent.atChoice(1));
     try std.testing.expectEqual(@as(?Accent, .graphite), Accent.atChoice(Accent.all.len));
     try std.testing.expectEqual(@as(?Accent, .graphite), Accent.atChoice(99));
+    try std.testing.expectEqual(@as(i64, 0), Accent.choiceIndex(null));
+    for (Accent.all) |accent| try std.testing.expectEqual(@as(?Accent, accent), Accent.atChoice(Accent.choiceIndex(accent)));
 }
 
 test "every family draws in the accent, white on it but on the yellow and the green" {
@@ -145,4 +169,8 @@ test "the macOS family's dark draws on black, its light and other families' dark
     try std.testing.expectEqual(renderer.Color.black, Accent.orange.theme(.macos, true).colors.window_background);
     try std.testing.expectEqual(renderer.ThemeFamily.macos.forScheme(.light).colors.window_background, Accent.orange.theme(.macos, false).colors.window_background);
     try std.testing.expectEqual(renderer.ThemeFamily.kde.forScheme(.dark).colors.window_background, Accent.orange.theme(.kde, true).colors.window_background);
+    // No accent: the family's own, still on black.
+    const own = Accent.ownTheme(.macos, true);
+    try std.testing.expectEqual(renderer.Color.black, own.colors.window_background);
+    try std.testing.expectEqual(renderer.ThemeFamily.macos.forScheme(.dark).colors.accent, own.colors.accent);
 }
