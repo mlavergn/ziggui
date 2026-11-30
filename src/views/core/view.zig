@@ -341,6 +341,27 @@ pub const View = struct {
         return view;
     }
 
+    /// Draws the subtree in the app's fonts, as `BuildScope.setFonts`
+    /// published them this frame: every text style of the theme's type
+    /// scale, and the inherited size, scaled by `FontSettings.uiScale`,
+    /// unstyled text in the interface family, `.monospaced()` text in the
+    /// monospaced family. A size given in points (`.font(.system(…))`) and a
+    /// family named (`.font(.custom(…))`) on a view inside it are kept as
+    /// given; set around it, they are not: an inherited size is scaled, and
+    /// the families become the app's. Inside another `.appFonts()` the sizes
+    /// are not scaled again. Put it on an app's content, not on its window
+    /// chrome, which keeps the platform's sizes.
+    ///
+    /// - `self`: the view.
+    /// - Returns: the styled view.
+    pub fn appFonts(self: *const Self) Self {
+        var view = self.*;
+        const kept = mod.BuildScope.shared().allocator().create(mod.FontSettings) catch @panic("oom");
+        kept.* = mod.BuildScope.shared().fonts();
+        view.modifiers.app_fonts = kept;
+        return view;
+    }
+
     /// Overrides the text weight (SwiftUI's `.fontWeight`).
     ///
     /// - `self`: the view.
@@ -651,6 +672,106 @@ pub const View = struct {
         return view;
     }
 
+    /// Lets this view take the keyboard focus, or not (SwiftUI's
+    /// `.focusable`): a press on it (unless `.focusInteractions(.activate)`)
+    /// or Tab gives it the focus, and its key handlers (`.onKeyPress`,
+    /// `.onMoveCommand`, `.onExitCommand`) then hear the keys first. ziggui's
+    /// lists, tables and controls are focusable by themselves;
+    /// `.focusable(false)` takes one out. Its identity is its `.id`, else
+    /// its place among the focusable views around it. A focused view draws
+    /// a focus ring unless `.focusEffectDisabled(true)`.
+    ///
+    /// - `self`: the view.
+    /// - `is_focusable`: whether it can take the focus.
+    /// - Returns: the view.
+    pub fn focusable(self: *const Self, is_focusable: bool) Self {
+        var view = self.*;
+        view.focusModifiers().focusable = is_focusable;
+        return view;
+    }
+
+    /// Sets how this focusable view takes the focus (SwiftUI's
+    /// `.focusable(interactions:)`): `.activate` for a control Tab reaches
+    /// but a press leaves the focus where it was, as on macOS.
+    ///
+    /// - `self`: the view.
+    /// - `interactions`: how it takes the focus.
+    /// - Returns: the view.
+    pub fn focusInteractions(self: *const Self, interactions: mod.FocusInteractions) Self {
+        var view = self.*;
+        view.focusModifiers().interactions = interactions;
+        return view;
+    }
+
+    /// Keeps a binding level with whether this view has the focus (SwiftUI's
+    /// `@FocusState` with `.focused`): it reads true while the view has the
+    /// focus, and setting it true gives the view the focus (false takes it
+    /// away) as the next frame draws it. Makes the view focusable.
+    ///
+    /// - `self`: the view.
+    /// - `is_focused`: the app-owned flag.
+    /// - Returns: the view.
+    pub fn focused(self: *const Self, is_focused: mod.Binding(bool)) Self {
+        var view = self.*;
+        const focus = view.focusModifiers();
+        focus.focusable = true;
+        focus.binding = is_focused;
+        return view;
+    }
+
+    /// Draws no focus ring on this view or any inside it (SwiftUI's
+    /// `.focusEffectDisabled`); `false` gives the rings back to a subtree.
+    ///
+    /// - `self`: the view.
+    /// - `is_disabled`: whether the subtree draws none.
+    /// - Returns: the view.
+    pub fn focusEffectDisabled(self: *const Self, is_disabled: bool) Self {
+        var view = self.*;
+        view.focusModifiers().effect_disabled = is_disabled;
+        return view;
+    }
+
+    /// Calls `callback` with each key while this view, or a view inside it,
+    /// has the focus (SwiftUI's `.onKeyPress`): a key without ⌘ (Ctrl
+    /// elsewhere) before the app's key handler, one with ⌘ after the app's
+    /// handler left it (its menu shortcuts win). `.handled` takes the key,
+    /// `.ignored` passes it to `.onMoveCommand`, `.onExitCommand`, then the
+    /// views around it.
+    ///
+    /// - `self`: the view.
+    /// - `callback`: the handler.
+    /// - Returns: the view.
+    pub fn onKeyPress(self: *const Self, callback: mod.KeyPressCallback) Self {
+        var view = self.*;
+        view.focusModifiers().on_key_press = callback;
+        return view;
+    }
+
+    /// Calls `callback` with each arrow pressed alone while this view, or a
+    /// view inside it, has the focus and no `.onKeyPress` took it (SwiftUI's
+    /// `.onMoveCommand`).
+    ///
+    /// - `self`: the view.
+    /// - `callback`: the handler.
+    /// - Returns: the view.
+    pub fn onMoveCommand(self: *const Self, callback: mod.MoveCommandCallback) Self {
+        var view = self.*;
+        view.focusModifiers().on_move_command = callback;
+        return view;
+    }
+
+    /// Calls `callback` on Esc while this view, or a view inside it, has
+    /// the focus and no `.onKeyPress` took it (SwiftUI's `.onExitCommand`).
+    ///
+    /// - `self`: the view.
+    /// - `callback`: the handler.
+    /// - Returns: the view.
+    pub fn onExitCommand(self: *const Self, callback: mod.Callback) Self {
+        var view = self.*;
+        view.focusModifiers().on_exit_command = callback;
+        return view;
+    }
+
     /// Sets what the pointer looks like over this view, as SwiftUI's
     /// `.pointerStyle()` does: a split view's divider shows `.columnResize`.
     /// It applies where the view takes presses (a tap, a secondary tap, a
@@ -677,6 +798,71 @@ pub const View = struct {
         var view = self.*;
         view.modifiers.help = text;
         return view;
+    }
+
+    /// The widths of a `NavigationSplitView`'s sidebar, set on the sidebar's
+    /// view (SwiftUI's `.navigationSplitViewColumnWidth(min:ideal:max:)`):
+    /// it opens at `ideal` and drags between `min` and `max`, a width left
+    /// out taken from `ColumnWidth.sidebar`.
+    ///
+    /// - `self`: the sidebar's view.
+    /// - `width`: the widths, in points.
+    /// - Returns: the view.
+    pub fn navigationSplitViewColumnWidth(self: *const Self, width: mod.ColumnWidth) Self {
+        return self.columnWidth(width);
+    }
+
+    /// The widths of an inspector, set on the inspector's view (SwiftUI's
+    /// `.inspectorColumnWidth(min:ideal:max:)`): it opens at `ideal` and
+    /// drags between `min` and `max`, a width left out taken from
+    /// `ColumnWidth.inspector`.
+    ///
+    /// - `self`: the inspector's view.
+    /// - `width`: the widths, in points.
+    /// - Returns: the view.
+    pub fn inspectorColumnWidth(self: *const Self, width: mod.ColumnWidth) Self {
+        return self.columnWidth(width);
+    }
+
+    /// Whether an inspector draws a hairline toward the view it is on, set on
+    /// the inspector's view (true by default; false for none, as Xcode's).
+    ///
+    /// - `self`: the inspector's view.
+    /// - `shown`: whether the hairline draws.
+    /// - Returns: the view.
+    pub fn inspectorDivider(self: *const Self, shown: bool) Self {
+        var view = self.*;
+        view.modifiers.inspector_divider = shown;
+        return view;
+    }
+
+    /// Puts an inspector beside this view (SwiftUI's
+    /// `.inspector(isPresented:content:)`): `content` as a drawer at the
+    /// trailing edge, shown while `shown` reads true, a hairline between
+    /// them. A `DrawerState`'s `binding()` slides it and lets its edge be
+    /// dragged; any other binding shows and hides it at once. Its widths are
+    /// `content`'s `.inspectorColumnWidth()` (`ColumnWidth.inspector`
+    /// without one); this view's `.frameMinWidth()` (320pt without one) is
+    /// the narrowest it should be, asked of the window, never enforced in
+    /// layout. Show its `DrawerToggle` in the top bar (`WindowChrome.topBarWith`).
+    ///
+    /// - `self`: the view beside the inspector.
+    /// - `shown`: whether the inspector shows.
+    /// - `content`: the inspector's view.
+    /// - Returns: the view and its inspector.
+    pub fn inspector(self: *const Self, shown: mod.Binding(bool), content: Self) Self {
+        const asked = if (content.modifiers.column_width) |width| width.* else mod.ColumnWidth.inspector;
+        const least = if (self.modifiers.frame) |specification| specification.min_width orelse 320 else 320;
+        return mod.DrawerLayout.view(.{
+            .content = self.*,
+            .drawer = content,
+            .edge = .trailing,
+            .shown = shown,
+            .widths = asked.filled(mod.ColumnWidth.inspector),
+            .content_min_width = least,
+            .divider = content.modifiers.inspector_divider orelse true,
+            .name = "Inspector",
+        });
     }
 
     /// Keeps this view's frame live while a popover is open: the popover's
@@ -936,6 +1122,19 @@ pub const View = struct {
         return view;
     }
 
+    /// Sets the view's drawer widths, for the two drawer modifiers.
+    ///
+    /// - `self`: the view.
+    /// - `width`: the widths.
+    /// - Returns: the view.
+    fn columnWidth(self: *const Self, width: mod.ColumnWidth) Self {
+        var view = self.*;
+        const stored = mod.BuildScope.shared().allocator().create(mod.ColumnWidth) catch @panic("oom");
+        stored.* = width;
+        view.modifiers.column_width = stored;
+        return view;
+    }
+
     /// Appends an overlay, so `.sheet(...).alert(...)` keeps both.
     ///
     /// - `self`: the presenting view.
@@ -956,6 +1155,18 @@ pub const View = struct {
         var view = self.*;
         view.modifiers.overlay = list;
         return view;
+    }
+
+    /// This view's own focus modifiers, to change: a copy in the build arena
+    /// of those it had (shared views are never changed in place).
+    ///
+    /// - `self`: the view, changed to carry the copy.
+    /// - Returns: the copy.
+    fn focusModifiers(self: *Self) *mod.FocusModifiers {
+        const copy = mod.BuildScope.shared().allocator().create(mod.FocusModifiers) catch @panic("oom");
+        copy.* = if (self.modifiers.focus) |focus| focus.* else .{};
+        self.modifiers.focus = copy;
+        return copy;
     }
 };
 

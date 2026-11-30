@@ -177,6 +177,60 @@ pub const OutlineState = struct {
         return shown;
     }
 
+    /// Moves through the outline and folds it from the keyboard, as Finder's
+    /// list and VS Code's explorer do: ↑ and ↓ select the row above or below
+    /// among those shown, Home and End the first and last; → opens a closed
+    /// folder, or selects an open one's first child; ← closes an open folder,
+    /// or selects the folder holding the row. A selection folded away moves
+    /// from the folder showing it (`shownNode`). Keys with ⌘, ⌥ or ⌃ are not
+    /// the outline's.
+    ///
+    /// - `self`: the state.
+    /// - `nodes`: the outline, in pre-order.
+    /// - `selection`: the selected node's index into `nodes`, moved by the key.
+    /// - `key`: the key.
+    /// - Returns: whether the key was the outline's; propagates allocation failure.
+    pub fn handleKey(self: *Self, nodes: []const OutlineNode, selection: *usize, key: mod.Key) std.mem.Allocator.Error!bool {
+        if (key.command or key.alt or key.control or nodes.len == 0) return false;
+        const name = key.name orelse return false;
+        const current = self.shownNode(nodes, @min(selection.*, nodes.len - 1));
+        switch (name) {
+            .up, .down, .home, .end => {
+                const shown = try self.visible(self.allocator, nodes);
+                defer self.allocator.free(shown);
+                const row = std.mem.findScalar(usize, shown, current) orelse 0;
+                selection.* = shown[
+                    switch (name) {
+                        .up => row -| 1,
+                        .down => @min(row + 1, shown.len - 1),
+                        .home => 0,
+                        else => shown.len - 1,
+                    }
+                ];
+            },
+            .right => {
+                selection.* = current;
+                const node = nodes[current];
+                if (!node.has_children) return true;
+                if (!self.isExpanded(node.key)) {
+                    try self.setExpanded(node.key, true);
+                    return true;
+                }
+                // Its first child, when it has one read.
+                if (current + 1 < nodes.len and nodes[current + 1].depth > node.depth) selection.* = current + 1;
+            },
+            .left => {
+                selection.* = current;
+                const node = nodes[current];
+                if (node.has_children and self.isExpanded(node.key)) {
+                    try self.setExpanded(node.key, false);
+                } else if (Self.parent(nodes, current)) |holder| selection.* = holder;
+            },
+            else => return false,
+        }
+        return true;
+    }
+
     /// The node a node sits under: the nearest one before it that is less deep.
     ///
     /// - `nodes`: the outline, in pre-order.
@@ -301,4 +355,54 @@ test "a node's parent is the nearest one before it that is less deep" {
     try std.testing.expectEqual(0, OutlineState.parent(&test_nodes, 3));
     try std.testing.expectEqual(null, OutlineState.parent(&test_nodes, 4));
     try std.testing.expectEqual(null, OutlineState.parent(&test_nodes, 99));
+}
+
+test "the arrow keys walk the rows shown and fold the folders; ← goes to a row's folder" {
+    var state: OutlineState = .init(std.testing.allocator, false);
+    defer state.deinit();
+    var selection: usize = 0;
+    const up: mod.Key = .{ .name = .up };
+    const down: mod.Key = .{ .name = .down };
+    const left: mod.Key = .{ .name = .left };
+    const right: mod.Key = .{ .name = .right };
+
+    // Collapsed: ↓ skips what `src/` holds.
+    try std.testing.expect(try state.handleKey(&test_nodes, &selection, down));
+    try std.testing.expectEqual(@as(usize, 4), selection);
+    try std.testing.expect(try state.handleKey(&test_nodes, &selection, up));
+    try std.testing.expectEqual(@as(usize, 0), selection);
+    // → opens `src/`, then selects its first child; → there opens `views/`.
+    try std.testing.expect(try state.handleKey(&test_nodes, &selection, right));
+    try std.testing.expect(state.isExpanded("src/"));
+    try std.testing.expectEqual(@as(usize, 0), selection);
+    _ = try state.handleKey(&test_nodes, &selection, right);
+    try std.testing.expectEqual(@as(usize, 1), selection);
+    _ = try state.handleKey(&test_nodes, &selection, right);
+    try std.testing.expect(state.isExpanded("src/views/"));
+    _ = try state.handleKey(&test_nodes, &selection, down);
+    try std.testing.expectEqual(@as(usize, 2), selection);
+    // → on a file does nothing; ← on it goes to its folder, ← again closes that.
+    _ = try state.handleKey(&test_nodes, &selection, right);
+    try std.testing.expectEqual(@as(usize, 2), selection);
+    _ = try state.handleKey(&test_nodes, &selection, left);
+    try std.testing.expectEqual(@as(usize, 1), selection);
+    _ = try state.handleKey(&test_nodes, &selection, left);
+    try std.testing.expect(!state.isExpanded("src/views/"));
+    _ = try state.handleKey(&test_nodes, &selection, down);
+    try std.testing.expectEqual(@as(usize, 3), selection);
+    // End and Home; ↓ stops at the last row.
+    _ = try state.handleKey(&test_nodes, &selection, .{ .name = .end });
+    try std.testing.expectEqual(@as(usize, 5), selection);
+    _ = try state.handleKey(&test_nodes, &selection, down);
+    try std.testing.expectEqual(@as(usize, 5), selection);
+    _ = try state.handleKey(&test_nodes, &selection, .{ .name = .home });
+    try std.testing.expectEqual(@as(usize, 0), selection);
+    // A selection folded away moves from the folder showing it.
+    selection = 2;
+    try state.setExpanded("src/", false);
+    _ = try state.handleKey(&test_nodes, &selection, down);
+    try std.testing.expectEqual(@as(usize, 4), selection);
+    // Keys with a modifier, and letters, are not the outline's.
+    try std.testing.expect(!try state.handleKey(&test_nodes, &selection, .{ .name = .down, .command = true }));
+    try std.testing.expect(!try state.handleKey(&test_nodes, &selection, .{ .char = 'j' }));
 }

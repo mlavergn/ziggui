@@ -208,14 +208,14 @@ pub const Section = enum {
             .pickers => &.{ "ziggui.Picker · ziggui.Form · .pickerStyle(.automatic)", "ziggui.Picker · .pickerStyle(.segmented) · .pickerStyle(.menu) · .prompt", "ziggui.RadioGroup", "ziggui.SegmentedControl", "ziggui.IconSegmentedControl", "ziggui.ColorPicker" },
             .images => &.{ "ziggui.Image · .scaledToFit()", "ziggui.Canvas · GraphicsContext.verticalGradient · .line · .fill · .text", "CanvasMarkers.crosshair · .ring · .halo · .reticle · .pill · .chip · .callout · .nearest", "ziggui.ZoomableImage · ZoomState (invert_scroll_y, invert_scroll_x) · AnnotationState · CanvasMarkers", "ziggui.Rectangle · ziggui.RoundedRectangle · ziggui.Circle · ziggui.Capsule · ziggui.Ellipse", "ziggui.LinearGradient", "ziggui.Icon · ziggui.LazyVGrid" },
             .layout => &.{ "ziggui.HStack · ziggui.VStack · ziggui.ZStack · ziggui.Spacer · ziggui.MinSpacer · ziggui.ForEach · ziggui.Empty", "ziggui.FlowStack", "ziggui.LazyVGrid", "ziggui.LazyHGrid", "ziggui.Divider · ziggui.VDivider", ".frameMinWidth · .frameCap · .fixedSize", "ziggui.GeometryReader", "ziggui.ScrollView · ziggui.ScrollViewState · ziggui.ScrollViewStateBoth · ziggui.ScrollViewOffset", ".scrollIndicators · ziggui.ScrollIndicatorVisibility" },
-            .lists => &.{ "ziggui.PaneHeader", "ziggui.SelectableRow", "ziggui.SelectableLabeledRow", "ziggui.ReorderableRow", "ziggui.OutlineState · ziggui.OutlineRow", "ziggui.DisclosureGroup · ziggui.DisclosureGroupAccessory", "ziggui.EditableText · ziggui.EditableTextState", "ziggui.CheckList · ziggui.CheckRow", "ziggui.List", "ziggui.PaneTitle · ziggui.EmptyState", "ziggui.ContentUnavailableView · .multilineTextAlignment", "ziggui.VirtualListBoth", "ziggui.VirtualList", ".hoverFill · .hoverScope · .revealOnHover · .onSecondaryTap", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId" },
+            .lists => &.{ "ziggui.PaneHeader", "ziggui.SelectableRow", "ziggui.SelectableLabeledRow", "ziggui.ReorderableRow", "ziggui.OutlineState · ziggui.OutlineRow", "ziggui.DisclosureGroup · ziggui.DisclosureGroupAccessory", "ziggui.EditableText · ziggui.EditableTextState", "ziggui.CheckList · ziggui.CheckRow", "ziggui.List · ziggui.ListSelection", "ziggui.PaneTitle · ziggui.EmptyState", "ziggui.ContentUnavailableView · .multilineTextAlignment", "ziggui.VirtualListBoth", "ziggui.VirtualList", ".hoverFill · .hoverScope · .revealOnHover · .onSecondaryTap", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId" },
             .table => &.{ "ziggui.Table · ziggui.TableColumn", "ziggui.TableState · ziggui.TableOptions · ziggui.SortColumn", "TableOptions.header_accessory · .empty", "TableOptions.highlighted · .row_height", "ziggui.TableRows · ziggui.TableLayout", "ziggui.Visibility · TableOptions.column_headers", "ziggui.TableSelectionMode · ziggui.TableCell" },
-            .navigation => &.{ "ziggui.TabView", "ziggui.TabBar · ziggui.TabBarItem", "ziggui.HSplitView · ziggui.VSplitView", "ziggui.NavigationLinkIcon · ziggui.NavigationPath", "ziggui.NavigationLink · ziggui.NavigationBackButton", "ziggui.NavigationSplitView · ziggui.Sidebar", "ziggui.NavigationSplitViewInset · ziggui.SidebarStyled" },
+            .navigation => &.{ "ziggui.TabView", "ziggui.TabBar · ziggui.TabBarItem", "ziggui.HSplitView · ziggui.VSplitView", "ziggui.NavigationLinkIcon · ziggui.NavigationPath", "ziggui.NavigationLink · ziggui.NavigationBackButton", "ziggui.NavigationSplitView · ziggui.Sidebar", gallery.Showcase.drawers_names, "ziggui.NavigationSplitViewStyle · ziggui.SidebarStyled" },
             .presentations => &.{ ".sheet · .alert", "ziggui.ConfirmAlert · ziggui.Confirm", ".popover", ".popover · .popoverPassthrough", ".onHover", "ziggui.HoverPopover" },
-            .menus => &.{ "ziggui.MenuBar", "ziggui.MenuTable · Entry.listing · ziggui.ListedMenuItem · App.replaceSubmenu", "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem", "ziggui.App.setKeyUpHandler · ziggui.Toggle" },
+            .menus => &.{ "ziggui.MenuBar", "ziggui.MenuTable · Entry.listing · ziggui.ListedMenuItem · App.replaceSubmenu", "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem", "ziggui.App.setKeyUpHandler · ziggui.Toggle", gallery.ModifiersDemo.focus_names },
             .windows => &.{ "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", "ziggui.WindowChrome.topBar", "ziggui.WindowChrome.topBarLeading · ziggui.IconSegmentedControl", "ziggui.WindowChrome.topBarLeading", "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine", "ziggui.KeyHintBar", "ziggui.NoticeBar", "ziggui.App.openWindow · ziggui.WindowSpecification · ziggui.WindowId · App.focusedWindow · App.dismissWindow" },
             .effects => &.{ "ziggui.Animator · ziggui.ProgressView", ".glassEffect", ".opacity · .border · .cornerRadius", ".backgroundMaterial(.regular)", ".backgroundFill · ziggui.Fill · ziggui.GradientFill" },
-            .forms => &.{ "ziggui.SettingRow", "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor", "ziggui.TokenField", "ziggui.ThemeFamilyPicker", "ziggui.Settings · ziggui.Form · ziggui.Section · ziggui.LabeledContent · ziggui.Toggle · ziggui.AppearancePicker · ziggui.ThemePicker", "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType" },
+            .forms => &.{ "ziggui.SettingRow", "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor", "ziggui.TokenField", "ziggui.ThemeFamilyPicker", "ziggui.ThemeFamilyChoices · ziggui.ThemeFamilyChoicesWithContrast · ziggui.AccentPicker", "ziggui.FontControls · ziggui.FontSettings · .appFonts · BuildScope.setFonts · ziggui.DiffMetrics", "ziggui.Settings · ziggui.Form · ziggui.Section · ziggui.LabeledContent · ziggui.Toggle · ziggui.AppearancePicker · ziggui.ThemePicker", "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType" },
             .files => &.{ "ziggui.FileBrowser · FileBrowserState.shows_file", "ziggui.FileDialog.open · .saveFile · .takeResult" },
             .mediaAudio => &.{ "ziggui.AudioPlayerControls · ziggui.AudioPlayerControlsState · ziggui.Player", "ziggui.AudioRecorder · ziggui.AudioClipPlayer · ziggui.AudioClip · ziggui.AudioDevices", "ziggui.AudioInfoView · ziggui.AudioOutputs" },
             .mediaVideo => &.{ "ziggui.VideoPlayer · ziggui.VideoPlayerControls · ziggui.Player", "ziggui.VideoPlayerControlsWith · ziggui.VideoPlayerControlButton · ziggui.VideoPlayerControlMenu", "ziggui.VideoInfoView · ziggui.SystemInfo", "ziggui.SystemInfoView · ziggui.SystemReport" },
@@ -310,6 +310,14 @@ const file_row_height: f32 = 24;
 
 /// How many of the sample diff's rows show at once; the rest scroll.
 const diff_rows_shown: f32 = 10;
+
+/// The Fonts card's diff: a few rows in the monospaced face and size chosen.
+const fonts_sample_diff = [_]ziggui.DiffLine{
+    .{ .kind = .hunkHeader, .text = "@@ -1,3 +1,3 @@ pub const FontSettings = struct {" },
+    .{ .kind = .context, .text = "\tui_family: []const u8 = bundled_sans,", .old = 1, .new = 1 },
+    .{ .kind = .removed, .text = "\tmono_size: f32 = 12,", .old = 2 },
+    .{ .kind = .added, .text = "\tmono_size: f32 = 14,", .new = 2 },
+};
 
 /// The Diffs section's sample diff: two files, three hunks, one line wider than
 /// the pane (it scrolls sideways).
@@ -423,11 +431,33 @@ pub const Gallery = struct {
     /// as this Mac draws, then Liquid Glass and flat.
     macos_look: ziggui.State(i64),
 
+    /// The gallery's fonts, kept as an app keeps its own: published each
+    /// frame (`BuildScope.setFonts`) and drawn in by every section's content
+    /// (`.appFonts()`), the sidebar and top bar keeping the platform's sizes.
+    /// Chosen on the Forms section's Fonts card, and with ⌘+, ⌘− and ⌘0
+    /// (Ctrl elsewhere) outside the Text Editor; in memory only, as the theme is.
+    fonts: ziggui.FontSettings = .{},
+
+    /// The window's sidebar: shown or hidden by its toggle in the top bar
+    /// and ⌃⌘S, its edge dragged; in memory only, as the theme is.
+    sidebar_drawer: ziggui.DrawerState = .{},
+
+    /// The Fonts card's controls over `fonts`, made again each frame where the gallery is.
+    font_controls: ?ziggui.FontControls = null,
+
+    /// The Fonts card's sample diff's scroll position.
+    fonts_diff_scroll: ziggui.ScrollState = .{},
+
     /// The detail pane's scroll position.
     scroll: ziggui.ScrollState = .{},
 
     /// The sidebar's list's scroll position, for a window too short for every row.
     sidebar_scroll: ziggui.ScrollState = .{},
+
+    /// Whether the sidebar's list has the keyboard focus (`.focused`): at
+    /// launch, and again as the search hands it back, so ↑ and ↓ walk the
+    /// sections; a press elsewhere takes it.
+    sidebar_focused: ziggui.State(bool),
 
     /// Whether the sidebar's arrow keys brought the section on show in, so it
     /// takes no keyboard focus as it comes in (`track`) and the next arrow
@@ -505,6 +535,9 @@ pub const Gallery = struct {
 
     /// The Lists section's wide virtual list position, both ways.
     wide_scroll: ziggui.ScrollState = .{},
+
+    /// The Lists section's wide virtual list's selected lines (several: ⇧ extends, ⌘ toggles).
+    wide_selection: ziggui.ListSelection,
 
     /// The Table section's large table: its scroll, sort, widths and selection.
     files: ziggui.TableState,
@@ -587,6 +620,8 @@ pub const Gallery = struct {
             .terminal_demo = terminal_demo,
             .section = ziggui.State(i64).init(allocator, 0),
             .dark = ziggui.State(bool).init(allocator, false),
+            .sidebar_focused = ziggui.State(bool).init(allocator, true),
+            .wide_selection = ziggui.ListSelection.init(allocator),
             .theme_family = ziggui.State(i64).init(allocator, 0),
             .accent = ziggui.State(i64).init(allocator, 0),
             .macos_look = ziggui.State(i64).init(allocator, 0),
@@ -639,6 +674,8 @@ pub const Gallery = struct {
         self.macos_look.deinit();
         self.accent.deinit();
         self.theme_family.deinit();
+        self.wide_selection.deinit();
+        self.sidebar_focused.deinit();
         self.dark.deinit();
         self.section.deinit();
     }
@@ -662,6 +699,8 @@ pub const Gallery = struct {
     /// - `self`: the gallery supplying the state.
     /// - Returns: the root view.
     pub fn body(self: *Self) ziggui.View {
+        // What the content draws in and its diffs and tables measure, before anything is built.
+        ziggui.BuildScope.shared().setFonts(self.fonts);
         self.followSearch();
         self.track(Section.at(self.section.get()));
         const active_theme = self.theme();
@@ -678,11 +717,7 @@ pub const Gallery = struct {
         const root = ziggui.VStack(.{
             self.topBar(active_theme),
             ziggui.Divider(),
-            ziggui.NavigationSplitView(
-                self.sidebar(active_theme),
-                self.detail(active_theme),
-                active_theme.colors.sidebar_background orelse active_theme.colors.secondary_background,
-            ),
+            ziggui.NavigationSplitView(.{ .column_visibility = self.sidebar_drawer.visibilityBinding() }, self.sidebar(active_theme), self.detail(active_theme)),
         }).spacing(0);
         return self.showcase.presentations(root, active_theme);
     }
@@ -722,12 +757,14 @@ pub const Gallery = struct {
         return self.menu_bar.appKeyDown(live, if (live) self.barMenus() else &.{}, keycode, modifiers);
     }
 
-    /// A key went down (ziggui's raw event): Esc takes the Media Video panel's
-    /// player out of full screen, unless a sheet or alert is up; then the Menu
-    /// Bar panel's keys, then, with nothing modal up, the sidebar search's
-    /// keys while its field has the keyboard (`searchKeyDown`), else the
-    /// Text Editor section's shortcuts or the File Browser's keys while its list
-    /// holds them, and last ↑ and ↓ walk the sidebar's rows (`sidebarKeyDown`).
+    /// A key went down (ziggui's raw event), after the focused view and the
+    /// views around it left it: Esc takes the Media Video panel's player out
+    /// of full screen, unless a sheet or alert is up; then the Menu Bar
+    /// panel's keys, then, with nothing modal up, the sidebar search's keys
+    /// while its field has the keyboard (`searchKeyDown`), the text size
+    /// keys, else the section's own (the Text Editor's shortcuts). The
+    /// sidebar, lists, tables and the File Browser take their keys
+    /// themselves while focused.
     ///
     /// - `self`: the gallery.
     /// - `keycode`: the event's `SDL_Keycode`.
@@ -741,40 +778,19 @@ pub const Gallery = struct {
         }
         if (self.menuKeyDown(keycode, modifiers)) return true;
         if (self.presentsModal()) return false;
+        if (self.sidebarKeyDown(keycode, modifiers)) return true;
         if (ziggui.Focus.shared().focused() == &self.search.field) return self.searchKeyDown(keycode, modifiers);
+        if (self.textSizeKeyDown(keycode, modifiers)) return true;
+        // The sidebar, the lists, tables and the File Browser take their keys
+        // themselves while they have the focus (`.focusable`, `.onMoveCommand`).
         return switch (Section.at(self.section.get())) {
-            .textEditor => self.editor.keyDown(keycode, modifiers) or self.sidebarKeyDown(keycode, modifiers),
-            .files => if (ziggui.Focus.shared().focused() != null)
-                false
-            else if (self.kit.files_have_keys) self.kit.files.keyDown(keycode, modifiers, gallery.is_macos) catch |err| {
-                log.err("file browser key not handled [{t}]", .{err});
-                return false;
-            } else self.sidebarKeyDown(keycode, modifiers),
-            .lists => self.kit.editableKeyDown(keycode, modifiers) or self.sidebarKeyDown(keycode, modifiers),
-            .mediaAudio => self.media.memos.keyDown(keycode, modifiers) or self.sidebarKeyDown(keycode, modifiers),
-            .table => self.tableKeyDown(keycode, modifiers) or self.sidebarKeyDown(keycode, modifiers),
-            .diffs => self.diffKeyDown(keycode, modifiers) or self.sidebarKeyDown(keycode, modifiers),
-            // A terminal holding the keyboard takes the arrows for its program.
-            .terminal => if (self.terminal_demo.hasKeys()) false else self.sidebarKeyDown(keycode, modifiers),
-            else => self.sidebarKeyDown(keycode, modifiers),
+            .textEditor => self.editor.keyDown(keycode, modifiers),
+            .lists => self.kit.editableKeyDown(keycode, modifiers),
+            .mediaAudio => self.media.memos.keyDown(keycode, modifiers),
+            .table => self.tableKeyDown(),
+            .diffs => self.diffKeyDown(keycode, modifiers),
+            else => false,
         };
-    }
-
-    /// A left mouse button went down in the window: on the File Browser's list
-    /// it gives that list the arrow keys (a tap on a sidebar row takes them
-    /// back, `selectRow`); anywhere else it leaves them where they are.
-    ///
-    /// - `self`: the gallery.
-    /// - `point`: where it went down, in window points.
-    pub fn pointerDown(self: *Self, point: ziggui.Point) void {
-        // A press on a modal's scrim lands on nothing behind it.
-        if (self.presentsModal()) return;
-        if (Section.at(self.section.get()) == .files and Self.listContains(&self.kit.files.scroll, point)) self.kit.files_have_keys = true;
-        // A Table section's table holds the keys from a press on its rows until a
-        // press elsewhere (a fitted one, which scrolls nothing, from a tap on a cell).
-        if (Section.at(self.section.get()) == .table) {
-            for (self.tables()) |table| table.focused = Self.listContains(&table.scroll, point);
-        }
     }
 
     /// The Scenes section's scenes, for the event loop's pinches and
@@ -869,6 +885,44 @@ pub const Gallery = struct {
         return self.hover.waiting(ziggui.FrameClock.shared().time());
     }
 
+    /// ⌃⌘S (Ctrl+Alt+S elsewhere), View → Hide Sidebar on a Mac: shows or
+    /// hides the window's sidebar, as its toggle in the top bar does.
+    ///
+    /// - `self`: the gallery.
+    /// - `keycode`: the event's `SDL_Keycode`.
+    /// - `modifiers`: its `SDL_Keymod` mask.
+    /// - Returns: true when it was the key.
+    fn sidebarKeyDown(self: *Self, keycode: u32, modifiers: u16) bool {
+        const key = ziggui.Key.fromSdl(keycode, modifiers, gallery.is_macos) orelse return false;
+        const chord = if (gallery.is_macos) key.command and key.control else key.command and key.alt;
+        if (!chord or key.shift or key.char != 's') return false;
+        self.sidebar_drawer.shown = !self.sidebar_drawer.shown;
+        return true;
+    }
+
+    /// ⌘+ (or ⌘=), ⌘− and ⌘0 (Ctrl elsewhere): the gallery's text bigger,
+    /// smaller or at its actual size (`FontSettings.step`, `resetSizes`).
+    /// Not in the Text Editor, whose own size they set, nor while a terminal
+    /// holds the keyboard.
+    ///
+    /// - `self`: the gallery.
+    /// - `keycode`: the event's `SDL_Keycode`.
+    /// - `modifiers`: its `SDL_Keymod` mask.
+    /// - Returns: true when it was one of them.
+    fn textSizeKeyDown(self: *Self, keycode: u32, modifiers: u16) bool {
+        const section = Section.at(self.section.get());
+        if (section == .textEditor or (section == .terminal and self.terminal_demo.hasKeys())) return false;
+        const key = ziggui.Key.fromSdl(keycode, modifiers, gallery.is_macos) orelse return false;
+        if (!key.command or key.alt or key.control) return false;
+        _ = switch (key.char orelse return false) {
+            '=', '+' => self.fonts.step(1),
+            '-' => self.fonts.step(-1),
+            '0' => self.fonts.resetSizes(),
+            else => return false,
+        };
+        return true;
+    }
+
     /// The window's top band: the sidebar's list switch (sections or
     /// components) after the inset, the title centred. On macOS the band is
     /// the unified title bar, the traffic lights in its inset.
@@ -878,12 +932,11 @@ pub const Gallery = struct {
     /// - Returns: the band.
     fn topBar(self: *Self, active_theme: ziggui.Theme) ziggui.View {
         const title = ziggui.Text("Zig Gallery").font(.headline).foregroundStyle(active_theme.colors.label).truncated();
-        return ziggui.WindowChrome.topBarLeading(
-            ziggui.IconSegmentedControl(self.listingBinding(), &listing_segments),
-            ziggui.IconSegment.controlWidth(listing_segments.len),
-            title,
-            gallery.is_macos,
-        );
+        return ziggui.WindowChrome.topBarWith(.{
+            .sidebar = self.sidebar_drawer.binding(),
+            .leading = ziggui.IconSegmentedControl(self.listingBinding(), &listing_segments),
+            .leading_width = ziggui.IconSegment.controlWidth(listing_segments.len),
+        }, title, gallery.is_macos);
     }
 
     /// The top bar's switch: which list the sidebar shows.
@@ -1000,11 +1053,12 @@ pub const Gallery = struct {
     /// - Returns: the detail view.
     fn detail(self: *Self, active_theme: ziggui.Theme) ziggui.View {
         const section = Section.at(self.section.get());
-        if (section.fills()) return self.panel(section, active_theme);
+        // The content draws in the gallery's fonts; the sidebar and top bar keep the platform's.
+        if (section.fills()) return self.panel(section, active_theme).appFonts();
         const content = ziggui.VStack(.{
             ziggui.Text(section.label()).font(.largeTitle).frameMaxWidth().frameAlign(.leading),
             self.panel(section, active_theme),
-        }).spacing(16);
+        }).spacing(16).appFonts();
         return ziggui.ScrollViewState(&self.scroll, content.padding(20).frameMaxWidth())
             .frameMaxWidth()
             .frameMaxHeight();
@@ -1029,11 +1083,11 @@ pub const Gallery = struct {
             .table => Self.cards(.{ self.showcase.tableCard(active_theme), self.manyRowsTableCard(active_theme), self.showcase.filterTableCard(active_theme), self.showcase.highlightTableCard(active_theme), self.showcase.fittedTableCard(active_theme), self.showcase.headerlessTableCard(active_theme), self.showcase.cellTableCard(active_theme) }),
             .navigation => self.showcase.navigationPanel(active_theme, section.label(), Self.cards(.{ self.showcase.tabViewCard(active_theme), self.showcase.tabBarCard(active_theme), self.splitPanel(active_theme) })),
             .presentations => Self.cards(.{ self.showcase.modalCard(active_theme), self.showcase.confirmAlertCard(active_theme), self.showcase.popoverCard(active_theme), self.showcase.passthroughCard(active_theme), self.showcase.onHoverCard(active_theme), self.hoverPanel(active_theme) }),
-            .menus => Self.cards(.{ self.menuBarPanel(active_theme), self.recents.card(active_theme), self.showcase.menuCard(active_theme), self.showcase.contextMenuCard(active_theme), self.showcase.menuListCard(active_theme), self.showcase.keyUpsCard(active_theme) }),
+            .menus => Self.cards(.{ self.menuBarPanel(active_theme), self.recents.card(active_theme), self.showcase.menuCard(active_theme), self.showcase.contextMenuCard(active_theme), self.showcase.menuListCard(active_theme), self.showcase.keyUpsCard(active_theme), self.modifiers_demo.focusCard(active_theme) }),
             .windows => Self.cards(.{ self.titleBarPanel(active_theme), self.topBarPanel(active_theme), self.showcase.customTitleBarCard(active_theme), Self.statusLinePanel(active_theme), self.kit.keyHintBarCard(active_theme), self.noticeBarCard(active_theme), self.windowsCard(active_theme) }),
             .terminal => Self.cards(.{self.terminal_demo.card(active_theme)}),
             .effects => Self.cards(.{ self.showcase.effectsPanel(active_theme), self.showcase.materialCard(active_theme), self.modifiers_demo.fillCard(active_theme) }),
-            .forms => Self.cards(.{ self.kit.settingRowCard(active_theme), self.kit.groupedFormCard(active_theme), self.kit.labeledFieldCard(active_theme), self.kit.keyValueEditorCard(active_theme), self.kit.tokenFieldCard(active_theme), self.themeFamilyCard(active_theme), self.settings.panel(active_theme, self.theme_family.binding(), self.accent.binding(), self.macos_look.binding()), self.authentication_demo.card(active_theme) }),
+            .forms => Self.cards(.{ self.kit.settingRowCard(active_theme), self.kit.groupedFormCard(active_theme), self.kit.labeledFieldCard(active_theme), self.kit.keyValueEditorCard(active_theme), self.kit.tokenFieldCard(active_theme), self.themeFamilyCard(active_theme), self.themeAccentCard(active_theme), self.fontsCard(active_theme), self.settings.panel(active_theme, self.theme_family.binding(), self.accent.binding(), self.macos_look.binding()), self.authentication_demo.card(active_theme) }),
             .files => self.kit.filesPanel(active_theme),
             .mediaAudio => self.media.audioPanel(active_theme),
             .mediaVideo => self.media.videoPanel(active_theme),
@@ -1068,8 +1122,8 @@ pub const Gallery = struct {
         const by_keys = self.entered_by_keys;
         self.entered_by_keys = false;
         // The search field keeps the keyboard while what is typed changes the section.
-        if (ziggui.Focus.shared().focused() != &self.search.field) ziggui.Focus.shared().clear();
-        self.kit.files_have_keys = false;
+        // A view not drawn loses the focus by itself; a field is let go here.
+        if (ziggui.Focus.shared().focused()) |field| if (field != &self.search.field) ziggui.Focus.shared().clear();
         if (section != .navigation) self.showcase.clearNavigation();
         if (section == .textEditor and !by_keys) self.editor.focus();
         if (section == .mediaVideo or section == .mediaAudio) self.media.showPanel();
@@ -1125,7 +1179,7 @@ pub const Gallery = struct {
     /// - `active_theme`: the theme this frame draws with.
     /// - Returns: the card.
     fn virtualListCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(active_theme, "A virtual list: 10,000 rows, only those in view built", "ziggui.VirtualList", ziggui.VirtualList(Self, self, file_count, file_row_height, &self.rows_scroll, Self.fileRow).frameHeight(150));
+        return gallery.Card.view(active_theme, "A virtual list: 10,000 rows, only those in view built; a tap selects, then ↑↓ PgUp PgDn Home End move", "ziggui.VirtualList", ziggui.VirtualList(Self, self, file_count, file_row_height, &self.rows_scroll, Self.fileRow, .{ .selection = self.rowSelection() }).frameHeight(150));
     }
 
     /// The wide list card: 1,000 long lines, built only while in view, that
@@ -1135,19 +1189,23 @@ pub const Gallery = struct {
     /// - `active_theme`: the theme this frame draws with.
     /// - Returns: the card.
     fn wideListCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(active_theme, "A virtual list that scrolls sideways too (1,000 long lines)", "ziggui.VirtualListBoth", ziggui.VirtualListBoth(Self, self, 1000, file_row_height, &self.wide_scroll, Self.wideRow, 0)
+        return gallery.Card.view(active_theme, "A virtual list that scrolls sideways too (1,000 long lines); a tap selects, ⇧ extends, ⌘ toggles, then ↑↓ move", "ziggui.VirtualListBoth", ziggui.VirtualListBoth(Self, self, 1000, file_row_height, &self.wide_scroll, Self.wideRow, 0, .{ .selections = &self.wide_selection })
             .frameMaxWidth().frameHeight(130).background(active_theme.colors.secondary_background).cornerRadius(6));
     }
 
-    /// One line of the wide list card, longer than the card is wide.
+    /// One line of the wide list card, longer than the card is wide, filled
+    /// while selected: the accent while the list has the keyboard focus.
     ///
     /// - `self`: the gallery.
     /// - `index`: the line.
     /// - Returns: the line.
     fn wideRow(self: *const Self, index: usize) ziggui.View {
-        _ = self;
         const line = ziggui.BuildScope.shared().allocator().print("{d:0>4}  a line too long for the card, so the list scrolls sideways to show the rest of it, gutter and all", .{index}) catch @panic("oom");
-        return ziggui.Text(line).monospaced().padding(4);
+        const text = ziggui.Text(line).monospaced().padding(4);
+        if (!self.wide_selection.contains(index)) return text;
+        const tokens = ziggui.BuildScope.shared().tokens();
+        const focused = ziggui.Focus.shared().holdsView(&self.wide_scroll);
+        return text.foregroundStyle(if (focused) tokens.on_accent else tokens.label).background(if (focused) tokens.accent else tokens.quaternary_fill);
     }
 
     /// The 10,000-row table card: sortable by name and kind, columns that
@@ -1184,7 +1242,7 @@ pub const Gallery = struct {
         return gallery.Card.view(active_theme, "SelectableDiffView with hunk links (tap a row for its hunk and line, drag for more, ⌘C copies)", "ziggui.SelectableDiffViewWithActions · ziggui.HunkAction · ziggui.DiffSelection · ziggui.FindableDiffView · ziggui.DiffFindState", ziggui.VStack(.{
             // ⌘F opens its find (`diffKeyDown`); closed, it draws as a SelectableDiffViewWithActions.
             ziggui.FindableDiffView(&sample_diff, self.hunk_selected, &self.diff_scroll, on_hunk, &self.diff_selection, actions, &self.diff_find, self.diff_find_shown.binding()),
-        }).spacing(0).frameHeight(diff_rows_shown * ziggui.diff_row_height));
+        }).spacing(0).frameHeight(diff_rows_shown * ziggui.DiffMetrics.current().row_height));
     }
 
     /// A key for the hunk-links diff's find while the Diffs section shows:
@@ -1210,7 +1268,7 @@ pub const Gallery = struct {
         const on_hunk = ziggui.IndexCallback.init(Self, self, Self.selectHunk);
         return gallery.Card.view(active_theme, "DiffView: a diff to read (tap a row for its hunk)", "ziggui.DiffView · ziggui.DiffLine", ziggui.VStack(.{
             ziggui.DiffView(&sample_diff, self.hunk_selected, &self.plain_diff_scroll, on_hunk),
-        }).spacing(0).frameHeight(diff_rows_shown * ziggui.diff_row_height));
+        }).spacing(0).frameHeight(diff_rows_shown * ziggui.DiffMetrics.current().row_height));
     }
 
     /// The line-selecting diff card: whole lines selected by a press and a
@@ -1223,7 +1281,7 @@ pub const Gallery = struct {
         const on_hunk = ziggui.IndexCallback.init(Self, self, Self.selectHunk);
         return gallery.Card.view(active_theme, "SelectableDiffView: whole lines selected by a drag (⌘C copies)", "ziggui.SelectableDiffView", ziggui.VStack(.{
             ziggui.SelectableDiffView(&sample_diff, self.hunk_selected, &self.lines_diff_scroll, on_hunk, &self.lines_selection),
-        }).spacing(0).frameHeight(diff_rows_shown * ziggui.diff_row_height));
+        }).spacing(0).frameHeight(diff_rows_shown * ziggui.DiffMetrics.current().row_height));
     }
 
     /// The Windows section's card for windows opened at run time: a button
@@ -1283,6 +1341,39 @@ pub const Gallery = struct {
         }));
     }
 
+    /// The theme and accent card: the families and the accent swatches on
+    /// rows of their own, as an Appearance page lays them out, bound to the
+    /// gallery's own theme.
+    ///
+    /// - `self`: the gallery.
+    /// - `active_theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    fn themeAccentCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
+        return gallery.Card.view(active_theme, "ThemeFamilyChoices and AccentPicker: the theme and its accent on rows of their own, the families also in high contrast", "ziggui.ThemeFamilyChoices · ziggui.ThemeFamilyChoicesWithContrast · ziggui.AccentPicker", ziggui.Form(.{
+            ziggui.Section(.{
+                ziggui.LabeledContent("Theme:", ziggui.ThemeFamilyChoices(self.theme_family.binding(), self.accent.binding())),
+                ziggui.LabeledContent("High contrast:", ziggui.ThemeFamilyChoicesWithContrast(self.theme_family.binding(), self.accent.binding(), true)),
+                ziggui.LabeledContent("Accent:", ziggui.AccentPicker(self.theme_family.binding(), self.accent.binding())),
+            }),
+        }));
+    }
+
+    /// The fonts card: `FontControls`' Fonts page over the gallery's own
+    /// fonts, which every section's content draws in, over a short diff in
+    /// the monospaced face and size chosen.
+    ///
+    /// - `self`: the gallery.
+    /// - `active_theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    fn fontsCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
+        self.font_controls = .{ .settings = &self.fonts };
+        const rows: f32 = @floatFromInt(fonts_sample_diff.len);
+        return gallery.Card.view(active_theme, "FontControls: an app's Fonts page; the gallery's content draws in what it chooses (⌘+ ⌘− ⌘0 too, outside the Text Editor)", "ziggui.FontControls · ziggui.FontSettings · .appFonts · BuildScope.setFonts · ziggui.DiffMetrics", ziggui.VStack(.{
+            self.font_controls.?.page(),
+            ziggui.DiffView(&fonts_sample_diff, null, &self.fonts_diff_scroll, null).frameHeight(rows * ziggui.DiffMetrics.current().row_height),
+        }).spacing(12).alignment(.leading));
+    }
+
     /// The file at a position of the Table section's large table, in its
     /// sort: by name (the files' own order) or by kind (the tests, every third
     /// file, first), either way round.
@@ -1323,7 +1414,34 @@ pub const Gallery = struct {
         // `selectRowAt` takes `*Self`; the list's rows only read the gallery.
         const select = ziggui.IndexCallback.init(Self, @constCast(self), Self.selectRowAt);
         const content = ziggui.HStack(.{ Self.fileText(index, 0), ziggui.Spacer(), Self.fileText(index, 2) });
-        return ziggui.SelectableRow(content, index == self.row_selected, true, select.bind(index));
+        return ziggui.SelectableRow(content, index == self.row_selected, ziggui.Focus.shared().holdsView(&self.rows_scroll), select.bind(index));
+    }
+
+    /// The Lists section's virtual list's selection, as its keys move it: the
+    /// selected row's position as its ID.
+    ///
+    /// - `self`: the gallery.
+    /// - Returns: the binding.
+    fn rowSelection(self: *Self) ziggui.Binding(?u64) {
+        return .{ .context = self, .get_fn = Self.boundRow, .set_fn = Self.bindRow };
+    }
+
+    /// Reads the virtual list's selected row.
+    ///
+    /// - `context`: the gallery.
+    /// - Returns: its position.
+    fn boundRow(context: *anyopaque) ?u64 {
+        const self: *Self = @ptrCast(@alignCast(context));
+        return self.row_selected;
+    }
+
+    /// Selects a row of the virtual list.
+    ///
+    /// - `context`: the gallery.
+    /// - `row`: its position, or null for none (the selection stays).
+    fn bindRow(context: *anyopaque, row: ?u64) void {
+        const self: *Self = @ptrCast(@alignCast(context));
+        self.row_selected = @intCast(row orelse return);
     }
 
     /// What a made-up file shows in a column: its name, its kind (every third
@@ -1351,31 +1469,18 @@ pub const Gallery = struct {
         return self.fileAt(position);
     }
 
-    /// The Table section's keys, given to the table that holds them.
+    /// A key in the Table section, as the app sees it once a focused table
+    /// left it: one typed into the people table's filter reaches the table
+    /// first, between frames, while its last frame's rows still answer for
+    /// IDs, so a ⇧-range is kept by them. The tables take their own keys.
     ///
     /// - `self`: the gallery.
-    /// - `keycode`: the event's `SDL_Keycode`.
-    /// - `modifiers`: its `SDL_Keymod` mask.
-    /// - Returns: true when the table used the key.
-    fn tableKeyDown(self: *Self, keycode: u32, modifiers: u16) bool {
-        // A focused text field (a filter under a header) keeps its keys, as in the Files section.
+    /// - Returns: false; the field types the key.
+    fn tableKeyDown(self: *Self) bool {
         if (ziggui.Focus.shared().focused()) |field| {
-            // A key that may change a filter reaches the table first, between frames, while
-            // its last frame's rows still answer for IDs: a ⇧-range is kept by them.
             if (self.showcase.ownsPeopleFilter(field)) self.showcase.people_table.invalidate();
-            return false;
         }
-        const key = ziggui.Key.fromSdl(keycode, modifiers, gallery.is_macos) orelse return false;
-        for (self.tables()) |table| if (table.focused) return table.handleKey(key);
         return false;
-    }
-
-    /// The Table section's tables that keep a state, so take the keyboard.
-    ///
-    /// - `self`: the gallery.
-    /// - Returns: their states.
-    fn tables(self: *Self) [4]*ziggui.TableState {
-        return .{ &self.showcase.table, &self.files, &self.showcase.people_table, &self.showcase.cell_table };
     }
 
     /// Notes the large table's file opened by a double click or Return.
@@ -1479,25 +1584,17 @@ pub const Gallery = struct {
         return .{ .context = self, .get_fn = Self.selectedRow, .set_fn = Self.selectRow };
     }
 
-    /// Walks the sidebar's rows (those the search leaves) on a plain ↑ or ↓, stopping at its ends, and
-    /// scrolls the row reached into view. A modal (`presentsModal`), a
-    /// focused text field, an open text menu and the full-screen player keep
-    /// the keys.
+    /// The sidebar's list's arrows while it has the focus: ↑ and ↓ walk its
+    /// rows (those the search leaves), stopping at its ends.
     ///
     /// - `self`: the gallery.
-    /// - `keycode`: the key's `SDL_Keycode`.
-    /// - `modifiers`: its `SDL_Keymod` mask.
-    /// - Returns: true when it took the key.
-    fn sidebarKeyDown(self: *Self, keycode: u32, modifiers: u16) bool {
-        if (modifiers & ziggui.SdlKey.modifier_mask != 0 or self.presentsModal()) return false;
-        if (self.media.expanded or ziggui.Focus.shared().focused() != null or ziggui.TextContextMenu.shared().isOpen()) return false;
-        const step: i64 = switch (keycode) {
-            ziggui.SdlKey.up_arrow => -1,
-            ziggui.SdlKey.down_arrow => 1,
-            else => return false,
-        };
-        self.stepRow(step);
-        return true;
+    /// - `direction`: the arrow.
+    fn sidebarMoved(self: *Self, direction: ziggui.MoveCommandDirection) void {
+        switch (direction) {
+            .up => self.stepRow(-1),
+            .down => self.stepRow(1),
+            .left, .right => {},
+        }
     }
 
     /// The sidebar's list: the rows the search leaves (every section with
@@ -1530,10 +1627,16 @@ pub const Gallery = struct {
         self.painted_list = key;
         const items = ziggui.BuildScope.shared().allocator().alloc(ziggui.SidebarItem, rows.len) catch @panic("oom");
         for (rows, items) |row, *item| item.* = .{ .label = row.component orelse row.section.label(), .icon = row.section.icon(), .detail = row.detail };
-        // Scrolls when the window is too short for every row.
-        return ziggui.ScrollViewState(&self.sidebar_scroll, ziggui.Sidebar(items, self.sidebarSelection()))
+        // Scrolls when the window is too short for every row. The list, not the
+        // `Sidebar` in it, takes the focus: its ↑ and ↓ walk the sections as
+        // `stepRow` does (the Text Editor reached by them leaving them here).
+        return ziggui.ScrollViewState(&self.sidebar_scroll, ziggui.Sidebar(items, self.sidebarSelection()).focusable(false))
             .frameMaxWidth()
-            .frameMaxHeight();
+            .frameMaxHeight()
+            .focusEffectDisabled(true)
+            .id(@intFromPtr(&self.sidebar_scroll))
+            .focused(self.sidebar_focused.binding())
+            .onMoveCommand(ziggui.MoveCommandCallback.init(Self, self, Self.sidebarMoved));
     }
 
     /// Takes in what was typed in the sidebar's search: makes its rows again
@@ -1569,6 +1672,7 @@ pub const Gallery = struct {
             ziggui.SdlKey.escape => {
                 self.search.clear();
                 ziggui.Focus.shared().clear();
+                self.sidebar_focused.set(true);
             },
             else => return false,
         }
@@ -1581,6 +1685,7 @@ pub const Gallery = struct {
     /// - `self`: the gallery.
     fn searchSubmitted(self: *Self) void {
         if (ziggui.Focus.shared().focused() == &self.search.field) ziggui.Focus.shared().clear();
+        self.sidebar_focused.set(true);
     }
 
     /// Shows the section a row away from the one shown among the rows the
@@ -1625,19 +1730,6 @@ pub const Gallery = struct {
         scroll.reveal(row, (scroll.content_height + sidebar_row_spacing) / count);
     }
 
-    /// Whether a point lies on a vertical list in the detail pane, as the last
-    /// frame showed it: between its top and bottom, right of its left edge
-    /// (the painter notes no width for a list that only scrolls down, and
-    /// nothing else in the pane shares its rows).
-    ///
-    /// - `scroll`: the list's scroll position, its viewport noted as it painted.
-    /// - `point`: the point, in window points.
-    /// - Returns: true on the list; false before it was ever drawn.
-    fn listContains(scroll: *const ziggui.ScrollState, point: ziggui.Point) bool {
-        if (scroll.viewport_height <= 0) return false;
-        return point.x >= scroll.viewport_x and point.y >= scroll.viewport_y and point.y < scroll.viewport_y + scroll.viewport_height;
-    }
-
     /// The sidebar row of the section shown (`sidebarSelection`'s reader).
     ///
     /// - `context`: the gallery.
@@ -1656,7 +1748,6 @@ pub const Gallery = struct {
     /// - `index`: the row chosen.
     fn selectRow(context: *anyopaque, index: i64) void {
         const self: *Self = @ptrCast(@alignCast(context));
-        self.kit.files_have_keys = false;
         const rows = self.search.shown();
         if (rows.len == 0) return;
         const row: usize = @intCast(std.math.clamp(index, 0, @as(i64, @intCast(rows.len - 1))));
@@ -2101,6 +2192,70 @@ const Frame = struct {
     }
 };
 
+/// A frame the tests draw in a `TestWindow`, which keeps its regions, so a
+/// key goes where the event loop sends it: the focused view and the views
+/// around it first (without ⌘), then the gallery's key handler.
+const KeyFrame = struct {
+    const Self = @This();
+
+    /// The window drawn in.
+    window: *ziggui.TestWindow,
+
+    /// Makes the window.
+    ///
+    /// - Returns: the frame; propagates allocation failure.
+    fn create() !Self {
+        const self = Self{ .window = try ziggui.TestWindow.create(std.testing.allocator) };
+        return self;
+    }
+
+    /// Frees the window.
+    ///
+    /// - `self`: the frame.
+    fn destroy(self: *Self) void {
+        self.window.destroy();
+    }
+
+    /// Draws `shown` once, at the tests' size.
+    ///
+    /// - `self`: the frame.
+    /// - `shown`: the gallery.
+    /// - Returns: nothing; propagates allocation and rendering failure.
+    fn draw(self: *Self, shown: *Gallery) !void {
+        self.window.begin(shown.theme());
+        const view = shown.body();
+        self.window.end();
+        var frame = try self.window.render(view, gallery.test_width, gallery.test_height);
+        frame.deinit();
+    }
+
+    /// Types a key, as the event loop sends it.
+    ///
+    /// - `self`: the frame.
+    /// - `shown`: the gallery.
+    /// - `keycode`: the key's `SDL_Keycode`.
+    /// - `modifiers`: its `SDL_Keymod` mask.
+    /// - Returns: whether anything took it.
+    fn typeKey(self: *Self, shown: *Gallery, keycode: u32, modifiers: u16) bool {
+        const command = modifiers & (ziggui.SdlKey.gui_mask | ziggui.SdlKey.ctrl_mask) != 0;
+        const key = ziggui.Key.fromSdl(keycode, modifiers, gallery.is_macos);
+        if (key) |typed| if (!command and self.window.key(typed)) return true;
+        return shown.keyDown(keycode, modifiers);
+    }
+
+    /// Presses the middle of the focus region `id` (a list, the sidebar), as a click does.
+    ///
+    /// - `self`: the frame.
+    /// - `id`: the region's identity.
+    /// - Returns: whether the last frame drew it.
+    fn pressRegion(self: *Self, id: u64) bool {
+        const at = ziggui.FocusRegion.find(self.window.focuses.items, id, 0) orelse return false;
+        const rect = self.window.focuses.items[at].rect;
+        _ = self.window.press(.{ .x = rect.midX(), .y = rect.midY() });
+        return true;
+    }
+};
+
 test "the Editor section takes the keyboard and its shortcuts, and gives them up on leaving" {
     const allocator = std.testing.allocator;
 
@@ -2121,6 +2276,33 @@ test "the Editor section takes the keyboard and its shortcuts, and gives them up
     shown.section.set(@backingInt(Section.chat));
     try Frame.draw(&shown);
     try std.testing.expectEqual(@as(?*ziggui.TextFieldState, null), ziggui.Focus.shared().focused());
+}
+
+test "the text size keys step the gallery's fonts outside the Text Editor, and a frame publishes them" {
+    const allocator = std.testing.allocator;
+
+    var shown = try Gallery.init(allocator);
+    defer shown.deinit();
+    defer ziggui.BuildScope.shared().setFonts(.{});
+    const command = if (gallery.is_macos) ziggui.SdlKey.left_gui_mask else ziggui.SdlKey.left_ctrl_mask;
+
+    shown.section.set(@backingInt(Section.diffs));
+    try std.testing.expect(shown.keyDown('=', command | ziggui.SdlKey.left_shift_mask));
+    try std.testing.expectEqual(ziggui.FontSettings.default_ui_size + 1, shown.fonts.ui_size);
+    try std.testing.expectEqual(ziggui.FontSettings.default_mono_size + 1, shown.fonts.mono_size);
+    try Frame.draw(&shown);
+    try std.testing.expectEqual(ziggui.FontSettings.default_mono_size + 1, ziggui.DiffMetrics.current().font_size);
+    try std.testing.expect(shown.keyDown('-', command));
+    try std.testing.expect(shown.keyDown('-', command));
+    try std.testing.expectEqual(ziggui.FontSettings.default_ui_size - 1, shown.fonts.ui_size);
+    try std.testing.expect(shown.keyDown('0', command));
+    try std.testing.expect(shown.fonts.same(.{}));
+
+    // In the Text Editor they are the editor's own.
+    shown.section.set(@backingInt(Section.textEditor));
+    try Frame.draw(&shown);
+    _ = shown.keyDown('=', command);
+    try std.testing.expect(shown.fonts.same(.{}));
 }
 
 test "Esc takes the expanded video back to its panel, unless an alert is up" {
@@ -2231,67 +2413,67 @@ test "the Editor's shortcuts reach nothing behind a presented sheet, alert or it
     try std.testing.expect(shown.editor.show_find.get());
 }
 
-test "the arrow keys walk the sidebar's rows, unless a field, the File Browser's list or a modal holds them" {
+test "the arrow keys walk the sidebar's rows while it has the focus, unless a field, the File Browser's list or a modal holds them" {
     const allocator = std.testing.allocator;
 
     var shown = try Gallery.init(allocator);
     defer shown.deinit();
+    var frame = try KeyFrame.create();
+    defer frame.destroy();
+    defer ziggui.Focus.shared().clear();
 
-    // The first row stays the first; ↓ goes to the next row, a modifier does nothing.
+    // The sidebar has the focus at launch. The first row stays the first; ↓ goes to the next row, a modifier does nothing.
     shown.section.set(@backingInt(Rows.at(0)));
-    try Frame.draw(&shown);
-    try std.testing.expect(shown.keyDown(ziggui.SdlKey.up_arrow, 0));
+    try frame.draw(&shown);
+    try std.testing.expect(ziggui.Focus.shared().holdsView(&shown.sidebar_scroll));
+    try std.testing.expect(frame.typeKey(&shown, ziggui.SdlKey.up_arrow, 0));
     try std.testing.expectEqual(@as(i64, 0), Rows.of(Section.at(shown.section.get())));
-    try std.testing.expect(shown.keyDown(ziggui.SdlKey.down_arrow, 0));
+    try std.testing.expect(frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0));
     try std.testing.expectEqual(@as(i64, 1), Rows.of(Section.at(shown.section.get())));
-    try std.testing.expect(!shown.keyDown(ziggui.SdlKey.down_arrow, ziggui.SdlKey.left_shift_mask));
+    try std.testing.expect(!frame.typeKey(&shown, ziggui.SdlKey.down_arrow, ziggui.SdlKey.left_shift_mask));
     try std.testing.expectEqual(@as(i64, 1), Rows.of(Section.at(shown.section.get())));
 
     // The last row stays the last, scrolled into view.
     shown.section.set(@backingInt(Rows.at(@intCast(Section.sorted.len - 1))));
-    try Frame.draw(&shown);
-    try std.testing.expect(shown.keyDown(ziggui.SdlKey.down_arrow, 0));
+    try frame.draw(&shown);
+    try std.testing.expect(frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0));
     try std.testing.expectEqual(@as(i64, @intCast(Section.sorted.len - 1)), Rows.of(Section.at(shown.section.get())));
 
     // Reached by the keys, the Editor leaves them to the sidebar; the next ↓ walks on.
     shown.section.set(@backingInt(Rows.at(Rows.of(.textEditor) - 1)));
-    try Frame.draw(&shown);
-    try std.testing.expect(shown.keyDown(ziggui.SdlKey.down_arrow, 0));
-    try Frame.draw(&shown);
+    try frame.draw(&shown);
+    try std.testing.expect(frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0));
+    try frame.draw(&shown);
     try std.testing.expectEqual(Section.textEditor, Section.at(shown.section.get()));
     try std.testing.expectEqual(@as(?*ziggui.TextFieldState, null), ziggui.Focus.shared().focused());
-    try std.testing.expect(shown.keyDown(ziggui.SdlKey.down_arrow, 0));
+    try std.testing.expect(frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0));
     try std.testing.expectEqual(Rows.of(.textEditor) + 1, Rows.of(Section.at(shown.section.get())));
 
     // A focused field keeps them.
+    try frame.draw(&shown);
     ziggui.Focus.shared().set(&shown.kit.search);
-    try std.testing.expect(!shown.keyDown(ziggui.SdlKey.down_arrow, 0));
+    try std.testing.expect(!frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0));
     ziggui.Focus.shared().clear();
 
-    // A press on the File Browser's list gives them to it, one beside it does
-    // not; a tap on a sidebar row takes them back.
+    // A press on the File Browser's list gives them to it; a press on the sidebar takes them back.
     shown.section.set(@backingInt(Section.files));
-    try Frame.draw(&shown);
-    const list = &shown.kit.files.scroll;
-    shown.pointerDown(.{ .x = list.viewport_x - 20, .y = list.viewport_y + 4 });
-    try std.testing.expect(!shown.kit.files_have_keys);
-    shown.pointerDown(.{ .x = list.viewport_x + 40, .y = list.viewport_y + 4 });
-    try std.testing.expect(shown.kit.files_have_keys);
-    try std.testing.expect(shown.keyDown(ziggui.SdlKey.down_arrow, 0));
+    try frame.draw(&shown);
+    try std.testing.expect(frame.pressRegion(@intFromPtr(&shown.kit.files)));
+    try std.testing.expect(ziggui.Focus.shared().holdsView(&shown.kit.files));
+    _ = frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0);
     try std.testing.expectEqual(Section.files, Section.at(shown.section.get()));
+    try std.testing.expect(frame.pressRegion(@intFromPtr(&shown.sidebar_scroll)));
     shown.sidebarSelection().set(Rows.of(.files));
-    try std.testing.expect(!shown.kit.files_have_keys);
-    try std.testing.expect(shown.keyDown(ziggui.SdlKey.down_arrow, 0));
+    try frame.draw(&shown);
+    try std.testing.expect(frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0));
     try std.testing.expectEqual(Rows.of(.files) + 1, Rows.of(Section.at(shown.section.get())));
 
-    // Under a sheet, the Presentations section's or the Settings panel's, the sidebar keeps still.
-    shown.settings.show_sheet.set(true);
-    try std.testing.expect(!shown.keyDown(ziggui.SdlKey.down_arrow, 0));
-    try std.testing.expectEqual(Rows.of(.files) + 1, Rows.of(Section.at(shown.section.get())));
-    shown.settings.show_sheet.set(false);
+    // Under a sheet the sidebar keeps still: its scrim covers the sidebar, which keeps the focus but hears nothing.
     shown.showcase.openSheet();
-    try std.testing.expect(!shown.keyDown(ziggui.SdlKey.down_arrow, 0));
+    try frame.draw(&shown);
+    try std.testing.expect(!frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0));
     try std.testing.expectEqual(Rows.of(.files) + 1, Rows.of(Section.at(shown.section.get())));
+    try std.testing.expect(ziggui.Focus.shared().holdsView(&shown.sidebar_scroll));
 }
 
 test "every names line a section draws is in its search index, and every line there is drawn" {

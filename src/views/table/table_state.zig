@@ -135,7 +135,9 @@ pub const TableState = struct {
     shared_offset_x: f32 = 0,
     /// The sort; `index` is -1 when unsorted.
     sort: mod.SortColumn = .{},
-    /// Whether the table has the keyboard: the cell cursor shows only then.
+    /// Whether the table has the keyboard focus, as `Table` read it from
+    /// `Focus` (`Focus.holdsView`) as it last built: the cell cursor shows
+    /// only then. Read-only: a press on the table, or Tab, gives it the focus.
     focused: bool = false,
     /// The keyboard's cell: the selected cell in `.cell` mode, the selected
     /// row in `.row` mode without IDs, the row ⌘ and ⇧ last acted on otherwise.
@@ -561,16 +563,24 @@ pub const TableState = struct {
         return true;
     }
 
+    /// What a focused table's `.onKeyPress` calls (`Table` sets it): `handleKey`.
+    ///
+    /// - `self`: the state.
+    /// - `key`: the key.
+    /// - Returns: handled when the key was the table's.
+    pub fn pressKey(self: *Self, key: mod.Key) mod.KeyPressResult {
+        return if (self.handleKey(key)) .handled else .ignored;
+    }
+
     /// A tap on a cell: a double click activates its row; otherwise it
     /// selects as the mode and the modifiers say (⌘ toggles, ⇧ extends).
-    /// Gives the table the keyboard.
+    /// The press before it gave the table the keyboard (`Focus.press`).
     ///
     /// - `self`: the state.
     /// - `tag`: the cell, `row * columns + column` at the last layout.
     pub fn tapCell(self: *Self, tag: usize) void {
         const columns = @max(1, self.laid_out.items.len);
         const cell = TableCell{ .row = tag / columns, .column = tag % columns };
-        self.focused = true;
         const pointer = mod.PointerInput.shared();
         if (pointer.isDoubleClick()) {
             if (self.on_activate) |callback| callback.call(cell.row);

@@ -98,15 +98,28 @@ test "a responder calls its state's methods" {
     const Probe = struct {
         const Self = @This();
 
+        /// How many keys it was offered.
         keys: u32 = 0,
+        /// How many bytes it was typed.
         typed: usize = 0,
 
+        /// Counts the key and takes only `a`.
+        ///
+        /// - `self`: the probe.
+        /// - `keycode`: the key's `SDL_Keycode`.
+        /// - `modifiers`: its `SDL_Keymod` mask.
+        /// - Returns: whether it took the key.
         fn key(self: *Self, keycode: u32, modifiers: u16) bool {
             _ = modifiers;
             self.keys += 1;
             return keycode == 'a';
         }
 
+        /// Counts the typing and takes it.
+        ///
+        /// - `self`: the probe.
+        /// - `typed`: the text.
+        /// - Returns: true.
         fn text(self: *Self, typed: []const u8) bool {
             self.typed += typed.len;
             return true;

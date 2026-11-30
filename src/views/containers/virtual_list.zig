@@ -27,6 +27,7 @@ const ListBody = struct {
     /// - `scroll`: the list's scroll position.
     /// - `rowFn`: makes row `i`.
     /// - `sizer`: the row that sets the width, if any.
+    /// - `taps`: the list's keys when it selects (it taps its rows itself), else null.
     /// - Returns: the stack.
     fn build(
         comptime T: type,
@@ -36,7 +37,9 @@ const ListBody = struct {
         scroll: *mod.ScrollState,
         comptime rowFn: fn (*const T, usize) mod.View,
         sizer: ?usize,
+        taps: ?*mod.ListKeys(T),
     ) mod.View {
+        scroll.followRowHeight(row_height);
         const range = mod.RowRange.visible(count, row_height, scroll);
         const shown = range.end - range.start;
         const extra: usize = if (sizer != null) 1 else 0;
@@ -48,10 +51,53 @@ const ListBody = struct {
         }
         children[extra] = mod.Empty().frameHeight(@as(f32, @floatFromInt(range.start)) * row_height);
         for (0..shown) |offset| {
-            children[extra + offset + 1] = rowFn(context, range.start + offset).frameHeight(row_height).frameMaxWidth();
+            var row = rowFn(context, range.start + offset);
+            // Wrapped, so the row's own modifiers stay its own; a tap on a view in it (a button) is still the view's.
+            if (taps) |keys| row = mod.StackBuilder.make(.horizontal, 0, .center, .{row}).onTapGesture(keys.rowTap(range.start + offset));
+            children[extra + offset + 1] = row.frameHeight(row_height).frameMaxWidth();
         }
         children[extra + shown + 1] = mod.Empty().frameHeight(@as(f32, @floatFromInt(count - range.end)) * row_height);
         return mod.StackBuilder.fromSlice(.vertical, 0, .leading, children).frameMaxWidth();
+    }
+
+    /// A selecting list's keys, kept in the build arena, when `options`
+    /// selects one row or several.
+    ///
+    /// - `T`: the row builder's context type.
+    /// - `context`: the row builder's context.
+    /// - `count`: how many rows.
+    /// - `row_height`: each row's height, in points.
+    /// - `scroll`: the list's scroll position.
+    /// - `options`: how it selects.
+    /// - Returns: the keys, or null for a list that selects nothing.
+    fn keysOf(comptime T: type, context: *const T, count: usize, row_height: f32, scroll: *mod.ScrollState, options: mod.VirtualListOptions(T)) ?*mod.ListKeys(T) {
+        if (options.selection == null and options.selections == null) return null;
+        return mod.ListKeys(T).kept(.{
+            .context = context,
+            .count = count,
+            .id_fn = options.id_fn,
+            .selection = if (options.selections == null) options.selection else null,
+            .selections = options.selections,
+            .on_activate = options.on_activate,
+            .scroll = scroll,
+            .row_height = row_height,
+            .head_hint = &scroll.selected_row_hint,
+            .anchor_hint = &scroll.anchor_row_hint,
+        });
+    }
+
+    /// A list made to select when it has keys: focusable, its identity its
+    /// scroll state's address (`Focus.holdsView`), drawing no ring (its rows
+    /// show the focus), its keys moving the selection.
+    ///
+    /// - `T`: the row builder's context type.
+    /// - `scroll`: the list's scroll position.
+    /// - `keys`: its keys, or null for a list that selects nothing.
+    /// - `list`: the list.
+    /// - Returns: the list, selecting or as it was.
+    fn selecting(comptime T: type, scroll: *mod.ScrollState, keys: ?*mod.ListKeys(T), list: mod.View) mod.View {
+        const selecting_keys = keys orelse return list;
+        return list.focusable(true).focusEffectDisabled(true).id(@intFromPtr(scroll)).onKeyPress(mod.KeyPressCallback.init(mod.ListKeys(T), selecting_keys, mod.ListKeys(T).press));
     }
 
     /// A copy of `view` with no overlays (`.sheet`, `.alert`, `.popover`) on
@@ -97,6 +143,9 @@ const ListBody = struct {
 /// Scrolled by `scroll` (app-owned; the wheel drives it, `mod.ScrollState.reveal`
 /// follows a keyboard cursor). The rows in view are read from `scroll` as the
 /// last frame left it, so the first frame builds a screen's worth from the top.
+/// Rows that change height keep the same rows in view (`ScrollState.followRowHeight`).
+/// With `options.selection` the list takes the keyboard focus on a press or
+/// Tab and its keys move the selection (`VirtualListOptions`).
 ///
 /// - `T`: the row builder's context type.
 /// - `context`: the row builder's context.
@@ -104,6 +153,7 @@ const ListBody = struct {
 /// - `row_height`: each row's height, in points.
 /// - `scroll`: the list's scroll position.
 /// - `rowFn`: makes row `i`; it is framed to `row_height` and the list's width.
+/// - `options`: how it selects; `.{}` for a list that selects nothing.
 /// - Returns: the list.
 pub fn VirtualList(
     comptime T: type,
@@ -112,9 +162,11 @@ pub fn VirtualList(
     row_height: f32,
     scroll: *mod.ScrollState,
     comptime rowFn: fn (*const T, usize) mod.View,
+    options: mod.VirtualListOptions(T),
 ) mod.View {
-    const body = ListBody.build(T, context, count, row_height, scroll, rowFn, null);
-    return mod.ScrollViewState(scroll, body).frameMaxWidth().frameMaxHeight();
+    const keys = ListBody.keysOf(T, context, count, row_height, scroll, options);
+    const body = ListBody.build(T, context, count, row_height, scroll, rowFn, null, keys);
+    return ListBody.selecting(T, scroll, keys, mod.ScrollViewState(scroll, body).frameMaxWidth().frameMaxHeight());
 }
 
 /// A `VirtualList` that also scrolls sideways (ziggui's `ScrollViewStateBoth`):
@@ -134,6 +186,7 @@ pub fn VirtualList(
 /// - `scroll`: the list's scroll position, both ways.
 /// - `rowFn`: makes row `i`; it is framed to `row_height` and the list's width.
 /// - `widest`: the row that sets the width; null leaves it to the rows in view.
+/// - `options`: how it selects; `.{}` for a list that selects nothing.
 /// - Returns: the list.
 pub fn VirtualListBoth(
     comptime T: type,
@@ -143,10 +196,12 @@ pub fn VirtualListBoth(
     scroll: *mod.ScrollState,
     comptime rowFn: fn (*const T, usize) mod.View,
     widest: ?usize,
+    options: mod.VirtualListOptions(T),
 ) mod.View {
     const sizer = if (widest) |at| (if (at < count) at else null) else null;
-    const body = ListBody.build(T, context, count, row_height, scroll, rowFn, sizer);
-    return mod.ScrollViewStateBoth(scroll, body).frameMaxWidth().frameMaxHeight();
+    const keys = ListBody.keysOf(T, context, count, row_height, scroll, options);
+    const body = ListBody.build(T, context, count, row_height, scroll, rowFn, sizer, keys);
+    return ListBody.selecting(T, scroll, keys, mod.ScrollViewStateBoth(scroll, body).frameMaxWidth().frameMaxHeight());
 }
 
 // -----------------------------------------------------------------------------
@@ -182,7 +237,7 @@ test "a virtual list of thousands of rows builds only a screenful" {
     var scroll: mod.ScrollState = .{};
     var rows: TestRows = .{};
     window.begin(renderer.MacosTheme.light);
-    const list = VirtualList(TestRows, &rows, 10_000, 20, &scroll, TestRows.row);
+    const list = VirtualList(TestRows, &rows, 10_000, 20, &scroll, TestRows.row, .{});
     window.end();
     var frame = try window.render(list, 200, 120);
     defer frame.deinit();
@@ -232,7 +287,7 @@ test "the widest row, built again to set the width, presents no popover of its o
     };
     const rows: Rows = .{};
     var scroll: mod.ScrollState = .{ .viewport_height = 100 };
-    const body = ListBody.build(Rows, &rows, 3, 20, &scroll, Rows.row, 0);
+    const body = ListBody.build(Rows, &rows, 3, 20, &scroll, Rows.row, 0, null);
     const children = body.kind.stack.children;
     // The measure first, bare; row 0 in view keeps its popover.
     try std.testing.expectEqual(@as(usize, 0), children[0].modifiers.overlay.len);
@@ -251,4 +306,88 @@ test "the widest row, built again to set the width, presents no popover from ins
     try std.testing.expectEqual(@as(usize, 0), bare.kind.stack.children[1].modifiers.overlay.len);
     // The row it was copied from keeps its popover.
     try std.testing.expectEqual(@as(usize, 1), nested.kind.stack.children[1].modifiers.overlay.len);
+}
+
+test "a virtual list over several rows taps its rows itself: a tap selects, ⇧ extends, the keys move" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const focus = mod.Focus.shared();
+    defer focus.clear();
+    var scroll: mod.ScrollState = .{};
+    var rows: TestRows = .{};
+    var selections = mod.ListSelection.init(std.testing.allocator);
+    defer selections.deinit();
+    window.begin(renderer.MacosTheme.light);
+    const list = VirtualList(TestRows, &rows, 100, 20, &scroll, TestRows.row, .{ .selections = &selections });
+    window.end();
+    var frame = try window.render(list, 200, 200);
+    defer frame.deinit();
+    // The second row's tap: the list's own, a press first giving it the keys.
+    try std.testing.expect(window.press(.{ .x = 50, .y = 30 }));
+    try std.testing.expect(selections.contains(1) and focus.holdsView(&scroll));
+    const pointer = mod.PointerInput.shared();
+    defer pointer.setClickModifiers(false, false);
+    pointer.setClickModifiers(true, false);
+    try std.testing.expect(window.tap(.{ .x = 50, .y = 70 }));
+    try std.testing.expectEqual(@as(usize, 3), selections.count());
+    pointer.setClickModifiers(false, false);
+    try std.testing.expect(window.key(.{ .name = .down, .shift = true }));
+    try std.testing.expect(selections.contains(4) and selections.count() == 4);
+}
+
+/// A long list's rows, counting how often their IDs are asked.
+const CountedRows = struct {
+    const Self = @This();
+
+    /// How many times `id` ran.
+    asked: *usize,
+
+    /// Row `index`'s ID.
+    ///
+    /// - `self`: the rows.
+    /// - `index`: the row.
+    /// - Returns: its ID.
+    fn id(self: *const Self, index: usize) u64 {
+        self.asked.* += 1;
+        return index * 10;
+    }
+
+    /// Row `index`.
+    ///
+    /// - `self`: the rows.
+    /// - `index`: the row.
+    /// - Returns: the row.
+    fn row(self: *const Self, index: usize) mod.View {
+        _ = self;
+        _ = index;
+        return mod.Text("row");
+    }
+};
+
+test "a long selecting virtual list's keys do not ask every row its ID" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const focus = mod.Focus.shared();
+    defer focus.clear();
+    var asked: usize = 0;
+    const rows: CountedRows = .{ .asked = &asked };
+    var scroll: mod.ScrollState = .{};
+    var selected = renderer.State(?u64).init(std.testing.allocator, null);
+    defer selected.deinit();
+    window.begin(renderer.MacosTheme.light);
+    const list = VirtualList(CountedRows, &rows, 1_000_000, 20, &scroll, CountedRows.row, .{ .selection = selected.binding(), .id_fn = CountedRows.id });
+    window.end();
+    var frame = try window.render(list, 200, 200);
+    defer frame.deinit();
+    try std.testing.expect(window.press(.{ .x = 50, .y = 10 }));
+    // The app picks a row half a million down; the first key finds it once.
+    selected.set(500_000 * 10);
+    try std.testing.expect(window.key(.{ .name = .down }));
+    try std.testing.expectEqual(@as(?u64, 500_001 * 10), selected.get());
+    // The keys after look where it was last found: a few lookups, not half a million.
+    asked = 0;
+    try std.testing.expect(window.key(.{ .name = .down }));
+    try std.testing.expect(window.key(.{ .name = .up }));
+    try std.testing.expectEqual(@as(?u64, 500_001 * 10), selected.get());
+    try std.testing.expect(asked < 20);
 }

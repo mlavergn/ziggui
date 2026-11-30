@@ -16,7 +16,7 @@ const mod = @import("module.zig");
 /// - `max`: the value at the trailing end.
 /// - Returns: the view.
 pub fn Slider(value: mod.Binding(f32), min: f32, max: f32) mod.View {
-    return .{ .kind = .{ .slider = .{ .value = value, .min = min, .max = max } } };
+    return mod.ControlKeys.slider(.{ .kind = .{ .slider = .{ .value = value, .min = min, .max = max } } }, value, min, max);
 }
 
 // -----------------------------------------------------------------------------

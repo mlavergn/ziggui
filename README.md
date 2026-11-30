@@ -15,9 +15,11 @@ Three things set it apart:
 ### Features
 
 - **Views:** text and rich text, buttons, toggles and checkboxes, sliders, steppers, pickers (segmented, or a pop-up menu drawn as each platform draws one), text fields, secure fields, a text editor (any registered TrueType family, undo and redo, find and replace, indentation, LF or CRLF), a color picker, images, Lucide icons, shapes, gradients, and a `Canvas` that draws through a `GraphicsContext`.
-- **Layout and navigation:** stacks, flow stacks, grids, scroll views, lists with disclosure groups and outlines, tabs, navigation stacks and split views, menus and context menus, sheets, alerts and popovers.
+- **Layout and navigation:** stacks, flow stacks, grids, scroll views, lists that select one row or several (⇧ and ⌘ as on a Mac) with disclosure groups and outlines, tabs, navigation stacks and split views, menus and context menus, sheets, alerts and popovers.
 - **Widgets for real apps:** a virtual list, a table that scales from a few fitted rows to millions built only while in view (sortable, resizable, selection by row ID), a diff view with selection, hunk actions and find, split views, hover popovers and hints, chat pieces, reorderable and renamable rows, a token field, a find bar, and an in-window file-or-folder picker.
-- **Settings:** `Settings`, `Form`, `Section` and `LabeledContent` lay out a settings window as macOS does (or as grouped cards, `GroupedForm`), with ready-made appearance and theme pickers and a plain value to save the look in.
+- **Drawers:** a `NavigationSplitView` sidebar and an `.inspector` at the trailing edge that slide in and out under the content, drag to a width the app saves, widen the window when one opens in too little room, draw a hairline or none, and come with round toggle buttons (`DrawerToggle`) that the top bar places after the traffic lights and at its right edge.
+- **Keyboard:** SwiftUI's focus model: a press or Tab gives the keyboard to a list, table, outline, sidebar or control, which then takes its own keys (↑↓ Home End Page Up/Down, ⇧ with them extending a selection of several rows or diff lines, Return, Space, the arrows on sliders and pickers) and keeps the row it moved to in sight, and `.focusable`, `.focused`, `.onKeyPress`, `.onMoveCommand` and `.onExitCommand` give any view the same.
+- **Settings:** `Settings`, `Form`, `Section` and `LabeledContent` lay out a settings window as macOS does (or as grouped cards, `GroupedForm`), with ready-made Appearance and Fonts pages (light or dark, high contrast, theme family, accent, the interface's and the monospaced families and sizes) and plain values to save the look and fonts in.
 - **Charts:** `LineChart` and `BarChart`, after Swift Charts.
 - **3D scenes:** `SceneView` draws an app-owned scene graph after SceneKit (meshes, textured materials, lights, shadows, translucency, shader modifiers, an orbiting camera), ray traced on Metal (Apple silicon) and on Vulkan GPUs with ray queries.
 - **Themes:** five native-looking families (macOS, Windows 10, Windows 2000, KDE Plasma, Material), macOS in the look of the Mac it runs on by default (macOS 26's Liquid Glass, or macOS 27's flat controls) or in either one chosen, each light and dark with an accent color; an app with its own design system can recolor every widget.
@@ -52,7 +54,7 @@ zigbase ──┘  (the template new apps start from)
 - **zigcode:** a development environment for agentic coding.
 - **zigbase:** the template a new app starts from.
 
-ziggui includes what used to be the separate zigui library (since 1.0.0) and zigwebview package (since 2.2.0).
+ziggui includes what used to be the separate zigui library (since 1.0.0) and zigwebview package (since 2.2.0). [`MIGRATION.md`](MIGRATION.md) lists each release's breaking changes, before and after.
 
 ## Requirements
 
@@ -183,6 +185,29 @@ project.id = try ziggui.App.shared().openWindow(Project, project, .{
     .should_close = Project.shouldClose,
 }, Project.body);
 // Later: App.focusedWindow(), focusWindow(id), setWindowTitle(id, ...), dismissWindow(id).
+```
+
+A sidebar and an inspector are drawers over app-owned `DrawerState`s, which slide them, let their edges drag, and hold the width to save (`size`, as `WindowMemory` keeps a split's); the top bar places their toggles:
+
+```zig
+const Mail = struct {
+    const Self = @This();
+
+    sidebar: ziggui.DrawerState = .{},
+    inspector: ziggui.DrawerState = .{ .shown = false },
+
+    fn body(self: *Self) ziggui.View {
+        const bar = ziggui.WindowChrome.topBarWith(.{
+            .sidebar = self.sidebar.binding(),
+            .inspector = self.inspector.binding(),
+        }, ziggui.Text("Mail").font(.headline), true);
+        const detail = ziggui.Text("Inbox").inspector(self.inspector.binding(), ziggui.Text("Details").padding(12));
+        return ziggui.VStack(.{
+            bar,
+            ziggui.NavigationSplitView(.{ .column_visibility = self.sidebar.visibilityBinding() }, ziggui.Text("Mailboxes"), detail),
+        }).spacing(0);
+    }
+};
 ```
 
 A terminal pane draws a `VtScreen` the app feeds from its program, and hands back what is typed (build with `.terminal = true`, and reach zigtty as `ziggui.zigtty` so the types agree):

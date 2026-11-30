@@ -318,7 +318,7 @@ pub const DiffFindState = struct {
     /// - `scroll`: the diff's scroll.
     /// - Returns: the row.
     fn topRow(scroll: *const mod.ScrollState) usize {
-        return @intFromFloat(@max(0, @floor(scroll.offset / mod.diff_row_height)));
+        return @intFromFloat(@max(0, @floor(scroll.offset / mod.DiffMetrics.current().row_height)));
     }
 
     /// Chooses a match for a query that changed as it was typed: the first
@@ -345,7 +345,7 @@ pub const DiffFindState = struct {
         const found = self.found.items.items[index];
         if (found.row >= self.lines.len) return;
         // Again once this frame's viewport is measured: the bar may have just appeared above the rows.
-        scroll.revealAfterLayout(found.row, mod.diff_row_height);
+        scroll.revealAfterLayout(found.row, mod.DiffMetrics.current().row_height);
         if (scroll.viewport_width <= 0) return;
         const line = self.lines[found.row];
         const end = @min(found.end, line.text.len);
@@ -354,8 +354,9 @@ pub const DiffFindState = struct {
             .hunkHeader, .fileHeader, .note => mod.DiffLayout.bar_width + mod.DiffLayout.bar_spacing,
             else => mod.DiffLayout.textInset(self.digits),
         };
-        const left = inset + @as(f32, @floatFromInt(mod.DiffLayout.columns(line.text[0..start]))) * mod.DiffLayout.cell_width;
-        const right = inset + @as(f32, @floatFromInt(mod.DiffLayout.columns(line.text[0..end]))) * mod.DiffLayout.cell_width;
+        const cell_width = mod.DiffMetrics.current().cell_width;
+        const left = inset + @as(f32, @floatFromInt(mod.DiffLayout.columns(line.text[0..start]))) * cell_width;
+        const right = inset + @as(f32, @floatFromInt(mod.DiffLayout.columns(line.text[0..end]))) * cell_width;
         const trailing = reveal_margin + if (line.kind == .hunkHeader) self.header_reserve else 0;
         if (right + trailing > scroll.offset_x + scroll.viewport_width) scroll.offset_x = right + trailing - scroll.viewport_width;
         if (left - reveal_margin < scroll.offset_x) scroll.offset_x = @max(0, left - reveal_margin);
@@ -509,4 +510,14 @@ test "diff find: once a frame draws without the diff, its keys and next read not
     find.findNext();
     try std.testing.expectEqual(@as(?usize, 0), find.current);
     try std.testing.expectEqual(@as(usize, 5), find.matchList().len);
+}
+
+test "diff find: the row in view is counted in the app's row height, not the default's" {
+    const scope = mod.BuildScope.shared();
+    defer scope.setFonts(.{});
+    var scroll: mod.ScrollState = .{ .offset = 2400 };
+    try std.testing.expectEqual(@as(usize, 2400 / 18), DiffFindState.topRow(&scroll));
+    // At 16 pt rows are 24 pt: the same offset is row 100.
+    scope.setFonts(.{ .mono_size = 16 });
+    try std.testing.expectEqual(@as(usize, 100), DiffFindState.topRow(&scroll));
 }

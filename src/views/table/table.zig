@@ -169,7 +169,7 @@ fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod
             const rows = if (self.count == 0)
                 (self.options.empty orelse mod.Empty()).frameMaxWidth().frameMaxHeight()
             else
-                mod.VirtualListBoth(Self, self, self.count, self.row_height, &self.state.scroll, Self.row, 0);
+                mod.VirtualListBoth(Self, self, self.count, self.row_height, &self.state.scroll, Self.row, 0, .{});
             if (!self.options.column_headers.shows()) return rows.frameMaxWidth().frameMaxHeight();
             // A wheel up or down over the header scrolls the rows: the header
             // itself has nothing to scroll that way.
@@ -340,13 +340,18 @@ fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod
 /// on a tap (`state.sort`, then `on_sort`; the app re-sorts its rows); a
 /// header's trailing edge drags the column wider or narrower, the table
 /// growing with it. Rows are selected by ID (`idFn`) with taps, ⌘/⇧ taps and
-/// the keys (`state.handleKey`); a double click or Enter activates a row.
+/// the keys: a table with a `state` takes the keyboard focus on a press or
+/// Tab (its identity the state's address), and its keys reach
+/// `state.handleKey`; a double click or Enter activates a row.
 ///
 /// A fitted table never resizes its columns: it scrolls nothing, so a column
 /// dragged past its pane could not be reached. Given no `state`, the table
 /// keeps nothing between frames: it is fitted, selects and sorts nothing, and
 /// lays its columns out in the build arena. Rows of text read through a
 /// `TableRows`.
+///
+/// The table draws in the app's fonts (`.appFonts()`, `BuildScope.setFonts`),
+/// its rows and header as tall as its text there.
 ///
 /// The app keeps its rows: `cellFn` is asked only for the cells built. Columns
 /// without a width share the pane's width, so such a table lays out at paint
@@ -375,7 +380,8 @@ pub fn Table(
     const Model = TableModel(T, cellFn, idFn);
     const arena = mod.BuildScope.shared().allocator();
     const model = arena.create(Model) catch @panic("oom");
-    const theme = mod.BuildScope.shared().theme();
+    // Measured in the fonts the table draws in (`.appFonts()` below).
+    const theme = mod.BuildScope.shared().contentTheme();
     // Given no state, the table keeps one for this frame in the build arena:
     // fitted, selecting and resizing nothing (sorting nothing either, `kept`).
     var shown = options;
@@ -401,10 +407,15 @@ pub fn Table(
         .header_height = shown.header_height orelse TableLook.headerHeight(theme, shown.header_accessory != null),
     };
     model.record();
-    if (!model.shares()) return model.build(null);
+    // A table that keeps its state takes the keyboard on a press or Tab; its cursor shows only then.
+    if (state) |owned| owned.focused = mod.Focus.shared().holdsView(owned);
     const reader = mod.GeometryReader(Model, model, Model.sized);
     // A fitted table's height is known (its rows'), so only its width is read.
-    return if (shown.layout == .fitted) reader.frameHeight(model.fittedHeight()).frameMaxWidth() else reader;
+    const table = if (!model.shares()) model.build(null) else if (shown.layout == .fitted) reader.frameHeight(model.fittedHeight()).frameMaxWidth() else reader;
+    // The rows are measured in the app's fonts, so the table draws in them wherever it is.
+    const drawn = table.appFonts();
+    const owned = state orelse return drawn;
+    return drawn.focusable(true).focusEffectDisabled(true).id(@intFromPtr(owned)).onKeyPress(mod.KeyPressCallback.init(mod.TableState, owned, mod.TableState.pressKey));
 }
 
 // -----------------------------------------------------------------------------
@@ -525,7 +536,9 @@ test "a table builds only the rows in view, and taps select by ID with Command a
     // Rows start under the header and its divider, a `Table` row's height apart.
     const pitch = TableLook.rowHeight(renderer.MacosTheme.light);
     const row_two = TableLook.headerHeight(renderer.MacosTheme.light, false) + renderer.MacosTheme.light.metrics.hairline + 2 * pitch + pitch / 2;
-    try std.testing.expect(window.tap(.{ .x = 40, .y = row_two }));
+    // A press gives the table the keyboard, then its tap selects.
+    defer mod.Focus.shared().clear();
+    try std.testing.expect(window.press(.{ .x = 40, .y = row_two }));
     try std.testing.expect(state.isSelectedId(3));
     mod.PointerInput.shared().setClickModifiers(true, false);
     try std.testing.expect(window.tap(.{ .x = 40, .y = row_two + 2 * pitch }));
@@ -533,7 +546,9 @@ test "a table builds only the rows in view, and taps select by ID with Command a
     mod.PointerInput.shared().setClickModifiers(false, true);
     try std.testing.expect(window.tap(.{ .x = 40, .y = row_two + pitch }));
     try std.testing.expect(!state.isRowSelected(3) and state.isRowSelected(4));
-    try std.testing.expect(state.focused);
+    try std.testing.expect(mod.Focus.shared().holdsView(&state));
+    // The keys reach it through the focus: ↓ moves the cursor.
+    try std.testing.expect(window.key(.{ .name = .down }));
 
     // A double click (a second press on the same row) activates it.
     mod.PointerInput.shared().setClickModifiers(false, false);

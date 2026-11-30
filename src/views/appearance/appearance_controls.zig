@@ -1,17 +1,20 @@
-//! A Settings sheet's Appearance section over an app's `AppearanceSettings`:
-//! the pickers' bindings, which tell the app when a choice changed so it can
-//! save, and the ready-made rows.
+//! A Settings sheet's Appearance section and page over an app's
+//! `AppearanceSettings`: the pickers' bindings, which tell the app when a
+//! choice changed so it can save, the ready-made rows, and the whole page.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_appearance_controls);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 
-/// Binds `AppearancePicker`, `ThemePicker` and the macOS look's picker to an
-/// app's `AppearanceSettings` and draws them as a Settings page's Appearance
-/// section, calling
-/// `on_change` after a choice changed the settings, so the app saves them.
-/// The app owns it at a stable address, as the bindings point at it.
+/// Binds `AppearancePicker`, the High contrast toggle, the theme family and
+/// accent pickers (`ThemeFamilyChoicesWithContrast` and `AccentPicker`,
+/// stacked as `ThemePicker` does, or on rows of their own) and the macOS look's picker to an
+/// app's `AppearanceSettings`, and draws them as a Settings page's Appearance
+/// section (`section`) or a whole Appearance page with Restore Defaults
+/// (`page`, `tab`), calling `on_change` after a choice changed the settings,
+/// so the app saves them. The app owns it at a stable address, as the
+/// bindings point at it.
 pub const AppearanceControls = struct {
     const Self = @This();
 
@@ -21,6 +24,9 @@ pub const AppearanceControls = struct {
     /// Called after a choice changed the settings (never for the one already made); null for none.
     on_change: ?mod.Callback = null,
 
+    /// What Restore Defaults puts back (`AppearanceSettings.defaultsIn` the platform's family).
+    defaults: mod.AppearanceSettings = .{},
+
     /// The appearance, as `AppearancePicker` binds it: its index in `Appearance.all`, clamped as it is set.
     ///
     /// - `self`: the controls.
@@ -29,7 +35,7 @@ pub const AppearanceControls = struct {
         return .{ .context = self, .get_fn = Self.boundAppearance, .set_fn = Self.bindAppearance };
     }
 
-    /// The theme family, as `ThemePicker` binds it: its index in `ThemeFamily.all`, clamped as it is set.
+    /// The theme family, as the theme pickers bind it: its index in `ThemeFamily.all`, clamped as it is set.
     ///
     /// - `self`: the controls.
     /// - Returns: the binding.
@@ -37,12 +43,20 @@ pub const AppearanceControls = struct {
         return .{ .context = self, .get_fn = Self.boundFamily, .set_fn = Self.bindFamily };
     }
 
-    /// The accent, as `ThemePicker` binds it: its choice index (`Accent.atChoice`), clamped as it is set.
+    /// The accent, as `AccentPicker` binds it: its choice index (`Accent.atChoice`), clamped as it is set.
     ///
     /// - `self`: the controls.
     /// - Returns: the binding.
     pub fn accentBinding(self: *Self) mod.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundAccent, .set_fn = Self.bindAccent };
+    }
+
+    /// High contrast, as `contrastRow`'s toggle binds it.
+    ///
+    /// - `self`: the controls.
+    /// - Returns: the binding.
+    pub fn contrastBinding(self: *Self) mod.Binding(bool) {
+        return .{ .context = self, .get_fn = Self.boundContrast, .set_fn = Self.bindContrast };
     }
 
     /// The macOS family's look, as `macosLookRow`'s picker binds it: its index in `MacosLook.all`, clamped as it is set.
@@ -80,12 +94,46 @@ pub const AppearanceControls = struct {
         }).spacing(4).alignment(.leading));
     }
 
-    /// The Theme row: `ThemePicker`, the families over the accent swatches.
+    /// The Theme row of the compact section: the families over the accent
+    /// swatches, as `ThemePicker` lays them out, the families in high
+    /// contrast while it is on (`ThemeFamilyChoicesWithContrast`, `AccentPicker`).
     ///
     /// - `self`: the controls.
     /// - Returns: the `LabeledContent` row, "Theme:".
     pub fn themeRow(self: *Self) mod.View {
-        return mod.LabeledContent("Theme:", mod.ThemePicker(self.familyBinding(), self.accentBinding()).help("The look the window takes, and its accent color"));
+        return mod.LabeledContent("Theme:", mod.StackBuilder.make(.vertical, 12, .leading, .{
+            mod.ThemeFamilyChoicesWithContrast(self.familyBinding(), self.accentBinding(), self.settings.high_contrast),
+            mod.AccentPicker(self.familyBinding(), self.accentBinding()),
+        }).help("The look the window takes, and its accent color"));
+    }
+
+    /// The Theme row of the Appearance page: the families alone
+    /// (`ThemeFamilyChoicesWithContrast`), in high contrast while it is on.
+    ///
+    /// - `self`: the controls.
+    /// - Returns: the `LabeledContent` row, "Theme:".
+    pub fn familiesRow(self: *Self) mod.View {
+        return mod.LabeledContent("Theme:", mod.ThemeFamilyChoicesWithContrast(self.familyBinding(), self.accentBinding(), self.settings.high_contrast).help("The look the window takes"));
+    }
+
+    /// The Accent row: `AccentPicker`, the theme's own accent first.
+    ///
+    /// - `self`: the controls.
+    /// - Returns: the `LabeledContent` row, "Accent:".
+    pub fn accentRow(self: *Self) mod.View {
+        return mod.LabeledContent("Accent:", mod.AccentPicker(self.familyBinding(), self.accentBinding()).help("The color selections, buttons and links take"));
+    }
+
+    /// The Contrast row: a High contrast toggle over its note.
+    ///
+    /// - `self`: the controls.
+    /// - Returns: the `LabeledContent` row, "Contrast:".
+    pub fn contrastRow(self: *Self) mod.View {
+        const tokens = mod.BuildScope.shared().tokens();
+        return mod.LabeledContent("Contrast:", mod.VStack(.{
+            mod.Toggle("High contrast", self.contrastBinding()).help("Draw the window's grounds pure black or white and its text the other"),
+            mod.WrappedText("Black and white grounds and text; colored text and the theme's chrome kept.").font(.callout).foregroundStyle(tokens.secondary_label),
+        }).spacing(4).alignment(.leading));
     }
 
     /// The macOS Look row: a pop-up of `MacosLook.all`, as the Mac draws,
@@ -113,6 +161,46 @@ pub const AppearanceControls = struct {
         return mod.Section(shown);
     }
 
+    /// The Appearance page of a Settings sheet: the Appearance and Contrast
+    /// rows, then Theme, Accent and (while the family is macOS) the macOS
+    /// look, then Restore Defaults.
+    ///
+    /// - `self`: the controls.
+    /// - Returns: the page's `Form`.
+    pub fn page(self: *Self) mod.View {
+        const rows = mod.BuildScope.shared().allocator().alloc(mod.View, 3) catch @panic("oom");
+        rows[0] = self.familiesRow();
+        rows[1] = self.accentRow();
+        const shows_look = self.settings.theme == .macos;
+        if (shows_look) rows[2] = self.macosLookRow();
+        return mod.Form(.{
+            mod.Section(.{ self.appearanceRow(), self.contrastRow() }),
+            mod.Section(rows[0..if (shows_look) 3 else 2]),
+            mod.Section(.{
+                mod.LabeledContent("", mod.Button("Restore Defaults", mod.Callback.init(Self, self, Self.restoreDefaults))
+                    .disabled(std.meta.eql(self.settings.*, self.defaults))
+                    .help("Put the appearance, contrast, theme, accent and look back as they first were")),
+            }),
+        });
+    }
+
+    /// The Appearance page as a Settings tab (`Settings`' toolbar).
+    ///
+    /// - `self`: the controls.
+    /// - Returns: the tab, "Appearance", its icon a palette.
+    pub fn tab(self: *Self) mod.Tab {
+        return .{ .label = "Appearance", .icon = .palette, .content = self.page(), .help = "Light or dark, contrast, theme and accent" };
+    }
+
+    /// Puts the settings back to `defaults`, telling the app when they changed.
+    ///
+    /// - `self`: the controls.
+    pub fn restoreDefaults(self: *Self) void {
+        if (std.meta.eql(self.settings.*, self.defaults)) return;
+        self.settings.* = self.defaults;
+        self.changed();
+    }
+
     /// Tells the app a choice changed the settings.
     ///
     /// - `self`: the controls.
@@ -138,6 +226,26 @@ pub const AppearanceControls = struct {
         const appearance = mod.Appearance.at(index);
         if (self.settings.appearance == appearance) return;
         self.settings.appearance = appearance;
+        self.changed();
+    }
+
+    /// Reads high contrast.
+    ///
+    /// - `context`: the controls.
+    /// - Returns: whether it is on.
+    fn boundContrast(context: *anyopaque) bool {
+        const self: *Self = @ptrCast(@alignCast(context));
+        return self.settings.high_contrast;
+    }
+
+    /// Keeps high contrast.
+    ///
+    /// - `context`: the controls.
+    /// - `on`: whether it is on.
+    fn bindContrast(context: *anyopaque, on: bool) void {
+        const self: *Self = @ptrCast(@alignCast(context));
+        if (self.settings.high_contrast == on) return;
+        self.settings.high_contrast = on;
         self.changed();
     }
 
@@ -327,4 +435,60 @@ test "the appearance section draws both pickers in a form, and a tap is kept and
     try std.testing.expect(window.tap(.{ .x = dark.midX(), .y = dark.midY() }));
     try std.testing.expectEqual(mod.Appearance.dark, settings.appearance);
     try std.testing.expectEqual(@as(u32, 1), probe.saves);
+}
+
+test "the appearance page's contrast toggle and Restore Defaults keep the settings and report a change" {
+    var settings: mod.AppearanceSettings = .{ .theme = .kde, .accent = .blue };
+    var probe: TestSupport = .{};
+    var controls: AppearanceControls = .{ .settings = &settings, .on_change = mod.Callback.init(TestSupport, &probe, TestSupport.save), .defaults = mod.AppearanceSettings.defaultsIn(.mui) };
+    const contrast = controls.contrastBinding();
+    try std.testing.expect(!contrast.get());
+    contrast.set(false);
+    try std.testing.expectEqual(@as(u32, 0), probe.saves);
+    contrast.set(true);
+    try std.testing.expect(settings.high_contrast and contrast.get());
+    try std.testing.expectEqual(@as(u32, 1), probe.saves);
+    controls.restoreDefaults();
+    try std.testing.expectEqual(mod.AppearanceSettings.defaultsIn(.mui), settings);
+    try std.testing.expectEqual(@as(u32, 2), probe.saves);
+    controls.restoreDefaults();
+    try std.testing.expectEqual(@as(u32, 2), probe.saves);
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    window.begin(renderer.MacosTheme.light);
+    defer window.end();
+    try std.testing.expectEqualStrings("Appearance", controls.tab().label);
+}
+
+test "the appearance page draws every row's controls, the macOS look only for macOS, and Restore Defaults" {
+    var settings: mod.AppearanceSettings = .{ .accent = .green };
+    var probe: TestSupport = .{};
+    var controls: AppearanceControls = .{ .settings = &settings, .on_change = mod.Callback.init(TestSupport, &probe, TestSupport.save) };
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    window.begin(renderer.MacosTheme.light);
+    const macos_page = controls.page();
+    window.end();
+    var frame = try window.render(macos_page, 560, 520);
+    defer frame.deinit();
+    // Three appearances, the toggle, five families, the family's own accent
+    // and eight more, macOS's look picker and Restore Defaults.
+    const macos_hits = mod.Appearance.all.len + 1 + renderer.ThemeFamily.all.len + mod.Accent.all.len + 1 + 1 + 1;
+    try std.testing.expectEqual(macos_hits, window.hits.items.len);
+    // The lowest tap is Restore Defaults: it puts back the defaults.
+    var lowest = window.hits.items[0].rect;
+    for (window.hits.items) |hit| if (hit.rect.y > lowest.y) {
+        lowest = hit.rect;
+    };
+    try std.testing.expect(window.tap(.{ .x = lowest.midX(), .y = lowest.midY() }));
+    try std.testing.expectEqual(mod.AppearanceSettings{}, settings);
+    try std.testing.expectEqual(@as(u32, 1), probe.saves);
+
+    settings.theme = .kde;
+    window.begin(renderer.MacosTheme.light);
+    const kde_page = controls.page();
+    window.end();
+    var kde_frame = try window.render(kde_page, 560, 520);
+    defer kde_frame.deinit();
+    try std.testing.expectEqual(macos_hits - 1, window.hits.items.len);
 }

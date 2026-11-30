@@ -42,6 +42,10 @@ pub const Modifiers = struct {
     /// The font family the subtree draws in (`.font(.custom(name, size))`),
     /// or null to inherit; borrowed, it must outlive the frame.
     font_family: ?[]const u8 = null,
+    /// The app's fonts the subtree draws in (`.appFonts()`, as
+    /// `BuildScope.setFonts` published them): every text style scaled, the
+    /// interface and monospaced families; in the build arena, or null to inherit.
+    app_fonts: ?*const mod.FontSettings = null,
     /// Overrides the weight a `.font()` token (or the inherited style) implies.
     weight: ?renderer.FontWeight = null,
     /// A point size, overriding the font token's.
@@ -70,8 +74,20 @@ pub const Modifiers = struct {
     hover_fill: ?renderer.Color = null,
     /// Told when the pointer enters or leaves this view's frame (see `View.onHover`).
     on_hover: ?mod.HoverCallback = null,
+    /// The keyboard-focus modifiers (`.focusable`, `.focused`,
+    /// `.focusInteractions`, `.focusEffectDisabled`, `.onKeyPress`,
+    /// `.onMoveCommand`, `.onExitCommand`), in the build arena; null for none.
+    focus: ?*const mod.FocusModifiers = null,
     /// The hover hint shown once the pointer rests on this view (see `View.help`).
     help: []const u8 = "",
+    /// A drawer's widths, in the build arena, as a `NavigationSplitView`'s
+    /// sidebar or an inspector's view asks for them
+    /// (`.navigationSplitViewColumnWidth()`, `.inspectorColumnWidth()`);
+    /// null for the drawer's defaults.
+    column_width: ?*const mod.ColumnWidth = null,
+    /// Whether an inspector's view draws a hairline toward the view it is
+    /// on (see `View.inspectorDivider`); null for the default, one.
+    inspector_divider: ?bool = null,
     /// This view's frame stays live while a popover is open: the popover's
     /// tap-to-dismiss region leaves it out (see `View.popoverPassthrough`).
     popover_passthrough: bool = false,
@@ -170,6 +186,9 @@ pub const Modifiers = struct {
     /// Whether the scroll views in this subtree draw their scrollbars, or
     /// null to inherit. See `.scrollIndicators()`.
     scroll_indicators: ?mod.ScrollIndicatorVisibility = null,
+    /// The scroll view holding this view scrolls it into sight (a list's row
+    /// its keys moved to, `ScrollTarget`); it paints even when out of sight.
+    scroll_target: bool = false,
     /// A `Form`: its subtree's form labels share a column as wide as the
     /// widest of them, and its toggles default to checkboxes.
     form_columns: bool = false,

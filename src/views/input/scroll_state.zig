@@ -52,6 +52,16 @@ pub const ScrollState = struct {
     /// window's points (`PointerInput.scroll`), or null before any: what a
     /// terminal reports a wheel at.
     wheel_point: ?renderer.Point = null,
+    /// The height of the rows `offset` was last laid out over, for a list of
+    /// rows alike (`followRowHeight`); 0 before any.
+    row_height: f32 = 0,
+
+    /// Where a selecting `VirtualList` last found its selected row, by
+    /// position: its keys look there first, not through every row.
+    selected_row_hint: usize = 0,
+
+    /// Where it last found the row a ⇧ run starts from (`ListSelection.anchor`).
+    anchor_row_hint: usize = 0,
 
     /// The furthest the content can be scrolled (0 when it fits the viewport).
     ///
@@ -130,6 +140,26 @@ pub const ScrollState = struct {
         self.revealSpan(span);
     }
 
+    /// Keeps the same rows in view when the list's rows change height (the
+    /// app's text made bigger): the offsets, and a reveal still to come,
+    /// scaled from the height they were laid out over to `height`. A
+    /// `VirtualList` calls it as it builds; an app reading `offset` as rows
+    /// before then (`DiffLine.anchorAt`) calls it first.
+    ///
+    /// - `self`: the scroll position.
+    /// - `height`: the rows' height now, in points.
+    pub fn followRowHeight(self: *Self, height: f32) void {
+        if (!(height > 0)) return;
+        defer self.row_height = height;
+        if (!(self.row_height > 0) or self.row_height == height) return;
+        const ratio = height / self.row_height;
+        self.offset *= ratio;
+        if (self.pending_reveal) |*span| {
+            span.top *= ratio;
+            span.height *= ratio;
+        }
+    }
+
     /// True when scrolled to (or past) the bottom — used to decide whether to
     /// keep a streaming transcript pinned.
     ///
@@ -200,4 +230,20 @@ test "view: ScrollState.reveal follows a cursor row" {
     try std.testing.expectEqual(@as(f32, 100), scroll.offset);
     scroll.reveal(2, 20);
     try std.testing.expectEqual(@as(f32, 40), scroll.offset);
+}
+
+test "a scroll position follows its rows' height, keeping the same row in view" {
+    var scroll: ScrollState = .{};
+    scroll.followRowHeight(18);
+    scroll.offset = 36;
+    scroll.followRowHeight(18);
+    try std.testing.expectEqual(@as(f32, 36), scroll.offset);
+    scroll.revealAfterLayout(4, 18);
+    scroll.offset = 54;
+    scroll.followRowHeight(24);
+    try std.testing.expectEqual(@as(f32, 72), scroll.offset);
+    try std.testing.expectEqual(@as(f32, 96), scroll.pending_reveal.?.top);
+    // A height that is no height changes nothing.
+    scroll.followRowHeight(0);
+    try std.testing.expectEqual(@as(f32, 24), scroll.row_height);
 }

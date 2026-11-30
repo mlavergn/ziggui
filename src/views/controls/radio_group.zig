@@ -53,7 +53,7 @@ pub fn RadioGroup(selection: mod.Binding(i64), options: []const []const u8) mod.
             .frameMaxWidth()
             .onTapGesture(mod.Callback.select(selection, @intCast(index)));
     }
-    return mod.StackBuilder.fromSlice(.vertical, 8, .leading, rows).frameMaxWidth();
+    return mod.ControlKeys.picker(mod.StackBuilder.fromSlice(.vertical, 8, .leading, rows).frameMaxWidth(), selection, options.len);
 }
 
 // -----------------------------------------------------------------------------

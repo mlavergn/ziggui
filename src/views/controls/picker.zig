@@ -15,7 +15,7 @@ const mod = @import("module.zig");
 /// - `options`: the options' titles.
 /// - Returns: the view.
 pub fn Picker(selection: mod.Binding(i64), options: []const []const u8) mod.View {
-    return .{ .kind = .{ .picker = .{ .selection = selection, .options = options } } };
+    return mod.ControlKeys.picker(.{ .kind = .{ .picker = .{ .selection = selection, .options = options } } }, selection, options.len);
 }
 
 // -----------------------------------------------------------------------------

@@ -242,6 +242,8 @@ pub const AppWindow = struct {
     scrolls: std.ArrayList(views.ScrollRegion) = .empty,
     /// The `onHover` regions of its last frame (arena-backed).
     hover_regions: std.ArrayList(views.HoverRegion) = .empty,
+    /// The focus regions of its last frame (arena-backed).
+    focus_regions: std.ArrayList(views.FocusRegion) = .empty,
     /// The pointer over it, in points, or null when it is elsewhere.
     hover_point: ?renderer.Point = null,
     /// Where the primary button went down in it, while held.
@@ -324,6 +326,7 @@ pub const AppWindow = struct {
             .event_scale = &self.event_scale,
             .press = &self.press_point,
             .hover_regions = &self.hover_regions,
+            .focus_regions = &self.focus_regions,
             .texture = &self.texture,
             .texture_width = &self.texture_width,
             .texture_height = &self.texture_height,
@@ -336,6 +339,8 @@ pub const AppWindow = struct {
             .resize_hits = &self.resize_hits,
             .resize_scrolls = &self.resize_scrolls,
             .window_number = self.id.number(),
+            .minimum_width = shape.min_width,
+            .minimum_height = shape.min_height,
         };
         _ = sdl_c.SDL_AddEventWatch(mod.WindowPainter(anyopaque).resizeWatch, &self.painter);
         _ = sdl_c.SDL_RaiseWindow(window);
@@ -587,25 +592,46 @@ test "a binding calls its specification's handlers, and closes without one" {
     const Project = struct {
         const Self = @This();
 
+        /// Whether a close request is let through.
         closes: bool = false,
+        /// How many times the window was told it closed.
         closed: u32 = 0,
+        /// How many path bytes were dropped on it.
         dropped: usize = 0,
 
+        /// Nothing to show.
+        ///
+        /// - `self`: the project.
+        /// - Returns: the window's view.
         fn body(self: *Self) views.View {
             _ = self;
             return views.Empty();
         }
 
+        /// Answers a close request as `closes` says.
+        ///
+        /// - `self`: the project.
+        /// - `window`: the window asked about.
+        /// - Returns: whether it may close.
         fn shouldClose(self: *Self, window: views.WindowId) bool {
             _ = window;
             return self.closes;
         }
 
+        /// Counts the window's closing.
+        ///
+        /// - `self`: the project.
+        /// - `window`: the window that closed.
         fn wasClosed(self: *Self, window: views.WindowId) void {
             _ = window;
             self.closed += 1;
         }
 
+        /// Counts a dropped file's path.
+        ///
+        /// - `self`: the project.
+        /// - `window`: the window it was dropped on.
+        /// - `path`: the file's path.
         fn drop(self: *Self, window: views.WindowId, path: []const u8) void {
             _ = window;
             self.dropped += path.len;

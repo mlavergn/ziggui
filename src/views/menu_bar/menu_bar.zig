@@ -130,7 +130,7 @@ const Entries = struct {
             }
             const spot = allocator.create(Spot) catch @panic("oom");
             spot.* = .{ .state = state, .menus = menus, .menu = index, .item = at };
-            const color = if (item.enabled) tokens.label else tokens.secondary_label;
+            const color = if (item.enabled) tokens.label else tokens.disabled_label orelse tokens.secondary_label;
             const line = mod.HStack(.{
                 mod.Text(item.title).font(.callout).foregroundStyle(color),
                 mod.Spacer(),

@@ -148,7 +148,7 @@ const Showcase = struct {
             mod.Spacer(),
         }).spacing(8);
         const detail = mod.TabView(self.tab.binding(), &tabs).frameMaxWidth();
-        return mod.NavigationSplitView(sidebar, detail, renderer.MacosTheme.light.colors.secondary_background)
+        return mod.NavigationSplitView(.{ .sidebar_fill = renderer.MacosTheme.light.colors.secondary_background }, sidebar, detail)
             .sheet(self.show_sheet.binding(), mod.Text("This is a sheet").padding(20));
     }
 };

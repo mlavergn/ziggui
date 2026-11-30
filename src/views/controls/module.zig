@@ -156,11 +156,27 @@ pub const TestWindow = @import("../module.zig").TestWindow;
 /// Children layered front to back (from the views module).
 pub const ZStack = @import("../module.zig").ZStack;
 
+/// The keys a focused control takes (internal to the controls' constructors).
+pub const ControlKeys = @import("control_keys.zig").ControlKeys;
+/// One key press as an app's screens read it (from the views module).
+pub const Key = @import("../module.zig").Key;
+/// What `View.onKeyPress` calls (from the views module).
+pub const KeyPressCallback = @import("../module.zig").KeyPressCallback;
+/// A view's keyboard-focus modifiers (from the views module).
+pub const FocusModifiers = @import("../module.zig").FocusModifiers;
+/// What a key press handler did with the key (from the views module).
+pub const KeyPressResult = @import("../module.zig").KeyPressResult;
+/// Which arrow a move command is (from the views module).
+pub const MoveCommandDirection = @import("../module.zig").MoveCommandDirection;
+/// The open pop-up menu (from the views module).
+pub const PickerMenu = @import("../module.zig").PickerMenu;
+
 // -----------------------------------------------------------------------------
 // Unit Tests
 
 test {
     std.testing.refAllDecls(@This());
+    _ = @import("control_keys.zig");
     // Nothing here does I/O to trace.
     _ = log;
     _ = @import("text.zig");

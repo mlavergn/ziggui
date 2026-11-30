@@ -92,6 +92,16 @@ pub const PaneHeader = @import("pane_header.zig").PaneHeader;
 pub const VirtualList = @import("virtual_list.zig").VirtualList;
 /// A `VirtualList` that also scrolls sideways, as wide as its widest row.
 pub const VirtualListBoth = @import("virtual_list.zig").VirtualListBoth;
+/// How a `VirtualList` selects: the selection, how rows are named, what Return calls.
+pub const VirtualListOptions = @import("virtual_list_options.zig").VirtualListOptions;
+/// How a `List` selects (SwiftUI's `List(selection:)`).
+pub const ListOptions = @import("list_options.zig").ListOptions;
+/// The outline a `List` folds (SwiftUI's `List(_:children:selection:)`).
+pub const ListOutline = @import("list_options.zig").ListOutline;
+/// A selecting list's key handler (internal to `List` and `VirtualList`).
+pub const ListKeys = @import("list_keys.zig").ListKeys;
+/// The rows a list selects several of (`.selections`).
+pub const ListSelection = @import("list_selection.zig").ListSelection;
 /// The rows a `VirtualList` builds (`visible` says which are in view).
 pub const RowRange = @import("row_range.zig").RowRange;
 /// A round mark for a row's state.
@@ -127,10 +137,26 @@ pub const View = @import("../module.zig").View;
 pub const BuildScope = @import("../module.zig").BuildScope;
 /// Where stateless scroll views keep their positions (from the views module).
 pub const ScrollMemory = @import("../module.zig").ScrollMemory;
+/// The row a list's keys moved to, waiting to be scrolled into sight (from the views module).
+pub const ScrollTarget = @import("../module.zig").ScrollTarget;
 /// Builds stack views (from the views module).
 pub const StackBuilder = @import("../module.zig").StackBuilder;
 /// A scroll view's app-owned offsets (from the views module).
 pub const ScrollState = @import("../module.zig").ScrollState;
+/// A key typed, for an outline's arrow keys (from the views module).
+pub const Key = @import("../module.zig").Key;
+/// A read/write handle on a `State` (from the views module).
+pub const Binding = @import("../module.zig").Binding;
+/// A callback that takes a row's position (from the views module).
+pub const IndexCallback = @import("../module.zig").IndexCallback;
+/// What `View.onKeyPress` calls (from the views module).
+pub const KeyPressCallback = @import("../module.zig").KeyPressCallback;
+/// What a key press handler did with the key (from the views module).
+pub const KeyPressResult = @import("../module.zig").KeyPressResult;
+/// The keyboard focus (from the views module).
+pub const Focus = @import("../module.zig").Focus;
+/// Where a list's selection goes for a motion key (from the views module).
+pub const RowMotion = @import("../module.zig").RowMotion;
 /// A type-erased tap handler (from the views module).
 pub const Callback = @import("../module.zig").Callback;
 /// What `View.onDrag` calls (from the views module).
@@ -191,6 +217,10 @@ test {
     _ = @import("outline_row.zig");
     _ = @import("pane_header.zig");
     _ = @import("virtual_list.zig");
+    _ = @import("virtual_list_options.zig");
+    _ = @import("list_options.zig");
+    _ = @import("list_keys.zig");
+    _ = @import("list_selection.zig");
     _ = @import("row_range.zig");
     _ = @import("chat.zig");
     _ = @import("status_mark_state.zig");

@@ -328,7 +328,9 @@ const EventRouter = struct {
                     // or the dismiss region) without disturbing focus.
                     _ = views.PointerInput.shared().tap(target_hits, point);
                 } else {
-                    views.Focus.shared().clear(); // a click defocuses; dispatch may refocus a field
+                    // A click defocuses, the view under it that a press focuses taking the
+                    // keyboard; dispatch may refocus a field.
+                    if (on_popover_window) views.Focus.shared().clear() else views.Focus.shared().press(target_hits, app.focus_regions.items, point);
                     views.PointerInput.shared().endDrag(); // reset any stale drag; dispatchTap re-arms over an editor
                     // In a text field, double-click selects the word and triple-click
                     // selects all; any other target falls back to a normal tap.
@@ -377,10 +379,16 @@ const EventRouter = struct {
                     popover_window.hide();
                     return;
                 }
-                Self.keyDown(event, self.hits);
+                Self.keyDown(event, self.hits, if (on_popover_window) null else app.focus_regions.items);
             },
             else => {},
         }
+    }
+
+    /// A focused view took the key-down: the text that key types (a Space
+    /// pressing a button) goes nowhere, as a key the picker menu took.
+    fn tookKey() void {
+        views.PickerMenu.shared().noteKey(true);
     }
 
     /// Takes typed text (after IME composition): the app's text handler
@@ -399,14 +407,20 @@ const EventRouter = struct {
         }
     }
 
-    /// Takes a key-down in any window: an open picker menu's keys, the app's
-    /// key handler, Escape for the context menu, a view reading the keys
-    /// itself, the find navigator, copying selected text, then the focused
-    /// field's editing (Tab moving among `hits`' fields).
+    /// Takes a key-down in any window: an open picker menu's keys, the
+    /// focused view and the views around it for a key without ⌘ (Ctrl
+    /// elsewhere), the app's key handler, the focused view's chain for a ⌘
+    /// key the app left, Escape for the context menu, a
+    /// view reading the keys itself, the find navigator, copying selected
+    /// text, then the focused field's editing; Tab moves among the fields
+    /// and focusable views.
     ///
     /// - `event`: the key event.
     /// - `hits`: the hit regions of the window the key came to.
-    fn keyDown(event: *const sdl_c.SDL_Event, hits: []const views.HitRegion) void {
+    /// - `focus_regions`: the focus regions of its latest frame; null for a
+    ///   window with no focus chain (the popover window), whose keys leave
+    ///   the main window's focus alone.
+    fn keyDown(event: *const sdl_c.SDL_Event, hits: []const views.HitRegion, focus_regions: ?[]const views.FocusRegion) void {
         const app = mod.App.shared();
         // A text event follows its key-down: the menu notes each key it takes.
         views.PickerMenu.shared().noteKey(false);
@@ -430,11 +444,23 @@ const EventRouter = struct {
             }
             return;
         }
+        const command_held = (event.key.mod & (sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_CTRL)) != 0;
+        // Without ⌘ (Ctrl elsewhere) the focused view and the views around it
+        // hear the key before the app does, as a focused AppKit view does;
+        // the app's menu shortcuts still reach it first.
+        if (!command_held) if (focus_regions) |regions| if (views.Key.fromSdl(event.key.key, @intCast(event.key.mod), mod.os_tag == .macos)) |key| {
+            if (views.Focus.shared().dispatchKey(hits, regions, key)) return Self.tookKey();
+        };
         // App shortcuts/clipboard get first refusal; a true return consumes
         // the key so default editing below is skipped.
         if (app.key_handler) |handler| {
             if (handler(event.key.key, @intCast(event.key.mod))) return;
         }
+        // A ⌘ key the app left goes to the focused view and the views around
+        // it, as AppKit's responder chain takes one (⌘A selects a table's rows).
+        if (command_held) if (focus_regions) |regions| if (views.Key.fromSdl(event.key.key, @intCast(event.key.mod), mod.os_tag == .macos)) |key| {
+            if (views.Focus.shared().dispatchKey(hits, regions, key)) return Self.tookKey();
+        };
         // Escape closes an open context menu before anything else sees the key.
         if (views.TextContextMenu.shared().isOpen() and event.key.key == sdl_c.SDLK_ESCAPE) {
             views.TextContextMenu.shared().close();
@@ -513,11 +539,14 @@ const EventRouter = struct {
                 // Tab indents a multi-line editor (⇧Tab outdents); in a
                 // one-line field it moves to the next field (⇧Tab the previous).
                 sdl_c.SDLK_TAB => if (field.multiline) (if (shift) field.outdent() else field.indent()) catch |err| log.debug("indent not changed [{t}]", .{err}) else {
-                    _ = views.Focus.shared().advance(hits, shift);
+                    _ = views.Focus.shared().advance(hits, focus_regions orelse &.{}, shift);
                 },
                 sdl_c.SDLK_ESCAPE => views.Focus.shared().clear(),
                 else => {},
             }
+        } else if (event.key.key == sdl_c.SDLK_TAB and !command_held) {
+            // No field focused: Tab moves among the fields and focusable views.
+            _ = views.Focus.shared().advance(hits, focus_regions orelse &.{}, (event.key.mod & sdl_c.SDL_KMOD_SHIFT) != 0);
         }
     }
 
@@ -608,7 +637,7 @@ const EventRouter = struct {
                 }) {
                     _ = input.tap(hits, point);
                 } else {
-                    views.Focus.shared().clear();
+                    views.Focus.shared().press(hits, window.focus_regions.items, point);
                     input.endDrag();
                     if (event.button.clicks >= 3 and input.tripleClick(hits, point)) {} else if (event.button.clicks == 2 and input.doubleClick(hits, point)) {} else {
                         input.setTapCount(event.button.clicks);
@@ -639,7 +668,7 @@ const EventRouter = struct {
                 _ = input.scrollBoth(scrolls, window.eventPoint(event.wheel.mouse_x, event.wheel.mouse_y), delta.x, delta.y);
             },
             sdl_c.SDL_EVENT_TEXT_INPUT => Self.textInput(event),
-            sdl_c.SDL_EVENT_KEY_DOWN => Self.keyDown(event, hits),
+            sdl_c.SDL_EVENT_KEY_DOWN => Self.keyDown(event, hits, window.focus_regions.items),
             else => {},
         }
     }
@@ -945,6 +974,7 @@ pub fn EventLoop(comptime AppState: type) type {
                 .event_scale = &app.event_scale,
                 .press = &app.press_point,
                 .hover_regions = &app.hover_regions,
+                .focus_regions = &app.focus_regions,
                 .presents_video = mod.VideoBackend.presents,
                 .presents_native = mod.NativeBackend.presents,
                 .texture = &self.texture,
@@ -958,6 +988,8 @@ pub fn EventLoop(comptime AppState: type) type {
                 .resize_arena = &self.resize_arena,
                 .resize_hits = &self.resize_hits,
                 .resize_scrolls = &self.resize_scrolls,
+                .minimum_width = config.min_width,
+                .minimum_height = config.min_height,
             };
             _ = sdl_c.SDL_AddEventWatch(mod.WindowPainter(AppState).resizeWatch, &self.frame);
 
@@ -1453,12 +1485,21 @@ test "a window opened at run time draws, takes its own events, asks before closi
     const Project = struct {
         const Self = @This();
 
+        /// How many times the button was tapped.
         taps: u32 = 0,
+        /// Whether a close request is let through.
         allows_close: bool = false,
+        /// How many times the window was told it closed.
         closes: u32 = 0,
+        /// How many times the window gained the keyboard.
         focuses: u32 = 0,
+        /// The window's text field.
         note: views.TextFieldState,
 
+        /// A button over a text field.
+        ///
+        /// - `self`: the window's state.
+        /// - Returns: the window's view.
         fn body(self: *Self) views.View {
             return views.VStack(.{
                 views.Button("Tap", views.Callback.init(Self, self, Self.tap)),
@@ -1466,20 +1507,37 @@ test "a window opened at run time draws, takes its own events, asks before closi
             });
         }
 
+        /// Counts a tap on the button.
+        ///
+        /// - `self`: the window's state.
         fn tap(self: *Self) void {
             self.taps += 1;
         }
 
+        /// Answers a close request as `allows_close` says.
+        ///
+        /// - `self`: the window's state.
+        /// - `window`: the window asked about.
+        /// - Returns: whether it may close.
         fn shouldClose(self: *Self, window: views.WindowId) bool {
             _ = window;
             return self.allows_close;
         }
 
+        /// Counts the window's closing.
+        ///
+        /// - `self`: the window's state.
+        /// - `window`: the window that closed.
         fn closed(self: *Self, window: views.WindowId) void {
             _ = window;
             self.closes += 1;
         }
 
+        /// Counts the window's gaining the keyboard.
+        ///
+        /// - `self`: the window's state.
+        /// - `window`: the window.
+        /// - `gained`: whether it gained the keyboard, not lost it.
         fn focusChanged(self: *Self, window: views.WindowId, gained: bool) void {
             _ = window;
             if (gained) self.focuses += 1;
@@ -1591,6 +1649,144 @@ test "a window opened at run time draws, takes its own events, asks before closi
     try std.testing.expect(views.Focus.shared().focused() == null);
 }
 
+test "a sidebar opened in a window too narrow widens it, and the window's minimum counts it" {
+    // SDL's dummy video: real windows and software renderers, none shown.
+    if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
+    defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
+    if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
+    defer sdl_c.SDL_Quit();
+    const allocator = std.testing.allocator;
+    var font = renderer.FontFile.default();
+    var cache = renderer.GlyphCache.init(allocator, &font.face);
+    defer cache.deinit();
+    var icon_font = renderer.FontFile.icons();
+    var icon_cache = renderer.GlyphCache.init(allocator, &icon_font.face);
+    defer icon_cache.deinit();
+    var statistics: mod.FrameStatistics = .{};
+    var resources: mod.WindowResources = .{
+        .allocator = allocator,
+        .cache = &cache,
+        .icon_cache = &icon_cache,
+        .config = .{ .gpu = false },
+        .raster_pool = null,
+        .perf_frequency = sdl_c.SDL_GetPerformanceFrequency(),
+        .statistics = &statistics,
+        .gpu = false,
+    };
+    const app = mod.App.shared();
+    app.window_resources = &resources;
+    defer {
+        app.closeAllWindows(allocator);
+        app.window_resources = null;
+    }
+
+    const Mail = struct {
+        const Self = @This();
+
+        /// The window's sidebar.
+        sidebar: views.DrawerState = .{},
+
+        /// A sidebar at least 100 points wide beside a detail that wants 300.
+        ///
+        /// - `self`: the window's state.
+        /// - Returns: the window's view.
+        fn body(self: *Self) views.View {
+            return views.NavigationSplitView(
+                .{ .column_visibility = self.sidebar.visibilityBinding(), .detail_min_width = 300 },
+                views.Text("Inbox").navigationSplitViewColumnWidth(.{ .min = 100, .ideal = 200, .max = 300 }),
+                views.Text("Detail"),
+            );
+        }
+    };
+    var mail: Mail = .{ .sidebar = .{ .shown = false } };
+    const id = try app.openWindow(Mail, &mail, .{ .title = "Mail", .width = 400, .height = 200 }, Mail.body);
+    const window = app.windowOf(id).?;
+    var width: c_int = 0;
+    var height: c_int = 0;
+    var minimum_width: c_int = 0;
+    var minimum_height: c_int = 0;
+    // Hidden, the minimum is the detail's alone, and the window keeps its size.
+    try std.testing.expect(window.draw());
+    _ = sdl_c.SDL_GetWindowMinimumSize(window.window, &minimum_width, &minimum_height);
+    try std.testing.expectEqual(@as(c_int, 300), minimum_width);
+    _ = sdl_c.SDL_GetWindowSize(window.window, &width, &height);
+    try std.testing.expectEqual(@as(c_int, 400), width);
+    // Opened, the window widens to the sidebar's 200 and hairline beside the
+    // detail's 300, and its minimum counts the sidebar's least.
+    mail.sidebar.shown = true;
+    try std.testing.expect(window.draw());
+    _ = sdl_c.SDL_GetWindowSize(window.window, &width, &height);
+    try std.testing.expectEqual(@as(c_int, 501), width);
+    _ = sdl_c.SDL_GetWindowMinimumSize(window.window, &minimum_width, &minimum_height);
+    try std.testing.expectEqual(@as(c_int, 401), minimum_width);
+    // Narrowed by the user while open, it is not widened again.
+    _ = sdl_c.SDL_SetWindowSize(window.window, 450, 200);
+    try std.testing.expect(window.draw());
+    try std.testing.expect(window.draw());
+    _ = sdl_c.SDL_GetWindowSize(window.window, &width, &height);
+    try std.testing.expectEqual(@as(c_int, 450), width);
+}
+
+test "a frame drawn during a live resize keeps its focus regions apart from the loop frame's" {
+    // SDL's dummy video: real windows and software renderers, none shown.
+    if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
+    defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
+    if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
+    defer sdl_c.SDL_Quit();
+    const allocator = std.testing.allocator;
+    var font = renderer.FontFile.default();
+    var cache = renderer.GlyphCache.init(allocator, &font.face);
+    defer cache.deinit();
+    var icon_font = renderer.FontFile.icons();
+    var icon_cache = renderer.GlyphCache.init(allocator, &icon_font.face);
+    defer icon_cache.deinit();
+    var statistics: mod.FrameStatistics = .{};
+    var resources: mod.WindowResources = .{
+        .allocator = allocator,
+        .cache = &cache,
+        .icon_cache = &icon_cache,
+        .config = .{ .gpu = false },
+        .raster_pool = null,
+        .perf_frequency = sdl_c.SDL_GetPerformanceFrequency(),
+        .statistics = &statistics,
+        .gpu = false,
+    };
+    const app = mod.App.shared();
+    app.window_resources = &resources;
+    defer {
+        app.closeAllWindows(allocator);
+        app.window_resources = null;
+    }
+
+    const Panes = struct {
+        const Self = @This();
+
+        /// How many focusable panes it draws.
+        count: usize = 1,
+
+        /// `count` focusable panes side by side.
+        ///
+        /// - `self`: the window's state.
+        /// - Returns: the window's view.
+        fn body(self: *Self) views.View {
+            const first = views.Rectangle(renderer.Color.red).frame(40, 40).focusable(true).id(1);
+            const second = views.Rectangle(renderer.Color.blue).frame(40, 40).focusable(true).id(2);
+            return if (self.count == 1) views.HStack(.{first}) else views.HStack(.{ first, second });
+        }
+    };
+    var panes: Panes = .{};
+    const id = try app.openWindow(Panes, &panes, .{ .title = "Panes", .width = 200, .height = 100 }, Panes.body);
+    const window = app.windowOf(id).?;
+    try std.testing.expect(window.draw());
+    try std.testing.expectEqual(@as(usize, 1), window.focus_regions.items.len);
+    // A frame from the resize watch, of a tree grown meanwhile: the loop frame's regions stay.
+    panes.count = 2;
+    const painter = &window.painter;
+    try std.testing.expect(painter.draw(painter.resize_arena, painter.resize_hits, painter.resize_scrolls));
+    try std.testing.expectEqual(@as(usize, 1), window.focus_regions.items.len);
+    try std.testing.expectEqual(@as(usize, 2), painter.resize_focus_regions.items.len);
+}
+
 test "windows open as the loop ends are each told once and freed, and none opens then" {
     if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
     defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
@@ -1623,14 +1819,24 @@ test "windows open as the loop ends are each told once and freed, and none opens
     const Document = struct {
         const Self = @This();
 
+        /// How many times the document was told it closed.
         closes: u32 = 0,
+        /// Whether the launcher it opened on closing was refused.
         refused: bool = false,
 
+        /// The document's text.
+        ///
+        /// - `self`: the document.
+        /// - Returns: the window's view.
         fn body(self: *Self) views.View {
             _ = self;
             return views.Text("Document");
         }
 
+        /// Counts the closing and opens a launcher in its place.
+        ///
+        /// - `self`: the document.
+        /// - `window`: the window that closed.
         fn closed(self: *Self, window: views.WindowId) void {
             _ = window;
             self.closes += 1;
@@ -1690,8 +1896,12 @@ test "a window dismissed mid-drag ends the drag, and a refused quit shows the ma
     const Asker = struct {
         const Self = @This();
 
+        /// How many times the app was asked to quit.
         var asked: u32 = 0;
 
+        /// Counts the question and refuses to quit.
+        ///
+        /// - Returns: false, so the app keeps running.
         fn ask() bool {
             Self.asked += 1;
             return false;
@@ -1704,19 +1914,32 @@ test "a window dismissed mid-drag ends the drag, and a refused quit shows the ma
     const Document = struct {
         const Self = @This();
 
+        /// How many times its drag ended.
         drags_ended: u32 = 0,
 
+        /// The document's text.
+        ///
+        /// - `self`: the document.
+        /// - Returns: the window's view.
         fn body(self: *Self) views.View {
             _ = self;
             return views.Text("Document");
         }
 
+        /// Ignores the drag's movement.
+        ///
+        /// - `context`: the document.
+        /// - `delta_x`: the horizontal movement.
+        /// - `delta_y`: the vertical movement.
         fn moved(context: ?*anyopaque, delta_x: f32, delta_y: f32) void {
             _ = context;
             _ = delta_x;
             _ = delta_y;
         }
 
+        /// Counts the drag's end.
+        ///
+        /// - `context`: the document.
         fn ended(context: ?*anyopaque) void {
             const self: *Self = @ptrCast(@alignCast(context.?));
             self.drags_ended += 1;
@@ -1744,10 +1967,19 @@ test "a view that reads the keys itself takes key-downs and typing before the fi
     const Probe = struct {
         const Self = @This();
 
+        /// How many Returns it took.
         keys: u32 = 0,
+        /// What it was last typed.
         typed: [8]u8 = undefined,
+        /// How much of `typed` holds.
         typed_length: usize = 0,
 
+        /// Takes Return, and leaves every other key.
+        ///
+        /// - `self`: the probe.
+        /// - `keycode`: the key's `SDL_Keycode`.
+        /// - `modifiers`: its `SDL_Keymod` mask.
+        /// - Returns: whether it took the key.
         fn key(self: *Self, keycode: u32, modifiers: u16) bool {
             _ = modifiers;
             if (keycode != sdl_c.SDLK_RETURN) return false;
@@ -1755,6 +1987,11 @@ test "a view that reads the keys itself takes key-downs and typing before the fi
             return true;
         }
 
+        /// Keeps what was typed.
+        ///
+        /// - `self`: the probe.
+        /// - `typed`: the text.
+        /// - Returns: true: it takes all typing.
         fn text(self: *Self, typed: []const u8) bool {
             @memcpy(self.typed[0..typed.len], typed);
             self.typed_length = typed.len;
@@ -1783,4 +2020,78 @@ test "a view that reads the keys itself takes key-downs and typing before the fi
     views.Focus.shared().set(&field);
     router.handle(&event);
     try std.testing.expectEqualStrings("ok", field.text());
+}
+
+test "a press focuses the view under it, which hears a plain key before the app; ⌘ keys reach the app first" {
+    const Probe = struct {
+        const Self = @This();
+
+        /// Arrows the focused view heard.
+        var moves: u32 = 0;
+        /// Keys the app's key handler heard.
+        var app_keys: u32 = 0;
+
+        /// The focused view's arrows.
+        ///
+        /// - `self`: unused.
+        /// - `direction`: the arrow.
+        fn move(self: *Self, direction: views.MoveCommandDirection) void {
+            _ = self;
+            _ = direction;
+            moves += 1;
+        }
+
+        /// The app's key handler: takes every key.
+        ///
+        /// - `keycode`: the key.
+        /// - `modifiers`: its modifiers.
+        /// - Returns: true.
+        fn appKey(keycode: u32, modifiers: u16) bool {
+            _ = keycode;
+            _ = modifiers;
+            app_keys += 1;
+            return true;
+        }
+    };
+    var probe: Probe = .{};
+    const app = mod.App.shared();
+    const saved_handler = app.key_handler;
+    defer app.key_handler = saved_handler;
+    app.key_handler = Probe.appKey;
+    const region: views.FocusRegion = .{
+        .rect = .{ .x = 0, .y = 0, .width = 100, .height = 50 },
+        .id = 42,
+        .focusable = true,
+        .on_move_command = views.MoveCommandCallback.init(Probe, &probe, Probe.move),
+    };
+    app.focus_regions = .empty;
+    try app.focus_regions.append(std.testing.allocator, region);
+    defer {
+        app.focus_regions.deinit(std.testing.allocator);
+        app.focus_regions = .empty;
+    }
+    defer views.Focus.shared().clear();
+    var running = true;
+    var pressed = false;
+    const router: EventRouter = .{ .running = &running, .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
+    var event = std.mem.zeroes(sdl_c.SDL_Event);
+    event.type = sdl_c.SDL_EVENT_MOUSE_BUTTON_DOWN;
+    event.button.button = sdl_c.SDL_BUTTON_LEFT;
+    event.button.clicks = 1;
+    event.button.x = 20;
+    event.button.y = 20;
+    router.handle(&event);
+    try std.testing.expect(views.Focus.shared().isFocusedView(42, 0));
+
+    event = std.mem.zeroes(sdl_c.SDL_Event);
+    event.type = sdl_c.SDL_EVENT_KEY_DOWN;
+    event.key.key = sdl_c.SDLK_DOWN;
+    router.handle(&event);
+    try std.testing.expectEqual(@as(u32, 1), Probe.moves);
+    try std.testing.expectEqual(@as(u32, 0), Probe.app_keys);
+    // With ⌘ (Ctrl elsewhere) held, the app's handler hears it first.
+    event.key.mod = if (mod.os_tag == .macos) sdl_c.SDL_KMOD_LGUI else sdl_c.SDL_KMOD_LCTRL;
+    router.handle(&event);
+    try std.testing.expectEqual(@as(u32, 1), Probe.moves);
+    try std.testing.expectEqual(@as(u32, 1), Probe.app_keys);
 }

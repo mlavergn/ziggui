@@ -39,6 +39,8 @@ pub const MenuBar = @import("menu_bar.zig").MenuBar;
 pub const BuildScope = @import("../module.zig").BuildScope;
 /// A window's frame and how its menu bar spells a key (from the views module).
 pub const WindowChrome = @import("../module.zig").WindowChrome;
+/// A key typed, for the shortcuts.
+pub const Key = @import("../module.zig").Key;
 /// A tap handler (`init` wraps a method, `action` a function, `select` a selection), from the views module.
 pub const Callback = @import("../module.zig").Callback;
 /// Text made safe to draw and show: invalid UTF-8 bytes replaced (from the views module).

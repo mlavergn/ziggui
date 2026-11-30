@@ -59,6 +59,13 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
             hint: []const u8 = "",
             /// The ⌘ (Ctrl off macOS) shortcut, one character, or empty.
             shortcut: [:0]const u8 = "",
+            /// Shift is part of the shortcut (⇧⌘U; Ctrl+Shift+U off macOS).
+            shift: bool = false,
+            /// Option is part of the shortcut (⌥⌘O; Ctrl+Alt+O off macOS).
+            option: bool = false,
+            /// Control is part of the shortcut (⌃⌘M). Off macOS, where Ctrl
+            /// is the command key already, the entry has no shortcut.
+            control: bool = false,
             /// What choosing it does; null for a separator.
             does: ?Action = null,
             /// Where it shows.
@@ -85,6 +92,29 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                     .mac => mac,
                     .other => !mac,
                 };
+            }
+
+            /// Whether the entry has a shortcut on this system: one character,
+            /// and no Control off macOS.
+            ///
+            /// - `self`: the entry.
+            /// - `mac`: this is macOS.
+            /// - Returns: true when it has one.
+            pub fn hasShortcut(self: *const Entry, mac: bool) bool {
+                return self.shortcut.len == 1 and (mac or !self.control);
+            }
+
+            /// How a drawn menu bar spells its key: `ctrl+shift+U`, `ctrl+alt+O`,
+            /// else as `WindowChrome.keyText` spells a plain one.
+            ///
+            /// - `self`: the entry.
+            /// - `allocator`: owns the text.
+            /// - Returns: the text, or empty; propagates allocation failure.
+            fn keyText(self: *const Entry, allocator: std.mem.Allocator) ![]const u8 {
+                if (!self.hasShortcut(false)) return if (self.hint.len > 0) mod.WindowChrome.keyText(allocator, self.hint, "") else "";
+                if (self.hint.len > 0 or (!self.shift and !self.option)) return mod.WindowChrome.keyText(allocator, self.hint, self.shortcut);
+                const key = try std.ascii.allocUpperString(allocator, self.shortcut);
+                return allocator.print("ctrl+{s}{s}{s}", .{ if (self.shift) "shift+" else "", if (self.option) "alt+" else "", key });
             }
         };
 
@@ -143,6 +173,10 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
         }
 
         /// Chooses the entry whose shortcut is `char` on this system: Ctrl+<char> off macOS, where no native menu takes it.
+        /// A capital letter is the letter with Shift, as `Key` reads one, so
+        /// Ctrl+Shift+Z is never Ctrl+Z's entry. It hears no Alt, so
+        /// Ctrl+Alt+O reaches Ctrl+O's entry: `chooseKey`, given the whole
+        /// key, tells them apart.
         ///
         /// - `self`: the table.
         /// - `context`: what the action acts on.
@@ -150,11 +184,34 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
         /// - `mac`: this is macOS.
         /// - Returns: true when an entry took it.
         pub fn chooseShortcut(self: *const Self, context: *Context, char: u21, mac: bool) bool {
-            for (self.entries) |*entry| {
-                if (entry.shortcut.len != 1 or entry.shortcut[0] != char or !entry.shows(mac)) continue;
+            return self.chooseKey(context, .{ .char = char, .command = true, .shift = char >= 'A' and char <= 'Z' }, mac);
+        }
+
+        /// Chooses the entry whose shortcut is `key`, modifiers and all
+        /// (Ctrl+Shift+U, Ctrl+Alt+O off macOS, ⌃⌘M on macOS). A letter's
+        /// Shift must match; a key that is not a letter also takes the entry
+        /// without Shift when no entry has Shift with it, so Ctrl++ (Shift and
+        /// =, on most keyboards) is still its shortcut. AltGr typing a
+        /// layout's character (`Key.alt_graph`) is no shortcut.
+        ///
+        /// - `self`: the table.
+        /// - `context`: what the action acts on.
+        /// - `key`: the key, with `command` held.
+        /// - `mac`: this is macOS.
+        /// - Returns: true when an entry took it.
+        pub fn chooseKey(self: *const Self, context: *Context, key: mod.Key, mac: bool) bool {
+            if (!key.command or key.alt_graph) return false;
+            const typed = key.char orelse return false;
+            if (typed > 0x7f) return false;
+            const char = std.ascii.toLower(@intCast(typed));
+            const letter = std.ascii.isAlphabetic(char);
+            for ([_]bool{ true, false }) |exact| for (self.entries) |*entry| {
+                if (!entry.hasShortcut(mac) or !entry.shows(mac) or std.ascii.toLower(entry.shortcut[0]) != char) continue;
+                if (entry.option != key.alt or entry.control != key.control) continue;
+                if (entry.shift != key.shift and (exact or entry.shift or letter)) continue;
                 self.choose(context, entry);
                 return true;
-            }
+            };
             return false;
         }
 
@@ -195,7 +252,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                     choice.* = .{ .table = self, .context = context, .entry = entry };
                     try items.append(allocator, .{
                         .title = entry.title,
-                        .key_text = try mod.WindowChrome.keyText(allocator, entry.hint, entry.shortcut),
+                        .key_text = try entry.keyText(allocator),
                         .action = mod.Callback.init(Choice, choice, Choice.fire),
                     });
                 }
@@ -232,6 +289,9 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                     try items.append(allocator, .{
                         .title = try allocator.dupeSentinel(u8, shown, 0),
                         .key = entry.shortcut,
+                        .shift = entry.shift,
+                        .control = entry.control,
+                        .option = entry.option,
                         .action = mod.Callback.init(Choice, choice, Choice.fire),
                     });
                 }
@@ -299,6 +359,9 @@ const TestMenus = struct {
         open,
         refresh,
         quit,
+        usage,
+        add,
+        pane,
     };
     /// The test app: what was done last.
     const App = struct {
@@ -370,10 +433,13 @@ const TestMenus = struct {
             .{ .menu = "File", .only = .other },
             .{ .menu = "File", .title = "Quit", .shortcut = "q", .does = .quit, .only = .other },
             .{ .menu = "Go", .title = "Refresh", .hint = "r", .does = .refresh },
+            .{ .menu = "Keys", .title = "Usage", .shortcut = "u", .shift = true, .does = .usage },
+            .{ .menu = "Keys", .title = "Add", .shortcut = "o", .option = true, .does = .add },
+            .{ .menu = "Keys", .title = "Pane", .shortcut = "m", .control = true, .does = .pane },
             .{ .menu = "Go", .title = "Recent", .listing = recents },
         },
-        .mac_titles = &.{ "File", "Go" },
-        .other_titles = &.{ "File", "Go" },
+        .mac_titles = &.{ "File", "Go", "Keys" },
+        .other_titles = &.{ "File", "Go", "Keys" },
         .width = 200,
         .perform = perform,
     };
@@ -406,6 +472,82 @@ test "menu table builds both menu bars from one table, and routes a choice to th
     try std.testing.expectEqual(@as(?TestMenus.Action, .quit), app.last);
     try std.testing.expect(!TestMenus.table.chooseShortcut(&app, 'q', true));
     try std.testing.expect(TestMenus.table.find("Open…") != null);
+}
+
+test "menu table shortcuts carry Shift, Option and Control" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var app: TestMenus.App = .{};
+
+    // The drawn bar spells them; Control's has no shortcut off macOS.
+    const drawn = try TestMenus.table.barMenus(allocator, &app, false);
+    try std.testing.expectEqualStrings("ctrl+shift+U", drawn[2].items[0].key_text);
+    try std.testing.expectEqualStrings("ctrl+alt+O", drawn[2].items[1].key_text);
+    try std.testing.expectEqualStrings("", drawn[2].items[2].key_text);
+    // The native menus carry the modifiers.
+    const native = try TestMenus.table.commandMenus(allocator, &app);
+    try std.testing.expect(native[2].items[0].shift and native[2].items[1].option and native[2].items[2].control);
+
+    // Ctrl+Shift+U is Usage; Ctrl+U alone is nothing.
+    try std.testing.expect(TestMenus.table.chooseKey(&app, .{ .char = 'U', .command = true, .shift = true }, false));
+    try std.testing.expectEqual(@as(?TestMenus.Action, .usage), app.last);
+    try std.testing.expect(!TestMenus.table.chooseKey(&app, .{ .char = 'u', .command = true }, false));
+    // Ctrl+Alt+O is Add, Ctrl+O is Open; a letter with Shift is never its unshifted entry.
+    try std.testing.expect(TestMenus.table.chooseKey(&app, .{ .char = 'o', .command = true, .alt = true }, false));
+    try std.testing.expectEqual(@as(?TestMenus.Action, .add), app.last);
+    app.last = null;
+    try std.testing.expect(!TestMenus.table.chooseKey(&app, .{ .char = 'O', .command = true, .shift = true }, false));
+    try std.testing.expect(!TestMenus.table.chooseShortcut(&app, 'O', false));
+    try std.testing.expectEqual(@as(?TestMenus.Action, null), app.last);
+    // A capital is the letter with Shift, as `Key` reads it.
+    try std.testing.expect(TestMenus.table.chooseShortcut(&app, 'U', false));
+    try std.testing.expectEqual(@as(?TestMenus.Action, .usage), app.last);
+    // AltGr typing a character is no shortcut.
+    try std.testing.expect(!TestMenus.table.chooseKey(&app, .{ .char = 'o', .command = true, .alt = true, .alt_graph = true }, false));
+    // Control's shortcut is macOS's alone, and there it needs Control.
+    try std.testing.expect(!TestMenus.table.chooseKey(&app, .{ .char = 'm', .command = true }, false));
+    try std.testing.expect(TestMenus.table.chooseKey(&app, .{ .char = 'm', .command = true, .control = true }, true));
+    try std.testing.expectEqual(@as(?TestMenus.Action, .pane), app.last);
+    try std.testing.expect(!TestMenus.table.chooseKey(&app, .{ .char = 'm', .command = true }, true));
+}
+
+test "menu table takes a key that is not a letter with Shift as the unshifted entry's" {
+    const Probe = struct {
+        const Self = @This();
+
+        /// The action last done.
+        last: ?u8 = null,
+
+        /// Records an action.
+        ///
+        /// - `self`: the probe.
+        /// - `action`: what was done.
+        fn perform(self: *Self, action: u8) void {
+            self.last = action;
+        }
+    };
+    const table: MenuTable(Probe, u8) = .{
+        .entries = &.{
+            .{ .menu = "View", .title = "Bigger", .shortcut = "=", .does = 1 },
+            .{ .menu = "View", .title = "Smaller", .shortcut = "-", .does = 2 },
+            .{ .menu = "View", .title = "Other", .shortcut = "1", .shift = true, .does = 3 },
+            .{ .menu = "View", .title = "First", .shortcut = "1", .does = 4 },
+        },
+        .mac_titles = &.{"View"},
+        .other_titles = &.{"View"},
+        .width = 200,
+        .perform = Probe.perform,
+    };
+    var probe: Probe = .{};
+    // Ctrl+Shift+= is Bigger, there being no shifted =.
+    try std.testing.expect(table.chooseKey(&probe, .{ .char = '=', .command = true, .shift = true }, false));
+    try std.testing.expectEqual(@as(?u8, 1), probe.last);
+    // A shifted entry is chosen over the unshifted one, and only with Shift.
+    try std.testing.expect(table.chooseKey(&probe, .{ .char = '1', .command = true, .shift = true }, false));
+    try std.testing.expectEqual(@as(?u8, 3), probe.last);
+    try std.testing.expect(table.chooseKey(&probe, .{ .char = '1', .command = true }, false));
+    try std.testing.expectEqual(@as(?u8, 4), probe.last);
 }
 
 test "a listing entry is a replaceable submenu on macOS and a heading over its entries in the drawn bar" {

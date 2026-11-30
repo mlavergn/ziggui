@@ -131,7 +131,8 @@ pub const WrapCache = struct {
     }
 
     /// Lays out a rich paragraph, from the cache when its text, the
-    /// font-affecting style of every span, the size and the width all match.
+    /// font-affecting style of every span, the families, the size and the
+    /// width all match.
     ///
     /// - `self`: the cache.
     /// - `arena`: the frame arena the layout is made in.
@@ -152,6 +153,12 @@ pub const WrapCache = struct {
         }
         const rest = [_]u32{ @bitCast(pixel_size), @bitCast(line_multiple), @intFromFloat(@max(0, @min(1.0e9, @round(max_width)))), @intFromBool(preformatted), @backingInt(faces.base_weight), @intFromBool(faces.fonts != null) };
         hasher.update(std.mem.asBytes(&rest));
+        // The families, each with its length so two never run together.
+        for ([_]?[]const u8{ faces.family, faces.mono_family }) |family| {
+            const name = family orelse "";
+            hasher.update(std.mem.asBytes(&@as(u32, @intCast(@min(name.len, std.math.maxInt(u32))))));
+            hasher.update(name);
+        }
         const key = hasher.final();
         if (self.rich.get(key)) |entry| {
             // Collision guard: every run must still index into its span. On a

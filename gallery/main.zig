@@ -9,7 +9,7 @@ pub const std_options: std.Options = .{
 };
 
 /// The command line: `ziggui-gallery [--section <n>] [--theme <n>] [--accent <n>]
-/// [--macos-look <n>] [--dark] [--menu <n>] [--sheet] [--alert] [--popover] [--passthrough]
+/// [--macos-look <n>] [--ui-size <pt>] [--mono-size <pt>] [--dark] [--menu <n>] [--sheet] [--alert] [--popover] [--passthrough]
 /// [--options-menu] [--picker-menu] [--find] [--replace] [--editor-style] [--dialog] [--select] [--rename] [--path-entry]
 /// [--search <text>] [--components] [--video <url or path>] [--ray-traced]
 /// [--screenshot <out.bmp> [--size <w>x<h>] [--gpu] [--workers <n>] [--bench <n>]]`.
@@ -26,6 +26,11 @@ pub const std_options: std.Options = .{
 /// `--macos-look` picks the macOS family's look `n` (`ziggui.MacosLook.all`):
 /// 0 (the default) draws as this Mac does, which headless is Liquid Glass;
 /// 1 is Liquid Glass and 2 flat.
+///
+/// `--ui-size` and `--mono-size` set the gallery's fonts' interface and
+/// monospaced sizes in points (`ziggui.FontSettings`, 9 to 24; 13 and 12 by
+/// default), which every section's content draws in: its text styles, its
+/// tables' rows and its diffs.
 ///
 /// `--menu` opens the Menus & Commands section's menu `n` (`--section 10`).
 /// `--sheet` and `--alert` present the Presentations section's sheet and
@@ -83,6 +88,12 @@ const Arguments = struct {
 
     /// The macOS look to open in, an index into `ziggui.MacosLook.all`.
     macos_look: i64 = 0,
+
+    /// The gallery's interface size to open at (`--ui-size`), or null for the default.
+    ui_size: ?f32 = null,
+
+    /// The gallery's monospaced size to open at (`--mono-size`), or null for the default.
+    mono_size: ?f32 = null,
 
     /// Open in the dark appearance instead of following the OS.
     dark: bool = false,
@@ -254,6 +265,18 @@ const Arguments = struct {
                     log.warn("ignoring --menu {s} [{t}]", .{ argument_vector[index], err });
                     break :blk null;
                 };
+            } else if (std.mem.eql(u8, argument, "--ui-size") and index + 1 < argument_vector.len) {
+                index += 1;
+                arguments.ui_size = std.fmt.parseFloat(f32, argument_vector[index]) catch |err| blk: {
+                    log.warn("ignoring --ui-size {s} [{t}]", .{ argument_vector[index], err });
+                    break :blk null;
+                };
+            } else if (std.mem.eql(u8, argument, "--mono-size") and index + 1 < argument_vector.len) {
+                index += 1;
+                arguments.mono_size = std.fmt.parseFloat(f32, argument_vector[index]) catch |err| blk: {
+                    log.warn("ignoring --mono-size {s} [{t}]", .{ argument_vector[index], err });
+                    break :blk null;
+                };
             } else if (std.mem.eql(u8, argument, "--accent") and index + 1 < argument_vector.len) {
                 index += 1;
                 arguments.accent = std.fmt.parseInt(i64, argument_vector[index], 10) catch |err| blk: {
@@ -302,6 +325,8 @@ const Arguments = struct {
     /// - `self`: the arguments.
     /// - `shown`: the gallery to set up.
     fn apply(self: *const Self, shown: *gallery.Gallery) void {
+        if (self.ui_size) |size| _ = shown.fonts.setSize(.interface, size);
+        if (self.mono_size) |size| _ = shown.fonts.setSize(.monospaced, size);
         if (self.menu) |menu| if (menu < shown.barMenus().len) shown.menu_bar.open(menu);
         if (self.sheet) shown.showcase.openSheet();
         if (self.alert) shown.showcase.openAlert();
@@ -1379,8 +1404,7 @@ const Window = struct {
         return target.quitRequested();
     }
 
-    /// A mouse event: a press cancels an Alt tap, and a left press on the
-    /// File Browser's list hands it the arrow keys; over the Images & Drawing
+    /// A mouse event: a press cancels an Alt tap; over the Images & Drawing
     /// section's picture a pinch or a ⌘- or Ctrl-scroll zooms it about the
     /// pointer, and a left press on its zoom chip fits it again, consumed
     /// before it can start the picture's pan drag; over either of the Scenes
@@ -1393,7 +1417,6 @@ const Window = struct {
         const target = Self.shown orelse return false;
         const point = ziggui.Point{ .x = event.x, .y = event.y };
         if (event.kind == .down) target.menu_bar.pointerDown();
-        if (event.kind == .down and event.button == 1) target.pointerDown(point);
         if (target.shownScenes()) |scenes| {
             for (scenes) |scene| if (Self.zoomScene(scene, event, point)) return true;
             return false;

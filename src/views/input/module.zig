@@ -10,6 +10,16 @@ pub const PointerInput = @import("pointer_input.zig").PointerInput;
 pub const Focus = @import("focus.zig").Focus;
 /// A view that takes the keys itself while it holds the focus (a terminal).
 pub const KeyResponder = @import("key_responder.zig").KeyResponder;
+/// The view holding the keyboard focus in place of a field, and how focus came to it.
+pub const FocusedView = @import("focus.zig").FocusedView;
+/// A view that takes part in keyboard focus, as one frame drew it.
+pub const FocusRegion = @import("focus_region.zig").FocusRegion;
+/// Which arrow a move command is (SwiftUI's `MoveCommandDirection`).
+pub const MoveCommandDirection = @import("move_command_direction.zig").MoveCommandDirection;
+/// What a key press handler did with the key (SwiftUI's `KeyPress.Result`).
+pub const KeyPressResult = @import("key_press_result.zig").KeyPressResult;
+/// Where a list's selection goes for a motion key.
+pub const RowMotion = @import("row_motion.zig").RowMotion;
 /// A tap region registered while painting.
 pub const HitRegion = @import("hit_region.zig").HitRegion;
 /// What a tap region does.
@@ -34,6 +44,8 @@ pub const ScrollReveal = @import("scroll_state.zig").ScrollReveal;
 pub const ScrollState = @import("scroll_state.zig").ScrollState;
 /// Where stateless scroll views keep their positions between frames.
 pub const ScrollMemory = @import("scroll_memory.zig").ScrollMemory;
+/// The row a list's keys moved to, for the list to scroll into sight as it builds next.
+pub const ScrollTarget = @import("scroll_target.zig").ScrollTarget;
 /// A `ZoomableImage`'s app-owned zoom, pan and last layout.
 pub const ZoomState = @import("zoom_state.zig").ZoomState;
 /// Where a zoomed picture was laid out, and how its content maps into it.
@@ -58,6 +70,12 @@ pub const SdlKey = @import("sdl_key.zig").SdlKey;
 
 /// A read/write handle on a `State` (from the views module).
 pub const Binding = @import("../module.zig").Binding;
+/// How a focusable view takes the keyboard focus (from the views module).
+pub const FocusInteractions = @import("../module.zig").FocusInteractions;
+/// What `View.onKeyPress` calls (from the views module).
+pub const KeyPressCallback = @import("../module.zig").KeyPressCallback;
+/// What `View.onMoveCommand` calls (from the views module).
+pub const MoveCommandCallback = @import("../module.zig").MoveCommandCallback;
 /// The build arena, published theme and tokens, viewport, wrap cache and link handler (`BuildScope.shared()`) (from the views module).
 pub const BuildScope = @import("../module.zig").BuildScope;
 /// A tap handler (`init` wraps a method, `action` a function, `select` a selection) (from the views module).
@@ -103,6 +121,10 @@ test {
     _ = @import("pointer_input.zig");
     _ = @import("focus.zig");
     _ = @import("key_responder.zig");
+    _ = @import("focus_region.zig");
+    _ = @import("move_command_direction.zig");
+    _ = @import("key_press_result.zig");
+    _ = @import("row_motion.zig");
     _ = @import("hit_region.zig");
     _ = @import("hit_action.zig");
     _ = @import("hover_region.zig");
@@ -111,6 +133,7 @@ test {
     _ = @import("scroll_region.zig");
     _ = @import("scroll_state.zig");
     _ = @import("scroll_memory.zig");
+    _ = @import("scroll_target.zig");
     _ = @import("zoom_state.zig");
     _ = @import("scene_camera_input.zig");
     _ = @import("text_selection.zig");

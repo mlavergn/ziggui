@@ -97,6 +97,10 @@ pub const BuildTokens = struct {
     /// theme's sidebar background, else its window background.
     bar_background: renderer.Color = renderer.MacosTheme.light.colors.sidebar_background orelse renderer.MacosTheme.light.colors.window_background,
 
+    /// A disabled entry's title (a menu bar's), when the theme sets one
+    /// (`Palette.disabled_label`, high contrast's grey); null for the widget's own dimmed color.
+    disabled_label: ?renderer.Color = null,
+
     /// The diff green on a light background.
     const light_added = renderer.Color.fromRgb8(36, 138, 61);
 
@@ -169,6 +173,7 @@ pub const BuildTokens = struct {
             .line_strong = theme.colors.control_border,
             .focus_ring = theme.colors.accent,
             .bar_background = theme.colors.sidebar_background orelse theme.colors.window_background,
+            .disabled_label = theme.colors.disabled_label,
         };
         return self;
     }

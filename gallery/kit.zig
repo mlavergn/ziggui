@@ -149,6 +149,9 @@ pub const Kit = struct {
     /// while folded away, shown on the folder holding it until that opens.
     outline_selection: ziggui.State(i64),
 
+    /// The List card's selected rows, by their IDs: none at first.
+    list_selection: ziggui.ListSelection,
+
     /// What the last keyed button did.
     pressed: []const u8 = "No button pressed yet.",
 
@@ -160,6 +163,10 @@ pub const Kit = struct {
 
     /// The Lists section's rename card's selected row.
     rename_selection: ziggui.State(i64),
+
+    /// Whether the rename card's list has the keyboard focus (`.focused`):
+    /// it takes it back as a rename ends.
+    rename_focused: ziggui.State(bool),
 
     /// The CheckList card's chosen option.
     check_choice: ziggui.State(i64),
@@ -184,12 +191,6 @@ pub const Kit = struct {
 
     /// The Files section's folder: `fixtures/file_browser` at start.
     files: ziggui.FileBrowserState,
-
-    /// Whether the File Browser's list holds the arrow keys: a press on it gives
-    /// them to it, a tap on a sidebar row or a change of section takes them
-    /// back (`Gallery.pointerDown`, `Gallery.selectRow`, `Gallery.track`). It
-    /// draws focused while it does.
-    files_have_keys: bool = false,
 
     /// Whether the Files section shows only text files (`FileBrowserState.shows_file`).
     text_only: ziggui.State(bool),
@@ -227,6 +228,7 @@ pub const Kit = struct {
             .reorder_selection = ziggui.State(i64).init(allocator, 0),
             .outline = .init(allocator, false),
             .outline_selection = ziggui.State(i64).init(allocator, 5),
+            .list_selection = ziggui.ListSelection.init(allocator),
             .search = ziggui.TextFieldState.init(allocator),
             // The gallery has no `Io` of its own to hand down; the global one
             // cannot run work concurrently, so the fixture folder is listed in
@@ -235,6 +237,7 @@ pub const Kit = struct {
             .text_only = ziggui.State(bool).init(allocator, false),
             .rename_items = rename_items,
             .rename_selection = ziggui.State(i64).init(allocator, 0),
+            .rename_focused = ziggui.State(bool).init(allocator, false),
             .check_choice = ziggui.State(i64).init(allocator, 0),
         };
         errdefer self.deinit();
@@ -251,12 +254,14 @@ pub const Kit = struct {
     /// - `self`: the kit to tear down.
     pub fn deinit(self: *Self) void {
         self.check_choice.deinit();
+        self.rename_focused.deinit();
         self.rename_selection.deinit();
         if (self.dialog_said) |said| self.allocator.free(said);
         if (self.dialog_location) |location| self.allocator.free(location);
         self.text_only.deinit();
         self.files.deinit();
         self.search.deinit();
+        self.list_selection.deinit();
         self.outline_selection.deinit();
         self.outline.deinit();
         self.reorder_selection.deinit();
@@ -437,9 +442,9 @@ pub const Kit = struct {
                 ziggui.Button("Disconnect", call),
                 ziggui.ButtonRoled("Call", .prominent, call),
             }).spacing(8))}).background(theme.colors.window_background).cornerRadius(theme.metrics.corner_radius)),
-            gallery.Card.view(theme, "SelectableRow: a focused list, then an unfocused one", "ziggui.SelectableRow", ziggui.HStack(.{
-                Self.sampleList(&rows_order, &self.row_selection, true, null),
-                Self.sampleList(&rows_order, &self.row_selection, false, null),
+            gallery.Card.view(theme, "SelectableRow: a press gives a list the arrow keys, its selection in the accent only then", "ziggui.SelectableRow", ziggui.HStack(.{
+                Self.sampleList(&rows_order, &self.row_selection, @intFromPtr(&self.row_selection), null),
+                Self.sampleList(&rows_order, &self.row_selection, @intFromPtr(&self.row_selection) + 1, null),
             }).spacing(16).alignment(.top)),
             gallery.Card.view(theme, "SelectableLabeledRow: a title with its value at the trailing edge", "ziggui.SelectableLabeledRow", self.labeledList()),
         }).spacing(16);
@@ -457,14 +462,15 @@ pub const Kit = struct {
         return gallery.Card.view(theme, "LabeledField, around a field drawn in FieldChrome", "ziggui.LabeledField · ziggui.FieldChrome", ziggui.LabeledField("Server", field, "Where the client connects; only https is allowed.").frameMaxWidth());
     }
 
-    /// The List card: rows in a scrolling list with hairlines between them.
+    /// The List card: rows in a scrolling list with hairlines between them,
+    /// selecting several: a tap selects one and gives the list the arrow
+    /// keys, ⇧ with a tap or an arrow extends the run, ⌘-tap toggles a row.
     ///
     /// - `self`: the kit.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn listCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        _ = self;
-        return gallery.Card.view(theme, "List: rows with hairlines between them", "ziggui.List", ziggui.List(.{
+        return gallery.Card.view(theme, "List: rows with hairlines between them; a tap selects, ⇧ extends, ⌘ toggles, then ↑↓ move", "ziggui.List · ziggui.ListSelection", ziggui.List(.{ .selections = &self.list_selection }, .{
             ziggui.Text("Wi-Fi").frameMaxWidth().frameAlign(.leading),
             ziggui.Text("Bluetooth").frameMaxWidth().frameAlign(.leading),
             ziggui.Text("Network").frameMaxWidth().frameAlign(.leading),
@@ -510,8 +516,8 @@ pub const Kit = struct {
         if (self.reorder.takeMove()) |move| move.apply(usize, &self.reorder_order);
         self.reorder_preview = reorder_frozen;
         return ziggui.VStack(.{
-            gallery.Card.view(theme, "ReorderableRow: drag a row up or down", "ziggui.ReorderableRow", Self.sampleList(&self.reorder_order, &self.reorder_selection, true, &self.reorder)),
-            gallery.Card.view(theme, "Mid-drag: the second row held two rows down", "ziggui.ReorderableRow", Self.sampleList(&reorder_start, &self.reorder_selection, true, &self.reorder_preview)),
+            gallery.Card.view(theme, "ReorderableRow: drag a row up or down; ↑↓ select", "ziggui.ReorderableRow", Self.sampleList(&self.reorder_order, &self.reorder_selection, @intFromPtr(&self.reorder_selection), &self.reorder)),
+            gallery.Card.view(theme, "Mid-drag: the second row held two rows down", "ziggui.ReorderableRow", Self.sampleList(&reorder_start, &self.reorder_selection, @intFromPtr(&self.reorder_selection) + 1, &self.reorder_preview)),
         }).spacing(16);
     }
 
@@ -526,15 +532,22 @@ pub const Kit = struct {
         const shown = self.outline.visible(allocator, &outline_nodes) catch @panic("oom");
         const rows = allocator.alloc(ziggui.View, shown.len) catch @panic("oom");
         const selected_node = self.outline.shownNode(&outline_nodes, @intCast(self.outline_selection.get()));
-        for (rows, shown) |*row, index| row.* = self.outlineRow(index, index == selected_node);
-        const list = ziggui.StackBuilder.fromSlice(.vertical, 0, .leading, rows).frameMaxWidth();
+        // The outline takes the keyboard on a press or Tab, its selection drawn in the accent only then.
+        const focused = ziggui.Focus.shared().holdsView(&self.outline);
+        for (rows, shown) |*row, index| row.* = self.outlineRow(index, index == selected_node, focused);
+        const list = ziggui.StackBuilder.fromSlice(.vertical, 0, .leading, rows)
+            .frameMaxWidth()
+            .focusable(true)
+            .focusEffectDisabled(true)
+            .id(@intFromPtr(&self.outline))
+            .onKeyPress(ziggui.KeyPressCallback.init(Self, self, Self.outlineKeyPress));
         const buttons = ziggui.HStack(.{
             ziggui.Button("Expand All", ziggui.Callback.init(Self, self, Self.expandedAll)),
             ziggui.Button("Collapse All", ziggui.Callback.init(Self, self, Self.collapsedAll)),
             ziggui.Spacer(),
         }).spacing(8);
         return ziggui.VStack(.{
-            gallery.Card.view(theme, "OutlineRow: tap a folder to fold or unfold it", "ziggui.OutlineState · ziggui.OutlineRow", ziggui.VStack(.{ buttons, list }).spacing(10).frameMaxWidth()),
+            gallery.Card.view(theme, "OutlineRow: tap a folder to fold or unfold it; then ↑↓ move, → opens, ← closes or goes up", "ziggui.OutlineState · ziggui.OutlineRow", ziggui.VStack(.{ buttons, list }).spacing(10).frameMaxWidth()),
         }).spacing(16);
     }
 
@@ -560,7 +573,7 @@ pub const Kit = struct {
             "Picks nothing: the selection does not show (hidden, or filtered out).";
         return ziggui.VStack(.{
             gallery.Card.view(theme, "FileBrowser: a tap selects and gives it the arrow keys, a double-click or Return opens a folder", "ziggui.FileBrowser · FileBrowserState.shows_file", ziggui.VStack(.{
-                ziggui.FileBrowser(&self.files, self.files_have_keys).frameHeight(200),
+                ziggui.FileBrowser(&self.files).frameHeight(200),
                 ziggui.Toggle("Only .txt and .md files (folders always show)", self.text_only.binding()).toggleStyle(.checkbox),
             }).spacing(10).alignment(.leading)),
             ziggui.Text(said).foregroundStyle(secondary).truncated().frameMaxWidth().frameAlign(.leading),
@@ -589,9 +602,11 @@ pub const Kit = struct {
             self.rename_selection.set(@intCast(index));
             self.rename_items[index].beginEditing() catch @panic("oom");
         }
+        const id = @intFromPtr(&self.rename_selection);
+        const focused = gallery.RowKeys.holds(id);
         for (rename_start, &self.rename_items, rows, 0..) |start, *item, *row, index| {
             const selected = self.rename_selection.get() == @as(i64, @intCast(index));
-            const color = ziggui.SelectableRowStyle.selectionText(selected, true);
+            const color = ziggui.SelectableRowStyle.selectionText(selected, focused);
             const tapped = ziggui.Callback.tagged(Self, self, Self.renameTapped, index);
             const name = ziggui.EditableText(item, selected, tapped, ziggui.Callback.tagged(Self, self, Self.renamed, index));
             // Editing, the field keeps its own colors on the selection's accent
@@ -600,15 +615,21 @@ pub const Kit = struct {
                 ziggui.HStack(.{ ziggui.Icon(start[0], 13, color), name })
             else
                 ziggui.HStack(.{ ziggui.Icon(start[0], 13, color), name.foregroundStyle(color), ziggui.Spacer() });
-            row.* = ziggui.SelectableRow(content.spacing(6), selected, true, tapped);
+            row.* = ziggui.SelectableRow(content.spacing(6), selected, focused, tapped);
         }
+        // Return renames the selected row, as Finder's does; the list takes the keys back as a rename ends.
+        const list = gallery.RowKeys.attach(ziggui.StackBuilder.fromSlice(.vertical, row_spacing, .leading, rows).frameMaxWidth(), id, .{
+            .selection = self.rename_selection.binding(),
+            .count = rename_start.len,
+            .on_enter = ziggui.Callback.init(Self, self, Self.renameSelected),
+        }).focused(self.rename_focused.binding());
         const said = if (self.renamed_last) |index|
             allocator.print("Renamed “{s}” to “{s}”.", .{ rename_start[index][1], self.rename_items[index].text() }) catch @panic("oom")
         else
-            "Select a row, then click its name again to rename it. Enter saves, Esc cancels.";
+            "Select a row (↑↓ move), then click its name again or press Return to rename it. Enter saves, Esc cancels.";
         return ziggui.VStack(.{
             gallery.Card.view(theme, "EditableText: a selected row's name renamed in place, as Finder renames", "ziggui.EditableText · ziggui.EditableTextState", ziggui.VStack(.{
-                ziggui.StackBuilder.fromSlice(.vertical, row_spacing, .leading, rows).frameMaxWidth(),
+                list,
                 ziggui.Text(said).foregroundStyle(theme.colors.secondary_label).truncated().frameMaxWidth().frameAlign(.leading),
             }).spacing(10).frameMaxWidth()),
         }).spacing(16);
@@ -665,7 +686,10 @@ pub const Kit = struct {
     /// - Returns: true when a row took it.
     pub fn editableKeyDown(self: *Self, keycode: u32, modifiers: u16) bool {
         for (&self.rename_items) |*item| {
-            if (item.keyDown(keycode, modifiers)) return true;
+            if (!item.keyDown(keycode, modifiers)) continue;
+            // A rename cancelled: the list takes the keys back.
+            self.rename_focused.set(true);
+            return true;
         }
         return false;
     }
@@ -676,12 +700,33 @@ pub const Kit = struct {
     /// - `self`: the kit.
     /// - Returns: the list.
     fn labeledList(self: *Self) ziggui.View {
+        const id = @intFromPtr(&self.labeled_selected);
+        const focused = gallery.RowKeys.holds(id);
         const rows = ziggui.BuildScope.shared().allocator().alloc(ziggui.View, labeled_rows.len) catch @panic("oom");
         for (labeled_rows, rows, 0..) |entry, *row, index| {
             const tapped = ziggui.Callback.tagged(Self, self, Self.labeledTapped, index);
-            row.* = ziggui.SelectableLabeledRow(entry[0], entry[1], entry[2], index == self.labeled_selected, true, tapped);
+            row.* = ziggui.SelectableLabeledRow(entry[0], entry[1], entry[2], index == self.labeled_selected, focused, tapped);
         }
-        return ziggui.StackBuilder.fromSlice(.vertical, row_spacing, .leading, rows).frameMaxWidth();
+        const list = ziggui.StackBuilder.fromSlice(.vertical, row_spacing, .leading, rows).frameMaxWidth();
+        return gallery.RowKeys.attach(list, id, .{ .selection = .{ .context = self, .get_fn = Self.boundLabeled, .set_fn = Self.bindLabeled }, .count = labeled_rows.len });
+    }
+
+    /// Reads the labeled rows card's selected row.
+    ///
+    /// - `context`: the kit.
+    /// - Returns: its position.
+    fn boundLabeled(context: *anyopaque) i64 {
+        const self: *Self = @ptrCast(@alignCast(context));
+        return @intCast(self.labeled_selected);
+    }
+
+    /// Selects a row of the labeled rows card.
+    ///
+    /// - `context`: the kit.
+    /// - `index`: its position.
+    fn bindLabeled(context: *anyopaque, index: i64) void {
+        const self: *Self = @ptrCast(@alignCast(context));
+        self.labeled_selected = @intCast(@max(index, 0));
     }
 
     /// A click on a row of the Lists section's labeled rows card: selects it.
@@ -744,6 +789,15 @@ pub const Kit = struct {
     /// - `index`: the row.
     fn renamed(self: *Self, index: usize) void {
         self.renamed_last = index;
+        self.rename_focused.set(true);
+    }
+
+    /// Return in the rename card's list: renames the selected row.
+    ///
+    /// - `self`: the kit.
+    fn renameSelected(self: *Self) void {
+        const index: usize = @intCast(std.math.clamp(self.rename_selection.get(), 0, @as(i64, rename_start.len - 1)));
+        self.rename_items[index].beginEditing() catch |err| log.warn("cannot rename: {s}", .{@errorName(err)});
     }
 
     /// Whether the Files section's filter shows a file: a `.txt` or `.md` one.
@@ -825,10 +879,11 @@ pub const Kit = struct {
     ///
     /// - `order`: the rows, as indices into `sample_items`.
     /// - `selection`: the selected item.
-    /// - `focused`: whether the list draws as focused.
+    /// - `id`: the list's identity: a press gives it the keys, and it draws focused only then.
     /// - `reorder`: the list's drag; null for a list that does not reorder.
     /// - Returns: the list.
-    fn sampleList(order: []const usize, selection: *ziggui.State(i64), focused: bool, reorder: ?*ziggui.ReorderState) ziggui.View {
+    fn sampleList(order: []const usize, selection: *ziggui.State(i64), id: u64, reorder: ?*ziggui.ReorderState) ziggui.View {
+        const focused = gallery.RowKeys.holds(id);
         const rows = ziggui.BuildScope.shared().allocator().alloc(ziggui.View, order.len) catch @panic("oom");
         for (rows, order, 0..) |*row, item, index| {
             const selected = selection.get() == @as(i64, @intCast(item));
@@ -843,7 +898,8 @@ pub const Kit = struct {
                 row.* = ziggui.SelectableRow(ziggui.HStack(.{ glyph, name }).spacing(8), selected, focused, tapped);
             }
         }
-        return ziggui.StackBuilder.fromSlice(.vertical, row_spacing, .leading, rows).frameMaxWidth();
+        const list = ziggui.StackBuilder.fromSlice(.vertical, row_spacing, .leading, rows).frameMaxWidth();
+        return gallery.RowKeys.attach(list, id, .{ .selection = selection.binding(), .count = order.len, .order = order });
     }
 
     /// One Outline row: the node's name, a folder or file glyph, selected by a
@@ -852,10 +908,11 @@ pub const Kit = struct {
     /// - `self`: the kit.
     /// - `index`: the node, by index into `outline_nodes`.
     /// - `selected`: whether it shows the selection (`OutlineState.shownNode`).
+    /// - `focused`: whether the outline has the keyboard focus (the selection's fill).
     /// - Returns: the row.
-    fn outlineRow(self: *Self, index: usize, selected: bool) ziggui.View {
+    fn outlineRow(self: *Self, index: usize, selected: bool, focused: bool) ziggui.View {
         const node = outline_nodes[index];
-        const color = ziggui.SelectableRowStyle.selectionText(selected, true);
+        const color = ziggui.SelectableRowStyle.selectionText(selected, focused);
         const expanded = self.outline.isExpanded(node.key);
         const trimmed = std.mem.trimEnd(u8, node.key, "/");
         const name = if (std.mem.findScalarLast(u8, trimmed, '/')) |slash| trimmed[slash + 1 ..] else trimmed;
@@ -864,7 +921,25 @@ pub const Kit = struct {
         const tapped = ziggui.Callback.tagged(Self, self, Self.outlineTapped, index);
         // Its key is what the row is: rows move under the pointer as folders fold.
         const identity = std.hash.Wyhash.hash(0, node.key);
-        return ziggui.SelectableRow(ziggui.OutlineRow(node.depth, node.has_children, expanded, color, null, label), selected, true, tapped).id(identity);
+        return ziggui.SelectableRow(ziggui.OutlineRow(node.depth, node.has_children, expanded, color, null, label), selected, focused, tapped).id(identity);
+    }
+
+    /// The Lists section's outline's keys while it has the focus
+    /// (`OutlineState.handleKey`): ↑ and ↓ move, → opens or steps in, ←
+    /// closes or goes up, Home and End go to the ends.
+    ///
+    /// - `self`: the kit.
+    /// - `key`: the key.
+    /// - Returns: handled when the outline took it.
+    fn outlineKeyPress(self: *Self, key: ziggui.Key) ziggui.KeyPressResult {
+        var selection: usize = @intCast(std.math.clamp(self.outline_selection.get(), 0, @as(i64, outline_nodes.len - 1)));
+        const taken = self.outline.handleKey(&outline_nodes, &selection, key) catch |err| {
+            log.warn("cannot fold the outline: {s}", .{@errorName(err)});
+            return .handled;
+        };
+        if (!taken) return .ignored;
+        self.outline_selection.set(@intCast(selection));
+        return .handled;
     }
 
     /// A tap on an Outline row: selects it, and folds or unfolds a folder.
@@ -948,7 +1023,7 @@ test "the Reorder panel's list reorders on a drag and selects on a tap" {
     defer input.endDrag();
 
     window.begin(ziggui.MacosTheme.light);
-    var list = Kit.sampleList(&kit.reorder_order, &kit.reorder_selection, true, &kit.reorder);
+    var list = Kit.sampleList(&kit.reorder_order, &kit.reorder_selection, @intFromPtr(&kit.reorder_selection), &kit.reorder);
     window.end();
     var frame = try window.render(list, 300, 150);
     frame.deinit();
@@ -963,13 +1038,52 @@ test "the Reorder panel's list reorders on a drag and selects on a tap" {
 
     window.begin(ziggui.MacosTheme.light);
     _ = kit.reorderPanel(ziggui.MacosTheme.light);
-    list = Kit.sampleList(&kit.reorder_order, &kit.reorder_selection, true, &kit.reorder);
+    list = Kit.sampleList(&kit.reorder_order, &kit.reorder_selection, @intFromPtr(&kit.reorder_selection), &kit.reorder);
     window.end();
     try std.testing.expectEqualSlices(usize, &.{ 1, 2, 3, 0, 4 }, &kit.reorder_order);
     // The selection follows its item, not its place.
     try std.testing.expectEqual(@as(i64, 0), kit.reorder_selection.get());
     frame = try window.render(list, 300, 150);
     frame.deinit();
+}
+
+test "the Outline panel takes the keyboard on a press: ↑↓ move, → opens, ← closes or goes up" {
+    var kit = try Kit.init(std.testing.allocator);
+    defer kit.deinit();
+    const window = try ziggui.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const focus = ziggui.Focus.shared();
+    defer focus.clear();
+    window.begin(ziggui.MacosTheme.light);
+    const panel = kit.outlinePanel(ziggui.MacosTheme.light);
+    window.end();
+    var frame = try window.render(panel, 400, 600);
+    defer frame.deinit();
+    // Not before a press: nothing has the keys.
+    try std.testing.expect(!window.key(.{ .name = .down }));
+
+    // A press on the outline gives it the keys; then, from every folder closed, src/ selected:
+    const at = ziggui.FocusRegion.find(window.focuses.items, @intFromPtr(&kit.outline), 0).?;
+    const outline = window.focuses.items[at].rect;
+    _ = window.press(.{ .x = outline.midX(), .y = outline.midY() });
+    try std.testing.expect(focus.holdsView(&kit.outline));
+    kit.outline.collapseAll();
+    kit.outline_selection.set(5);
+    try std.testing.expect(!kit.outline.isExpanded("src/"));
+    try std.testing.expect(window.key(.{ .name = .right }));
+    try std.testing.expect(kit.outline.isExpanded("src/"));
+    try std.testing.expect(window.key(.{ .name = .right }));
+    try std.testing.expectEqual(@as(i64, 6), kit.outline_selection.get());
+    try std.testing.expect(window.key(.{ .name = .down }));
+    try std.testing.expectEqual(@as(i64, 8), kit.outline_selection.get());
+    try std.testing.expect(window.key(.{ .name = .left }));
+    try std.testing.expectEqual(@as(i64, 5), kit.outline_selection.get());
+    try std.testing.expect(window.key(.{ .name = .left }));
+    try std.testing.expect(!kit.outline.isExpanded("src/"));
+    try std.testing.expect(window.key(.{ .name = .up }));
+    try std.testing.expectEqual(@as(i64, 3), kit.outline_selection.get());
+    // A letter is not the outline's.
+    try std.testing.expect(!window.key(.{ .char = 'j' }));
 }
 
 test "the Outline panel starts collapsed but for src/, folds on a tap, and expands and collapses all" {
@@ -1115,4 +1229,49 @@ test "the Lists section's rename card selects a row on a click, renames it on a 
     kit.rename_items[1].commit();
     try std.testing.expectEqual(@as(?usize, 1), kit.renamed_last);
     try std.testing.expectEqualStrings("Ideas.txt", kit.rename_items[1].text());
+}
+
+test "every Lists list takes the arrow keys once pressed: the sample rows, the labeled rows, and Return renames" {
+    var kit = try Kit.init(std.testing.allocator);
+    defer kit.deinit();
+    const window = try ziggui.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const focus = ziggui.Focus.shared();
+    defer focus.clear();
+
+    // The sample rows: a press gives the list the keys, ↓ selects the next item in its order.
+    window.begin(ziggui.MacosTheme.light);
+    const rows = kit.rowsPanel(ziggui.MacosTheme.light);
+    window.end();
+    var rows_frame = try window.render(rows, 600, 500);
+    rows_frame.deinit();
+    const sample_at = ziggui.FocusRegion.find(window.focuses.items, @intFromPtr(&kit.row_selection), 0).?;
+    const sample = window.focuses.items[sample_at].rect;
+    _ = window.press(.{ .x = sample.midX(), .y = sample.minY() + 4 });
+    try std.testing.expect(focus.isFocusedView(@intFromPtr(&kit.row_selection), 0));
+    const before = kit.row_selection.get();
+    try std.testing.expect(window.key(.{ .name = .end }));
+    try std.testing.expect(kit.row_selection.get() != before);
+    // The labeled rows likewise.
+    const labeled_at = ziggui.FocusRegion.find(window.focuses.items, @intFromPtr(&kit.labeled_selected), 0).?;
+    const labeled = window.focuses.items[labeled_at].rect;
+    _ = window.press(.{ .x = labeled.midX(), .y = labeled.minY() + 4 });
+    try std.testing.expect(window.key(.{ .name = .down }));
+    try std.testing.expectEqual(@as(usize, 1), kit.labeled_selected);
+
+    // The rename list: ↓ moves, Return renames the selected row in place.
+    window.begin(ziggui.MacosTheme.light);
+    const renames = kit.editablePanel(ziggui.MacosTheme.light);
+    window.end();
+    var rename_frame = try window.render(renames, 600, 400);
+    rename_frame.deinit();
+    const rename_at = ziggui.FocusRegion.find(window.focuses.items, @intFromPtr(&kit.rename_selection), 0).?;
+    const rename = window.focuses.items[rename_at].rect;
+    _ = window.press(.{ .x = rename.maxX() - 4, .y = rename.minY() + 4 });
+    kit.rename_selection.set(0);
+    try std.testing.expect(window.key(.{ .name = .down }));
+    try std.testing.expectEqual(@as(i64, 1), kit.rename_selection.get());
+    try std.testing.expect(window.key(.{ .name = .enter }));
+    try std.testing.expect(kit.rename_items[1].editing);
+    try std.testing.expectEqual(@as(?*ziggui.TextFieldState, &kit.rename_items[1].field), focus.focused());
 }

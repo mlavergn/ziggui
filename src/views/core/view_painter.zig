@@ -27,7 +27,10 @@ pub const ViewPainter = struct {
         // Scrolled out of view: nothing of it can show (a long transcript paints
         // only the screenful it shows). A view that presents an overlay still
         // paints, so the overlay request is not lost.
-        if (context.visible) |visible| if (!outer.intersects(visible) and view.modifiers.overlay.len == 0) return;
+        if (context.visible) |visible| if (!outer.intersects(visible) and view.modifiers.overlay.len == 0 and !view.modifiers.scroll_target) return;
+        if (view.modifiers.scroll_target) if (context.scroll_target) |sink| {
+            sink.* = outer;
+        };
 
         // Resolve inherited environment for this subtree.
         var child_context = context.*;
@@ -108,6 +111,8 @@ pub const ViewPainter = struct {
         };
         if (view.modifiers.popover_passthrough) if (context.passthrough) |list| try list.append(context.arena, outer);
         if (view.modifiers.modal_passthrough) if (context.modal_passthrough) |list| try list.append(context.arena, outer);
+        // Keyboard focus: the view's region goes in before its content's, a parent before what it holds.
+        const focus_ring = try Self.registerFocus(context, &child_context, view, outer);
 
         // `.clipped()`: content (not the background or border) is cut to the
         // frame, anything wholly outside it skips painting, and its input regions
@@ -129,6 +134,7 @@ pub const ViewPainter = struct {
                 try child_context.surface(display_list).bevel(outer, false);
             } else try display_list.strokeRoundedRect(outer, view.modifiers.corner_radius, view.modifiers.border_width, border_color.multiplyAlpha(opacity));
         }
+        if (focus_ring) try child_context.drawFocusRing(display_list, outer, view.modifiers.corner_radius);
 
         // A presented overlay is not drawn inline — it is enqueued for the drain
         // pass in `ViewRenderer.render`, anchored to this view's frame. A view can
@@ -303,6 +309,70 @@ pub const ViewPainter = struct {
         }
     }
 
+    /// Registers a view's focus region, when it takes part in keyboard focus
+    /// (`FocusModifiers.registers`), and sets its subtree's focus
+    /// environment: the region around it, whether it is the focused view,
+    /// and its focus effect. Keeps a `.focused` binding level
+    /// (`Focus.keepBinding`).
+    ///
+    /// - `context`: the context the view inherits.
+    /// - `child_context`: its subtree's context, changed in place.
+    /// - `view`: the view.
+    /// - `outer`: its frame.
+    /// - Returns: whether it draws a focus ring; propagates allocation failure.
+    fn registerFocus(context: *const mod.Context, child_context: *mod.Context, view: mod.View, outer: renderer.Rect) std.mem.Allocator.Error!bool {
+        const focus = view.modifiers.focus orelse return false;
+        if (focus.effect_disabled) |off| child_context.focus_effect_disabled = off;
+        if (!focus.registers()) return false;
+        const list = context.focus_regions orelse return false;
+        const window = mod.BuildScope.shared().window;
+        const region: mod.FocusRegion = .{
+            .rect = outer,
+            .id = view.modifiers.id orelse Self.placeId(list.items, context.focus_parent, window),
+            .parent = context.focus_parent,
+            .window = window,
+            .focusable = focus.focusable,
+            .interactions = focus.interactions,
+            .disabled = child_context.disabled,
+            .hit_mark = context.hit_regions.items.len,
+            .binding = focus.binding,
+            .on_key_press = focus.on_key_press,
+            .control_key_press = focus.control_key_press,
+            .on_move_command = focus.on_move_command,
+            .on_exit_command = focus.on_exit_command,
+        };
+        try list.append(context.arena, region);
+        const shared = mod.Focus.shared();
+        shared.keepBinding(region);
+        child_context.focus_parent = region.id;
+        if (!focus.focusable) return false;
+        // Only the focused view is active: a focusable view inside it is not.
+        child_context.is_focused = shared.isFocusedView(region.id, window);
+        child_context.focus_by_keyboard = child_context.is_focused and shared.focusedView().?.by_keyboard;
+        return child_context.is_focused and !child_context.focus_effect_disabled and (focus.interactions.takesPress() or child_context.focus_by_keyboard);
+    }
+
+    /// A focus region's identity when its view names none (`.id`): its place
+    /// among the regions under the same parent, so it holds while the frame
+    /// keeps its shape.
+    ///
+    /// - `regions`: the regions registered so far this frame.
+    /// - `parent`: the region around it, by `id`, or null at the top.
+    /// - `window`: its window.
+    /// - Returns: the identity.
+    fn placeId(regions: []const mod.FocusRegion, parent: ?u64, window: u32) u64 {
+        var ordinal: u64 = 0;
+        for (regions) |region| {
+            if (region.window == window and std.meta.eql(region.parent, parent)) ordinal += 1;
+        }
+        var hasher = std.hash.Wyhash.init(0xf0c5);
+        const parent_id: u64 = parent orelse 0;
+        hasher.update(std.mem.asBytes(&parent_id));
+        hasher.update(std.mem.asBytes(&ordinal));
+        hasher.update(std.mem.asBytes(&window));
+        return hasher.final();
+    }
+
     /// Paints a filled shape.
     ///
     /// - `context`: the context.
@@ -433,6 +503,26 @@ pub const ViewPainter = struct {
         context.clipInput(marks, rect);
     }
 
+    /// Scrolls a view this frame drew partly or wholly out of the viewport
+    /// into sight, by as little as it takes, and asks for the frame that
+    /// shows it there.
+    ///
+    /// - `state`: the scroll view's state.
+    /// - `frame`: the view's frame as drawn.
+    /// - `viewport`: the scroll view's frame.
+    fn bringIntoSight(state: *mod.ScrollState, frame: renderer.Rect, viewport: renderer.Rect) void {
+        const above = viewport.y - frame.y;
+        const below = (frame.y + frame.height) - (viewport.y + viewport.height);
+        // A view taller than the viewport shows its top.
+        const step = if (above > 0) -above else if (below > 0) @min(below, -above) else return;
+        const moved = std.math.clamp(state.offset + step, 0, state.maxOffset());
+        if (moved == state.offset) return;
+        state.offset = moved;
+        const clock = mod.FrameClock.shared();
+        clock.requestFrameAt(clock.time() + 1);
+        clock.wake();
+    }
+
     /// Paints a `ScrollViewState`: a vertical viewport scrolled by the app-owned
     /// `state.offset`. Writes back the measured content/viewport heights, clamps
     /// the offset, draws the clipped content, and (when the sink is set) registers
@@ -470,9 +560,12 @@ pub const ViewPainter = struct {
         // Paint (not render): overlays are drained once, by the top-level render.
         var inner = context.*;
         inner.visible = if (context.visible) |visible| (visible.intersection(rect) orelse renderer.Rect{}) else rect;
+        var target: ?renderer.Rect = null;
+        inner.scroll_target = &target;
         const marks = context.markInput();
         try Self.paint(&inner, scroll.content.*, try renderer.LayoutEngine.shared().arrange(context.arena, node, content_rect), display_list);
         context.clipInput(marks, rect);
+        if (target) |frame| Self.bringIntoSight(state, frame, rect);
         if (context.scroll_regions) |regions| {
             try regions.append(context.arena, .{ .rect = rect, .state = state, .horizontal = scroll.horizontal, .vertical_target = scroll.vertical_target });
         }

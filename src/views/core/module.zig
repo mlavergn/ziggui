@@ -86,6 +86,12 @@ pub const HoverCallback = @import("hover_callback.zig").HoverCallback;
 pub const DragCallback = @import("drag_callback.zig").DragCallback;
 /// A callback that takes a row index (`init` wraps a method, `bind` fixes the index).
 pub const IndexCallback = @import("index_callback.zig").IndexCallback;
+/// What `View.onKeyPress` calls with a key the focus chain hears.
+pub const KeyPressCallback = @import("key_press_callback.zig").KeyPressCallback;
+/// What `View.onMoveCommand` calls with an arrow the focus chain hears.
+pub const MoveCommandCallback = @import("move_command_callback.zig").MoveCommandCallback;
+/// A view's keyboard-focus modifiers, behind `Modifiers.focus`.
+pub const FocusModifiers = @import("focus_modifiers.zig").FocusModifiers;
 
 // -----------------------------------------------------------------------------
 // Scroll bars
@@ -118,6 +124,8 @@ pub const AnnotationState = @import("annotation_state.zig").AnnotationState;
 pub const AnnotationSegment = @import("annotation_state.zig").AnnotationSegment;
 /// Which window's frame drew a view (`BuildScope.stamp`, `isLatest`).
 pub const FrameStamp = @import("frame_stamp.zig").FrameStamp;
+/// What a frame's views ask of their window's width (`BuildScope.requestWindowWidth`).
+pub const WindowWidthRequest = @import("window_width_request.zig").WindowWidthRequest;
 
 // -----------------------------------------------------------------------------
 // Building, lowering, painting, rendering
@@ -170,6 +178,8 @@ pub const ClipboardOperations = @import("text_context_menu.zig").ClipboardOperat
 
 /// A text field's buffer, caret and selection (from the views module).
 pub const TextFieldState = @import("../module.zig").TextFieldState;
+/// An app's fonts: the interface's family and size, the monospaced family and size (from the views module).
+pub const FontSettings = @import("../module.zig").FontSettings;
 /// The system clipboard the context menu falls back to (from the views module).
 pub const Clipboard = @import("../module.zig").Clipboard;
 /// A fake clipboard backend for the context menu's tests (from the views module).
@@ -240,6 +250,16 @@ pub const FrameSpecification = @import("../module.zig").FrameSpecification;
 pub const HitRegion = @import("../module.zig").HitRegion;
 /// An `onHover` region registered while painting (from the views module).
 pub const HoverRegion = @import("../module.zig").HoverRegion;
+/// A view that takes part in keyboard focus, as one frame drew it (from the views module).
+pub const FocusRegion = @import("../module.zig").FocusRegion;
+/// How a focusable view takes the keyboard focus (from the views module).
+pub const FocusInteractions = @import("../module.zig").FocusInteractions;
+/// Which arrow a move command is (from the views module).
+pub const MoveCommandDirection = @import("../module.zig").MoveCommandDirection;
+/// What a key press handler did with the key (from the views module).
+pub const KeyPressResult = @import("../module.zig").KeyPressResult;
+/// One key press as an app's screens read it (from the views module).
+pub const Key = @import("../module.zig").Key;
 /// A translucent, blurred background (from the views module).
 pub const Material = @import("../module.zig").Material;
 /// How a presented overlay is drawn (from the views module).
@@ -250,12 +270,18 @@ pub const PickerStyle = @import("../module.zig").PickerStyle;
 pub const PointerInput = @import("../module.zig").PointerInput;
 /// What the pointer looks like over a view (`.pointerStyle()`) (from the views module).
 pub const PointerStyle = @import("../module.zig").PointerStyle;
+/// A drawer column's min, ideal and max widths (from the views module).
+pub const ColumnWidth = @import("../module.zig").ColumnWidth;
+/// A drawer beside its content, as `.inspector` lays it out (from the views module).
+pub const DrawerLayout = @import("../module.zig").DrawerLayout;
 /// How a `SceneView` draws its scene and takes gestures (from the views module).
 pub const SceneViewOptions = @import("../module.zig").SceneViewOptions;
 /// Whether scroll views draw their scrollbars (`.scrollIndicators()`) (from the views module).
 pub const ScrollIndicatorVisibility = @import("../module.zig").ScrollIndicatorVisibility;
 /// Where stateless scroll views keep their positions between frames (from the views module).
 pub const ScrollMemory = @import("../module.zig").ScrollMemory;
+/// The row a list's keys moved to, waiting to be scrolled into sight (from the views module).
+pub const ScrollTarget = @import("../module.zig").ScrollTarget;
 /// A scroll view's frame and state, collected while painting (from the views module).
 pub const ScrollRegion = @import("../module.zig").ScrollRegion;
 /// A scroll view's app-owned offset and extents (from the views module).
@@ -305,6 +331,9 @@ test {
     _ = @import("modifiers.zig");
     _ = @import("picker_menu.zig");
     _ = @import("callback.zig");
+    _ = @import("key_press_callback.zig");
+    _ = @import("move_command_callback.zig");
+    _ = @import("focus_modifiers.zig");
     _ = @import("hover_callback.zig");
     _ = @import("drag_callback.zig");
     _ = @import("scrollbar.zig");
@@ -316,6 +345,7 @@ test {
     _ = @import("canvas_markers.zig");
     _ = @import("annotation_state.zig");
     _ = @import("frame_stamp.zig");
+    _ = @import("window_width_request.zig");
     _ = @import("build_scope.zig");
     _ = @import("build_tokens.zig");
     _ = @import("wrap_cache.zig");

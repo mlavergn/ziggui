@@ -161,6 +161,11 @@ pub const ViewRenderer = @import("../module.zig").ViewRenderer;
 /// Text that wraps to the width it is given (from the views module).
 pub const WrappedText = @import("../module.zig").WrappedText;
 
+/// What `View.onKeyPress` calls (from the views module).
+pub const KeyPressCallback = @import("../module.zig").KeyPressCallback;
+/// What a key press handler did with the key (from the views module).
+pub const KeyPressResult = @import("../module.zig").KeyPressResult;
+
 // -----------------------------------------------------------------------------
 // Unit Tests
 

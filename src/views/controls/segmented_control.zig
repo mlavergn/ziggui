@@ -93,7 +93,7 @@ pub fn SegmentedControl(selection: mod.Binding(i64), options: []const []const u8
             .paddingInsets(.{ .leading = segment_padding, .trailing = segment_padding });
         segment.* = Segments.chrome(content, selection, index, chosen, tokens);
     }
-    return Segments.track(segments, tokens);
+    return mod.ControlKeys.picker(Segments.track(segments, tokens), selection, options.len);
 }
 
 /// A segmented control of icons over a selected index: `SegmentedControl`'s
@@ -122,7 +122,7 @@ pub fn IconSegmentedControl(selection: mod.Binding(i64), segments: []const mod.I
             .accessibilityAddTraits(.{ .is_button = true, .is_selected = chosen })
             .help(segment.title);
     }
-    return Segments.track(views, tokens);
+    return mod.ControlKeys.picker(Segments.track(views, tokens), selection, segments.len);
 }
 
 // -----------------------------------------------------------------------------

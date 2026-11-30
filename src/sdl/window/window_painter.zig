@@ -51,6 +51,8 @@ pub fn WindowPainter(comptime AppState: type) type {
         press: ?*?renderer.Point = null,
         /// Where this frame's `onHover` regions go (the main window only).
         hover_regions: ?*std.ArrayList(views.HoverRegion) = null,
+        /// Where this frame's focus regions go (not the popover window).
+        focus_regions: ?*std.ArrayList(views.FocusRegion) = null,
         /// Resize the window to the view tree's content height each frame
         /// (the popover window: no scrollbars, like Swift's auto-sizing popover window).
         auto_height: bool = false,
@@ -87,10 +89,21 @@ pub fn WindowPainter(comptime AppState: type) type {
         resize_hits: *std.ArrayList(views.HitRegion),
         /// Receives the scroll regions of frames drawn during a live resize.
         resize_scrolls: *std.ArrayList(views.ScrollRegion),
+        /// Receives the focus regions of frames drawn during a live resize,
+        /// in their arena: the keys keep pairing the last loop frame's focus
+        /// regions with its own hit regions.
+        resize_focus_regions: std.ArrayList(views.FocusRegion) = .empty,
         /// A window `App.openWindow` opened: its number (`views.WindowId`),
         /// which its frames are built under (`BuildScope.beginWindow`); 0 for
         /// the main window and the popover window.
         window_number: u32 = 0,
+        /// The window's own minimum width, in points (`AppConfig.min_width`,
+        /// `WindowSpecification.min_width`), which a drawer's request only raises.
+        minimum_width: u32 = 0,
+        /// The window's own minimum height, in points.
+        minimum_height: u32 = 0,
+        /// The minimum width last given SDL, so an unchanged one is not set again.
+        applied_minimum_width: c_int = 0,
 
         /// Build, rasterize and present one frame into `frame_arena`, recording
         /// hit/scroll regions into the given lists. Returns false (no present) if
@@ -204,6 +217,12 @@ pub fn WindowPainter(comptime AppState: type) type {
                 list.* = .empty; // arena-backed, like `hits`
                 context.hover_regions = list;
             }
+            if (self.focus_regions) |loop_list| {
+                // A live-resize frame keeps its own, as it keeps its own hits.
+                const list = if (frame_arena == self.resize_arena) &self.resize_focus_regions else loop_list;
+                list.* = .empty; // arena-backed, like `hits`
+                context.focus_regions = list;
+            }
             // Arena-backed like `hits`; a `VideoPlayer` erases its frame and
             // registers it here only when the OS can show a picture behind it.
             var video_regions: std.ArrayList(views.VideoRegion) = .empty;
@@ -272,6 +291,10 @@ pub fn WindowPainter(comptime AppState: type) type {
                 // fillRoundedRect would just re-rasterize every pixel through the SDF path.
             }
             views.ViewRenderer.renderScaled(&context, root, .{ .x = 0, .y = 0, .width = point_width, .height = point_height }, scale, &display_list) catch |err| log.debug("view tree not drawn [{t}]", .{err});
+            // What a drawer laid out just now asks of the window, applied once
+            // the frame is presented: resizing fires the resize watch, which
+            // draws this window again at once.
+            const width_request = views.BuildScope.shared().windowWidthRequest();
             // The pictures move with the frame that erased their holes.
             if (self.presents_video) mod.VideoBackend.present(self.window, video_regions.items);
             // Frames the renderer draws under those holes (Windows), where the
@@ -360,6 +383,8 @@ pub fn WindowPainter(comptime AppState: type) type {
                 const elapsed_ns = (end_counter -% start_counter) *% 1_000_000_000 / self.perf_frequency;
                 self.statistics.record(elapsed_ns, sdl_c.SDL_GetTicks());
             }
+            // Layout points to SDL's window units (the same on macOS; pixels elsewhere).
+            if (self.popover_body == null) self.applyWidthRequest(width_request, base_scale / pixel_density, logical_width, logical_height);
             return true;
         }
 
@@ -390,6 +415,45 @@ pub fn WindowPainter(comptime AppState: type) type {
                 else => {},
             }
             return true;
+        }
+
+        /// Gives the window what the frame's views asked of its width
+        /// (`BuildScope.requestWindowWidth`, as a drawer asks): its minimum
+        /// width becomes the larger of its own and theirs, no wider than the
+        /// display; and a window narrower than they want widens, as far as
+        /// the display's edge allows. Neither while maximized or full screen.
+        /// The next frame lays out at the new size.
+        ///
+        /// Called after the frame is presented: a resize draws the window
+        /// again at once, from the resize watch.
+        ///
+        /// - `self`: the window's frame.
+        /// - `request`: what the frame's views asked (`BuildScope.windowWidthRequest`), in points.
+        /// - `units_per_point`: SDL window units to a layout point.
+        /// - `logical_width`: the window's width now, in window units.
+        /// - `logical_height`: its height now, in window units.
+        fn applyWidthRequest(self: *Self, request: views.WindowWidthRequest, units_per_point: f32, logical_width: c_int, logical_height: c_int) void {
+            if ((sdl_c.SDL_GetWindowFlags(self.window) & (sdl_c.SDL_WINDOW_MAXIMIZED | sdl_c.SDL_WINDOW_FULLSCREEN)) != 0) return;
+            var bounds: sdl_c.SDL_Rect = undefined;
+            const has_bounds = sdl_c.SDL_GetDisplayUsableBounds(sdl_c.SDL_GetDisplayForWindow(self.window), &bounds);
+            // Held to a sane range before converting: a request is a float from layout.
+            var minimum: c_int = @intFromFloat(@ceil(std.math.clamp(request.minimum * units_per_point, 0, 100_000)));
+            minimum = @max(minimum, @as(c_int, @intCast(@min(self.minimum_width, 100_000))));
+            if (has_bounds) minimum = @min(minimum, bounds.w);
+            if (minimum != self.applied_minimum_width) {
+                self.applied_minimum_width = minimum;
+                if (!sdl_c.SDL_SetWindowMinimumSize(self.window, minimum, @intCast(@min(self.minimum_height, 100_000))))
+                    log.warn("window minimum not set: {s}", .{sdl_c.SDL_GetError()});
+            }
+            var wanted: c_int = @intFromFloat(@ceil(std.math.clamp(request.wanted * units_per_point, 0, 100_000)));
+            if (has_bounds) {
+                var window_x: c_int = 0;
+                var window_y: c_int = 0;
+                // Only as far as the display's edge: a window there keeps its size.
+                if (sdl_c.SDL_GetWindowPosition(self.window, &window_x, &window_y)) wanted = @min(wanted, bounds.x + bounds.w - window_x);
+            }
+            if (wanted <= logical_width) return;
+            if (!sdl_c.SDL_SetWindowSize(self.window, wanted, logical_height)) log.warn("window not widened: {s}", .{sdl_c.SDL_GetError()});
         }
 
         /// Whether a window event's window is this painter's to redraw from

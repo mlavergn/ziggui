@@ -8,9 +8,36 @@ const log = std.log.scoped(.ziggui_window_chrome);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 
+/// What a window's top bar holds besides its title (`WindowChrome.topBarWith`,
+/// `titleBarWith`): views at either side, and the toggles of the window's
+/// drawers, which the bar places itself, the sidebar's first at the left
+/// and the inspector's last at the right.
+pub const TopBarOptions = struct {
+    const Self = @This();
+
+    /// A view at the left, after the sidebar's toggle (a segmented control, say).
+    leading: ?mod.View = null,
+    /// How wide `leading` draws (`IconSegment.controlWidth`).
+    leading_width: f32 = 0,
+    /// A view at the right, before the inspector's toggle.
+    trailing: ?mod.View = null,
+    /// How wide `trailing` draws.
+    trailing_width: f32 = 0,
+    /// The sidebar's binding: a `DrawerToggle(.leading, …)` leads the bar
+    /// (`NavigationSplitViewVisibility.shown`, a `DrawerState`'s `binding`);
+    /// null for none.
+    sidebar: ?mod.Binding(bool) = null,
+    /// The inspector's binding: a `DrawerToggle(.trailing, …)` ends the bar; null for none.
+    inspector: ?mod.Binding(bool) = null,
+};
+
 /// A window's frame: its measures and the views that make it.
 pub const WindowChrome = struct {
     const Self = @This();
+
+    /// A drawer toggle's side in the drawn title bar, which is
+    /// `title_bar_height` tall: smaller than a toolbar's, clear of its edges.
+    pub const title_bar_toggle_side: f32 = 24;
 
     /// The top band's height: on macOS the window's drag area.
     pub const top_bar_height: f32 = 40;
@@ -62,6 +89,33 @@ pub const WindowChrome = struct {
         }).frameHeight(top_bar_height).frameMaxWidth();
     }
 
+    /// The top band with views and drawer toggles at its sides
+    /// (`TopBarOptions`): at the left, after the inset (the traffic lights'
+    /// and `lights_gap` on macOS, 12pt elsewhere), the sidebar's toggle then
+    /// `leading`; at the right, 12pt in, `trailing` then the inspector's
+    /// toggle; all vertically centered. The title stays centered in the
+    /// window, inset alike on both sides past the wider side's views, so it
+    /// truncates before it reaches them. Pass bare views, never ones padded
+    /// on their own (see `topBarLeading`).
+    ///
+    /// - `options`: the views and drawers at the sides.
+    /// - `title`: the title, styled as the app wants (cleaned for drawing by the app).
+    /// - `mac`: inset for the traffic lights.
+    /// - Returns: the band, `top_bar_height` tall.
+    pub fn topBarWith(options: TopBarOptions, title: mod.View, mac: bool) mod.View {
+        const start: f32 = if (mac) traffic_lights_width + lights_gap else 12;
+        const end: f32 = 12;
+        const leading = Self.side(.leading, options.sidebar, options.leading, options.leading_width, mod.ControlMetrics.drawer_toggle_side);
+        const trailing = Self.side(.trailing, options.inspector, options.trailing, options.trailing_width, mod.ControlMetrics.drawer_toggle_side);
+        const leading_reach = if (leading.present) start + leading.width + leading_gap else if (mac) traffic_lights_width else 12;
+        const trailing_reach = if (trailing.present) end + trailing.width + leading_gap else 12;
+        const title_inset = @max(leading_reach, trailing_reach);
+        return mod.ZStack(.{
+            title.frameMaxWidth().paddingInsets(.{ .leading = title_inset, .trailing = title_inset }).frameHeight(top_bar_height).frameMaxWidth(),
+            mod.HStack(.{ leading.view, mod.Spacer(), trailing.view }).spacing(0).paddingInsets(.{ .leading = start, .trailing = end }).frameHeight(top_bar_height).frameMaxWidth(),
+        }).frameHeight(top_bar_height).frameMaxWidth();
+    }
+
     /// The title bar an app draws off macOS: its icon and menus, the title centered, the window buttons.
     ///
     /// - `icon`: the app's icon pixels, drawn at `icon_side`.
@@ -80,18 +134,27 @@ pub const WindowChrome = struct {
         );
     }
 
-    /// `titleBar` with a view just before the window buttons: the icon and
-    /// menus, the title centered between them and `trailing`, then
-    /// `trailing` and the buttons.
+    /// `titleBar` with views and drawer toggles at its sides
+    /// (`TopBarOptions`): the icon and menus, then the sidebar's toggle and
+    /// `leading`; the title centered; then `trailing`, the inspector's
+    /// toggle and the window buttons.
     ///
     /// - `icon`: the app's icon pixels, drawn at `icon_side`.
     /// - `menus`: the menu bar.
     /// - `title`: the centered text; cleaned for drawing.
-    /// - `trailing`: the view before the buttons (a segmented control, say).
+    /// - `options`: the views and drawers at the sides.
     /// - `buttons`: the window buttons.
     /// - Returns: the bar.
-    pub fn titleBarWith(icon: renderer.Image, menus: mod.View, title: []const u8, trailing: mod.View, buttons: mod.View) mod.View {
-        return Self.titleBar(icon, menus, title, mod.HStack(.{ trailing, buttons }).spacing(8));
+    pub fn titleBarWith(icon: renderer.Image, menus: mod.View, title: []const u8, options: TopBarOptions, buttons: mod.View) mod.View {
+        const leading = Self.side(.leading, options.sidebar, options.leading, options.leading_width, title_bar_toggle_side);
+        const trailing = Self.side(.trailing, options.inspector, options.trailing, options.trailing_width, title_bar_toggle_side);
+        const scope = mod.BuildScope.shared();
+        const mark = mod.Image(icon).scaledToFit().frame(icon_side, icon_side);
+        return mod.TitleBar(
+            (if (leading.present) mod.HStack(.{ mark, menus, leading.view }) else mod.HStack(.{ mark, menus })).spacing(4).paddingInsets(.{ .leading = 10 }),
+            mod.DisplayText.clean(scope.allocator(), title),
+            if (trailing.present) mod.HStack(.{ trailing.view, buttons }).spacing(8) else buttons,
+        );
     }
 
     /// How a drawn menu bar spells an entry's key: `⌘X` as `ctrl+X`, a bare shortcut letter as `ctrl+<key>`.
@@ -110,6 +173,30 @@ pub const WindowChrome = struct {
         const key = try std.ascii.allocUpperString(allocator, shortcut);
         return allocator.print("ctrl+{s}", .{key});
     }
+
+    /// One side of a top bar: a drawer's toggle at its outer end and an
+    /// app's view, and how wide they draw together.
+    ///
+    /// - `edge`: the side.
+    /// - `drawer`: the drawer's binding, or null for no toggle.
+    /// - `view`: the app's view, or null.
+    /// - `view_width`: how wide `view` draws.
+    /// - `toggle_side`: the toggle's side, in points.
+    /// - Returns: the side's view, its width, and whether it holds anything.
+    fn side(edge: mod.HorizontalEdge, drawer: ?mod.Binding(bool), view: ?mod.View, view_width: f32, toggle_side: f32) struct { view: mod.View, width: f32, present: bool } {
+        var toggle: ?mod.View = if (drawer) |shown| mod.DrawerToggle(edge, shown) else null;
+        if (toggle) |*button| button.kind.iconButton.round_side = toggle_side;
+        const toggle_width: f32 = if (drawer != null) toggle_side else 0;
+        const gap: f32 = if (toggle != null and view != null) leading_gap else 0;
+        const width = toggle_width + gap + (if (view != null) view_width else 0);
+        const first = if (edge == .leading) toggle else view;
+        const second = if (edge == .leading) view else toggle;
+        return .{
+            .view = mod.HStack(.{ first orelse mod.Empty(), second orelse mod.Empty() }).spacing(gap),
+            .width = width,
+            .present = toggle != null or view != null,
+        };
+    }
 };
 
 // -----------------------------------------------------------------------------
@@ -118,6 +205,7 @@ pub const WindowChrome = struct {
 test {
     std.testing.refAllDecls(@This());
     std.testing.refAllDecls(WindowChrome);
+    std.testing.refAllDecls(TopBarOptions);
     // Nothing here does I/O to trace.
     _ = log;
 }
@@ -184,7 +272,7 @@ test "the drawn title bar puts a view before the window buttons" {
         icon,
         mod.Empty(),
         "",
-        mod.Rectangle(renderer.Color.black).frame(30, 20),
+        .{ .trailing = mod.Rectangle(renderer.Color.black).frame(30, 20), .trailing_width = 30 },
         mod.Rectangle(renderer.Color.white).frame(60, 20),
     );
     window.end();
@@ -215,4 +303,24 @@ test "an icon segmented control in the top band keeps its clicks; the band's emp
     try std.testing.expectEqual(mod.WindowHit.draggable, area.at(.{ .x = 600, .y = 20 }));
     try std.testing.expect(window.tap(second));
     try std.testing.expectEqual(@as(i64, 1), selection.get());
+}
+
+test "the top band places the drawers' toggles at its ends and keeps the title centered" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var sidebar = renderer.State(bool).init(std.testing.allocator, true);
+    defer sidebar.deinit();
+    var inspector = renderer.State(bool).init(std.testing.allocator, false);
+    defer inspector.deinit();
+    window.begin(renderer.MacosTheme.light);
+    const band = WindowChrome.topBarWith(.{ .sidebar = sidebar.binding(), .inspector = inspector.binding() }, mod.HStack(.{mod.Rectangle(renderer.Color.black).frame(40, 10)}), true);
+    window.end();
+    var frame = try window.render(band, 600, WindowChrome.top_bar_height);
+    defer frame.deinit();
+    try std.testing.expect(frame.at(300, 20).r < 0.5);
+    // The sidebar's toggle just past the traffic lights; the inspector's 12pt from the right.
+    try std.testing.expect(window.tap(.{ .x = WindowChrome.traffic_lights_width + WindowChrome.lights_gap + 10, .y = 20 }));
+    try std.testing.expect(!sidebar.get());
+    try std.testing.expect(window.tap(.{ .x = 600 - 12 - 10, .y = 20 }));
+    try std.testing.expect(inspector.get());
 }

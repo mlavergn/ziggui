@@ -11,8 +11,9 @@ const renderer = @import("renderer");
 
 /// A label that edits in place (`EditableTextState` has the rules): its text,
 /// or, while editing, a plain field (`.textFieldStyle(.plain)`) in its place with all its text
-/// selected, on the raised ground with a focus ring, so it reads on a
-/// selected row's accent. A click on it calls `on_tap` (a list row's select,
+/// selected, on the window's own opaque ground (white, or black in a dark
+/// appearance) in the label color with a focus ring, as Finder edits a
+/// name, so it reads on a selected row's accent. A click on it calls `on_tap` (a list row's select,
 /// so a click on the name selects the row as a click beside it does); a
 /// further click once it is selected starts the edit
 /// `EditableTextState.edit_delay_ms` later. Enter or a press elsewhere
@@ -27,11 +28,13 @@ const renderer = @import("renderer");
 pub fn EditableText(state: *mod.EditableTextState, selected: bool, on_tap: ?mod.Callback, on_commit: mod.Callback) mod.View {
     state.update(selected, on_tap, on_commit, mod.FrameClock.shared().time()) catch @panic("oom");
     if (state.editing) {
-        const tokens = mod.BuildScope.shared().tokens();
+        const scope = mod.BuildScope.shared();
+        const tokens = scope.tokens();
+        // Opaque, never the translucent control ground: the row's accent must not show through.
         return mod.TextField("", &state.field)
             .textFieldStyle(.plain)
             .foregroundStyle(tokens.label)
-            .background(tokens.raised)
+            .background(scope.theme().colors.window_background.withAlpha(1))
             .cornerRadius(mod.ControlMetrics.inline_field_radius)
             .border(tokens.focus_ring, mod.ControlMetrics.inline_field_ring)
             .onSubmit(mod.Callback.init(mod.EditableTextState, state, mod.EditableTextState.commit));

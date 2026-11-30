@@ -14,7 +14,7 @@ const renderer = @import("renderer");
 /// - `on_tap`: what a tap calls.
 /// - Returns: the view.
 pub fn Button(label: []const u8, on_tap: mod.Callback) mod.View {
-    return .{ .kind = .{ .button = .{ .label = label, .action = on_tap } } };
+    return mod.ControlKeys.button(.{ .kind = .{ .button = .{ .label = label, .action = on_tap } } }, on_tap);
 }
 
 /// A push button with a role (default, cancel, destructive).
@@ -24,7 +24,7 @@ pub fn Button(label: []const u8, on_tap: mod.Callback) mod.View {
 /// - `on_tap`: what a tap calls.
 /// - Returns: the view.
 pub fn ButtonRoled(label: []const u8, role: mod.ButtonRole, on_tap: mod.Callback) mod.View {
-    return .{ .kind = .{ .button = .{ .label = label, .action = on_tap, .role = role } } };
+    return mod.ControlKeys.button(.{ .kind = .{ .button = .{ .label = label, .action = on_tap, .role = role } } }, on_tap);
 }
 
 /// A button with a leading glyph before the label — the macOS toolbar-pill
@@ -36,7 +36,7 @@ pub fn ButtonRoled(label: []const u8, role: mod.ButtonRole, on_tap: mod.Callback
 /// - `on_tap`: what a tap calls.
 /// - Returns: the view.
 pub fn ButtonIcon(label: []const u8, icon: renderer.Icon, on_tap: mod.Callback) mod.View {
-    return .{ .kind = .{ .button = .{ .label = label, .action = on_tap, .icon = icon } } };
+    return mod.ControlKeys.button(.{ .kind = .{ .button = .{ .label = label, .action = on_tap, .icon = icon } } }, on_tap);
 }
 
 /// A push button with a leading glyph and a role.
@@ -47,7 +47,7 @@ pub fn ButtonIcon(label: []const u8, icon: renderer.Icon, on_tap: mod.Callback) 
 /// - `on_tap`: what a tap calls.
 /// - Returns: the view.
 pub fn ButtonIconRoled(label: []const u8, icon: renderer.Icon, role: mod.ButtonRole, on_tap: mod.Callback) mod.View {
-    return .{ .kind = .{ .button = .{ .label = label, .action = on_tap, .role = role, .icon = icon } } };
+    return mod.ControlKeys.button(.{ .kind = .{ .button = .{ .label = label, .action = on_tap, .role = role, .icon = icon } } }, on_tap);
 }
 
 /// A push button with its keyboard shortcut drawn as a key cap after the
@@ -61,7 +61,7 @@ pub fn ButtonIconRoled(label: []const u8, icon: renderer.Icon, role: mod.ButtonR
 /// - `action`: what a tap calls.
 /// - Returns: the view.
 pub fn ButtonKeyed(label: []const u8, shortcut: []const u8, role: mod.ButtonRole, action: mod.Callback) mod.View {
-    return .{ .kind = .{ .button = .{ .label = label, .action = action, .role = role, .shortcut = shortcut } } };
+    return mod.ControlKeys.button(.{ .kind = .{ .button = .{ .label = label, .action = action, .role = role, .shortcut = shortcut } } }, action);
 }
 
 // -----------------------------------------------------------------------------

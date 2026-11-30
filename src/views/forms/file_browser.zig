@@ -9,6 +9,30 @@ const log = std.log.scoped(.ziggui_file_browser);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 
+/// The keys a focused `FileBrowser`'s list takes, in the build arena:
+/// `FileBrowserState.keyDown`'s.
+const FileBrowserKeys = struct {
+    const Self = @This();
+
+    /// The browser.
+    state: *mod.FileBrowserState,
+
+    /// Gives a key to the browser. `Key` names ⌘ (Ctrl elsewhere) as
+    /// `command` on every system, so it is handed on as macOS spells it.
+    ///
+    /// - `self`: the keys.
+    /// - `key`: the key.
+    /// - Returns: handled when the browser used it.
+    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
+        const event = key.toSdl(true);
+        const used = self.state.keyDown(event.keycode, event.mods, true) catch |err| {
+            log.warn("file browser key not handled: {s}", .{@errorName(err)});
+            return .ignored;
+        };
+        return if (used) .handled else .ignored;
+    }
+};
+
 /// What the browser's rows are built from: only the rows in view are built
 /// (`VirtualList`), so a folder of thousands costs what a screenful does.
 const FileRows = struct {
@@ -203,10 +227,13 @@ const FilePathBar = struct {
 /// cannot be read is said under the path bar. One picker
 /// for both kinds, which the native dialogs on Windows and Linux cannot offer.
 ///
+/// Its list takes the keyboard focus on a press or Tab (its identity the
+/// state's address, `Focus.holdsView`), drawing its selection in the accent
+/// only then, and its keys reach `FileBrowserState.keyDown`.
+///
 /// - `state`: the folder and selection; app-owned, at a stable address.
-/// - `focused`: whether the list has the keyboard focus (the selection's fill).
 /// - Returns: the browser, filling what it is given.
-pub fn FileBrowser(state: *mod.FileBrowserState, focused: bool) mod.View {
+pub fn FileBrowser(state: *mod.FileBrowserState) mod.View {
     // A listing that landed since the last frame shows in this one; a path
     // field that lost the keyboard (Esc, a press elsewhere) is a label again.
     _ = state.poll();
@@ -234,9 +261,18 @@ pub fn FileBrowser(state: *mod.FileBrowserState, focused: bool) mod.View {
     else
         mod.Empty();
 
+    const focused = mod.Focus.shared().holdsView(state);
     const rows = FileRows{ .state = state, .shown = shown.items, .parent = state.hasParent(), .focused = focused, .tokens = tokens };
+    const keys = allocator.create(FileBrowserKeys) catch @panic("oom");
+    keys.* = .{ .state = state };
     // Never empty: ".." or the line saying the folder is empty is always a row.
-    const list = mod.VirtualList(FileRows, &rows, rows.count(), mod.FileBrowserState.row_height, &state.scroll, FileRows.row).scrollIndicators(.visible).padding(4);
+    const list = mod.VirtualList(FileRows, &rows, rows.count(), mod.FileBrowserState.row_height, &state.scroll, FileRows.row, .{})
+        .scrollIndicators(.visible)
+        .padding(4)
+        .focusable(true)
+        .focusEffectDisabled(true)
+        .id(@intFromPtr(state))
+        .onKeyPress(mod.KeyPressCallback.init(FileBrowserKeys, keys, FileBrowserKeys.press));
     return mod.FieldChrome(mod.StackBuilder.make(.vertical, 0, .leading, .{
         bar,
         failure,
@@ -271,7 +307,7 @@ test "a file browser draws a row per shown entry under a \"..\" row that goes up
     const window = try mod.TestWindow.create(allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
-    const browser = FileBrowser(&state, true);
+    const browser = FileBrowser(&state);
     window.end();
     var frame = try window.render(browser, 400, 300);
     defer frame.deinit();
@@ -286,6 +322,12 @@ test "a file browser draws a row per shown entry under a \"..\" row that goes up
     try std.testing.expect(window.tap(.{ .x = 200, .y = folder_y }));
     try std.testing.expectEqualStrings("inner", state.selected().?.name);
     try std.testing.expectEqual(@as(?usize, 1), state.selectedRow());
+    // A press gives its list the keyboard: ↑ selects "..".
+    defer mod.Focus.shared().clear();
+    _ = window.press(.{ .x = 200, .y = folder_y });
+    try std.testing.expect(mod.Focus.shared().holdsView(&state));
+    try std.testing.expect(window.key(.{ .name = .up }));
+    try std.testing.expect(state.parent_selected);
 
     // A double click on ".." opens the enclosing folder, selecting the one left.
     const input = mod.PointerInput.shared();

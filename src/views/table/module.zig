@@ -82,6 +82,13 @@ pub const Visibility = @import("../module.zig").Visibility;
 /// Children layered front to back (from the views module).
 pub const ZStack = @import("../module.zig").ZStack;
 
+/// The keyboard focus (from the views module).
+pub const Focus = @import("../module.zig").Focus;
+/// What `View.onKeyPress` calls (from the views module).
+pub const KeyPressCallback = @import("../module.zig").KeyPressCallback;
+/// What a key press handler did with the key (from the views module).
+pub const KeyPressResult = @import("../module.zig").KeyPressResult;
+
 // -----------------------------------------------------------------------------
 // Unit Tests
 

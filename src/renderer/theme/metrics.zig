@@ -33,6 +33,14 @@ pub const Metrics = struct {
     /// (macOS 26's glass capsule, `Painter.glass_surface`); else it is drawn
     /// as any button (macOS 27's rounded rectangle).
     pill_icon_buttons: bool = true,
+    /// A round icon button (a toolbar's, `DrawerToggle`) is flat, as
+    /// Material's `IconButton`: the glyph alone, a circle under the pointer;
+    /// else it is the family's button.
+    flat_icon_buttons: bool = false,
+    /// A round icon button is the family's button drawn as a circle (its
+    /// corner radius half its side), as macOS 27's toolbar draws its
+    /// buttons; else it keeps the family's corner radius.
+    round_icon_buttons: bool = false,
     /// The chiseled look (Windows 2000): a view's own `.cornerRadius(r)` squares
     /// off and its `.border(...)` becomes a sunken bevel, so an app's cards,
     /// wells and pills match the painter's controls.

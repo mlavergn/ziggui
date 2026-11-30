@@ -37,6 +37,7 @@ pub const MuiTheme = struct {
         .window_corner_radius = 0,
         .control_height = 36,
         .hairline = 1,
+        .flat_icon_buttons = true,
     };
 
     /// The Material chrome painter.

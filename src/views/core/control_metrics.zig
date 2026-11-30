@@ -112,6 +112,9 @@ pub const ControlMetrics = struct {
     pub const icon_button_padding_x: f32 = 9;
     /// The vertical padding around an `IconButton`'s glyph.
     pub const icon_button_padding_y: f32 = 4;
+    /// A `DrawerToggle`'s side: a square, so a theme that rounds its buttons
+    /// fully (Liquid Glass) draws a circle.
+    pub const drawer_toggle_side: f32 = 30;
     /// Leading-glyph size inside an icon-label button.
     pub const button_icon_size: f32 = 14;
     /// The gap between an icon-label button's glyph and its label.

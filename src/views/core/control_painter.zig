@@ -58,7 +58,7 @@ pub const ControlPainter = struct {
         } else if (borderless) {
             // Borderless: the title alone, in the accent (or its `.foregroundStyle()`), as macOS draws it.
             const tint = context.tint orelse context.theme.colors.accent;
-            label_color = if (context.disabled) context.theme.colors.tertiary_label else if (pressed) tint.multiplyAlpha(0.7) else tint;
+            label_color = if (context.disabled) (context.theme.colors.disabled_label orelse context.theme.colors.tertiary_label) else if (pressed) tint.multiplyAlpha(0.7) else tint;
         } else if (button.icon != null and button.role == .normal and context.theme.metrics.pill_icon_buttons and context.theme.painter.glass_surface != null) {
             // Icon-label buttons are the macOS *toolbar pill* style: a freestanding
             // glass capsule rather than the gently-rounded in-content button.
@@ -68,7 +68,7 @@ pub const ControlPainter = struct {
             } else if (hovered and !context.disabled) {
                 try surface.fill(rect, rect.height / 2, context.theme.colors.hover);
             }
-            label_color = if (context.disabled) context.theme.colors.tertiary_label else context.theme.colors.label;
+            label_color = if (context.disabled) (context.theme.colors.disabled_label orelse context.theme.colors.tertiary_label) else context.theme.colors.label;
         } else {
             label_color = try context.theme.painter.button(surface, rect, button.role, .{
                 .disabled = context.disabled,
@@ -338,10 +338,17 @@ pub const ControlPainter = struct {
         // Borderless (`.buttonStyle(.borderless)`): the glyph alone, in the
         // secondary label color (or its `.foregroundStyle()`), brighter under
         // the pointer and dimmer pressed.
+        const round = icon_button.round_side > 0 and context.button_style == .automatic;
+        const glass_circle = round and context.theme.metrics.pill_icon_buttons and context.theme.painter.glass_surface != null;
+        const flat_circle = round and context.theme.metrics.flat_icon_buttons;
         const label_color = if (context.button_style == .borderless)
             Self.borderlessColor(context, hovered, pressed)
         else if (context.button_style == .accessoryBar)
             try Self.accessoryBarGround(context, context.surface(display_list), rect, hovered, pressed)
+        else if (glass_circle or flat_circle)
+            try Self.roundGround(context, context.surface(display_list), rect, glass_circle, hovered, pressed)
+        else if (round and context.theme.metrics.round_icon_buttons)
+            try Self.circleButton(context, context.surface(display_list), rect, hovered, pressed)
         else
             try context.theme.painter.button(context.surface(display_list), rect, .normal, .{
                 .disabled = context.disabled,
@@ -399,7 +406,7 @@ pub const ControlPainter = struct {
         // With nothing chosen, the prompt (if any), dimmed as a field's placeholder.
         const chosen = picker.chosenTitle();
         const title = chosen orelse picker.prompt;
-        if (chosen == null) label_color = context.theme.colors.secondary_label;
+        if (chosen == null) label_color = context.theme.colors.placeholder orelse context.theme.colors.secondary_label;
         const shown = try Self.menuPickerShownTitle(context, look, rect, title);
         const title_x = Self.menuPickerTitleX(context, look, rect, shown);
         context.drawText(display_list, shown, pixel_size, label_color.multiplyAlpha(context.opacity * dim), .{ .x = title_x, .y = Self.verticalCenter(rect, line_height) }) catch |err| log.debug("text not drawn [{t}]", .{err});
@@ -530,6 +537,50 @@ pub const ControlPainter = struct {
         return width;
     }
 
+    /// A round icon button in a family that rounds them fully
+    /// (`Metrics.round_icon_buttons`): the family's own button, its corner
+    /// radius half its side.
+    ///
+    /// - `context`: the context.
+    /// - `surface`: where it is painted.
+    /// - `rect`: the button's square frame.
+    /// - `hovered`: whether the pointer is over it.
+    /// - `pressed`: whether it is held down.
+    /// - Returns: the glyph's color; propagates allocation failure.
+    fn circleButton(context: *const mod.Context, surface: renderer.Surface, rect: renderer.Rect, hovered: bool, pressed: bool) !renderer.Color {
+        var metrics = surface.metrics.*;
+        metrics.control_corner_radius = @min(rect.width, rect.height) / 2;
+        var round_surface = surface;
+        round_surface.metrics = &metrics;
+        return context.theme.painter.button(round_surface, rect, .normal, .{
+            .disabled = context.disabled,
+            .hovered = hovered and !context.disabled,
+            .pressed = pressed,
+        });
+    }
+
+    /// A round icon button's ground: a glass circle in Liquid Glass (a macOS
+    /// toolbar's button), nothing at rest when flat (Material's
+    /// `IconButton`); either shaded under the pointer and darker pressed.
+    ///
+    /// - `context`: the context.
+    /// - `surface`: where it is painted.
+    /// - `rect`: the button's square frame.
+    /// - `glass`: whether to draw the glass circle.
+    /// - `hovered`: whether the pointer is over it.
+    /// - `pressed`: whether it is held down.
+    /// - Returns: the glyph's color; propagates allocation failure.
+    fn roundGround(context: *const mod.Context, surface: renderer.Surface, rect: renderer.Rect, glass: bool, hovered: bool, pressed: bool) !renderer.Color {
+        const radius = @min(rect.width, rect.height) / 2;
+        if (glass) try context.theme.painter.glass_surface.?(surface, rect, radius);
+        if (pressed) {
+            try surface.fill(rect, radius, pressed_shade);
+        } else if (hovered and !context.disabled) {
+            try surface.fill(rect, radius, context.theme.colors.hover);
+        }
+        return if (context.disabled) (context.theme.colors.disabled_label orelse context.theme.colors.tertiary_label) else context.theme.colors.label;
+    }
+
     /// An accessory-bar button's ground (`.buttonStyle(.accessoryBar)`): a
     /// rounded fill under the pointer, darker pressed, none at rest.
     ///
@@ -540,7 +591,7 @@ pub const ControlPainter = struct {
     /// - `pressed`: whether it is held down.
     /// - Returns: its glyph's or title's color; propagates allocation failure.
     fn accessoryBarGround(context: *const mod.Context, surface: renderer.Surface, rect: renderer.Rect, hovered: bool, pressed: bool) !renderer.Color {
-        if (context.disabled) return context.theme.colors.tertiary_label;
+        if (context.disabled) return context.theme.colors.disabled_label orelse context.theme.colors.tertiary_label;
         const radius = @min(rect.width, rect.height) / 2;
         if (pressed) {
             try surface.fill(rect, radius, pressed_shade);
@@ -559,7 +610,7 @@ pub const ControlPainter = struct {
     /// - `pressed`: it is held down.
     /// - Returns: the color.
     fn borderlessColor(context: *const mod.Context, hovered: bool, pressed: bool) renderer.Color {
-        if (context.disabled) return context.theme.colors.tertiary_label;
+        if (context.disabled) return context.theme.colors.disabled_label orelse context.theme.colors.tertiary_label;
         const rest = context.tint orelse context.theme.colors.secondary_label;
         if (pressed) return rest.multiplyAlpha(0.6);
         if (hovered) return context.tint orelse context.theme.colors.label;

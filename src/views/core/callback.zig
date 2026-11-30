@@ -36,6 +36,10 @@ pub const Callback = struct {
     /// The handler.
     function: *const fn (?*anyopaque) void,
 
+    /// What names the callback from frame to frame when its context is made
+    /// again each frame (`tagged`); 0 when its context's address does.
+    identity: u64 = 0,
+
     /// Wraps a method taking a typed context pointer as a callback.
     ///
     /// - `T`: the context's type.
@@ -140,8 +144,26 @@ pub const Callback = struct {
         };
         const bound = mod.BuildScope.shared().allocator().create(Tagged) catch @panic("oom");
         bound.* = .{ .target = context, .tag = tag };
-        const self = Self{ .context = bound, .function = Tagged.call };
+        var hasher = std.hash.Wyhash.init(0x7a66);
+        hasher.update(std.mem.asBytes(&bound.target));
+        hasher.update(std.mem.asBytes(&tag));
+        const function: *const fn (?*anyopaque) void = Tagged.call;
+        hasher.update(std.mem.asBytes(&function));
+        const self = Self{ .context = bound, .function = Tagged.call, .identity = hasher.final() };
         return self;
+    }
+
+    /// A number naming the callback from frame to frame, for a view's
+    /// identity: `identity` when set, else its context's address and function.
+    ///
+    /// - `self`: the callback.
+    /// - Returns: the number.
+    pub fn stableId(self: *const Self) u64 {
+        if (self.identity != 0) return self.identity;
+        var hasher = std.hash.Wyhash.init(0xd15c);
+        hasher.update(std.mem.asBytes(&self.context));
+        hasher.update(std.mem.asBytes(&self.function));
+        return hasher.final();
     }
 
     /// Calls the handler.
@@ -206,4 +228,32 @@ test "an attempted callback calls its fallible method" {
     callback.call();
     callback.call();
     try std.testing.expectEqual(@as(u32, 2), probe.calls);
+}
+
+test "a tagged callback keeps its identity from frame to frame, its tag telling it apart" {
+    const Target = struct {
+        const Self = @This();
+
+        /// Ignores the call.
+        ///
+        /// - `self`: the target.
+        /// - `tag`: the tag.
+        fn hit(self: *Self, tag: usize) void {
+            _ = self;
+            _ = tag;
+        }
+    };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var target: Target = .{};
+    const scope = mod.BuildScope.shared();
+    scope.begin(arena.allocator());
+    const first = Callback.tagged(Target, &target, Target.hit, 3);
+    const other = Callback.tagged(Target, &target, Target.hit, 4);
+    scope.end();
+    scope.begin(arena.allocator());
+    const again = Callback.tagged(Target, &target, Target.hit, 3);
+    scope.end();
+    try std.testing.expectEqual(first.stableId(), again.stableId());
+    try std.testing.expect(first.stableId() != other.stableId());
 }

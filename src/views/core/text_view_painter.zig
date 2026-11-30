@@ -229,7 +229,7 @@ pub const TextViewPainter = struct {
         }
 
         if (content.len == 0 and field.placeholder.len > 0) {
-            context.drawText(display_list, field.placeholder, pixel_size, context.theme.colors.tertiary_label.multiplyAlpha(opacity), .{ .x = origin_x, .y = text_y }) catch |err| log.debug("text not drawn [{t}]", .{err});
+            context.drawText(display_list, field.placeholder, pixel_size, (context.theme.colors.placeholder orelse context.theme.colors.tertiary_label).multiplyAlpha(opacity), .{ .x = origin_x, .y = text_y }) catch |err| log.debug("text not drawn [{t}]", .{err});
         } else {
             context.drawText(display_list, content, pixel_size, context.foreground.multiplyAlpha(opacity), .{ .x = origin_x, .y = text_y }) catch |err| log.debug("text not drawn [{t}]", .{err});
         }
@@ -351,7 +351,7 @@ pub const TextViewPainter = struct {
             }
             if (text.len == 0 and view.modifiers.editor_placeholder.len > 0) {
                 const hint = view.modifiers.editor_placeholder;
-                const hint_color = context.theme.colors.secondary_label.multiplyAlpha(opacity);
+                const hint_color = (context.theme.colors.placeholder orelse context.theme.colors.secondary_label).multiplyAlpha(opacity);
                 for (mod.BuildScope.shared().wrapText(context.arena, face, hint, pixel_size, wrap_width), 0..) |row, index|
                     Self.drawEditorLine(context, display_list, hint[row.start..row.end], pixel_size, hint_color, .{ .x = text_x, .y = top + @as(f32, @floatFromInt(index)) * line_height }, tab_width);
             }
@@ -425,7 +425,7 @@ pub const TextViewPainter = struct {
         // Clip to the interior (inside the border/corners) while drawing content.
         try display_list.pushClip(rect.insetBy(2, 2), 0);
         if (text.len == 0 and view.modifiers.editor_placeholder.len > 0)
-            Self.drawEditorLine(context, display_list, view.modifiers.editor_placeholder, pixel_size, context.theme.colors.secondary_label.multiplyAlpha(opacity), .{ .x = text_x, .y = top }, tab_width);
+            Self.drawEditorLine(context, display_list, view.modifiers.editor_placeholder, pixel_size, (context.theme.colors.placeholder orelse context.theme.colors.secondary_label).multiplyAlpha(opacity), .{ .x = text_x, .y = top }, tab_width);
 
         if (editor.line_numbers) if (colors.gutter_background) |ground| try display_list.fillRect(.{ .x = rect.x, .y = rect.y, .width = gutter_width, .height = rect.height }, ground.multiplyAlpha(opacity));
         if (editor.line_numbers) {

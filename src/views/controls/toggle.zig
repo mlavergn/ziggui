@@ -14,7 +14,7 @@ const renderer = @import("renderer");
 /// - `value`: the state it shows and flips.
 /// - Returns: the view.
 pub fn Toggle(label: []const u8, value: mod.Binding(bool)) mod.View {
-    return .{ .kind = .{ .toggle = .{ .value = value, .label = label } } };
+    return mod.ControlKeys.toggle(.{ .kind = .{ .toggle = .{ .value = value, .label = label } } }, value);
 }
 
 // -----------------------------------------------------------------------------

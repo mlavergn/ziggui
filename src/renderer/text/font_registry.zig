@@ -49,6 +49,9 @@ const RegisteredFamily = struct {
     /// Each face's bytes.
     bytes: [FaceStyle.count]?[]u8 = @splat(null),
 
+    /// Whether every glyph is one width (`FontFamily.monospaced`).
+    monospaced: bool = false,
+
     /// What it was allocated from.
     allocator: std.mem.Allocator,
 
@@ -93,6 +96,12 @@ pub const FontRegistry = struct {
     /// The bundled monospaced family's name (JetBrains Mono).
     pub const bundled_mono = "JetBrains Mono";
 
+    /// The bundled monospaced family's cell, in ems: JetBrains Mono's every
+    /// glyph is 600 of 1000 units wide.
+    pub const bundled_mono_cell_ems: f32 = 0.6;
+    /// The cells a monospaced text face has, in ems; one outside is malformed.
+    pub const cell_ems_range = [2]f32{ 0.3, 1.5 };
+
     /// The families, in the order registered.
     families: std.ArrayList(*RegisteredFamily) = .empty,
 
@@ -125,7 +134,7 @@ pub const FontRegistry = struct {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         if (Self.isBundled(family.name)) return error.ReservedName;
         const registered = try allocator.create(RegisteredFamily);
-        registered.* = .{ .name = &.{}, .allocator = allocator };
+        registered.* = .{ .name = &.{}, .allocator = allocator, .monospaced = family.monospaced };
         errdefer {
             registered.deinit();
             allocator.destroy(registered);
@@ -194,6 +203,106 @@ pub const FontRegistry = struct {
         names[1] = bundled_mono;
         for (self.families.items, 2..) |family, index| names[index] = family.name;
         return names;
+    }
+
+    /// The monospaced families a view can name: the bundled one, then the
+    /// registered ones marked `FontFamily.monospaced`, in order.
+    ///
+    /// - `self`: the registry.
+    /// - `allocator`: where the list goes (the build arena).
+    /// - Returns: the names, borrowed from the registry until a family is replaced; propagates allocation failure.
+    pub fn monospacedNamesAlloc(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]const []const u8 {
+        const names = try allocator.alloc([]const u8, self.monospacedCount());
+        names[0] = bundled_mono;
+        var at: usize = 1;
+        for (self.families.items) |family| {
+            if (!family.monospaced) continue;
+            names[at] = family.name;
+            at += 1;
+        }
+        return names;
+    }
+
+    /// How many monospaced families a view can name: the bundled one and the
+    /// registered ones marked `FontFamily.monospaced`.
+    ///
+    /// - `self`: the registry.
+    /// - Returns: the count, at least 1.
+    pub fn monospacedCount(self: *const Self) usize {
+        var count: usize = 1;
+        for (self.families.items) |family| count += @intFromBool(family.monospaced);
+        return count;
+    }
+
+    /// A monospaced family's cell, in ems: its regular face's advance for
+    /// `0`, which a monospaced face gives every glyph.
+    ///
+    /// - `self`: the registry.
+    /// - `name`: the family's name.
+    /// - Returns: the cell; `bundled_mono_cell_ems` for the bundled mono, a
+    ///   name not registered, a face without a `0` or its advance, or a cell
+    ///   no text face has (outside `cell_ems_range`: a malformed face).
+    pub fn cellEms(self: *const Self, name: []const u8) f32 {
+        const regular = self.face(name, .{}) orelse return bundled_mono_cell_ems;
+        const glyph = regular.glyphIndex('0');
+        if (glyph == 0) return bundled_mono_cell_ems;
+        const advance = regular.advanceWidth(glyph);
+        if (advance == 0 or regular.units_per_em == 0) return bundled_mono_cell_ems;
+        const cell = @as(f32, @floatFromInt(advance)) / @as(f32, @floatFromInt(regular.units_per_em));
+        if (cell < cell_ems_range[0] or cell > cell_ems_range[1]) return bundled_mono_cell_ems;
+        return cell;
+    }
+
+    /// A monospaced family's place in `monospacedNamesAlloc`'s order, the bundled mono first.
+    ///
+    /// - `self`: the registry.
+    /// - `name`: the family's name.
+    /// - Returns: its place, or null for a name that is not a monospaced family's.
+    pub fn monospacedIndex(self: *const Self, name: []const u8) ?usize {
+        if (std.mem.eql(u8, name, bundled_mono)) return 0;
+        var at: usize = 1;
+        for (self.families.items) |family| {
+            if (!family.monospaced) continue;
+            if (std.mem.eql(u8, family.name, name)) return at;
+            at += 1;
+        }
+        return null;
+    }
+
+    /// The monospaced family at a place in `monospacedNamesAlloc`'s order.
+    ///
+    /// - `self`: the registry.
+    /// - `index`: the place.
+    /// - Returns: the name, or null past the last.
+    pub fn monospacedName(self: *const Self, index: usize) ?[]const u8 {
+        if (index == 0) return bundled_mono;
+        var at: usize = 1;
+        for (self.families.items) |family| {
+            if (!family.monospaced) continue;
+            if (at == index) return family.name;
+            at += 1;
+        }
+        return null;
+    }
+
+    /// Whether a family is monospaced: the bundled mono, or a registered family marked so.
+    ///
+    /// - `self`: the registry.
+    /// - `name`: the family's name.
+    /// - Returns: true when it is; false for the bundled sans and a name no family has.
+    pub fn isMonospaced(self: *const Self, name: []const u8) bool {
+        if (std.mem.eql(u8, name, bundled_mono)) return true;
+        const index = self.indexOf(name) orelse return false;
+        return self.families.items[index].monospaced;
+    }
+
+    /// Whether a view can name a family: a bundled one, or one registered.
+    ///
+    /// - `self`: the registry.
+    /// - `name`: the family's name.
+    /// - Returns: true when it can.
+    pub fn knows(self: *const Self, name: []const u8) bool {
+        return Self.isBundled(name) or self.indexOf(name) != null;
     }
 
     /// How many families a view can name: the bundled two and the registered ones.
@@ -279,4 +388,31 @@ test "registry: a family registers, a missing style draws regular, a name is rep
     try std.testing.expect(registry.familyName(3) == null);
     try std.testing.expectEqual(@as(?usize, 2), registry.familyIndex("Sans"));
     try std.testing.expect(registry.familyIndex("Nope") == null);
+}
+
+test "registry: the monospaced families are the bundled mono and those registered as monospaced" {
+    const allocator = std.testing.allocator;
+    const registry = FontRegistry.shared();
+    defer registry.reset();
+    try registry.register(allocator, .{ .name = "Sans", .regular = mod.TtfFont.inter_ttf });
+    try registry.register(allocator, .{ .name = "Code", .regular = mod.TtfFont.inter_ttf, .monospaced = true });
+    const names = try registry.monospacedNamesAlloc(allocator);
+    defer allocator.free(names);
+    try std.testing.expectEqual(@as(usize, 2), names.len);
+    try std.testing.expectEqualStrings(FontRegistry.bundled_mono, names[0]);
+    try std.testing.expectEqualStrings("Code", names[1]);
+    try std.testing.expect(registry.isMonospaced(FontRegistry.bundled_mono) and registry.isMonospaced("Code"));
+    try std.testing.expect(!registry.isMonospaced(FontRegistry.bundled_sans) and !registry.isMonospaced("Sans") and !registry.isMonospaced("Nope"));
+    try std.testing.expect(registry.knows(FontRegistry.bundled_sans) and registry.knows("Sans") and !registry.knows("Nope"));
+    try std.testing.expectEqual(@as(?usize, 1), registry.monospacedIndex("Code"));
+    try std.testing.expectEqual(@as(?usize, null), registry.monospacedIndex("Sans"));
+    try std.testing.expectEqualStrings("Code", registry.monospacedName(1).?);
+    try std.testing.expect(registry.monospacedName(2) == null);
+    try std.testing.expectEqual(@as(usize, 2), registry.monospacedCount());
+    // A registered family's cell is its own face's; the bundled mono's is a constant.
+    try std.testing.expectEqual(FontRegistry.bundled_mono_cell_ems, registry.cellEms(FontRegistry.bundled_mono));
+    try std.testing.expectEqual(FontRegistry.bundled_mono_cell_ems, registry.cellEms("Nope"));
+    const inter = registry.face("Code", .{}).?;
+    const zero = @as(f32, @floatFromInt(inter.advanceWidth(inter.glyphIndex('0')))) / @as(f32, @floatFromInt(inter.units_per_em));
+    try std.testing.expectEqual(zero, registry.cellEms("Code"));
 }

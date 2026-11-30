@@ -67,6 +67,13 @@ pub const Key = struct {
     command: bool = false,
     /// Option or Alt.
     alt: bool = false,
+    /// Control on macOS, where ⌘ is `command`; always false elsewhere,
+    /// where Ctrl is `command` itself.
+    control: bool = false,
+    /// Off macOS, the right Alt without the left (AltGr, which Windows also
+    /// reports with Ctrl): a layout's character being typed, never a
+    /// shortcut's modifier.
+    alt_graph: bool = false,
 
     /// Reads an SDL key-down event.
     ///
@@ -79,6 +86,8 @@ pub const Key = struct {
             .shift = mods & mod.SdlKey.shift_mask != 0,
             .command = mods & (if (mac) mod.SdlKey.gui_mask else mod.SdlKey.ctrl_mask) != 0,
             .alt = mods & mod.SdlKey.alt_mask != 0,
+            .control = mac and mods & mod.SdlKey.ctrl_mask != 0,
+            .alt_graph = !mac and mods & mod.SdlKey.right_alt_mask != 0 and mods & mod.SdlKey.left_alt_mask == 0,
         };
         key.name = switch (keycode) {
             mod.SdlKey.up_arrow => .up,
@@ -115,7 +124,8 @@ pub const Key = struct {
         var event: SdlKeyEvent = .{ .keycode = 0 };
         if (self.shift) event.mods |= mod.SdlKey.left_shift_mask;
         if (self.command) event.mods |= if (mac) mod.SdlKey.left_gui_mask else mod.SdlKey.left_ctrl_mask;
-        if (self.alt) event.mods |= mod.SdlKey.left_alt_mask;
+        if (self.alt) event.mods |= if (self.alt_graph) mod.SdlKey.right_alt_mask else mod.SdlKey.left_alt_mask;
+        if (self.control and mac) event.mods |= mod.SdlKey.left_ctrl_mask;
         if (self.name) |name| {
             event.keycode = switch (name) {
                 .up => mod.SdlKey.up_arrow,
@@ -195,6 +205,13 @@ test "keys read SDL events as an app reads them" {
     try std.testing.expectEqual(KeyName.down, Key.fromSdl(mod.SdlKey.down_arrow, 0, true).?.name.?);
     try std.testing.expectEqual(@as(?usize, 2), Key.fromSdl('3', 0, true).?.digit());
     try std.testing.expectEqual(null, Key.fromSdl(mod.SdlKey.f1, 0, true));
+    // Control is its own modifier on macOS only; elsewhere it is the command.
+    try std.testing.expect(Key.fromSdl('m', mod.SdlKey.left_ctrl_mask | mod.SdlKey.left_gui_mask, true).?.control);
+    try std.testing.expect(!Key.fromSdl('m', mod.SdlKey.left_ctrl_mask, false).?.control);
+    // AltGr (the right Alt alone, with Ctrl on Windows) is typing, off macOS only.
+    try std.testing.expect(Key.fromSdl('o', mod.SdlKey.left_ctrl_mask | mod.SdlKey.right_alt_mask, false).?.alt_graph);
+    try std.testing.expect(!Key.fromSdl('o', mod.SdlKey.left_ctrl_mask | mod.SdlKey.left_alt_mask, false).?.alt_graph);
+    try std.testing.expect(!Key.fromSdl('o', mod.SdlKey.right_alt_mask, true).?.alt_graph);
 }
 
 test "a key becomes the SDL event that reads back as it" {
@@ -211,4 +228,10 @@ test "a key becomes the SDL event that reads back as it" {
         const event = key.toSdl(mac);
         try std.testing.expectEqual(key, Key.fromSdl(event.keycode, event.mods, mac).?);
     };
+    const control: Key = .{ .char = 'm', .command = true, .control = true };
+    const control_event = control.toSdl(true);
+    try std.testing.expectEqual(control, Key.fromSdl(control_event.keycode, control_event.mods, true).?);
+    const alt_graph: Key = .{ .char = 'o', .command = true, .alt = true, .alt_graph = true };
+    const alt_graph_event = alt_graph.toSdl(false);
+    try std.testing.expectEqual(alt_graph, Key.fromSdl(alt_graph_event.keycode, alt_graph_event.mods, false).?);
 }

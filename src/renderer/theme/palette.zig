@@ -51,6 +51,17 @@ pub const Palette = struct {
     /// (macOS sidebars are #FAFAFA light / #1A1B1B dark). Null = fall back to
     /// `secondary_background`.
     sidebar_background: ?mod.Color = null,
+    /// A field's and an editor's placeholder, when the theme sets one; null
+    /// for the text each usually takes (a field's `tertiary_label`, an
+    /// editor's `secondary_label`). High contrast sets it to the theme's
+    /// `secondary_label` grey for both (`AppearanceSettings.withHighContrast`),
+    /// so it stays grey while all other text is ink.
+    placeholder: ?mod.Color = null,
+    /// A disabled control's title or glyph, when it differs from
+    /// `tertiary_label` (a borderless, bar or toolbar button's; a context
+    /// menu's or menu bar's disabled entry): high contrast keeps it grey while
+    /// all other text is ink, so disabled never reads as enabled. Null = `tertiary_label`.
+    disabled_label: ?mod.Color = null,
 
     // --- Chiseled bevel roles (Windows 2000 / 9x) -------------------------
     // The 3D edge colors of the classic raised/sunken look. Defaulted so flat

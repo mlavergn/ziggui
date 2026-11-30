@@ -6,7 +6,8 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_diff_line);
 const mod = @import("module.zig");
 
-/// The height of one diff row, in points.
+/// The height of one diff row at `DiffLayout.font_size`, in points; a diff
+/// draws its rows `DiffMetrics.current().row_height` tall.
 pub const diff_row_height: f32 = 18;
 
 /// What a `DiffLine` is.
@@ -121,7 +122,7 @@ pub const DiffLine = struct {
     /// - `index`: the hunk.
     pub fn revealHunk(scroll: *mod.ScrollState, lines: []const Self, index: usize) void {
         const at = Self.hunkRow(lines, index) orelse return;
-        scroll.offset = @as(f32, @floatFromInt(at)) * diff_row_height;
+        scroll.offset = @as(f32, @floatFromInt(at)) * mod.DiffMetrics.current().row_height;
         scroll.offset_x = 0;
     }
 
@@ -168,8 +169,8 @@ pub const DiffLine = struct {
     /// How many cells of text fit in a row of a `DiffView` `width` points
     /// wide: the width less the bar, both line-number cells and the marker,
     /// in monospaced cells, less `DiffLayout.wrap_margin`. Callable while a
-    /// frame is built: the cell is the bundled monospaced face's
-    /// (`DiffLayout.cell_width`).
+    /// frame is built: the cell is the monospaced face's at the app's size
+    /// (`DiffMetrics.current`).
     ///
     /// - `digits`: the diff's widest line number's digits
     ///   (`DiffLayout.digitsOf`), counted once per diff rather than per
@@ -180,9 +181,10 @@ pub const DiffLine = struct {
     ///   or less) or not finite, which `wrap` takes as no wrapping.
     pub fn wrapColumns(digits: usize, width: f32) usize {
         if (!(width > 0) or !std.math.isFinite(width)) return 0;
+        const cell_width = mod.DiffMetrics.current().cell_width;
         const room = width - mod.DiffLayout.textInset(digits) - mod.DiffLayout.wrap_margin;
-        if (!(room >= mod.DiffLayout.cell_width)) return 1;
-        return @intFromFloat(@floor(room / mod.DiffLayout.cell_width));
+        if (!(room >= cell_width)) return 1;
+        return @intFromFloat(@floor(room / cell_width));
     }
 
     /// Where scroll offset `offset` over `rows` falls (the line at the top,
@@ -195,10 +197,11 @@ pub const DiffLine = struct {
     ///   offset is not past 0.
     pub fn anchorAt(rows: []const Self, offset: f32) DiffAnchor {
         if (rows.len == 0 or !(offset > 0)) return .{};
-        const rows_above = offset / diff_row_height;
+        const row_height = mod.DiffMetrics.current().row_height;
+        const rows_above = offset / row_height;
         const last = rows.len - 1;
         const top: usize = if (rows_above >= @as(f32, @floatFromInt(last))) last else @intFromFloat(rows_above);
-        var anchor: DiffAnchor = .{ .within = @min(offset - @as(f32, @floatFromInt(top)) * diff_row_height, diff_row_height) };
+        var anchor: DiffAnchor = .{ .within = @min(offset - @as(f32, @floatFromInt(top)) * row_height, row_height) };
         var started = false;
         for (rows[0 .. top + 1], 0..) |row, at| {
             if (!row.continued) {
@@ -218,6 +221,7 @@ pub const DiffLine = struct {
     /// - Returns: the offset; the last row's when `rows` holds fewer lines.
     pub fn offsetAt(rows: []const Self, anchor: DiffAnchor) f32 {
         if (rows.len == 0) return 0;
+        const row_height = mod.DiffMetrics.current().row_height;
         var line: usize = 0;
         var started = false;
         const start = for (rows, 0..) |row, at| {
@@ -225,13 +229,13 @@ pub const DiffLine = struct {
             if (started) line += 1;
             started = true;
             if (line == anchor.line) break at;
-        } else return @as(f32, @floatFromInt(rows.len - 1)) * diff_row_height;
+        } else return @as(f32, @floatFromInt(rows.len - 1)) * row_height;
         var top = start;
         var consumed: usize = 0;
         while (top + 1 < rows.len and rows[top + 1].continued and consumed + rows[top].text.len <= anchor.byte) : (top += 1) {
             consumed += rows[top].text.len;
         }
-        return @as(f32, @floatFromInt(top)) * diff_row_height + anchor.within;
+        return @as(f32, @floatFromInt(top)) * row_height + anchor.within;
     }
 
     /// Whether the row is a hunk's header, not one continued.

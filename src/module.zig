@@ -448,8 +448,14 @@ pub const AnnotationSegment = views.AnnotationSegment;
 pub const ZoomGeometry = views.ZoomGeometry;
 /// Which window's frame drew a view (`BuildScope.stamp`, `isLatest`).
 pub const FrameStamp = views.FrameStamp;
+/// What a frame's views ask of their window's width (`BuildScope.requestWindowWidth`).
+pub const WindowWidthRequest = views.WindowWidthRequest;
 /// Whether a part of a view shows (`.automatic`, `.visible`, `.hidden`), as SwiftUI's `Visibility`.
 pub const Visibility = views.Visibility;
+/// The leading or trailing side of a view, as SwiftUI's `HorizontalEdge`.
+pub const HorizontalEdge = views.HorizontalEdge;
+/// A drawer column's min, ideal and max widths.
+pub const ColumnWidth = views.ColumnWidth;
 /// The build arena, published theme and tokens, viewport, wrap cache and link
 /// handler: `BuildScope.shared().begin(arena)`/`end()`, `allocator()`,
 /// `setTheme(theme)`, `theme()`, `tokens()`, `viewport()`, `print(...)`.
@@ -490,6 +496,24 @@ pub const PointerInput = views.PointerInput;
 pub const Focus = views.Focus;
 /// A view that takes the keys and typed text itself while it holds the focus (a terminal).
 pub const KeyResponder = views.KeyResponder;
+/// The view holding the keyboard focus in place of a field (`Focus.focusedView`), and whether focus came from the keyboard.
+pub const FocusedView = views.FocusedView;
+/// A view that takes part in keyboard focus, as one frame drew it (`.focusable`, `.onKeyPress`, …).
+pub const FocusRegion = views.FocusRegion;
+/// Which arrow a move command is (SwiftUI's `MoveCommandDirection`): what `.onMoveCommand` hears.
+pub const MoveCommandDirection = views.MoveCommandDirection;
+/// What a key press handler did with the key (SwiftUI's `KeyPress.Result`): `.handled`, `.ignored`.
+pub const KeyPressResult = views.KeyPressResult;
+/// Where a list's selection goes for a motion key (↑↓, Page Up/Down, Home/End), as every ziggui list moves it.
+pub const RowMotion = views.RowMotion;
+/// What `.onKeyPress` calls (`init` wraps a method taking the key).
+pub const KeyPressCallback = views.KeyPressCallback;
+/// What `.onMoveCommand` calls (`init` wraps a method taking the direction).
+pub const MoveCommandCallback = views.MoveCommandCallback;
+/// A view's keyboard-focus modifiers, behind `Modifiers.focus`.
+pub const FocusModifiers = views.FocusModifiers;
+/// How a focusable view takes the keyboard focus (SwiftUI's `FocusInteractions`): `.automatic`, `.activate`, `.edit`.
+pub const FocusInteractions = views.FocusInteractions;
 /// The app's millisecond clock: `FrameClock.shared().setTime(ms)`, `time()`, `scrollbarsAnimating(now)`.
 pub const FrameClock = views.FrameClock;
 /// The live selection in selectable rich text: `TextSelection.shared().selectedText()`.
@@ -598,12 +622,24 @@ pub const ThemePicker = views.ThemePicker;
 pub const ColorPicker = views.ColorPicker;
 /// An editor's settings as one plain value an app keeps and saves.
 pub const TextEditorSettings = views.TextEditorSettings;
-/// An app's look as one plain value it keeps and saves: appearance, theme family, accent and macOS look.
+/// An app's look as one plain value it keeps and saves: appearance, high contrast, theme family, accent and macOS look.
 pub const AppearanceSettings = views.AppearanceSettings;
-/// A Settings page's Appearance section, its pickers bound to an `AppearanceSettings`.
+/// A Settings sheet's Appearance section and page (`page`, `tab`), its pickers and High contrast bound to an `AppearanceSettings`.
 pub const AppearanceControls = views.AppearanceControls;
 /// The theme families alone, as mini renderings with their names as hover hints.
 pub const ThemeFamilyPicker = views.ThemeFamilyPicker;
+/// A settings page's theme family choice: `ThemePicker`'s titled little windows without the accent swatches.
+pub const ThemeFamilyChoices = views.ThemeFamilyChoices;
+/// `ThemeFamilyChoices` drawn in high contrast while the app draws in it.
+pub const ThemeFamilyChoicesWithContrast = views.ThemeFamilyChoicesWithContrast;
+/// A settings page's accent choice: a swatch for the theme family's own accent, then one per `Accent`, and the chosen one's name.
+pub const AccentPicker = views.AccentPicker;
+/// An app's fonts as one plain value it keeps and saves: the interface's family and size, the monospaced family and size.
+pub const FontSettings = views.FontSettings;
+/// Which of `FontSettings`' two faces a size belongs to.
+pub const FontKind = views.FontKind;
+/// A Settings page of fonts, its controls bound to a `FontSettings`.
+pub const FontControls = views.FontControls;
 /// A label renamed in place: a click while it is selected makes it a field.
 pub const EditableText = views.EditableText;
 /// An `EditableText`'s text, edit and armed click; app-owned.
@@ -770,10 +806,18 @@ pub const TabBar = views.TabBar;
 pub const TabBarState = views.TabBarState;
 /// A navigation stack of routes.
 pub const NavigationPath = views.NavigationPath;
-/// A sidebar | detail split with a fixed sidebar.
+/// A sidebar | detail split, the sidebar a drawer that shows and hides.
 pub const NavigationSplitView = views.NavigationSplitView;
-/// A `NavigationSplitView` whose sidebar is an inset panel.
-pub const NavigationSplitViewInset = views.NavigationSplitViewInset;
+/// A `NavigationSplitView`'s visibility, style, fill and detail minimum.
+pub const NavigationSplitViewOptions = views.NavigationSplitViewOptions;
+/// Which of a `NavigationSplitView`'s columns show, as SwiftUI's `NavigationSplitViewVisibility`.
+pub const NavigationSplitViewVisibility = views.NavigationSplitViewVisibility;
+/// How a `NavigationSplitView` draws its sidebar: a column or an inset glass panel.
+pub const NavigationSplitViewStyle = views.NavigationSplitViewStyle;
+/// What a drawer keeps across frames: shown, its dragged width, its slide.
+pub const DrawerState = views.DrawerState;
+/// The round button that shows and hides a drawer.
+pub const DrawerToggle = views.DrawerToggle;
 /// A list row that pushes a route: its title and a trailing chevron.
 pub const NavigationLink = views.NavigationLink;
 /// A `NavigationLink` row led by an icon.
@@ -836,6 +880,8 @@ pub const DesktopEntryState = views.DesktopEntryState;
 pub const HeadlessPlatform = views.HeadlessPlatform;
 /// A window's frame: its measures, its top band and drawn title bar, and how its menu bar spells a key.
 pub const WindowChrome = views.WindowChrome;
+/// What a window's top bar holds besides its title: side views and drawer toggles.
+pub const TopBarOptions = views.TopBarOptions;
 /// Where a window was and how big: what an app saves to reopen it there
 /// (`App.windowPlace`, `AppConfig.restoring`).
 pub const WindowPlace = views.WindowPlace;
@@ -1060,8 +1106,18 @@ pub const DiffLine = views.DiffLine;
 pub const DiffAnchor = views.DiffAnchor;
 /// How a `DiffView` lays out a row (text size, cells, tabs, gutter), shared with `DiffLine.wrap`.
 pub const DiffLayout = views.DiffLayout;
+/// A diff row's measures in the monospaced face and size the app chose (`current`, `forFace`).
+pub const DiffMetrics = views.DiffMetrics;
 /// A list that builds only the rows in view.
 pub const VirtualList = views.VirtualList;
+/// How a `VirtualList` selects: `.selection` (a row's ID), `.id_fn`, `.on_activate` (Return); the list then takes the keyboard.
+pub const VirtualListOptions = views.VirtualListOptions;
+/// How a `List` selects (SwiftUI's `List(selection:)`): `.selection` (a row's `.id`, else its position), `.on_activate`.
+pub const ListOptions = views.ListOptions;
+/// The outline a `List` folds (SwiftUI's `List(_:children:selection:)`): `.state`, `.nodes`; rows `.id(node index)`.
+pub const ListOutline = views.ListOutline;
+/// The rows a `List` or `VirtualList` selects several of (`.selections`): `init`, `contains`, `select`, `toggle`, `selectRun`, `clear`, `on_change`.
+pub const ListSelection = views.ListSelection;
 /// A `VirtualList` that also scrolls sideways, as wide as its widest row.
 pub const VirtualListBoth = views.VirtualListBoth;
 /// A unified diff over a `VirtualList`.

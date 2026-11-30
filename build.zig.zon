@@ -1,7 +1,7 @@
 .{
     .name = .ziggui,
     .description = "Zig GUI Module",
-    .version = "4.0.0",
+    .version = "4.1.0",
     .fingerprint = 0x216dc68257d008b,
     .minimum_zig_version = "0.17.1",
     .paths = .{
@@ -21,11 +21,9 @@
             .hash = "N-V-__8AACkX9wLB1xgUXYWCbaEu4T1Bj-V3M--HtRHavvZn",
             .lazy = true,
         },
-        // `TerminalView` (`src/terminal`) only: lazy, and wired by `build.zig`
-        // only when a build asks for the terminal (`-Dterminal`, on by default
-        // when ziggui is the root), so apps without one never fetch it.
         .zigtty = .{
             .path = "../zigtty",
+            .clone = "git@github.com:mlavergn/zigtty.git",
             .lazy = true,
         },
         .sdl_linux_deps = .{

@@ -56,6 +56,18 @@ const MenuOpener = struct {
     }
 };
 
+/// A menu-style picker a window's render painted, for `PickerMenu.paintedAsMenu`.
+const PaintedMenu = struct {
+    const Self = @This();
+
+    /// The picker's selection.
+    selection: renderer.Binding(i64),
+    /// The window that painted it (`BuildScope.window`).
+    window: u32,
+    /// Whether the popover window painted it.
+    popover_window: bool,
+};
+
 /// The open pop-up menu, if any.
 pub const PickerMenu = struct {
     const Self = @This();
@@ -72,6 +84,17 @@ pub const PickerMenu = struct {
     /// The menu took the last key-down, so the text that key types goes
     /// nowhere (`takesText`).
     took_key: bool = false,
+
+    /// The selections of the menu-style pickers each window's last render
+    /// painted, `menus_count` of them: what a focused picker's keys open
+    /// (`paintedAsMenu`). A window's render replaces only its own.
+    menus: [max_menus]PaintedMenu = undefined,
+
+    /// How many of `menus` are held.
+    menus_count: usize = 0,
+
+    /// The most menu-style pickers the windows' renders record together.
+    pub const max_menus: usize = 256;
 
     /// The current thread's menu.
     threadlocal var shared_menu: Self = .{};
@@ -117,12 +140,19 @@ pub const PickerMenu = struct {
         self.open_picker = null;
     }
 
-    /// Closes the menu when it is a window's that is going away: its
-    /// selection and options point into that window's state and frames.
+    /// Closes the menu when it is a window's that is going away, and
+    /// forgets that window's pickers: their selections point into its state.
     ///
     /// - `self`: the menu.
     /// - `window`: the window's number (`BuildScope.beginWindow`).
     pub fn forgetWindow(self: *Self, window: u32) void {
+        var kept: usize = 0;
+        for (self.menus[0..self.menus_count]) |entry| {
+            if (entry.window == window and !entry.popover_window) continue;
+            self.menus[kept] = entry;
+            kept += 1;
+        }
+        self.menus_count = kept;
         const open_picker = self.open_picker orelse return;
         if (open_picker.window == window) self.close();
     }
@@ -134,6 +164,28 @@ pub const PickerMenu = struct {
     pub fn beginRender(self: *Self) void {
         self.painted = 0;
         self.presented = false;
+        // The other windows' pickers stay: their keys still open them.
+        const scope = mod.BuildScope.shared();
+        var kept: usize = 0;
+        for (self.menus[0..self.menus_count]) |entry| {
+            if (entry.window == scope.window and entry.popover_window == scope.popover_window) continue;
+            self.menus[kept] = entry;
+            kept += 1;
+        }
+        self.menus_count = kept;
+    }
+
+    /// Whether the last render drew the picker bound to `selection` as a
+    /// pop-up menu, so its keys open the menu rather than step the choice.
+    ///
+    /// - `self`: the menu.
+    /// - `selection`: the picker's selection.
+    /// - Returns: true when it did.
+    pub fn paintedAsMenu(self: *const Self, selection: renderer.Binding(i64)) bool {
+        for (self.menus[0..self.menus_count]) |painted| {
+            if (painted.selection.sameAs(selection)) return true;
+        }
+        return false;
     }
 
     /// Ends a render: a menu its picker did not present in the window under
@@ -225,8 +277,9 @@ pub const PickerMenu = struct {
         self.close();
     }
 
-    /// Presents the open menu, when it is this picker's, as an overlay over
-    /// the picker's frame; the menu-style picker's painter calls it.
+    /// Notes the picker as painted as a menu (`paintedAsMenu`), and presents
+    /// the open menu, when it is this picker's, as an overlay over the
+    /// picker's frame; the menu-style picker's painter calls it.
     ///
     /// - `self`: the menu.
     /// - `context`: the paint context.
@@ -237,6 +290,11 @@ pub const PickerMenu = struct {
     ///   (`ControlPainter.menuPickerTitleX`), which the chosen row's title lies over.
     /// - Returns: nothing; propagates allocation failure.
     pub fn present(self: *Self, context: *const mod.Context, picker: mod.PickerData, rect: renderer.Rect, ordinal: usize, title_x: f32) std.mem.Allocator.Error!void {
+        if (self.menus_count < max_menus) {
+            const scope = mod.BuildScope.shared();
+            self.menus[self.menus_count] = .{ .selection = picker.selection, .window = scope.window, .popover_window = scope.popover_window };
+            self.menus_count += 1;
+        }
         if (!self.isOpenFor(picker.selection)) return;
         // A menu opened in code goes to the first picker bound to it; one
         // opened by a tap to the picker tapped.
@@ -277,7 +335,7 @@ pub const PickerMenu = struct {
         const reach = if (content_anchor) |point| point.x + rect.width else rect.width;
         const width = @max(row_title_x + widest + mod.ControlMetrics.popup_row_padding_x + mod.ControlMetrics.popup_menu_inset + mod.ControlMetrics.popup_chevron_size, reach);
         const rows = try context.arena.alloc(mod.View, picker.options.len);
-        for (picker.options, 0..) |option, index| rows[index] = self.row(context, look, option, index, index == chosen);
+        for (picker.options, 0..) |option, index| rows[index] = self.row(context, look, option, index, index == chosen, pixel_size);
         const content = mod.StackBuilder.fromSlice(.vertical, 0, .leading, rows).padding(mod.ControlMetrics.popup_menu_inset).frameWidth(width);
         try overlays.append(context.arena, .{
             .content = content,
@@ -311,10 +369,11 @@ pub const PickerMenu = struct {
     /// - `option`: the title.
     /// - `index`: its index.
     /// - `chosen`: whether it is the chosen option.
+    /// - `pixel_size`: the size the menu measured its rows at.
     /// - Returns: the row.
-    fn row(self: *Self, context: *const mod.Context, look: renderer.MenuPickerLook, option: []const u8, index: usize, chosen: bool) mod.View {
+    fn row(self: *Self, context: *const mod.Context, look: renderer.MenuPickerLook, option: []const u8, index: usize, chosen: bool, pixel_size: f32) mod.View {
         const tokens = mod.BuildScope.shared().tokens();
-        const title = mod.Text(mod.DisplayText.clean(context.arena, option));
+        const title = Self.rowTitle(context, option, pixel_size);
         const check = if (chosen) mod.Icon(.check, 12, context.theme.colors.label) else mod.Empty();
         const content = if (look.checks_choice) mod.HStack(.{
             check.frameWidth(mod.ControlMetrics.popup_check_width).frameAlign(.leading),
@@ -334,6 +393,21 @@ pub const PickerMenu = struct {
         }
         view = view.cornerRadius(4);
         return view.onTapGesture(mod.Callback.tagged(Self, self, Self.choose, index));
+    }
+
+    /// An option's title in the face and size the menu measured it in: the
+    /// presenting context's family (and monospace) at `pixel_size`. The menu
+    /// draws over the root context, so without them a picker inside scaled
+    /// text (`.appFonts()`) would measure its rows large and draw them small.
+    ///
+    /// - `context`: the paint context the picker is presented from.
+    /// - `option`: the title.
+    /// - `pixel_size`: the size the menu measured its rows at.
+    /// - Returns: the title's text.
+    fn rowTitle(context: *const mod.Context, option: []const u8, pixel_size: f32) mod.View {
+        const face: mod.Font = if (context.font_family) |family| .custom(family, pixel_size) else .system(pixel_size);
+        const title = mod.Text(mod.DisplayText.clean(context.arena, option)).font(face);
+        return if (context.font_mono) title.monospaced() else title;
     }
 
     /// Sets the picker's selection to option `index` and closes the menu.
@@ -397,4 +471,24 @@ test "a window going away closes its own picker menu, not another's" {
     menu.open(choice.binding());
     menu.forgetWindow(0);
     try std.testing.expect(menu.isOpen());
+}
+
+test "a picker menu's rows draw in the face and size it measured them in, scaled text included" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    const plain = PickerMenu.rowTitle(&context, "Inter", context.theme.typography.body.size);
+    try std.testing.expectEqual(@as(?f32, context.theme.typography.body.size), plain.modifiers.size);
+    try std.testing.expectEqual(@as(?[]const u8, null), plain.modifiers.font_family);
+    // Inside scaled text in the app's family, as `.appFonts()` leaves the context.
+    const scope = mod.BuildScope.shared();
+    defer scope.setFonts(.{});
+    scope.setFonts(.{ .ui_size = 19.5 });
+    context.applyFontModifiers(mod.Text("x").appFonts());
+    const scaled_size = context.theme.typography.body.size;
+    try std.testing.expectEqual(@as(f32, 19.5), scaled_size);
+    const scaled = PickerMenu.rowTitle(&context, "Inter", scaled_size);
+    try std.testing.expectEqual(@as(?f32, scaled_size), scaled.modifiers.size);
+    try std.testing.expectEqualStrings(context.font_family.?, scaled.modifiers.font_family.?);
 }

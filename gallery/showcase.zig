@@ -207,6 +207,9 @@ pub const Showcase = struct {
     /// The time the Canvas card's clock shows, in seconds past twelve: 10:09:30,
     /// fixed, so every screenshot is the same.
     const clock_seconds: f32 = (10 * 60 + 9) * 60 + 30;
+    /// The drawers card's names line.
+    pub const drawers_names = "ziggui.DrawerToggle · ziggui.DrawerState · ziggui.WindowChrome.topBarWith · .inspector() · ziggui.NavigationSplitViewVisibility";
+
     /// The Canvas card's clock numerals and where each sits, in twelfths of a turn.
     const clock_numerals = [_]struct { []const u8, f32 }{ .{ "12", 0 }, .{ "3", 3 }, .{ "6", 6 }, .{ "9", 9 } };
 
@@ -241,6 +244,10 @@ pub const Showcase = struct {
     chat_selection: ziggui.State(i64),
     /// The split view card's selected sidebar row.
     mail_selection: ziggui.State(i64),
+    /// The drawers card's sidebar: shown, its width, its slide.
+    drawer_sidebar: ziggui.DrawerState = .{},
+    /// The drawers card's inspector.
+    drawer_inspector: ziggui.DrawerState = .{},
     /// Whether the context menu card's menu is open.
     context_open: ziggui.State(bool),
     /// The cell mode card's table: its cursor cell and widths.
@@ -445,7 +452,6 @@ pub const Showcase = struct {
         // the cursor while that table has the keyboard.
         self.table.select(0);
         self.cell_table.selectCell(.{ .row = 1, .column = 1 });
-        self.cell_table.focused = true;
         return self;
     }
 
@@ -955,29 +961,6 @@ pub const Showcase = struct {
         return gallery.Card.view(theme, "TabBar", "ziggui.TabBar · ziggui.TabBarItem", bar.frameMaxWidth());
     }
 
-    /// Closes one of the TabBar card's tabs, keeping one at least; + opens it again first.
-    ///
-    /// - `self`: the showcase.
-    /// - `index`: the tab's place in the bar.
-    fn closeBrowserTab(self: *Self, index: usize) void {
-        if (self.browser_tabs <= 1 or index >= self.browser_tabs) return;
-        const closed = self.browser_order[index];
-        @memmove(self.browser_order[index .. self.browser_tabs - 1], self.browser_order[index + 1 .. self.browser_tabs]);
-        self.browser_tabs -= 1;
-        self.browser_order[self.browser_tabs] = closed;
-        const selected: usize = @intCast(@max(self.browser_tab.get(), 0));
-        if (index < selected or selected >= self.browser_tabs) self.browser_tab.set(@intCast(selected -| 1));
-    }
-
-    /// Opens another of the TabBar card's tabs and selects it.
-    ///
-    /// - `self`: the showcase.
-    fn openBrowserTab(self: *Self) void {
-        if (self.browser_tabs >= browser_titles.len) return;
-        self.browser_tabs += 1;
-        self.browser_tab.set(@intCast(self.browser_tabs - 1));
-    }
-
     /// The Scroll indicators card: one column per visibility.
     ///
     /// - `self`: the showcase.
@@ -1283,15 +1266,17 @@ pub const Showcase = struct {
                 ziggui.NavigationBackButton("‹ Back (the stack is empty here)", &self.navigation).frameMaxWidth().frameAlign(.leading),
             }).spacing(0)),
             gallery.Card.view(theme, "Split view with a sidebar", "ziggui.NavigationSplitView · ziggui.Sidebar", ziggui.NavigationSplitView(
+                .{ .sidebar_fill = theme.colors.secondary_background },
                 ziggui.Sidebar(&mail_items, self.mail_selection.binding()),
                 ziggui.VStack(.{
                     ziggui.Spacer(),
                     ziggui.Text(mail_items[@intCast(@max(0, @min(self.mail_selection.get(), mail_items.len - 1)))].label).font(.headline),
                     ziggui.Spacer(),
                 }).frameMaxWidth().frameMaxHeight(),
-                theme.colors.secondary_background,
             ).frameMaxWidth().frameHeight(170).cornerRadius(8)),
-            gallery.Card.view(theme, "Inset split view (chat style)", "ziggui.NavigationSplitViewInset · ziggui.SidebarStyled", ziggui.NavigationSplitViewInset(
+            gallery.Card.view(theme, "Drawers: a sidebar and an inspector, each with its toggle; drag an edge to resize", drawers_names, self.drawers(theme)),
+            gallery.Card.view(theme, "Inset split view (chat style)", "ziggui.NavigationSplitViewStyle · ziggui.SidebarStyled", ziggui.NavigationSplitView(
+                .{ .style = .inset },
                 ziggui.VStack(.{
                     ziggui.SidebarStyled(&chat_items, self.chat_selection.binding(), .prominent),
                     ziggui.Spacer(),
@@ -1302,7 +1287,7 @@ pub const Showcase = struct {
                     ziggui.Text("Select a chat").foregroundStyle(theme.colors.secondary_label),
                     ziggui.Spacer(),
                 }).frameMaxWidth().frameMaxHeight(),
-            ).frameMaxWidth()),
+            ).frameMaxWidth().frameHeight(215)),
             extra,
         }).spacing(16).padding(20).frameMaxWidth();
         return ziggui.ScrollViewState(&self.navigation_scroll, page).frameMaxWidth().frameMaxHeight();
@@ -1457,6 +1442,62 @@ pub const Showcase = struct {
     pub fn confirmQuit(self: *Self) void {
         self.show_quit.set(false);
         self.platform.quit();
+    }
+
+    /// The drawers card: a small window whose top bar holds the sidebar's
+    /// and the inspector's toggles, over a `NavigationSplitView` whose
+    /// detail carries an `.inspector`.
+    ///
+    /// - `self`: the showcase.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card's content.
+    fn drawers(self: *Self, theme: ziggui.Theme) ziggui.View {
+        const bar = ziggui.WindowChrome.topBarWith(.{
+            .sidebar = self.drawer_sidebar.binding(),
+            .inspector = self.drawer_inspector.binding(),
+        }, ziggui.Text("Mail").font(.headline).foregroundStyle(theme.colors.label), false);
+        const detail = ziggui.VStack(.{
+            ziggui.Spacer(),
+            ziggui.Text(mail_items[@intCast(@max(0, @min(self.mail_selection.get(), mail_items.len - 1)))].label).font(.headline),
+            ziggui.Spacer(),
+        }).frameMaxWidth().frameMaxHeight().frameMinWidth(160);
+        const inspector = ziggui.VStack(.{
+            ziggui.Text("Inspector").font(.headline),
+            ziggui.Text("Its edge drags between 140 and 260 points.").foregroundStyle(theme.colors.secondary_label),
+            ziggui.Spacer(),
+        }).spacing(6).padding(12).frameMaxWidth().frameAlign(.leading).inspectorColumnWidth(.{ .min = 140, .ideal = 180, .max = 260 });
+        return ziggui.VStack(.{
+            bar,
+            ziggui.Divider(),
+            ziggui.NavigationSplitView(
+                .{ .column_visibility = self.drawer_sidebar.visibilityBinding(), .sidebar_fill = theme.colors.secondary_background, .detail_min_width = 160 },
+                ziggui.Sidebar(&mail_items, self.mail_selection.binding()).navigationSplitViewColumnWidth(.{ .min = 140, .ideal = 180, .max = 260 }),
+                detail.inspector(self.drawer_inspector.binding(), inspector),
+            ),
+        }).spacing(0).frameMaxWidth().frameHeight(220).cornerRadius(8);
+    }
+
+    /// Closes one of the TabBar card's tabs, keeping one at least; + opens it again first.
+    ///
+    /// - `self`: the showcase.
+    /// - `index`: the tab's place in the bar.
+    fn closeBrowserTab(self: *Self, index: usize) void {
+        if (self.browser_tabs <= 1 or index >= self.browser_tabs) return;
+        const closed = self.browser_order[index];
+        @memmove(self.browser_order[index .. self.browser_tabs - 1], self.browser_order[index + 1 .. self.browser_tabs]);
+        self.browser_tabs -= 1;
+        self.browser_order[self.browser_tabs] = closed;
+        const selected: usize = @intCast(@max(self.browser_tab.get(), 0));
+        if (index < selected or selected >= self.browser_tabs) self.browser_tab.set(@intCast(selected -| 1));
+    }
+
+    /// Opens another of the TabBar card's tabs and selects it.
+    ///
+    /// - `self`: the showcase.
+    fn openBrowserTab(self: *Self) void {
+        if (self.browser_tabs >= browser_titles.len) return;
+        self.browser_tabs += 1;
+        self.browser_tab.set(@intCast(self.browser_tabs - 1));
     }
 
     /// One of the Toggles card's checkbox rows: the style's title, then its

@@ -27,6 +27,9 @@ pub const InputMarks = struct {
     /// Modal passthrough frames.
     modal_passthrough: usize,
 
+    /// Focus regions.
+    focuses: usize,
+
     /// Cuts the items of `list` from `from` on to `clip` (a `Rect`, or a region
     /// with a `rect`), dropping those wholly outside it.
     ///
@@ -54,6 +57,15 @@ pub const InputMarks = struct {
 /// environment a subtree inherits, and the sinks painting fills.
 pub const Context = struct {
     const Self = @This();
+
+    /// How far a focus ring sits outside the focused view's frame, in points.
+    pub const focus_ring_offset: f32 = 2;
+
+    /// How wide a focus ring's stroke is, in points.
+    pub const focus_ring_width: f32 = 3;
+
+    /// How opaque a focus ring's accent is.
+    pub const focus_ring_alpha: f32 = 0.5;
 
     /// The theme.
     theme: renderer.Theme,
@@ -121,6 +133,22 @@ pub const Context = struct {
     /// `onHover` callback registers its frame so the app can route pointer
     /// motion with `PointerInput.hover`; when null, `onHover` is ignored.
     hover_regions: ?*std.ArrayList(mod.HoverRegion) = null,
+    /// Optional sink for focus regions (`View.focusable`, `.onKeyPress`, …).
+    /// When set, each view taking part in keyboard focus registers its
+    /// frame, a parent before what it holds, so the app can give the keys
+    /// to the focused view (`Focus.dispatchKey`) and focus it on a press
+    /// (`Focus.press`) or Tab (`Focus.advance`); when null they are ignored.
+    focus_regions: ?*std.ArrayList(mod.FocusRegion) = null,
+    /// The focus region around this subtree, by `id`, or null at the top.
+    focus_parent: ?u64 = null,
+    /// Whether this subtree is the focused view's (`Focus.isFocusedView`):
+    /// a list draws its selection in the active color, a control its ring.
+    is_focused: bool = false,
+    /// Whether the focused view here took the focus from the keyboard
+    /// (`FocusedView.by_keyboard`): an activating control shows its ring only then.
+    focus_by_keyboard: bool = false,
+    /// Whether this subtree draws no focus ring (`.focusEffectDisabled`).
+    focus_effect_disabled: bool = false,
     /// Optional sink for `VideoPlayer` frames. The SDL runtime sets it where
     /// it can show a platform player behind the window's surface: a
     /// `VideoPlayer` then erases its frame and registers it here. When null
@@ -140,6 +168,9 @@ pub const Context = struct {
     /// The on-screen part of the current scroll viewport (null = everything is
     /// visible). Views wholly outside it skip painting; see `ViewPainter.paint`.
     visible: ?renderer.Rect = null,
+    /// Where the innermost scroll view learns the frame of the view to bring
+    /// into sight (`Modifiers.scroll_target`) as it paints; null outside one.
+    scroll_target: ?*?renderer.Rect = null,
     /// Device-pixel scale used by `ViewRenderer.renderScaled` (1 = logical points == pixels).
     scale: f32 = 1,
     /// The cursor's current location in layout points, or null when the pointer
@@ -166,6 +197,18 @@ pub const Context = struct {
 
     /// The font family text here draws in (`.font(.custom(...))`), or null for the bundled faces.
     font_family: ?[]const u8 = null,
+
+    /// The family `.monospaced()` text here draws in (`.appFonts()`), or
+    /// null for `font_family`'s monospaced style (the bundled mono without
+    /// one). A family a view names replaces it: with itself when the family
+    /// is monospaced (`FontRegistry.isMonospaced`), else with null.
+    mono_family: ?[]const u8 = null,
+
+    /// What `.appFonts()` has scaled the theme's type scale and the
+    /// inherited size by here: 1 outside it, so one inside another scales
+    /// nothing again.
+    font_scale: f32 = 1,
+
     /// The cursor is inside the nearest enclosing `hoverScope`.
     in_hover_scope: bool = false,
 
@@ -250,6 +293,17 @@ pub const Context = struct {
     /// - `view`: the view.
     pub fn applyFontModifiers(self: *Self, view: mod.View) void {
         const modifiers = view.modifiers;
+        if (modifiers.app_fonts) |fonts| {
+            const scale = fonts.uiScale();
+            if (scale != self.font_scale) {
+                const factor = scale / self.font_scale;
+                self.theme.typography = self.theme.typography.scaled(factor);
+                self.font_size *= factor;
+                self.font_scale = scale;
+            }
+            self.font_family = fonts.ui_family;
+            self.mono_family = fonts.mono_family;
+        }
         if (modifiers.font) |token| {
             const style = token.style(self.theme);
             self.font_size = style.size;
@@ -259,11 +313,17 @@ pub const Context = struct {
         if (modifiers.weight) |weight| self.font_weight = weight;
         if (modifiers.italic) self.font_italic = true;
         if (modifiers.mono) self.font_mono = true;
-        if (modifiers.font_family) |family| self.font_family = family;
+        if (modifiers.font_family) |family| {
+            // A family the view names is its monospaced text's too; a
+            // proportional one leaves a rich paragraph's code to the bundled mono.
+            self.font_family = family;
+            self.mono_family = if (renderer.FontRegistry.shared().isMonospaced(family)) family else null;
+        }
         if (self.fonts) |font_set| {
-            if (modifiers.font != null or modifiers.size != null or modifiers.weight != null or modifiers.italic or modifiers.mono or modifiers.font_family != null) {
+            if (modifiers.font != null or modifiers.size != null or modifiers.weight != null or modifiers.italic or modifiers.mono or modifiers.font_family != null or modifiers.app_fonts != null) {
                 const style: renderer.FontStyle = .{ .weight = self.font_weight, .italic = self.font_italic, .mono = self.font_mono };
-                self.cache = if (self.font_family) |family| font_set.familyCache(family, style) else font_set.cache(style);
+                const family = if (self.font_mono) self.mono_family orelse self.font_family else self.font_family;
+                self.cache = if (family) |name| font_set.familyCache(name, style) else font_set.cache(style);
             }
         }
     }
@@ -307,9 +367,9 @@ pub const Context = struct {
     /// The faces rich text is drawn in.
     ///
     /// - `self`: the context.
-    /// - Returns: the bundled faces, the current face as the fallback.
+    /// - Returns: the font set and the families text here draws in, the current face as the fallback.
     pub fn richFaces(self: *const Self) mod.RichFaces {
-        return .{ .fonts = self.fonts, .fallback = self.cache.face, .base_weight = self.font_weight };
+        return .{ .fonts = self.fonts, .fallback = self.cache.face, .base_weight = self.font_weight, .family = self.font_family, .mono_family = self.mono_family };
     }
 
     /// Draws text honoring the context scale: at scale 1 the normal path;
@@ -465,6 +525,7 @@ pub const Context = struct {
             .scrolls = if (self.scroll_regions) |list| list.items.len else 0,
             .passthrough = if (self.passthrough) |list| list.items.len else 0,
             .modal_passthrough = if (self.modal_passthrough) |list| list.items.len else 0,
+            .focuses = if (self.focus_regions) |list| list.items.len else 0,
         };
     }
 
@@ -477,11 +538,43 @@ pub const Context = struct {
     /// - `marks`: where the sinks stood before the content painted.
     /// - `clip`: the clip.
     pub fn clipInput(self: *const Self, marks: InputMarks, clip: renderer.Rect) void {
+        // Each focus region's mark counts the hit regions before it, which
+        // clipping drops some of: count again what stays, first.
+        if (self.focus_regions) |list| {
+            const hits = self.hit_regions.items;
+            var survivors: usize = 0;
+            var at = marks.hits;
+            for (list.items[marks.focuses..]) |*region| {
+                if (region.hit_mark < marks.hits) continue;
+                while (at < region.hit_mark and at < hits.len) : (at += 1) {
+                    if (hits[at].rect.intersection(clip) != null) survivors += 1;
+                }
+                region.hit_mark = marks.hits + survivors;
+            }
+        }
         InputMarks.clipRegions(mod.HitRegion, self.hit_regions, marks.hits, clip);
         if (self.hover_regions) |list| InputMarks.clipRegions(mod.HoverRegion, list, marks.hovers, clip);
         if (self.scroll_regions) |list| InputMarks.clipRegions(mod.ScrollRegion, list, marks.scrolls, clip);
         if (self.passthrough) |list| InputMarks.clipRegions(renderer.Rect, list, marks.passthrough, clip);
         if (self.modal_passthrough) |list| InputMarks.clipRegions(renderer.Rect, list, marks.modal_passthrough, clip);
+        // A focus region clipped away is kept, empty: its view still holds
+        // the focus and hears keys for what it holds; only presses and Tab miss it.
+        if (self.focus_regions) |list| for (list.items[marks.focuses..]) |*region| {
+            region.rect = region.rect.intersection(clip) orelse .{ .x = clip.x, .y = clip.y, .width = 0, .height = 0 };
+        };
+    }
+
+    /// Draws the ring a focused view shows (macOS's): the accent, half
+    /// transparent, just outside the view's frame and following its corners.
+    ///
+    /// - `self`: the context.
+    /// - `display_list`: where it is drawn.
+    /// - `rect`: the view's frame.
+    /// - `corner_radius`: the frame's corner radius.
+    /// - Returns: nothing; propagates allocation failure.
+    pub fn drawFocusRing(self: *const Self, display_list: *renderer.DisplayList, rect: renderer.Rect, corner_radius: f32) std.mem.Allocator.Error!void {
+        const ring = rect.insetBy(-focus_ring_offset, -focus_ring_offset);
+        try display_list.strokeRoundedRect(ring, corner_radius + focus_ring_offset, focus_ring_width, self.theme.colors.accent.withAlpha(focus_ring_alpha).multiplyAlpha(self.opacity));
     }
 };
 
@@ -582,4 +675,47 @@ test "truncateToWidth steps over bad UTF-8 a byte at a time" {
     const ellipsis_width = shaper.measureLineWidth("…", 13);
     const cut = try context.truncateToWidth("\xe2abcdefgh", 13, ellipsis_width + shaper.measureLineWidth("\xe2", 13) + shaper.measureLineWidth("a", 13) + 0.01);
     try std.testing.expectEqualStrings("\xe2a…", cut);
+}
+
+test "an app's fonts scale every text style and the inherited size, set both families, and keep a size in points" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    const body = context.theme.typography.body.size;
+    const footnote = context.theme.typography.footnote.size;
+    const scope = mod.BuildScope.shared();
+    defer scope.setFonts(.{});
+    scope.setFonts(.{ .ui_size = 19.5, .mono_family = renderer.FontRegistry.bundled_mono });
+    context.applyFontModifiers(mod.Text("x").appFonts());
+    try std.testing.expectEqual(body * 1.5, context.font_size);
+    try std.testing.expectEqual(body * 1.5, context.theme.typography.body.size);
+    try std.testing.expectEqualStrings(renderer.FontRegistry.bundled_sans, context.font_family.?);
+    try std.testing.expectEqualStrings(renderer.FontRegistry.bundled_mono, context.mono_family.?);
+
+    var styled = context;
+    const caption = mod.Text("y").font(.footnote);
+    styled.applyFontModifiers(caption);
+    try std.testing.expectEqual(footnote * 1.5, styled.resolvedFontSize(caption));
+    var sized = context;
+    const fixed = mod.Text("z").font(.system(12));
+    sized.applyFontModifiers(fixed);
+    try std.testing.expectEqual(@as(f32, 12), sized.resolvedFontSize(fixed));
+
+    // Inside another, the app's fonts scale nothing again.
+    var nested = context;
+    nested.applyFontModifiers(mod.Text("n").appFonts());
+    try std.testing.expectEqual(body * 1.5, nested.font_size);
+    try std.testing.expectEqual(body * 1.5, nested.theme.typography.body.size);
+    // A family a view names is its monospaced text's too, when it is a monospaced one.
+    defer renderer.FontRegistry.shared().reset();
+    try renderer.FontRegistry.shared().register(std.testing.allocator, .{ .name = "Code", .regular = renderer.TtfFont.inter_ttf, .monospaced = true });
+    var named = context;
+    named.applyFontModifiers(mod.Text("c").font(.custom("Code", 12)).monospaced());
+    try std.testing.expectEqualStrings("Code", named.font_family.?);
+    try std.testing.expectEqualStrings("Code", named.mono_family.?);
+    try std.testing.expectEqualStrings("Code", named.richFaces().mono_family.?);
+    var serif = context;
+    serif.applyFontModifiers(mod.Text("s").font(.custom("Serif", 12)));
+    try std.testing.expect(serif.mono_family == null);
 }

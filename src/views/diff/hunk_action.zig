@@ -38,7 +38,7 @@ pub const HunkAction = struct {
         if (actions.len == 0) return 0;
         var width: f32 = trailing + spacing * @as(f32, @floatFromInt(actions.len - 1));
         for (actions) |action| {
-            width += @as(f32, @floatFromInt(mod.DiffLayout.columns(action.label))) * mod.DiffLayout.cell_width + 2 * padding;
+            width += @as(f32, @floatFromInt(mod.DiffLayout.columns(action.label))) * mod.DiffMetrics.current().cell_width + 2 * padding;
         }
         return width;
     }

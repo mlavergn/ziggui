@@ -58,46 +58,73 @@ const NavigationPush = struct {
     }
 };
 
-/// A two-column master/detail layout: a fixed-width `sidebar` pane (filled with
-/// `sidebar_fill` so it stays themable), a vertical hairline, and a `detail`
-/// pane that fills the remaining width. Pure composition over `HStack`. For the
-/// macOS 26 look, fill the sidebar with a `Material` (frosted glass) and put a
-/// `Sidebar` list inside it.
-///
-/// - `sidebar`: the sidebar pane.
-/// - `detail`: the detail pane.
-/// - `sidebar_fill`: the sidebar's background.
-/// - Returns: the split view.
-pub fn NavigationSplitView(sidebar: mod.View, detail: mod.View, sidebar_fill: renderer.Color) mod.View {
-    return mod.StackBuilder.make(.horizontal, 0, .center, .{
-        sidebar.frameWidth(220).frameMaxHeight().background(sidebar_fill),
-        mod.VDivider(),
-        detail.frameMaxWidth().frameMaxHeight(),
-    });
-}
+/// The binding of a sidebar given no visibility: always shown.
+const Always = struct {
+    const Self = @This();
 
-/// The macOS 26 *inset* split view: the sidebar floats as a rounded Liquid
-/// Glass panel set in from the window edges (the style of chat/notes apps),
-/// with no divider — the detail pane runs over the same window background.
-/// Pair with `SidebarStyled(…, .prominent)` for accent-selected content rows.
-/// The sidebar is clipped to the panel's rounded shape, so content taller or
-/// wider than the panel (a theme with larger type) never draws outside it.
+    /// What the binding points at: nothing it reads.
+    var anchor: u8 = 0;
+
+    /// A binding that reads true and ignores writes.
+    ///
+    /// - Returns: the binding.
+    fn binding() mod.Binding(bool) {
+        return .{ .context = &anchor, .get_fn = Self.read, .set_fn = Self.write };
+    }
+
+    /// The binding's reader.
+    ///
+    /// - `context`: unused.
+    /// - Returns: true.
+    fn read(context: *anyopaque) bool {
+        _ = context;
+        return true;
+    }
+
+    /// The binding's writer: the sidebar stays.
+    ///
+    /// - `context`: unused.
+    /// - `value`: unused.
+    fn write(context: *anyopaque, value: bool) void {
+        _ = context;
+        _ = value;
+    }
+};
+
+/// A two-column master/detail layout (SwiftUI's `NavigationSplitView`): the
+/// `sidebar` as a drawer at the leading edge, then the `detail` filling the
+/// rest. `options` carries SwiftUI's labeled arguments: `column_visibility`
+/// shows and hides the sidebar (a `DrawerState`'s `visibilityBinding` slides
+/// it and lets its edge be dragged), `style` draws it as a filled column or
+/// an inset glass panel. The sidebar's widths are its
+/// `.navigationSplitViewColumnWidth()` (`ColumnWidth.sidebar` without one).
+/// For the macOS 26 look, fill the sidebar with a `Material` and put a
+/// `Sidebar` list inside it; show its `DrawerToggle` in the top bar
+/// (`WindowChrome.topBarWith`).
 ///
+/// - `options`: the visibility, style, fill and the detail's minimum width.
 /// - `sidebar`: the sidebar pane.
 /// - `detail`: the detail pane.
 /// - Returns: the split view.
-pub fn NavigationSplitViewInset(sidebar: mod.View, detail: mod.View) mod.View {
-    const panel = sidebar
-        .frameWidth(220)
-        .frameMaxHeight()
-        .cornerRadius(14)
-        .clipped()
-        .glassEffect();
-    return mod.StackBuilder.make(.horizontal, 0, .center, .{
-        mod.StackBuilder.make(.vertical, 0, .center, .{panel})
-            .paddingInsets(.{ .top = 10, .leading = 10, .bottom = 10, .trailing = 4 })
-            .frameMaxHeight(),
-        detail.frameMaxWidth().frameMaxHeight(),
+pub fn NavigationSplitView(options: mod.NavigationSplitViewOptions, sidebar: mod.View, detail: mod.View) mod.View {
+    const scope = mod.BuildScope.shared();
+    const shown: mod.Binding(bool) = if (options.column_visibility) |visibility|
+        mod.NavigationSplitViewVisibility.shown(visibility)
+    else
+        Always.binding();
+    const asked = if (sidebar.modifiers.column_width) |width| width.* else mod.ColumnWidth.sidebar;
+    const colors = scope.theme().colors;
+    return mod.DrawerLayout.view(.{
+        .content = detail,
+        .drawer = sidebar,
+        .edge = .leading,
+        .shown = shown,
+        .widths = asked.filled(mod.ColumnWidth.sidebar),
+        .content_min_width = options.detail_min_width,
+        .inset = options.style == .inset,
+        .fill = if (options.style == .inset) null else options.sidebar_fill orelse colors.sidebar_background orelse colors.secondary_background,
+        .divider = options.divider,
+        .name = "Sidebar",
     });
 }
 

@@ -1,3 +1,47 @@
+# Drawers (4.1)
+
+A `NavigationSplitView`'s sidebar is a drawer that shows, hides, slides and drags, and a view can carry an inspector, after SwiftUI. Apps that built their own slide-out panes move onto these.
+
+| Before | After |
+|---|---|
+| `NavigationSplitView(sidebar, detail, fill)` | `NavigationSplitView(.{ .sidebar_fill = fill }, sidebar, detail)`; leave `.sidebar_fill` out for the theme's sidebar background (`sidebar_background orelse secondary_background`) |
+| `NavigationSplitViewInset(sidebar, detail)` | `NavigationSplitView(.{ .style = .inset }, sidebar, detail)` |
+| A hidden-sidebar flag and an `if` around the split, or an `HSplitView` holding the sidebar | `NavigationSplitView(.{ .column_visibility = drawer.visibilityBinding() }, …)` over an app-owned `DrawerState`: it slides in and out and its edge drags; `drawer.size` is what `WindowMemory.notePanes`/`restore` keep, as a `SplitState`'s |
+| A right-hand pane laid out by hand | `content.inspector(drawer.binding(), pane)`, its widths `pane.inspectorColumnWidth(.{ .min, .ideal, .max })` |
+| A hand-made sidebar or inspector button | `DrawerToggle(.leading or .trailing, binding)`, or let the top bar place it: `WindowChrome.topBarWith(.{ .sidebar = …, .inspector = … }, title, mac)` |
+| `WindowChrome.titleBarWith(icon, menus, title, trailing, buttons)` | `WindowChrome.titleBarWith(icon, menus, title, .{ .trailing = trailing }, buttons)`; `.sidebar` and `.inspector` add their toggles |
+
+New: `NavigationSplitViewOptions` (`column_visibility`, `style`, `sidebar_fill`, `divider`, `detail_min_width`), `.inspectorDivider(false)` (no hairline before an inspector), `NavigationSplitViewVisibility` (`.automatic`, `.all`, `.detailOnly`; `shown(binding)` for a toggle), `NavigationSplitViewStyle` (`.automatic`, `.inset`), `.navigationSplitViewColumnWidth(ColumnWidth)`, `HorizontalEdge`, `TopBarOptions`, `BuildScope.requestWindowWidth`.
+
+What changes for every app:
+
+- A drawer's content keeps a soft minimum width (`detail_min_width`, 320pt; an inspector's view's `.frameMinWidth`): the window's minimum width counts it with each shown drawer's, and a drawer opened in a window too narrow widens the window where it can. Layout never enforces it.
+- A `NavigationSplitView` is laid out through a `GeometryReader`: in a vertical scroll view, give it a height.
+
+# Keyboard focus (4.1)
+
+Lists, tables, outlines, sidebars and controls take the keyboard themselves, after SwiftUI's focus model. Remove the key routing an app did for them.
+
+| Before | After |
+|---|---|
+| `List(rows)` | `List(.{}, rows)`; `List(.{ .selection = binding }, rows)` selects a row by its `.id(…)` (else its position), takes the keyboard on a press or Tab, ↑↓ Home End Page Up/Down move it, Return calls `.on_activate`; `.selections = &list_selection` (a `ListSelection`, SwiftUI's selection over a `Set`) selects several, ⇧ with a tap or an arrow extending the run, ⌘-tap toggling a row, ⌘A selecting all; `.outline = .{ .state, .nodes }` folds with ← → |
+| `VirtualList(T, context, count, row_height, scroll, rowFn)` | the same with `, .{}` last; `.{ .selection = binding, .id_fn = …, .on_activate = … }` makes it select and take the keys (its identity: `scroll`'s address); `.selections = &list_selection` selects several, the list tapping its rows itself |
+| `VirtualListBoth(…, widest)` | the same with `, .{}` last |
+| `FileBrowser(&state, focused)` | `FileBrowser(&state)`; it draws focused from `Focus.shared().holdsView(&state)` and takes its own keys |
+| `table_state.focused = …` and `table_state.handleKey(key)` from the app's key handler | nothing: a press on a `Table` with a state, or Tab, gives it the keyboard; `focused` is read-only, mirrored from `Focus` |
+| `SelectableRow(content, selected, true, tap)` in a list that tracked its own focus | pass `ziggui.Focus.shared().holdsView(&list_state)` |
+| A `SelectableDiffView` driven by the app's keys | nothing: a press or Tab gives it the keyboard; ↑↓ select a line, ⇧↑⇧↓ extend the run, Esc ends it (`DiffSelection.handleKey`) |
+| An app's own ↑/↓ over a list (`ListMotion`, `isNamed(.up)`) | `List`/`VirtualList` with a selection, or `.focusable(true).id(…).onMoveCommand(…)` on a custom view |
+
+New modifiers, SwiftUI's: `.focusable(bool)`, `.focused(Binding(bool))`, `.focusInteractions(.activate)`, `.focusEffectDisabled(bool)`, `.onKeyPress(KeyPressCallback)` (`.handled` / `.ignored`), `.onMoveCommand(MoveCommandCallback)` (`MoveCommandDirection`), `.onExitCommand(Callback)`.
+
+What changes for every app:
+
+- A key without ⌘ (Ctrl elsewhere) goes to the focused view and up its chain before the app's key handler; a ⌘ key goes to the app first, then to the chain. An app handler that took plain arrows, Return or Esc globally no longer hears them while a list or control has the focus.
+- Tab and ⇧Tab move through fields, lists, tables, sidebars, outlines and controls (it reached one-line secure fields only). A press focuses a list, table, sidebar, outline, file browser or `.focusable(true)` view; a control takes the focus by Tab only and rings only then.
+- Space presses a focused button and flips a toggle; the arrows step a slider, a stepper and a segmented or radio picker; ↓, ↑ or Space opens a pop-up picker.
+- A focused view no longer drawn loses the focus; one under a sheet's or alert's scrim keeps it but hears nothing until the overlay goes.
+
 # Text editing changes (the release after 3.6.0)
 
 Most code builds as it is. What changes:

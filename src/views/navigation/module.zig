@@ -4,10 +4,20 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_navigation_module);
 
-/// A sidebar | detail split with a fixed sidebar.
+/// A sidebar | detail split, the sidebar a drawer that shows and hides.
 pub const NavigationSplitView = @import("navigation.zig").NavigationSplitView;
-/// A `NavigationSplitView` whose sidebar is an inset panel.
-pub const NavigationSplitViewInset = @import("navigation.zig").NavigationSplitViewInset;
+/// A `NavigationSplitView`'s visibility, style, fill and detail minimum.
+pub const NavigationSplitViewOptions = @import("navigation_split_view_options.zig").NavigationSplitViewOptions;
+/// Which of a `NavigationSplitView`'s columns show, as SwiftUI's `NavigationSplitViewVisibility`.
+pub const NavigationSplitViewVisibility = @import("navigation_split_view_visibility.zig").NavigationSplitViewVisibility;
+/// How a `NavigationSplitView` draws its sidebar: a column or an inset glass panel.
+pub const NavigationSplitViewStyle = @import("navigation_split_view_style.zig").NavigationSplitViewStyle;
+/// What a drawer keeps across frames: shown, its dragged width, its slide.
+pub const DrawerState = @import("drawer_state.zig").DrawerState;
+/// A drawer beside its content, as `NavigationSplitView` and `.inspector` lay them out.
+pub const DrawerLayout = @import("drawer_layout.zig").DrawerLayout;
+/// The round button that shows and hides a drawer.
+pub const DrawerToggle = @import("drawer_toggle.zig").DrawerToggle;
 /// A list row that pushes a route: its title and a trailing chevron.
 pub const NavigationLink = @import("navigation.zig").NavigationLink;
 /// A `NavigationLink` row led by an icon.
@@ -42,6 +52,16 @@ pub const TabBarState = @import("tab_bar_state.zig").TabBarState;
 pub const Binding = @import("../module.zig").Binding;
 /// The build arena, published theme and tokens, viewport, wrap cache and link handler (`BuildScope.shared()`) (from the views module).
 pub const BuildScope = @import("../module.zig").BuildScope;
+/// One key press as an app's screens read it (from the views module).
+pub const Key = @import("../module.zig").Key;
+/// The keyboard focus (from the views module).
+pub const Focus = @import("../module.zig").Focus;
+/// What `View.onKeyPress` calls (from the views module).
+pub const KeyPressCallback = @import("../module.zig").KeyPressCallback;
+/// What a key press handler did with the key (from the views module).
+pub const KeyPressResult = @import("../module.zig").KeyPressResult;
+/// Where a list's selection goes for a motion key (from the views module).
+pub const RowMotion = @import("../module.zig").RowMotion;
 /// A push button with a role (default, cancel, destructive) (from the views module).
 pub const ButtonRoled = @import("../module.zig").ButtonRoled;
 /// A tap handler (`init` wraps a method, `action` a function, `select` a selection) (from the views module).
@@ -76,6 +96,24 @@ pub const VDivider = @import("../module.zig").VDivider;
 pub const VStack = @import("../module.zig").VStack;
 /// A node of the view tree (from the views module).
 pub const View = @import("../module.zig").View;
+/// A drawer column's min, ideal and max widths (from the views module).
+pub const ColumnWidth = @import("../module.zig").ColumnWidth;
+/// The leading or trailing side of a view (from the views module).
+pub const HorizontalEdge = @import("../module.zig").HorizontalEdge;
+/// The frame clock: the frame's time, frames asked for (from the views module).
+pub const FrameClock = @import("../module.zig").FrameClock;
+/// Routes pointer events to a frame's regions (from the views module).
+pub const PointerInput = @import("../module.zig").PointerInput;
+/// A tap button showing an icon (from the views module).
+pub const IconButton = @import("../module.zig").IconButton;
+/// Children layered front to back (from the views module).
+pub const ZStack = @import("../module.zig").ZStack;
+/// The measures every control shares (from the views module).
+pub const ControlMetrics = @import("../module.zig").ControlMetrics;
+/// A scroll view at a fixed offset (from the views module).
+pub const ScrollViewOffset = @import("../module.zig").ScrollViewOffset;
+/// A filled rectangle (from the views module).
+pub const Rectangle = @import("../module.zig").Rectangle;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -94,4 +132,10 @@ test {
     _ = @import("tab_bar.zig");
     _ = @import("tab_bar_item.zig");
     _ = @import("tab_bar_state.zig");
+    _ = @import("navigation_split_view_options.zig");
+    _ = @import("navigation_split_view_visibility.zig");
+    _ = @import("navigation_split_view_style.zig");
+    _ = @import("drawer_state.zig");
+    _ = @import("drawer_layout.zig");
+    _ = @import("drawer_toggle.zig");
 }

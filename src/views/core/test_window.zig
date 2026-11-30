@@ -43,6 +43,9 @@ pub const TestWindow = struct {
     /// The scroll regions the last `render` registered.
     scrolls: std.ArrayList(mod.ScrollRegion) = .empty,
 
+    /// The focus regions the last `render` registered.
+    focuses: std.ArrayList(mod.FocusRegion) = .empty,
+
     /// Where the pointer rests for the next `render`, or null (outside the window).
     hover_point: ?renderer.Point = null,
 
@@ -60,8 +63,10 @@ pub const TestWindow = struct {
     /// - `allocator`: allocator for the window, its caches and its frames.
     /// - Returns: the window, owned by the caller (`destroy`); propagates allocation failure.
     pub fn create(allocator: std.mem.Allocator) !*Self {
-        // Stateless scroll views start at the top, whatever an earlier test scrolled.
+        // Stateless scroll views start at the top, whatever an earlier test scrolled;
+        // and `.focused` bindings start unread, whatever an earlier test's views read.
         mod.ScrollMemory.shared().reset();
+        mod.Focus.shared().forgetWindow(0);
         const self = try allocator.create(Self);
         self.* = .{
             .allocator = allocator,
@@ -95,6 +100,7 @@ pub const TestWindow = struct {
         self.hits = .empty;
         self.hovers = .empty;
         self.scrolls = .empty;
+        self.focuses = .empty;
         self.overlays = .empty;
         self.theme = theme;
         mod.BuildScope.shared().setTheme(theme);
@@ -122,6 +128,7 @@ pub const TestWindow = struct {
         context.icon_cache = &self.icon_cache;
         context.hover_regions = &self.hovers;
         context.scroll_regions = &self.scrolls;
+        context.focus_regions = &self.focuses;
         context.hover_point = self.hover_point;
         context.press_point = self.press_point;
         context.overlays = &self.overlays;
@@ -142,6 +149,34 @@ pub const TestWindow = struct {
     /// - Returns: whether a region took the tap.
     pub fn tap(self: *const Self, point: renderer.Point) bool {
         return mod.PointerInput.shared().tap(self.hits.items, point);
+    }
+
+    /// Presses the last frame at `point`, as a left click does in the event
+    /// loop: the keyboard focus moves first (`Focus.press`: the view under
+    /// it that a press focuses takes it, a field or view elsewhere loses
+    /// it), then the tap fires.
+    ///
+    /// - `self`: the window.
+    /// - `point`: where to press, in points.
+    /// - Returns: whether a region took the tap.
+    pub fn press(self: *const Self, point: renderer.Point) bool {
+        mod.Focus.shared().press(self.hits.items, self.focuses.items, point);
+        return self.tap(point);
+    }
+
+    /// Types a key at the last frame, as the event loop gives one without
+    /// ⌘: the focused view and the views around it hear it first
+    /// (`Focus.dispatchKey`), and a Tab they leave moves the focus
+    /// (`Focus.advance`).
+    ///
+    /// - `self`: the window.
+    /// - `typed`: the key.
+    /// - Returns: whether a view took it, or Tab moved the focus.
+    pub fn key(self: *const Self, typed: mod.Key) bool {
+        const focus = mod.Focus.shared();
+        if (focus.dispatchKey(self.hits.items, self.focuses.items, typed)) return true;
+        if (typed.name == .tab and !typed.command and !typed.alt) return focus.advance(self.hits.items, self.focuses.items, typed.shift);
+        return false;
     }
 
     /// Turns the wheel over the last frame at `point`, as a mouse wheel or a

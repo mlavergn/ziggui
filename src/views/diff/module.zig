@@ -11,7 +11,9 @@ pub const DiffFindState = @import("diff_find_state.zig").DiffFindState;
 pub const DiffMatch = @import("diff_find_state.zig").DiffMatch;
 /// How a `DiffView` lays out a row (text size, cells, tabs, gutter), shared with `DiffLine.wrap`.
 pub const DiffLayout = @import("diff_layout.zig").DiffLayout;
-/// The height of one diff row, in points.
+/// A diff row's measures in the monospaced face and size the app chose (`current`, `forFace`).
+pub const DiffMetrics = @import("diff_metrics.zig").DiffMetrics;
+/// The height of one diff row at the default size, in points (`DiffMetrics.current().row_height` at the app's).
 pub const diff_row_height = @import("diff_line.zig").diff_row_height;
 /// What a `DiffLine` is.
 pub const DiffLineKind = @import("diff_line.zig").DiffLineKind;
@@ -98,6 +100,13 @@ pub const View = @import("../module.zig").View;
 /// A `VirtualList` that also scrolls sideways, as wide as its widest row (from the views module).
 pub const VirtualListBoth = @import("../module.zig").VirtualListBoth;
 
+/// Where a list's selection goes for a motion key (from the views module).
+pub const RowMotion = @import("../module.zig").RowMotion;
+/// What `View.onKeyPress` calls (from the views module).
+pub const KeyPressCallback = @import("../module.zig").KeyPressCallback;
+/// What a key press handler did with the key (from the views module).
+pub const KeyPressResult = @import("../module.zig").KeyPressResult;
+
 // -----------------------------------------------------------------------------
 // Unit Tests
 
@@ -107,6 +116,7 @@ test {
     _ = log;
     _ = @import("diff_find_state.zig");
     _ = @import("diff_layout.zig");
+    _ = @import("diff_metrics.zig");
     _ = @import("diff_line.zig");
     _ = @import("diff_selection.zig");
     _ = @import("hunk_action.zig");

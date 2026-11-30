@@ -106,6 +106,10 @@ test "a terminal fills its frame, draws its cells' colours and cursor, and takes
         screen: *zigtty.VtScreen,
 
         /// Resizes the screen to the view.
+        ///
+        /// - `self`: the program.
+        /// - `columns`: the view's columns.
+        /// - `rows`: the view's rows.
         fn resize(self: *Self, columns: u16, rows: u16) void {
             self.screen.resize(columns, rows) catch @panic("oom");
         }
@@ -131,6 +135,12 @@ test "a terminal fills its frame, draws its cells' colours and cursor, and takes
         const Self = @This();
 
         /// The colour at a cell's middle.
+        ///
+        /// - `framebuffer`: the drawn pixels.
+        /// - `cells`: the view's grid.
+        /// - `column`: the cell's column.
+        /// - `row`: the cell's row.
+        /// - Returns: the pixel's colour.
         fn cell(framebuffer: *const renderer.Framebuffer, cells: mod.TerminalGrid, column: u16, row: u16) renderer.Color {
             const rect = cells.cellRect(column, row, 1);
             return framebuffer.at(@intFromFloat(rect.x + rect.width / 2), @intFromFloat(rect.y + rect.height / 2));

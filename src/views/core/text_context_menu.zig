@@ -316,7 +316,7 @@ pub const TextContextMenu = struct {
         _ = self;
         // A hovered (always enabled) row paints an accent highlight with inverted text;
         // disabled rows stay dimmed and un-highlighted.
-        const label_color = if (hovered) context.theme.colors.on_accent else if (enabled) context.theme.colors.label else context.theme.colors.tertiary_label;
+        const label_color = if (hovered) context.theme.colors.on_accent else if (enabled) context.theme.colors.label else context.theme.colors.disabled_label orelse context.theme.colors.tertiary_label;
         const shortcut_color = if (hovered) context.theme.colors.on_accent else context.theme.colors.tertiary_label;
         var view = mod.HStack(.{
             mod.Text(label).foregroundStyle(label_color),

@@ -6,12 +6,39 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_sidebar);
 const mod = @import("module.zig");
+const renderer = @import("renderer");
+
+/// The keys a `Sidebar` takes while it has the focus, in the build arena:
+/// the arrows, Page Up and Down, Home and End move its selection (`RowMotion`).
+const SidebarKeys = struct {
+    const Self = @This();
+
+    /// The selected row's index.
+    selection: mod.Binding(i64),
+    /// How many rows.
+    count: usize,
+
+    /// Moves the selection for a motion key.
+    ///
+    /// - `self`: the keys.
+    /// - `key`: the key.
+    /// - Returns: handled when it moved the selection.
+    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
+        const value = self.selection.get();
+        const current: ?usize = if (value >= 0 and value < self.count) @intCast(value) else null;
+        const next = mod.RowMotion.target(key, current, self.count, self.count) orelse return .ignored;
+        self.selection.set(@intCast(next));
+        return .handled;
+    }
+};
 
 /// A macOS 26 source-list sidebar: a vertical list of selectable rows with a
 /// rounded "liquid glass" selection highlight, a leading icon, and a live hover
 /// fill. Pure composition — each row is an `HStack` with an
 /// `onTap(Callback.select)` that drives `selection`. Drop it inside a
-/// `NavigationSplitView`'s sidebar pane (ideally over a `Material`).
+/// `NavigationSplitView`'s sidebar pane (ideally over a `Material`). It takes
+/// the keyboard focus on a press or Tab, and the arrows, Page Up and Down,
+/// Home and End then move the selection.
 ///
 /// - `items`: the rows.
 /// - `selection`: the selected row's index.
@@ -70,7 +97,13 @@ pub fn SidebarStyled(items: []const mod.SidebarItem, selection: mod.Binding(i64)
         }
         rows[index] = row;
     }
-    return mod.StackBuilder.fromSlice(.vertical, 2, .leading, rows).frameMaxWidth();
+    const keys = mod.BuildScope.shared().allocator().create(SidebarKeys) catch @panic("oom");
+    keys.* = .{ .selection = selection, .count = items.len };
+    return mod.StackBuilder.fromSlice(.vertical, 2, .leading, rows).frameMaxWidth()
+        .focusable(true)
+        .focusEffectDisabled(true)
+        .id(@intFromPtr(selection.context))
+        .onKeyPress(mod.KeyPressCallback.init(SidebarKeys, keys, SidebarKeys.press));
 }
 
 // -----------------------------------------------------------------------------
@@ -80,4 +113,26 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
+}
+
+test "a sidebar takes the keys on a press, and the arrows move its selection" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const focus = mod.Focus.shared();
+    defer focus.clear();
+    var selection = renderer.State(i64).init(std.testing.allocator, 0);
+    defer selection.deinit();
+    const items = [_]mod.SidebarItem{ .{ .label = "Inbox" }, .{ .label = "Sent" }, .{ .label = "Drafts" } };
+    window.begin(renderer.MacosTheme.light);
+    const view = Sidebar(&items, selection.binding());
+    window.end();
+    var frame = try window.render(view, 200, 200);
+    defer frame.deinit();
+    const first = window.hits.items[0].rect;
+    try std.testing.expect(window.press(.{ .x = first.midX(), .y = first.midY() }));
+    try std.testing.expect(focus.holdsView(selection.binding().context));
+    try std.testing.expect(window.key(.{ .name = .down }));
+    try std.testing.expectEqual(@as(i64, 1), selection.get());
+    try std.testing.expect(window.key(.{ .name = .end }));
+    try std.testing.expectEqual(@as(i64, 2), selection.get());
 }

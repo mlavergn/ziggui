@@ -1,6 +1,6 @@
-//! An app's look as one plain value it keeps and saves: the appearance, the
-//! theme family and the accent its Settings sheet chose, and the theme they
-//! draw in (GUIDESIGN E.2.i, E.2.j).
+//! An app's look as one plain value it keeps and saves: the appearance, high
+//! contrast, the theme family and the accent its Settings sheet chose, and the
+//! theme they draw in (GUIDESIGN E.2.i, E.2.j).
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_appearance_settings);
@@ -10,9 +10,10 @@ const renderer = @import("renderer");
 /// The look an app's Settings sheet chooses: light, dark or as the system
 /// is, a theme family (macOS in a look of its own), and an accent. ziggui
 /// stores nothing: the app embeds this value in its own settings (ZON writes
-/// and reads it as it is, as `.{ .appearance = .automatic, .theme = .macos,
-/// .macos_look = .automatic, .accent = .orange }`; settings saved before
-/// `macos_look` read as `.automatic`) and
+/// and reads it as it is, as `.{ .appearance = .automatic, .high_contrast =
+/// false, .theme = .macos, .macos_look = .automatic, .accent = .orange }`;
+/// settings saved before `macos_look` read as `.automatic`, before
+/// `high_contrast` as false) and
 /// its theme provider draws in `resolvedTheme` each frame. `AppearanceControls`
 /// binds the Settings sheet's pickers to it.
 pub const AppearanceSettings = struct {
@@ -20,6 +21,12 @@ pub const AppearanceSettings = struct {
 
     /// Light, dark, or as the system is.
     appearance: mod.Appearance = .automatic,
+
+    /// The theme's grounds drawn pure black (dark) or white (light) and all
+    /// its text the other, primary, secondary and tertiary (`withHighContrast`);
+    /// colored text, placeholders, disabled controls, the accent, separators
+    /// and the family's painted chrome kept.
+    high_contrast: bool = false,
 
     /// The theme family the window draws in.
     theme: renderer.ThemeFamily = .macos,
@@ -58,8 +65,43 @@ pub const AppearanceSettings = struct {
     /// - Returns: the theme.
     pub fn resolvedTheme(self: *const Self, system: renderer.ColorScheme) renderer.Theme {
         const dark = self.isDark(system);
-        if (self.accent) |chosen| return chosen.themeForLook(self.theme, self.macos_look, dark);
-        return mod.Accent.ownThemeForLook(self.theme, self.macos_look, dark);
+        const themed = if (self.accent) |chosen| chosen.themeForLook(self.theme, self.macos_look, dark) else mod.Accent.ownThemeForLook(self.theme, self.macos_look, dark);
+        return if (self.high_contrast) Self.withHighContrast(themed) else themed;
+    }
+
+    /// A theme in high contrast: its window, secondary, control and sidebar
+    /// grounds pure black in a dark scheme (white in a light one), its
+    /// primary, secondary and tertiary text the other; placeholders keep the
+    /// theme's secondary grey (`Palette.placeholder`), so an empty field never
+    /// reads as filled in, and disabled controls its tertiary grey
+    /// (`Palette.disabled_label`), so disabled never reads as enabled. What `resolvedTheme` draws while `high_contrast`,
+    /// for an app that resolves its own theme.
+    ///
+    /// - `theme`: the theme.
+    /// - Returns: the theme in high contrast.
+    pub fn withHighContrast(theme: renderer.Theme) renderer.Theme {
+        var contrasted = theme;
+        const dark = theme.scheme == .dark;
+        const ground = if (dark) renderer.Color.black else renderer.Color.white;
+        contrasted.colors.window_background = ground;
+        contrasted.colors.secondary_background = ground;
+        contrasted.colors.control_background = ground;
+        if (contrasted.colors.sidebar_background != null) contrasted.colors.sidebar_background = ground;
+        const ink = if (dark) renderer.Color.white else renderer.Color.black;
+        contrasted.colors.placeholder = theme.colors.placeholder orelse theme.colors.secondary_label;
+        contrasted.colors.disabled_label = theme.colors.disabled_label orelse theme.colors.tertiary_label;
+        contrasted.colors.label = ink;
+        contrasted.colors.secondary_label = ink;
+        contrasted.colors.tertiary_label = ink;
+        return contrasted;
+    }
+
+    /// The settings a Restore Defaults puts back: these, a platform's theme family.
+    ///
+    /// - `family`: the theme family the platform draws in by default.
+    /// - Returns: the defaults, in that family.
+    pub fn defaultsIn(family: renderer.ThemeFamily) Self {
+        return .{ .theme = family };
     }
 
     /// The appearance's index, as `AppearancePicker` binds it.
@@ -188,4 +230,64 @@ test "settings saved before the macOS look read as automatic, and a chosen look 
     const text = try TestSupport.stringify(flat);
     defer std.testing.allocator.free(text);
     try std.testing.expectEqual(renderer.MacosLook.flat, (try TestSupport.parse(text)).macos_look);
+}
+
+test "high contrast draws the grounds black or white and all text the other, the rest kept" {
+    for ([_]renderer.ThemeFamily{ .macos, .windows10, .win2000, .kde, .mui }) |family| {
+        for ([_]mod.Appearance{ .light, .dark }) |appearance| {
+            const plain: AppearanceSettings = .{ .appearance = appearance, .theme = family };
+            const contrasted: AppearanceSettings = .{ .appearance = appearance, .theme = family, .high_contrast = true };
+            const before = plain.resolvedTheme(.light).colors;
+            const after = contrasted.resolvedTheme(.light).colors;
+            const dark = appearance == .dark;
+            const ground = if (dark) renderer.Color.black else renderer.Color.white;
+            const ink = if (dark) renderer.Color.white else renderer.Color.black;
+            try std.testing.expectEqual(ground, after.window_background);
+            try std.testing.expectEqual(ground, after.secondary_background);
+            try std.testing.expectEqual(ground, after.control_background);
+            if (after.sidebar_background) |sidebar| try std.testing.expectEqual(ground, sidebar);
+            try std.testing.expectEqual(ink, after.label);
+            try std.testing.expectEqual(ink, after.secondary_label);
+            try std.testing.expectEqual(ink, after.tertiary_label);
+            // Placeholders stay grey, so an empty field never reads as filled in.
+            try std.testing.expectEqual(before.secondary_label, after.placeholder.?);
+            try std.testing.expectEqual(before.tertiary_label, after.disabled_label.?);
+            try std.testing.expectEqual(before.separator, after.separator);
+            try std.testing.expectEqual(before.accent, after.accent);
+            try std.testing.expectEqual(before.control_face, after.control_face);
+        }
+    }
+    // Settings saved before high contrast read as off.
+    const older = try TestSupport.parse(".{ .appearance = .dark, .theme = .kde }");
+    try std.testing.expect(!older.high_contrast);
+    try std.testing.expectEqual(AppearanceSettings{ .theme = .mui }, AppearanceSettings.defaultsIn(.mui));
+}
+
+test "in high contrast an editor's placeholder stays grey, wrapped or not" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var field = mod.TextFieldState.init(std.testing.allocator);
+    defer field.deinit();
+    var scroll: mod.ScrollState = .{};
+    const contrasted = AppearanceSettings.withHighContrast(renderer.MacosTheme.dark);
+    for ([_]bool{ false, true }) |wrapped| {
+        window.begin(contrasted);
+        // No gutter: its line number is text, drawn in ink.
+        const plain = mod.TextEditor(&field, &scroll, false).placeholder("Subject, a blank line, then the body");
+        const editor = if (wrapped) plain.softWrap() else plain;
+        window.end();
+        var frame = try window.render(editor, 320, 80);
+        defer frame.deinit();
+        // The brightest ink inside the editor is the placeholder's grey, never white.
+        try std.testing.expect(window.hits.items.len > 0);
+        const inside = window.hits.items[0].rect.insetBy(3, 3);
+        var brightest: f32 = 0;
+        var y: u32 = @intFromFloat(inside.y);
+        while (y < @as(u32, @intFromFloat(inside.maxY()))) : (y += 1) {
+            var x: u32 = @intFromFloat(inside.x);
+            while (x < @as(u32, @intFromFloat(inside.maxX()))) : (x += 1) brightest = @max(brightest, frame.at(x, y).r);
+        }
+        try std.testing.expect(brightest > 0.2);
+        try std.testing.expect(brightest < 0.9);
+    }
 }

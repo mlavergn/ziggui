@@ -67,8 +67,13 @@ test "an input callback hands the bytes to its method" {
     const Sink = struct {
         const Self = @This();
 
+        /// How many bytes it took.
         count: usize = 0,
 
+        /// Counts the bytes.
+        ///
+        /// - `self`: the sink.
+        /// - `bytes`: the input.
         fn take(self: *Self, bytes: []const u8) void {
             self.count += bytes.len;
         }

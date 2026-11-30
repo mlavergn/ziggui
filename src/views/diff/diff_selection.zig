@@ -1,5 +1,6 @@
 //! A diff's selected lines (`SelectableDiffView`): a press picks a line, a
-//! drag or a shift-press extends the run, and ⌘C copies the lines' text.
+//! drag or a shift-press extends the run, the arrows move it and ⇧ with
+//! them extends it, and ⌘C copies the lines' text.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_diff_selection);
@@ -9,7 +10,10 @@ const mod = @import("module.zig");
 /// diff's `ScrollState`.
 ///
 /// A press on a row selects it (a shift-press extends from the line pressed
-/// before), and a drag extends it row by row. The selection is the live
+/// before), and a drag extends it row by row. While the diff has the
+/// keyboard focus, ↑ and ↓ select the row above or below the head, and ⇧↑
+/// and ⇧↓ move the head alone, the anchor kept, so the run grows or shrinks
+/// (`handleKey`). The selection is the live
 /// `TextSelection` while it lasts: ⌘C (Ctrl+C) copies its lines' text, each
 /// line once (a wrapped line's rows joined back together), without the gutter
 /// or the `+`/`-` marks; a press anywhere else ends it, as it ends a text
@@ -87,6 +91,37 @@ pub const DiffSelection = struct {
         mod.TextSelection.shared().release(self.key());
     }
 
+    /// Takes a key while the diff has the keyboard focus. ↑ and ↓ select
+    /// the row above or below the head (with nothing selected, the first or
+    /// last), Page Up and Down a page, Home and End the first and last; with
+    /// ⇧ each moves the head alone, the anchor kept, so the run grows or
+    /// shrinks (extends) as a drag or a ⇧-press does. The rows selected are
+    /// what ⌘C copies, and the head is scrolled into view. Esc ends the
+    /// selection.
+    ///
+    /// - `self`: the selection.
+    /// - `typed`: the key.
+    /// - `scroll`: the diff's scroll position, for a page and the reveal.
+    /// - Returns: whether the key was the selection's.
+    pub fn handleKey(self: *Self, typed: mod.Key, scroll: *mod.ScrollState) bool {
+        if (self.lines.len == 0 or typed.command or typed.alt or typed.control) return false;
+        const live = self.active();
+        if (typed.name == .escape) {
+            if (!live) return false;
+            self.clear();
+            return true;
+        }
+        const row_height = mod.DiffMetrics.current().row_height;
+        const page = mod.RowMotion.pageOf(scroll.viewport_height, row_height);
+        const next = mod.RowMotion.target(typed, if (live) self.head else null, self.lines.len, page) orelse return false;
+        if (!(typed.shift and live)) self.anchor = next;
+        self.head = next;
+        self.pressed = next;
+        self.hold();
+        scroll.reveal(next, row_height);
+        return true;
+    }
+
     /// The drag handler a row hands the pointer: a press there selects it,
     /// a drag extends the selection.
     ///
@@ -144,7 +179,8 @@ pub const DiffSelection = struct {
         if (self.lines.len == 0) return;
         self.moved_y += delta_y;
         // Rows from the one pressed, counted from its middle.
-        const rows = @floor((self.moved_y + mod.diff_row_height / 2) / mod.diff_row_height);
+        const row_height = mod.DiffMetrics.current().row_height;
+        const rows = @floor((self.moved_y + row_height / 2) / row_height);
         const at = @as(f32, @floatFromInt(self.pressed)) + rows;
         self.head = @intFromFloat(std.math.clamp(at, 0, @as(f32, @floatFromInt(self.lines.len - 1))));
     }
@@ -186,6 +222,25 @@ test "diff selection selects a line, extends by drag, and copies whole lines wit
     callback.end.?(callback.context);
     try std.testing.expect(selection.contains(3));
     try std.testing.expectEqualStrings("old line\nnew line, wrapped\n", mod.TextSelection.shared().selectedText().?);
+    // ↓ selects the row below the head alone; ⇧↓ and ⇧↑ move the head, the anchor kept.
+    var scroll: mod.ScrollState = .{ .viewport_height = 400 };
+    try std.testing.expect(selection.handleKey(.{ .name = .down }, &scroll));
+    try std.testing.expect(selection.contains(4) and !selection.contains(3));
+    try std.testing.expect(selection.handleKey(.{ .name = .up, .shift = true }, &scroll));
+    try std.testing.expect(selection.handleKey(.{ .name = .up, .shift = true }, &scroll));
+    try std.testing.expect(selection.contains(2) and selection.contains(4) and !selection.contains(1));
+    try std.testing.expectEqualStrings("new line, wrapped\nsame\n", mod.TextSelection.shared().selectedText().?);
+    // Past the anchor the run flips to the other side.
+    try std.testing.expect(selection.handleKey(.{ .name = .home, .shift = true }, &scroll));
+    try std.testing.expect(selection.contains(0) and selection.contains(4));
+    try std.testing.expect(!selection.handleKey(.{ .char = 'x' }, &scroll));
+    // Esc ends it; another Esc is not the selection's.
+    try std.testing.expect(selection.handleKey(.{ .name = .escape }, &scroll));
+    try std.testing.expect(!selection.active());
+    try std.testing.expect(!selection.handleKey(.{ .name = .escape }, &scroll));
+    // With nothing selected, ↓ starts at the top.
+    try std.testing.expect(selection.handleKey(.{ .name = .down }, &scroll));
+    try std.testing.expect(selection.contains(0) and !selection.contains(1));
     // Another diff ends it.
     selection.track(lines[0..2]);
     try std.testing.expect(!selection.active());

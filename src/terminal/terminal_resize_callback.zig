@@ -69,9 +69,16 @@ test "a resize callback hands the size to its method" {
     const Sink = struct {
         const Self = @This();
 
+        /// The last size's columns.
         columns: u16 = 0,
+        /// The last size's rows.
         rows: u16 = 0,
 
+        /// Keeps the size.
+        ///
+        /// - `self`: the sink.
+        /// - `columns`: the columns.
+        /// - `rows`: the rows.
         fn take(self: *Self, columns: u16, rows: u16) void {
             self.columns = columns;
             self.rows = rows;

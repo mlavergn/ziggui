@@ -209,6 +209,11 @@ pub const IconButtonData = struct {
 
     /// What a tap calls.
     action: mod.Callback,
+
+    /// A square button this many points on a side, drawn round where the
+    /// theme has Liquid Glass (a toolbar's circle, `DrawerToggle`); 0 for
+    /// the usual button, wider than tall.
+    round_side: f32 = 0,
 };
 
 /// A scroll view at a fixed offset.

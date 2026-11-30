@@ -17,12 +17,47 @@ const renderer = @import("renderer");
 const waiting_orange = renderer.Color.fromRgb8(255, 149, 0);
 
 /// The one header row and fold both disclosure groups are built from.
+/// A disclosure group's keys while its header has the keyboard focus, in
+/// the build arena: → unfolds it, ← folds it, Space folds or unfolds it.
+const DisclosureKeys = struct {
+    const Self = @This();
+
+    /// Whether the content shows.
+    expanded: bool,
+    /// What folds or unfolds it.
+    on_toggle: mod.Callback,
+
+    /// Folds or unfolds the group for →, ← or Space.
+    ///
+    /// - `self`: the keys.
+    /// - `key`: the key.
+    /// - Returns: handled for those keys.
+    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
+        if (key.command or key.alt or key.control or key.shift) return .ignored;
+        const name = key.name orelse return .ignored;
+        const toggles = switch (name) {
+            .right => !self.expanded,
+            .left => self.expanded,
+            .space => true,
+            else => return .ignored,
+        };
+        if (toggles) {
+            self.on_toggle.call();
+            // A second key before the next frame sees the group as this one left it.
+            self.expanded = !self.expanded;
+        }
+        return .handled;
+    }
+};
+
 const Disclosure = struct {
     const Self = @This();
 
     /// A disclosure group: its tappable header row (chevron, header, space,
     /// and the accessory when there is one), with the content under it while
-    /// expanded.
+    /// expanded. A press on the header gives it the keyboard focus, its
+    /// chevron in the accent then: → unfolds the group, ← folds it, Space
+    /// does either (`DisclosureKeys`).
     ///
     /// - `header`: the always-shown label.
     /// - `accessory`: what sits at the row's trailing edge, or null for none.
@@ -31,13 +66,24 @@ const Disclosure = struct {
     /// - `content`: what unfolds under the row.
     /// - Returns: the row alone, or the row over the content.
     fn group(header: mod.View, accessory: ?mod.View, expanded: bool, on_toggle: mod.Callback, content: mod.View) mod.View {
-        const tokens = mod.BuildScope.shared().tokens();
-        const chevron = mod.Icon(if (expanded) .chevronDown else .chevronRight, 12, tokens.secondary_label);
+        const scope = mod.BuildScope.shared();
+        const tokens = scope.tokens();
+        // Named by its toggle, so two groups over one app's state stay apart.
+        // Its toggle names it: a `Callback.tagged` one by its tag, made again each frame.
+        const id = on_toggle.stableId();
+        const focused = mod.Focus.shared().isFocusedView(id, scope.window);
+        const chevron = mod.Icon(if (expanded) .chevronDown else .chevronRight, 12, if (focused) tokens.accent else tokens.secondary_label);
         const row_stack = if (accessory) |trailing|
             mod.HStack(.{ chevron, header, mod.Spacer(), trailing })
         else
             mod.HStack(.{ chevron, header, mod.Spacer() });
-        const row = row_stack.spacing(6).frameMaxWidth().onTapGesture(on_toggle);
+        const keys = scope.allocator().create(DisclosureKeys) catch @panic("oom");
+        keys.* = .{ .expanded = expanded, .on_toggle = on_toggle };
+        const row = row_stack.spacing(6).frameMaxWidth().onTapGesture(on_toggle)
+            .focusable(true)
+            .focusEffectDisabled(true)
+            .id(id)
+            .onKeyPress(mod.KeyPressCallback.init(DisclosureKeys, keys, DisclosureKeys.press));
         if (!expanded) return row;
         return mod.VStack(.{
             row,
@@ -250,4 +296,46 @@ test "a chip is tappable only with a callback, and a code block keeps its text" 
     defer frame.deinit();
     // The panel is tinted, darker than the white around it.
     try std.testing.expect(frame.at(4, 20).r < 1.0);
+}
+
+test "a disclosure group's header takes the keys on a press: → unfolds, ← folds, Space does either" {
+    const Probe = struct {
+        const Self = @This();
+
+        /// Whether the group is open.
+        open: bool = false,
+
+        /// Folds or unfolds it.
+        ///
+        /// - `self`: the probe.
+        fn toggle(self: *Self) void {
+            self.open = !self.open;
+        }
+    };
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const focus = mod.Focus.shared();
+    defer focus.clear();
+    var probe: Probe = .{};
+    for (0..2) |round| {
+        window.begin(renderer.MacosTheme.light);
+        const view = DisclosureGroup(mod.Text("Advanced"), probe.open, mod.Callback.init(Probe, &probe, Probe.toggle), mod.Text("More"));
+        window.end();
+        var frame = try window.render(view, 300, 100);
+        frame.deinit();
+        if (round == 0) {
+            // The press opens it (its tap) and gives it the keys; ← folds it.
+            const header = window.hits.items[0].rect;
+            _ = window.press(.{ .x = header.midX(), .y = header.midY() });
+            try std.testing.expect(probe.open);
+            continue;
+        }
+        try std.testing.expect(window.key(.{ .name = .left }));
+        try std.testing.expect(!probe.open);
+        // A second ← before the next frame leaves it folded.
+        try std.testing.expect(window.key(.{ .name = .left }));
+        try std.testing.expect(!probe.open);
+        try std.testing.expect(window.key(.{ .name = .space }));
+        try std.testing.expect(probe.open);
+    }
 }

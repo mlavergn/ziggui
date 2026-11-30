@@ -1,6 +1,6 @@
 //! An app's look: the appearance (light, dark, as the system), the theme family
-//! and accent, the value an app saves them in, and the pickers and Settings
-//! rows that choose them.
+//! and accent, the fonts, the values an app saves them in, and the pickers and
+//! Settings pages that choose them.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_appearance_module);
@@ -9,9 +9,9 @@ const log = std.log.scoped(.ziggui_appearance_module);
 pub const Accent = @import("accent.zig").Accent;
 /// An app's appearance setting: follow the system, light or dark.
 pub const Appearance = @import("appearance.zig").Appearance;
-/// An app's look as one plain value it keeps and saves: appearance, theme family, accent and macOS look.
+/// An app's look as one plain value it keeps and saves: appearance, high contrast, theme family, accent and macOS look.
 pub const AppearanceSettings = @import("appearance_settings.zig").AppearanceSettings;
-/// A Settings page's Appearance section, its pickers bound to an `AppearanceSettings`.
+/// A Settings sheet's Appearance section and page (`page`, `tab`), its pickers and High contrast bound to an `AppearanceSettings`.
 pub const AppearanceControls = @import("appearance_controls.zig").AppearanceControls;
 /// A settings page's appearance choice: Auto, Light and Dark as little windows.
 pub const AppearancePicker = @import("appearance_picker.zig").AppearancePicker;
@@ -19,6 +19,18 @@ pub const AppearancePicker = @import("appearance_picker.zig").AppearancePicker;
 pub const ThemePicker = @import("theme_picker.zig").ThemePicker;
 /// The theme families alone, as mini renderings with their names as hover hints.
 pub const ThemeFamilyPicker = @import("theme_picker.zig").ThemeFamilyPicker;
+/// A settings page's theme family choice: `ThemePicker`'s titled little windows without the accent swatches.
+pub const ThemeFamilyChoices = @import("theme_picker.zig").ThemeFamilyChoices;
+/// `ThemeFamilyChoices` drawn in high contrast while the app draws in it.
+pub const ThemeFamilyChoicesWithContrast = @import("theme_picker.zig").ThemeFamilyChoicesWithContrast;
+/// A settings page's accent choice: a swatch for the theme family's own accent, then one per `Accent`, and the chosen one's name.
+pub const AccentPicker = @import("theme_picker.zig").AccentPicker;
+/// An app's fonts as one plain value it keeps and saves: the interface's family and size, the monospaced family and size.
+pub const FontSettings = @import("font_settings.zig").FontSettings;
+/// Which of `FontSettings`' two faces a size belongs to.
+pub const FontKind = @import("font_settings.zig").FontKind;
+/// A Settings page of fonts, its controls bound to a `FontSettings`.
+pub const FontControls = @import("font_controls.zig").FontControls;
 /// The frame both settings pickers draw a choice in (internal to the controls).
 pub const ThumbnailChoice = @import("thumbnail_choice.zig").ThumbnailChoice;
 /// An editor's settings as one plain value an app keeps and saves.
@@ -79,6 +91,18 @@ pub const VStack = @import("../module.zig").VStack;
 pub const View = @import("../module.zig").View;
 /// Text that wraps to the width it is given (from the views module).
 pub const WrappedText = @import("../module.zig").WrappedText;
+/// A push button (from the views module).
+pub const Button = @import("../module.zig").Button;
+/// How a `DiffView` lays out a row, its default text size among its measures (from the views module).
+pub const DiffLayout = @import("../module.zig").DiffLayout;
+/// Children side by side (from the views module).
+pub const HStack = @import("../module.zig").HStack;
+/// A stepper over a `Binding(i64)` (from the views module).
+pub const Stepper = @import("../module.zig").Stepper;
+/// One page of a `TabView` or a `Settings` toolbar (from the views module).
+pub const Tab = @import("../module.zig").Tab;
+/// A labeled on/off switch or checkbox (from the views module).
+pub const Toggle = @import("../module.zig").Toggle;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -95,4 +119,6 @@ test {
     _ = @import("theme_picker.zig");
     _ = @import("thumbnail_choice.zig");
     _ = @import("text_editor_settings.zig");
+    _ = @import("font_settings.zig");
+    _ = @import("font_controls.zig");
 }

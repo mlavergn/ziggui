@@ -129,6 +129,10 @@ pub const App = struct {
     /// the hit regions), compared with each pointer move by `views.PointerInput.hover`.
     hover_regions: std.ArrayList(views.HoverRegion) = .empty,
 
+    /// The main window's focus regions from the last frame (arena-backed, like
+    /// the hit regions): what a press focuses, Tab walks, and keys go up.
+    focus_regions: std.ArrayList(views.FocusRegion) = .empty,
+
     /// Scale converting SDL mouse coordinates (logical window points) into the
     /// design-point space that hit/scroll regions live in. The event loop updates
     /// it each frame to `pixel_density / display_scale`: 1.0 on macOS (where the OS
@@ -1032,12 +1036,22 @@ test "a window opened outside the loop is refused, and an unknown window answers
     const Project = struct {
         const Self = @This();
 
+        /// The project's name.
         name: []const u8 = "flow",
 
+        /// The project's name as text.
+        ///
+        /// - `self`: the project.
+        /// - Returns: the window's view.
         fn body(self: *Self) views.View {
             return views.Text(self.name);
         }
 
+        /// Lets the window close.
+        ///
+        /// - `self`: the project.
+        /// - `window`: the window asked about.
+        /// - Returns: true.
         fn shouldClose(self: *Self, window: views.WindowId) bool {
             _ = self;
             _ = window;

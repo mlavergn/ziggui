@@ -1159,21 +1159,18 @@ test "view: NavigationLink pushes its route, NavigationBackButton pops" {
 }
 
 test "view: NavigationSplitView is a 220 sidebar, divider, filling detail" {
-    var environment = mod.TestEnvironment.init();
-    environment.setup();
-    defer environment.deinit();
-    const context = environment.context();
-    const tree = mod.NavigationSplitView(mod.Text("Sidebar"), mod.Text("Detail"), context.theme.colors.secondary_background);
-    try std.testing.expect(tree.kind == .stack);
-    try std.testing.expectEqual(renderer.Direction.horizontal, tree.kind.stack.direction);
-    try std.testing.expectEqual(@as(usize, 3), tree.kind.stack.children.len);
-    // sidebar fixed 220 wide with a themed background
-    try std.testing.expectEqual(@as(f32, 220), tree.kind.stack.children[0].modifiers.frame.?.width.?);
-    try std.testing.expect(tree.kind.stack.children[0].modifiers.background != null);
-    // vertical hairline in the middle
-    try std.testing.expect(tree.kind.stack.children[1].kind == .verticalDivider);
-    // detail fills remaining width
-    try std.testing.expectEqual(std.math.inf(f32), tree.kind.stack.children[2].modifiers.frame.?.max_width.?);
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    window.begin(renderer.MacosTheme.light);
+    const tree = mod.NavigationSplitView(.{}, mod.Rectangle(renderer.Color.red), mod.Rectangle(renderer.Color.blue));
+    window.end();
+    var frame = try window.render(tree, 600, 100);
+    defer frame.deinit();
+    // The sidebar fills 220 points, the hairline follows, the detail the rest.
+    try std.testing.expect(frame.at(219, 50).r > 0.9 and frame.at(219, 50).b < 0.1);
+    try std.testing.expect(frame.at(220, 50).r < 0.95 and frame.at(220, 50).b < 0.95);
+    try std.testing.expect(frame.at(221, 50).b > 0.9 and frame.at(221, 50).r < 0.1);
+    try std.testing.expect(frame.at(599, 50).b > 0.9);
 }
 
 test "view: renderScaled rasterizes glyphs at device resolution (crisp, not upscaled)" {
@@ -2329,7 +2326,7 @@ test "view: List wraps rows in a scroll + divider-separated stack" {
     var environment = mod.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
-    const tree = mod.List(.{ mod.Text("a"), mod.Text("b") });
+    const tree = mod.List(.{}, .{ mod.Text("a"), mod.Text("b") });
     // A List scrolls on its own: its position kept in `ScrollMemory`.
     try std.testing.expect(tree.kind == .scrollState);
     const inner = tree.kind.scrollState.content.*;
@@ -3486,6 +3483,36 @@ test "painter: a disabled borderless button's title is the tertiary label color,
         .glyph => |glyph| {
             glyphs += 1;
             try std.testing.expect(glyph.color.approxEql(context.theme.colors.tertiary_label, 0.001));
+        },
+        else => {},
+    };
+    try std.testing.expect(glyphs > 0);
+}
+
+test "painter: in high contrast a disabled borderless button's title stays grey, never the ink of enabled text" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    context.theme = mod.AppearanceSettings.withHighContrast(renderer.MacosTheme.dark);
+    context.disabled = true;
+    context.button_style = .borderless;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var display_list = renderer.DisplayList.init(arena.allocator());
+    const Idle = struct {
+        const Self = @This();
+        /// Does nothing: the button is only painted.
+        fn nothing() void {}
+    };
+    const button = mod.Button("Add", mod.Callback.action(Idle.nothing));
+    try mod.ControlPainter.paintButton(&context, button.kind.button, .{ .x = 0, .y = 0, .width = 80, .height = 24 }, &display_list);
+    var glyphs: usize = 0;
+    for (display_list.commands.items) |command| switch (command) {
+        .glyph => |glyph| {
+            glyphs += 1;
+            try std.testing.expect(glyph.color.approxEql(renderer.MacosTheme.dark.colors.tertiary_label, 0.001));
+            try std.testing.expect(!glyph.color.approxEql(renderer.Color.white, 0.05));
         },
         else => {},
     };

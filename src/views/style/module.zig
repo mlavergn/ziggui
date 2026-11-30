@@ -32,6 +32,10 @@ pub const TextAlignment = @import("text_alignment.zig").TextAlignment;
 pub const TruncationMode = @import("truncation_mode.zig").TruncationMode;
 /// Whether a part of a view shows (`.automatic`, `.visible`, `.hidden`), as SwiftUI's `Visibility`.
 pub const Visibility = @import("visibility.zig").Visibility;
+/// The leading or trailing side of a view, as SwiftUI's `HorizontalEdge`.
+pub const HorizontalEdge = @import("horizontal_edge.zig").HorizontalEdge;
+/// A drawer column's min, ideal and max widths.
+pub const ColumnWidth = @import("column_width.zig").ColumnWidth;
 /// The outline a shape view fills.
 pub const ShapeKind = @import("shape_kind.zig").ShapeKind;
 /// A translucent, blurred background.
@@ -52,6 +56,8 @@ pub const FontToken = @import("font_token.zig").FontToken;
 pub const FrameSpecification = @import("frame_specification.zig").FrameSpecification;
 /// How a `SceneView` draws its scene and takes gestures.
 pub const SceneViewOptions = @import("scene_view_options.zig").SceneViewOptions;
+/// How a focusable view takes the keyboard focus (SwiftUI's `FocusInteractions`).
+pub const FocusInteractions = @import("focus_interactions.zig").FocusInteractions;
 
 // -----------------------------------------------------------------------------
 // From the views module
@@ -91,6 +97,8 @@ test {
     _ = @import("text_selectability.zig");
     _ = @import("text_alignment.zig");
     _ = @import("visibility.zig");
+    _ = @import("horizontal_edge.zig");
+    _ = @import("column_width.zig");
     _ = @import("shape_kind.zig");
     _ = @import("material.zig");
     _ = @import("fill.zig");
@@ -98,4 +106,5 @@ test {
     _ = @import("font_token.zig");
     _ = @import("frame_specification.zig");
     _ = @import("scene_view_options.zig");
+    _ = @import("focus_interactions.zig");
 }

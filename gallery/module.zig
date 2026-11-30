@@ -37,6 +37,8 @@ pub const SceneDemo = @import("scene_demo.zig").SceneDemo;
 pub const ModifiersDemo = @import("modifiers_demo.zig").ModifiersDemo;
 /// The Scenes section's sky card: shader modifiers, a light cookie, an environment, tone mapping.
 pub const SkyDemo = @import("sky_demo.zig").SkyDemo;
+/// The arrow keys of a card's own list of rows (`attach`).
+pub const RowKeys = @import("row_keys.zig").RowKeys;
 /// The Charts section's cards: `LineChart` and its options.
 pub const ChartsDemo = @import("charts_demo.zig").ChartsDemo;
 /// The Forms & Settings section's Touch ID card: an `AuthenticationContext` and its prompt.

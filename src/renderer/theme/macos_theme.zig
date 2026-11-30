@@ -277,6 +277,8 @@ pub const MacosTheme = struct {
         .selection_corner_radius = 8,
         // A button with a symbol is a rounded rectangle like any other.
         .pill_icon_buttons = false,
+        // But a toolbar's round button is a circle.
+        .round_icon_buttons = true,
     };
 
     /// The flat painter: macOS 27's flat controls, with Liquid Glass's

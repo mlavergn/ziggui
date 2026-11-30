@@ -23,6 +23,10 @@ pub const FontFamily = struct {
 
     /// The bold italic face, or null.
     bold_italic: ?[]const u8 = null,
+
+    /// Whether every glyph is one width, so a monospaced choice
+    /// (`FontRegistry.monospacedNamesAlloc`, `FontSettings.mono_family`) offers it.
+    monospaced: bool = false,
 };
 
 // -----------------------------------------------------------------------------

@@ -11,6 +11,31 @@ const log = std.log.scoped(.ziggui_check_list);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 
+/// The keys a `CheckList` takes while it has the focus, in the build arena:
+/// the arrows, Home and End choose the option above, below, first or last,
+/// as a macOS radio group's arrows do, through that row's own tap.
+const CheckListKeys = struct {
+    const Self = @This();
+
+    /// The rows (`CheckRow`s), in order.
+    rows: []const mod.View,
+
+    /// Chooses another option for a motion key.
+    ///
+    /// - `self`: the keys.
+    /// - `key`: the key.
+    /// - Returns: handled for a motion key.
+    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
+        var current: ?usize = null;
+        for (self.rows, 0..) |row, index| {
+            if (row.modifiers.a11y_traits.is_selected) current = index;
+        }
+        const next = mod.RowMotion.target(key, current, self.rows.len, self.rows.len) orelse return .ignored;
+        if (current == null or next != current.?) if (self.rows[next].modifiers.on_tap) |tap| tap.call();
+        return .handled;
+    }
+};
+
 /// The checkmark's column: its glyph's size and the room it leaves before
 /// the content, so every row's content lines up whether checked or not.
 const check_size: f32 = 13;
@@ -47,7 +72,8 @@ pub fn CheckRow(content: mod.View, checked: bool, on_tap: mod.Callback) mod.View
 
 /// The group a choice's `CheckRow`s sit in: rounded, on a ground a shade off
 /// the panel's, a hairline between each two rows, inset past the checkmark
-/// column as macOS insets it.
+/// column as macOS insets it. It takes the keyboard focus on a press or
+/// Tab, and the arrows, Home and End then choose an option.
 ///
 /// - `rows`: the options (`CheckRow`s), in order.
 /// - Returns: the group, as wide as it is given.
@@ -59,11 +85,16 @@ pub fn CheckList(rows: []const mod.View) mod.View {
         if (index > 0) views[index * 2 - 1] = mod.Divider().paddingInsets(.{ .leading = side_inset + check_column });
         views[index * 2] = row;
     }
+    const keys = allocator.create(CheckListKeys) catch @panic("oom");
+    keys.* = .{ .rows = allocator.dupe(mod.View, rows) catch @panic("oom") };
     return mod.StackBuilder.fromSlice(.vertical, 0, .leading, views)
         .frameMaxWidth()
         .background(tokens.hover)
         .cornerRadius(8)
-        .clipped();
+        .clipped()
+        .focusable(true)
+        .focusEffectDisabled(true)
+        .onKeyPress(mod.KeyPressCallback.init(CheckListKeys, keys, CheckListKeys.press));
 }
 
 // -----------------------------------------------------------------------------
@@ -117,4 +148,10 @@ test "a check list marks the chosen row and takes a tap anywhere across a row" {
         if (probe.chosen == 1) try std.testing.expect(window.tap(.{ .x = first.maxX() - 4, .y = first.midY() }));
     }
     try std.testing.expectEqual(0, probe.chosen);
+    // A press gives it the keys: ↓ chooses the next option, Home the first.
+    const focus = mod.Focus.shared();
+    defer focus.clear();
+    _ = window.press(.{ .x = 100, .y = 10 });
+    try std.testing.expect(window.key(.{ .name = .down }));
+    try std.testing.expectEqual(1, probe.chosen);
 }

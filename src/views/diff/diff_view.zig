@@ -168,6 +168,8 @@ const DiffModel = struct {
 
     /// The colors, read once per frame.
     tokens: mod.BuildTokens,
+    /// The rows' measures in the app's monospaced face and size (`DiffMetrics.current`), taken once per frame.
+    metrics: mod.DiffMetrics = mod.DiffMetrics.default,
 
     /// The first row in view; `hunk_of` starts there.
     first: usize = 0,
@@ -222,22 +224,22 @@ const DiffModel = struct {
         const gutter_width = mod.DiffLayout.gutterWidth(self.digits);
         const body: mod.View = switch (line.kind) {
             .hunkHeader, .fileHeader, .note => blk: {
-                const text = self.lineText(index, line, if (line.kind == .fileHeader) .semibold else null).monospaced().font(.system(mod.DiffLayout.font_size))
+                const text = self.lineText(index, line, if (line.kind == .fileHeader) .semibold else null).monospaced().font(.custom(self.metrics.family, self.metrics.font_size))
                     .foregroundStyle(if (line.kind == .fileHeader) tokens.label else tokens.secondary_label)
                     .fontWeight(if (line.kind == .fileHeader) .semibold else .regular);
                 if (line.kind != .hunkHeader or line.continued or self.actions.len == 0) break :blk text;
                 break :blk self.withActions(text, hunk orelse break :blk text);
             },
             else => mod.HStack(.{
-                Self.numberCell(line.old, gutter_width, tokens.secondary_label),
-                Self.numberCell(line.new, gutter_width, tokens.secondary_label),
+                Self.numberCell(line.old, gutter_width, self.metrics, tokens.secondary_label),
+                Self.numberCell(line.new, gutter_width, self.metrics, tokens.secondary_label),
                 // A continued row has no marker: it is the line above, wrapped.
                 mod.Text(if (line.continued) " " else switch (line.kind) {
                     .added => "+",
                     .removed => "-",
                     else => " ",
-                }).monospaced().font(.system(mod.DiffLayout.font_size)).foregroundStyle(Self.lineColor(line.kind, tokens)).frameWidth(mod.DiffLayout.marker_width),
-                self.lineText(index, line, null).monospaced().font(.system(mod.DiffLayout.font_size)).foregroundStyle(Self.lineColor(line.kind, tokens)),
+                }).monospaced().font(.custom(self.metrics.family, self.metrics.font_size)).foregroundStyle(Self.lineColor(line.kind, tokens)).frameWidth(mod.DiffLayout.marker_width),
+                self.lineText(index, line, null).monospaced().font(.custom(self.metrics.family, self.metrics.font_size)).foregroundStyle(Self.lineColor(line.kind, tokens)),
             }).spacing(mod.DiffLayout.cell_spacing),
         };
         var row_view = mod.HStack(.{ bar, body.frameMaxWidth().frameAlign(.leading) }).spacing(mod.DiffLayout.bar_spacing).frameMaxWidth();
@@ -310,12 +312,12 @@ const DiffModel = struct {
     /// - Returns: the header's body.
     fn withActions(self: *const Self, text: mod.View, hunk: usize) mod.View {
         const links = mod.BuildScope.shared().allocator().alloc(mod.View, self.actions.len) catch @panic("oom");
-        for (self.actions, links) |action, *link| link.* = Self.actionLink(action, hunk, self.tokens);
+        for (self.actions, links) |action, *link| link.* = Self.actionLink(action, hunk, self.tokens, self.metrics);
         const group = mod.StackBuilder.fromSlice(.horizontal, mod.HunkAction.spacing, .center, links);
         const pin = self.pin orelse return mod.HStack(.{ text, group }).spacing(mod.DiffLayout.cell_spacing);
         return mod.StackBuilder.make(.vertical, 0, .leading, .{
             // A cell of space between the cut text and the first link.
-            mod.HStack(.{ text.frameWidth(@max(0, pin - mod.DiffLayout.cell_width)).frameAlign(.leading).clipped(), group }).spacing(@min(pin, mod.DiffLayout.cell_width)),
+            mod.HStack(.{ text.frameWidth(@max(0, pin - self.metrics.cell_width)).frameAlign(.leading).clipped(), group }).spacing(@min(pin, self.metrics.cell_width)),
             text.frameHeight(0).clipped(),
         });
     }
@@ -327,12 +329,13 @@ const DiffModel = struct {
     /// - `action`: the action.
     /// - `hunk`: the hunk it is called with.
     /// - `tokens`: the frame's colors.
+    /// - `metrics`: the rows' measures.
     /// - Returns: the link.
-    fn actionLink(action: mod.HunkAction, hunk: usize, tokens: mod.BuildTokens) mod.View {
-        const label = mod.Text(action.label).monospaced().font(.system(mod.DiffLayout.font_size))
-            .foregroundStyle(if (action.disabled) tokens.secondary_label else tokens.accent)
+    fn actionLink(action: mod.HunkAction, hunk: usize, tokens: mod.BuildTokens, metrics: mod.DiffMetrics) mod.View {
+        const label = mod.Text(action.label).monospaced().font(.custom(metrics.family, metrics.font_size))
+            .foregroundStyle(if (action.disabled) tokens.disabled_label orelse tokens.secondary_label else tokens.accent)
             .paddingInsets(.{ .leading = mod.HunkAction.padding, .trailing = mod.HunkAction.padding })
-            .frameHeight(mod.diff_row_height);
+            .frameHeight(metrics.row_height);
         if (action.disabled) return label;
         return mod.HStack(.{label.onTapGesture(action.callback.bind(hunk))}).spacing(0).onDrag(Self.link_drag);
     }
@@ -341,11 +344,12 @@ const DiffModel = struct {
     ///
     /// - `line_number`: the line number, if the line has one on this side.
     /// - `width`: the gutter's width.
+    /// - `metrics`: the rows' measures: the number's family and size.
     /// - `color`: the number's color.
     /// - Returns: the cell.
-    fn numberCell(line_number: ?u32, width: f32, color: renderer.Color) mod.View {
+    fn numberCell(line_number: ?u32, width: f32, metrics: mod.DiffMetrics, color: renderer.Color) mod.View {
         const text = if (line_number) |number| mod.BuildScope.shared().allocator().print("{d}", .{number}) catch @panic("oom") else "";
-        return mod.Text(text).monospaced().font(.system(mod.DiffLayout.number_size)).foregroundStyle(color).frameWidth(width).frameAlign(.trailing);
+        return mod.Text(text).monospaced().font(.custom(metrics.family, metrics.number_size)).foregroundStyle(color).frameWidth(width).frameAlign(.trailing);
     }
 
     /// The text color of a diff line.
@@ -405,8 +409,10 @@ pub fn DiffView(lines: []const mod.DiffLine, selected: ?usize, scroll: *mod.Scro
 /// line (and still picks its hunk), a drag or a shift-press extends the run
 /// row by row, and ⌘C (Ctrl+C) copies the lines' text, without the gutter or
 /// the `+`/`-` marks (`DiffSelection`). Selected rows are tinted in the
-/// theme's selection color. A selection ends with a press elsewhere, as a
-/// text selection does, and when the view draws other rows.
+/// theme's selection color. It takes the keyboard focus on a press or Tab:
+/// ↑ and ↓ then select the line above or below, ⇧↑ and ⇧↓ extend the run,
+/// Esc ends it (`DiffSelection.handleKey`). A selection ends with a press
+/// elsewhere, as a text selection does, and when the view draws other rows.
 ///
 /// - `lines`: the diff.
 /// - `selected`: the hunk to mark, if any.
@@ -425,8 +431,9 @@ pub fn SelectableDiffView(lines: []const mod.DiffLine, selected: ?usize, scroll:
 /// end of a header too long for the pane (the row is still as wide as its
 /// text). A tap calls the action with the header's hunk and starts no line
 /// selection; a disabled action is drawn in the secondary label color and a
-/// tap on it is the row's. Rows stay `diff_row_height` tall; a wrapped
-/// header's continued rows have none. No actions draws as `SelectableDiffView`.
+/// tap on it is the row's. Rows stay one row tall
+/// (`DiffMetrics.current().row_height`); a wrapped header's continued rows
+/// have none. No actions draws as `SelectableDiffView`.
 ///
 /// - `lines`: the diff.
 /// - `selected`: the hunk to mark, if any.
@@ -475,6 +482,26 @@ pub fn FindableDiffView(lines: []const mod.DiffLine, selected: ?usize, scroll: *
     return mod.StackBuilder.make(.vertical, 0, .leading, .{ bar, diff });
 }
 
+/// A selecting diff's keys while it has the keyboard focus, in the build
+/// arena: `DiffSelection.handleKey` over the diff's scroll position.
+const DiffSelectionKeys = struct {
+    const Self = @This();
+
+    /// The selected lines.
+    selection: *mod.DiffSelection,
+    /// The diff's scroll position.
+    scroll: *mod.ScrollState,
+
+    /// Moves or extends the selection.
+    ///
+    /// - `self`: the keys.
+    /// - `key`: the key.
+    /// - Returns: handled when the selection took it.
+    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
+        return if (self.selection.handleKey(key, self.scroll)) .handled else .ignored;
+    }
+};
+
 /// The diff's rows, as every diff view builds them.
 const DiffList = struct {
     const Self = @This();
@@ -506,6 +533,10 @@ const DiffList = struct {
     fn findable(lines: []const mod.DiffLine, selected: ?usize, scroll: *mod.ScrollState, on_hunk: ?mod.IndexCallback, selection: ?*mod.DiffSelection, actions: []const mod.HunkAction, find: ?DiffFinding) mod.View {
         const index = DiffIndex.shared();
         index.update(lines);
+        const metrics = mod.DiffMetrics.current();
+        // The offset in this frame's row height before anything reads it as rows (the find, the rows
+        // in view): the list would follow only as it builds, a frame late for them.
+        scroll.followRowHeight(metrics.row_height);
         // Attached before the rows in view are read: a match chosen as the query is typed scrolls to it.
         if (find) |finding| {
             // A match on a header is revealed clear of the links that cover the pane's right edge.
@@ -513,14 +544,19 @@ const DiffList = struct {
             finding.state.attach(lines, index.key, index.digits, scroll, finding.is_presented);
         }
         const model = mod.BuildScope.shared().allocator().create(DiffModel) catch @panic("oom");
-        model.* = .{ .lines = lines, .selected = selected, .on_hunk = on_hunk, .selection = selection, .actions = actions, .find = if (find) |finding| finding.state else null, .tokens = mod.BuildScope.shared().tokens() };
+        model.* = .{ .lines = lines, .selected = selected, .on_hunk = on_hunk, .selection = selection, .actions = actions, .find = if (find) |finding| finding.state else null, .tokens = mod.BuildScope.shared().tokens(), .metrics = metrics };
         if (actions.len > 0 and scroll.viewport_width > 0) {
             // The pane's right edge, in the row's coordinates, less the links and the row's bar.
             const edge = scroll.offset_x + scroll.viewport_width - mod.HunkAction.groupWidth(actions);
             model.pin = @max(0, edge - mod.DiffLayout.bar_width - mod.DiffLayout.bar_spacing);
         }
-        model.indexRows(mod.RowRange.visible(lines.len, mod.diff_row_height, scroll));
-        return mod.VirtualListBoth(DiffModel, model, lines.len, mod.diff_row_height, scroll, DiffModel.row, if (lines.len > 0) model.widest else null);
+        model.indexRows(mod.RowRange.visible(lines.len, model.metrics.row_height, scroll));
+        const list = mod.VirtualListBoth(DiffModel, model, lines.len, model.metrics.row_height, scroll, DiffModel.row, if (lines.len > 0) model.widest else null, .{});
+        // A selecting diff takes the keyboard on a press or Tab: its arrows move the selection, ⇧ with them extends it.
+        const owned = selection orelse return list;
+        const keys = mod.BuildScope.shared().allocator().create(DiffSelectionKeys) catch @panic("oom");
+        keys.* = .{ .selection = owned, .scroll = scroll };
+        return list.focusable(true).focusEffectDisabled(true).id(@intFromPtr(owned)).onKeyPress(mod.KeyPressCallback.init(DiffSelectionKeys, keys, DiffSelectionKeys.press));
     }
 };
 
@@ -1062,4 +1098,102 @@ test "a FindableDiffView keeps a match chosen as its bar appears inside the rows
     try std.testing.expectEqual(@as(?usize, 0), find.current);
     try std.testing.expect(41 * mod.diff_row_height <= scroll.offset + scroll.viewport_height);
     try std.testing.expect(40 * mod.diff_row_height >= scroll.offset);
+}
+
+test "a DiffView's rows follow the app's monospaced size: taller rows, wider cells, fewer wrap columns" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const scope = mod.BuildScope.shared();
+    defer scope.setFonts(.{});
+    var lines: [40]mod.DiffLine = undefined;
+    for (&lines, 0..) |*line, index| line.* = .{ .kind = .context, .text = "a line of text", .old = @intCast(index + 1), .new = @intCast(index + 1) };
+    const narrow = mod.DiffLine.wrapColumns(2, 300);
+    // Scrolled ten rows down at the default size, it stays ten rows down at the larger one.
+    var scroll: mod.ScrollState = .{ .viewport_height = 200 };
+    window.begin(renderer.MacosTheme.light);
+    const before = DiffView(&lines, null, &scroll, null);
+    window.end();
+    var before_frame = try window.render(before, 300, 200);
+    defer before_frame.deinit();
+    scroll.offset = 10 * mod.diff_row_height;
+    scope.setFonts(.{ .mono_size = 16 });
+    window.begin(renderer.MacosTheme.light);
+    const view = DiffView(&lines, null, &scroll, null);
+    window.end();
+    var frame = try window.render(view, 300, 200);
+    defer frame.deinit();
+    try std.testing.expectEqual(@as(f32, 40 * 24), scroll.content_height);
+    try std.testing.expectEqual(@as(f32, 10 * 24), scroll.offset);
+    try std.testing.expect(mod.DiffLine.wrapColumns(2, 300) < narrow);
+    var revealed: mod.ScrollState = .{};
+    const hunks = [_]mod.DiffLine{ .{ .kind = .context, .text = "a" }, .{ .kind = .hunkHeader, .text = "@@ -1 +1 @@" } };
+    mod.DiffLine.revealHunk(&revealed, &hunks, 0);
+    try std.testing.expectEqual(@as(f32, 24), revealed.offset);
+}
+
+test "a DiffView whose rows just grew keeps every row in view on its hunk, the bottom ones included" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const scope = mod.BuildScope.shared();
+    defer scope.setFonts(.{});
+    // A hunk header every five rows.
+    var lines: [200]mod.DiffLine = undefined;
+    for (&lines, 0..) |*line, index| line.* = if (index % 5 == 0)
+        .{ .kind = .hunkHeader, .text = "@@ -1 +1 @@" }
+    else
+        .{ .kind = .context, .text = "x", .old = @intCast(index), .new = @intCast(index) };
+    const Probe = struct {
+        const Self = @This();
+
+        /// The hunk tapped last.
+        hunk: ?usize = null,
+
+        /// Notes the hunk tapped.
+        ///
+        /// - `self`: the probe.
+        /// - `index`: the hunk's index.
+        fn onHunk(self: *Self, index: usize) void {
+            self.hunk = index;
+        }
+    };
+    var probe: Probe = .{};
+    // Laid out at 18 pt rows, scrolled to row 100; then the text grows to 16 pt (24 pt rows).
+    var scroll: mod.ScrollState = .{ .offset = 1800, .viewport_height = 240, .row_height = 18 };
+    scope.setFonts(.{ .mono_size = 16 });
+    window.begin(renderer.MacosTheme.light);
+    const view = DiffView(&lines, null, &scroll, mod.IndexCallback.init(Probe, &probe, Probe.onHunk));
+    window.end();
+    var frame = try window.render(view, 300, 240);
+    defer frame.deinit();
+    // Row 100 stays at the top, once: 100 rows of 24 pt.
+    try std.testing.expectEqual(@as(f32, 2400), scroll.offset);
+    // The last row in view, 109, is in hunk 21 (rows 105..109): a tap names it.
+    try std.testing.expect(window.tap(.{ .x = 150, .y = 240 - 12 }));
+    try std.testing.expectEqual(@as(?usize, 21), probe.hunk);
+}
+
+test "a disabled hunk action takes the theme's disabled color when it sets one, high contrast's grey" {
+    const Idle = struct {
+        const Self = @This();
+
+        /// Does nothing: the link is only built.
+        ///
+        /// - `self`: the probe.
+        /// - `index`: the hunk.
+        fn nothing(self: *Self, index: usize) void {
+            _ = self;
+            _ = index;
+        }
+    };
+    var idle: Idle = .{};
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    window.begin(renderer.MacosTheme.light);
+    defer window.end();
+    const grey = renderer.Color.fromRgb8(128, 128, 128);
+    var tokens = mod.BuildScope.shared().tokens();
+    const action: mod.HunkAction = .{ .label = "Stage", .callback = mod.IndexCallback.init(Idle, &idle, Idle.nothing), .disabled = true };
+    try std.testing.expectEqual(@as(?renderer.Color, tokens.secondary_label), DiffModel.actionLink(action, 0, tokens, mod.DiffMetrics.default).modifiers.foreground);
+    tokens.disabled_label = grey;
+    try std.testing.expectEqual(@as(?renderer.Color, grey), DiffModel.actionLink(action, 0, tokens, mod.DiffMetrics.default).modifiers.foreground);
 }

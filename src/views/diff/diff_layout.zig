@@ -11,16 +11,18 @@ const renderer = @import("renderer");
 pub const DiffLayout = struct {
     const Self = @This();
 
-    /// The size of a diff's monospaced text.
+    /// The size of a diff's monospaced text by default; a diff draws at
+    /// `DiffMetrics.current().font_size`, the app's (`BuildScope.setFonts`).
     pub const font_size: f32 = 12;
 
-    /// The size of the gutter's line numbers.
+    /// The size of the gutter's line numbers by default (`DiffMetrics.number_size`).
     pub const number_size: f32 = font_size - 1;
 
-    /// One cell of the monospaced face (JetBrains Mono: 600 of 1000 units to
-    /// the em, every glyph alike) at `font_size`, in points. A code point the
+    /// One cell of the bundled monospaced face (JetBrains Mono: 600 of 1000
+    /// units to the em, every glyph alike) at `font_size`, in points
+    /// (`DiffMetrics.cell_width` in the app's face and size). A code point the
     /// face lacks draws from a fallback face and may be wider.
-    pub const cell_width: f32 = 0.6 * font_size;
+    pub const cell_width: f32 = renderer.FontRegistry.bundled_mono_cell_ems * font_size;
 
     /// Spaces a tab expands to.
     pub const tab: []const u8 = "    ";
@@ -41,16 +43,16 @@ pub const DiffLayout = struct {
     /// a sideways scroll for a rounding.
     pub const wrap_margin: f32 = 4;
 
-    /// The width of one line-number cell.
+    /// The width of one line-number cell at the app's monospaced size (`DiffMetrics.current`).
     ///
     /// - `digits`: the widest line number's digits.
     /// - Returns: the width, in points.
     pub fn gutterWidth(digits: usize) f32 {
-        return @as(f32, @floatFromInt(digits)) * 7.5 + 6;
+        return @as(f32, @floatFromInt(digits)) * mod.DiffMetrics.current().digit_width + 6;
     }
 
     /// Where a numbered row's text starts: the bar, both line numbers and the
-    /// marker, with the spacing between them.
+    /// marker, with the spacing between them, at the app's monospaced size.
     ///
     /// - `digits`: the widest line number's digits.
     /// - Returns: the inset, in points.

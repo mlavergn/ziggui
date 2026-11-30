@@ -16,7 +16,7 @@ const mod = @import("module.zig");
 /// - `step`: how far one press moves it.
 /// - Returns: the view.
 pub fn Stepper(label: []const u8, value: mod.Binding(i64), min: i64, max: i64, step: i64) mod.View {
-    return .{ .kind = .{ .stepper = .{ .value = value, .label = label, .min = min, .max = max, .step = step } } };
+    return mod.ControlKeys.stepper(.{ .kind = .{ .stepper = .{ .value = value, .label = label, .min = min, .max = max, .step = step } } }, value, min, max, step);
 }
 
 // -----------------------------------------------------------------------------

@@ -20,6 +20,8 @@ pub const DesktopEntryState = @import("desktop_entry_state.zig").DesktopEntrySta
 pub const HeadlessPlatform = @import("headless_platform.zig").HeadlessPlatform;
 /// A window's frame: its measures, its top band and drawn title bar, and how its menu bar spells a key.
 pub const WindowChrome = @import("window_chrome.zig").WindowChrome;
+/// What a window's top bar holds besides its title: side views and drawer toggles.
+pub const TopBarOptions = @import("window_chrome.zig").TopBarOptions;
 /// Where a window was and how big: what an app saves to reopen it there.
 pub const WindowPlace = @import("window_place.zig").WindowPlace;
 /// Which of an app's windows: the main one, or one opened at run time.
@@ -43,6 +45,12 @@ pub const SplitState = @import("../module.zig").SplitState;
 pub const HitRegion = @import("../module.zig").HitRegion;
 /// A read/write handle on a `State` (from the views module).
 pub const Binding = @import("../module.zig").Binding;
+/// The round button that shows and hides a drawer (from the views module).
+pub const DrawerToggle = @import("../module.zig").DrawerToggle;
+/// The leading or trailing side of a view (from the views module).
+pub const HorizontalEdge = @import("../module.zig").HorizontalEdge;
+/// The measures every control shares (from the views module).
+pub const ControlMetrics = @import("../module.zig").ControlMetrics;
 /// The build arena, published theme and tokens (from the views module).
 pub const BuildScope = @import("../module.zig").BuildScope;
 /// A tap handler (from the views module).

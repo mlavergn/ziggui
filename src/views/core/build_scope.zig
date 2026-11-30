@@ -22,6 +22,12 @@ pub const BuildScope = struct {
     /// The theme `setTheme` last published (see `theme`).
     build_theme: renderer.Theme = renderer.MacosTheme.light,
 
+    /// The fonts `setFonts` last published (see `fonts`).
+    build_fonts: mod.FontSettings = .{},
+
+    /// The published monospaced family's cell, in ems, measured as `setFonts` published it.
+    build_cell_ems: f32 = renderer.FontRegistry.bundled_mono_cell_ems,
+
     /// The wrapped-text cache, when the app installed one.
     wrap_cache: ?*mod.WrapCache = null,
 
@@ -65,6 +71,20 @@ pub const BuildScope = struct {
     /// toolbar dimmed. The app runtime sets it each frame (`setKeyWindow`);
     /// true elsewhere (headless frames, tests).
     key_window: bool = true,
+
+    /// The window width the frame's views ask for, in points, as they lay
+    /// out (`requestWindowWidth`); `begin` and its kin empty it.
+    window_width_request: mod.WindowWidthRequest = .{},
+
+    /// The room the frame's window-spanning drawers took so far, in points
+    /// (`noteDrawerRoom`): what a drawer laid out inside them finds beside it.
+    drawer_room_taken: f32 = 0,
+
+    /// The least room those drawers may take while shown, for the window's minimum.
+    drawer_room_least: f32 = 0,
+
+    /// The room those drawers take all the way in, for widening the window.
+    drawer_room_full: f32 = 0,
 
     /// Each secondary window's frame count, by its window number, in the
     /// process's allocator (as `selection_counts`): what `isLatest` compares
@@ -311,6 +331,50 @@ pub const BuildScope = struct {
         self.build_theme = published;
     }
 
+    /// The fonts `setFonts` last published, made safe to draw: what
+    /// `.appFonts()` draws its subtree in and what constructors measure by
+    /// (a diff's rows, `DiffMetrics.current`; a table's, `contentTheme`).
+    /// Before any `setFonts` they are the defaults.
+    ///
+    /// - `self`: the scope.
+    /// - Returns: the fonts, their names the registry's own.
+    pub fn fonts(self: *const Self) mod.FontSettings {
+        return self.build_fonts;
+    }
+
+    /// The published monospaced family's cell, in ems (`FontRegistry.cellEms`).
+    ///
+    /// - `self`: the scope.
+    /// - Returns: the cell.
+    pub fn monospacedCellEms(self: *const Self) f32 {
+        return self.build_cell_ems;
+    }
+
+    /// The theme an app's content draws in under `.appFonts()`: `theme` with
+    /// every text style scaled by the published fonts' `uiScale`. What a
+    /// constructor that measures text at build time (a `Table`'s rows)
+    /// measures by; the window's chrome keeps `theme`.
+    ///
+    /// - `self`: the scope.
+    /// - Returns: the theme.
+    pub fn contentTheme(self: *const Self) renderer.Theme {
+        var content = self.build_theme;
+        content.typography = content.typography.scaled(self.build_fonts.uiScale());
+        return content;
+    }
+
+    /// Publishes the app's fonts, the one value its content draws in
+    /// (`.appFonts()`) and its constructors measure by (`fonts`). Call once
+    /// per frame, as `setTheme`, before building views. A family no view can
+    /// name falls back to the bundled one (`FontSettings.validated`).
+    ///
+    /// - `self`: the scope.
+    /// - `published`: the fonts.
+    pub fn setFonts(self: *Self, published: mod.FontSettings) void {
+        self.build_fonts = published.validated();
+        self.build_cell_ems = renderer.FontRegistry.shared().cellEms(self.build_fonts.mono_family);
+    }
+
     /// Installs the app's design tokens: from the next `setTheme` on, the
     /// tokens are `provider(theme)` instead of `BuildTokens.fromTheme(theme)`,
     /// so an app with its own design system recolors ziggui's widgets. The
@@ -342,6 +406,42 @@ pub const BuildScope = struct {
     pub fn setViewport(self: *Self, width: f32, height: f32) void {
         _ = self;
         viewport_size = .{ .width = width, .height = height };
+    }
+
+    /// Asks the window being drawn for room, as a drawer does for itself and
+    /// the content beside it: the window's minimum width becomes at least
+    /// `minimum`, and a window narrower than `wanted` widens to it where it
+    /// can (not maximized or full screen). The largest of a frame's requests
+    /// wins; the app runtime applies them after the frame is laid out.
+    ///
+    /// - `self`: the scope.
+    /// - `minimum`: the narrowest the window should be, in points; 0 for no wish.
+    /// - `wanted`: the width to widen to, in points; 0 for none.
+    pub fn requestWindowWidth(self: *Self, minimum: f32, wanted: f32) void {
+        self.window_width_request.minimum = @max(self.window_width_request.minimum, minimum);
+        self.window_width_request.wanted = @max(self.window_width_request.wanted, wanted);
+    }
+
+    /// Notes a window-spanning drawer's room, for the drawers laid out
+    /// inside it: they span the window too when all that lies beside them is
+    /// such drawers.
+    ///
+    /// - `self`: the scope.
+    /// - `taken`: the room it takes this frame, in points.
+    /// - `least`: the least it may take while shown; 0 while hidden.
+    /// - `full`: what it takes all the way in; 0 while hidden.
+    pub fn noteDrawerRoom(self: *Self, taken: f32, least: f32, full: f32) void {
+        self.drawer_room_taken += taken;
+        self.drawer_room_least += least;
+        self.drawer_room_full += full;
+    }
+
+    /// What the frame's views asked of the window's width (`requestWindowWidth`).
+    ///
+    /// - `self`: the scope.
+    /// - Returns: the request; zeros for none.
+    pub fn windowWidthRequest(self: *const Self) mod.WindowWidthRequest {
+        return self.window_width_request;
     }
 
     /// Sets the handler a tapped link calls.
@@ -414,6 +514,10 @@ pub const BuildScope = struct {
         self.selection_counts.clearRetainingCapacity();
         self.scroll_count = 0;
         self.stack_count = 0;
+        self.window_width_request = .{};
+        self.drawer_room_taken = 0;
+        self.drawer_room_least = 0;
+        self.drawer_room_full = 0;
         self.arena = arena;
     }
 };
@@ -526,4 +630,18 @@ test "a secondary window counts its own frames, keys its scroll views apart, and
     // A closed window shows nothing it drew.
     scope.forgetWindow(9);
     try std.testing.expect(!scope.isLatest(other_frame));
+}
+
+test "the content theme scales every text style by the published fonts, and the published fonts are made safe" {
+    const scope = BuildScope.shared();
+    defer scope.setFonts(.{});
+    const saved_theme = scope.theme();
+    defer scope.setTheme(saved_theme);
+    scope.setTheme(renderer.MacosTheme.light);
+    try std.testing.expectEqual(renderer.MacosTheme.light.typography, scope.contentTheme().typography);
+    scope.setFonts(.{ .ui_size = 19.5, .mono_family = "Gone" });
+    try std.testing.expectEqual(renderer.MacosTheme.light.typography.body.size * 1.5, scope.contentTheme().typography.body.size);
+    try std.testing.expectEqual(renderer.MacosTheme.light.typography, scope.theme().typography);
+    try std.testing.expectEqualStrings(renderer.FontRegistry.bundled_mono, scope.fonts().mono_family);
+    try std.testing.expectEqual(renderer.FontRegistry.bundled_mono_cell_ems, scope.monospacedCellEms());
 }
