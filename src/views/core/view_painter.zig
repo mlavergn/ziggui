@@ -163,7 +163,10 @@ pub const ViewPainter = struct {
             .divider, .verticalDivider => try display_list.fillRect(rect, context.theme.colors.separator.multiplyAlpha(opacity)),
             .text => |text| {
                 const pixel_size = context.resolvedFontSize(view);
-                const string = try context.truncateToWidth(text.string, pixel_size, rect.width);
+                const string = switch (view.modifiers.truncation_mode) {
+                    .tail => try context.truncateToWidth(text.string, pixel_size, rect.width),
+                    .middle => try context.truncateMiddleToWidth(text.string, pixel_size, rect.width),
+                };
                 context.drawText(display_list, string, pixel_size, context.foreground.multiplyAlpha(opacity), rect.origin()) catch |err| log.debug("text not drawn [{t}]", .{err});
                 // Accessibility always exposes the full, untruncated string.
                 try context.emitAccessibility(view, rect, .staticText, text.string, "");
@@ -603,6 +606,7 @@ pub const ViewPainter = struct {
             .visible = .{ visible.x, visible.y, visible.width, visible.height },
             .frame_number = stamp.number,
             .popover_window = stamp.popover_window,
+            .window = stamp.window,
             .camera_control = scene_view.options.allows_camera_control,
         };
         // `.opacity()` is not applied: the 3D content could only fade as a whole

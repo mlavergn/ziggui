@@ -1,6 +1,7 @@
-//! The view engine: the `View` value and its modifiers, lowering to the
-//! layout tree, painting, rendering with overlays, and the pointer, focus,
-//! selection and build state a frame runs with.
+//! The view engine: the `View` value, its kinds and modifiers, callbacks,
+//! the build scope, lowering to the layout tree, painting and rendering with
+//! overlays, the frame clock, the menus and hints drawn over a frame, and the
+//! test fixtures. Input is in `input/`, modifier values in `style/`.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_core_module);
@@ -63,62 +64,16 @@ pub const VideoPlayerData = @import("kind.zig").VideoPlayerData;
 pub const NativeViewData = @import("kind.zig").NativeViewData;
 /// A `SceneView`'s payload.
 pub const SceneViewData = @import("kind.zig").SceneViewData;
-/// How a `SceneView` draws its scene and takes gestures.
-pub const SceneViewOptions = @import("scene_view_options.zig").SceneViewOptions;
-/// The wheel and pinch that zoom a `SceneView`'s camera.
-pub const SceneCameraInput = @import("scene_camera_input.zig").SceneCameraInput;
 /// The modifiers applied around a view's content.
 pub const Modifiers = @import("modifiers.zig").Modifiers;
-/// How a `Toggle` draws: a switch or a checkbox (`.toggleStyle()`).
-pub const ToggleStyle = @import("toggle_style.zig").ToggleStyle;
-/// How a checkbox `Toggle` draws its box (`.checkboxStyle()`).
-pub const CheckboxStyle = @import("checkbox_style.zig").CheckboxStyle;
-/// The colors a `TextEditor` draws its caret, selection, gutter and matches in.
-pub const TextEditorColors = @import("text_editor_colors.zig").TextEditorColors;
-/// How a `Picker` draws: segmented or a pop-up menu (`.pickerStyle()`).
-pub const PickerStyle = @import("picker_style.zig").PickerStyle;
-/// Whether scroll views draw their scrollbars (`.scrollIndicators()`).
-pub const ScrollIndicatorVisibility = @import("scroll_indicator_visibility.zig").ScrollIndicatorVisibility;
 /// A `.sheet`/`.alert`/`.popover` modifier.
 pub const OverlayModifier = @import("modifiers.zig").OverlayModifier;
-/// A `.frame(...)` modifier's sizes and alignment.
-pub const FrameSpecification = @import("frame_specification.zig").FrameSpecification;
-/// What a background or shape is filled with.
-pub const Fill = @import("fill.zig").Fill;
-/// A two-color linear gradient fill.
-pub const GradientFill = @import("fill.zig").GradientFill;
-/// A translucent, blurred background.
-pub const Material = @import("material.zig").Material;
-/// A material's tint scale and blur.
-pub const MaterialSpecification = @import("material.zig").MaterialSpecification;
-/// How a presented overlay is drawn.
-pub const OverlayStyle = @import("overlay_style.zig").OverlayStyle;
-/// Named typographic styles.
-pub const FontToken = @import("font_token.zig").FontToken;
-/// The font a view draws in (SwiftUI's `Font`): a semantic size or `.custom(name, size)`.
-pub const Font = @import("font.zig").Font;
-/// A family by name at a size.
-pub const CustomFont = @import("font.zig").CustomFont;
-/// Whether a view's text can be selected (`.textSelection()`).
-pub const TextSelectability = @import("text_selectability.zig").TextSelectability;
-/// How a `TextField` draws its chrome (`.textFieldStyle()`).
-pub const TextFieldStyle = @import("text_field_style.zig").TextFieldStyle;
-/// How a `TextEditor` draws its chrome (`.textEditorStyle()`).
-pub const TextEditorStyle = @import("text_editor_style.zig").TextEditorStyle;
-/// The outline a shape view fills.
-pub const ShapeKind = @import("shape_kind.zig").ShapeKind;
 /// The semantic appearance of a button (the theme layer's role).
 pub const ButtonRole = renderer.Role;
 /// The icon font's glyph names.
 pub const IconName = renderer.Icon;
 /// A read/write handle on a `State`.
 pub const Binding = renderer.Binding;
-/// An app's accent, a setting: the brand's orange or one of macOS's (`theme` applies it, the macOS dark on black).
-pub const Accent = @import("accent.zig").Accent;
-/// What the pointer looks like over a view (`.pointerStyle()`).
-pub const PointerStyle = @import("pointer_style.zig").PointerStyle;
-/// Where stateless scroll views keep their positions between frames.
-pub const ScrollMemory = @import("scroll_memory.zig").ScrollMemory;
 
 // -----------------------------------------------------------------------------
 // Callbacks
@@ -129,16 +84,12 @@ pub const Callback = @import("callback.zig").Callback;
 pub const HoverCallback = @import("hover_callback.zig").HoverCallback;
 /// What `View.onDrag` calls.
 pub const DragCallback = @import("drag_callback.zig").DragCallback;
+/// A callback that takes a row index (`init` wraps a method, `bind` fixes the index).
+pub const IndexCallback = @import("index_callback.zig").IndexCallback;
 
 // -----------------------------------------------------------------------------
-// Scrolling
+// Scroll bars
 
-/// A span of rows `ScrollState.revealAfterLayout` brings into view once the viewport is measured.
-pub const ScrollReveal = @import("scroll_state.zig").ScrollReveal;
-/// A scroll view's app-owned offsets and extents.
-pub const ScrollState = @import("scroll_state.zig").ScrollState;
-/// A scroll view's frame and state, collected while painting.
-pub const ScrollRegion = @import("scroll_region.zig").ScrollRegion;
 /// The overlay scrollbars a scroll view draws and drags.
 pub const Scrollbar = @import("scrollbar.zig").Scrollbar;
 /// A scrollbar thumb along one axis.
@@ -151,50 +102,22 @@ pub const Thumb = @import("scrollbar.zig").Thumb;
 pub const Context = @import("context.zig").Context;
 /// Where the input sinks stood before clipped content painted.
 pub const InputMarks = @import("context.zig").InputMarks;
-/// What a tap region does.
-pub const HitAction = @import("hit_action.zig").HitAction;
-/// A slider track's tap action.
-pub const SliderTrack = @import("hit_action.zig").SliderTrack;
-/// A stepper half's tap action.
-pub const StepAction = @import("hit_action.zig").StepAction;
-/// A picker segment's tap action.
-pub const SelectValue = @import("hit_action.zig").SelectValue;
-/// A text field's or editor's clickable text geometry.
-pub const TextClick = @import("text_click.zig").TextClick;
-/// A tap region registered while painting.
-pub const HitRegion = @import("hit_region.zig").HitRegion;
-/// An `onHover` region registered while painting.
-pub const HoverRegion = @import("hover_region.zig").HoverRegion;
 /// A `VideoPlayer`'s frame registered while painting.
 pub const VideoRegion = @import("video_region.zig").VideoRegion;
 /// A `NativeView`'s frame registered while painting.
 pub const NativeRegion = @import("native_region.zig").NativeRegion;
-/// An accessibility role.
-pub const A11yRole = @import("a11y_role.zig").A11yRole;
-/// One node of the accessibility tree.
-pub const A11yNode = @import("a11y_node.zig").A11yNode;
-/// A view's accessibility traits (`.isButton`, `.isSelected`), after SwiftUI's.
-pub const AccessibilityTraits = @import("accessibility_traits.zig").AccessibilityTraits;
 /// A popover, sheet or alert waiting to be drawn.
 pub const OverlayRequest = @import("overlay_request.zig").OverlayRequest;
-/// A selectable paragraph's geometry for one frame.
-pub const SelectHit = @import("select_hit.zig").SelectHit;
 /// What a `Canvas` draws with (SwiftUI's `GraphicsContext`).
 pub const GraphicsContext = @import("graphics_context.zig").GraphicsContext;
 /// Markers a `Canvas` draws over a picture, and the hit test that finds one.
 pub const CanvasMarkers = @import("canvas_markers.zig").CanvasMarkers;
-/// A `ZoomableImage`'s app-owned zoom, pan and last layout.
-pub const ZoomState = @import("zoom_state.zig").ZoomState;
 /// The marks an app places on a picture: a segment's two clicks, a marker held under a drag.
 pub const AnnotationState = @import("annotation_state.zig").AnnotationState;
 /// A segment an `AnnotationState`'s two clicks made.
 pub const AnnotationSegment = @import("annotation_state.zig").AnnotationSegment;
-/// Where a zoomed picture was laid out, and how its content maps into it.
-pub const ZoomGeometry = @import("zoom_state.zig").ZoomGeometry;
 /// Which window's frame drew a view (`BuildScope.stamp`, `isLatest`).
 pub const FrameStamp = @import("frame_stamp.zig").FrameStamp;
-/// Whether a part of a view shows (`.automatic`, `.visible`, `.hidden`), as SwiftUI's `Visibility`.
-pub const Visibility = @import("visibility.zig").Visibility;
 
 // -----------------------------------------------------------------------------
 // Building, lowering, painting, rendering
@@ -229,18 +152,10 @@ pub const ScreenshotOptions = @import("screenshot_options.zig").ScreenshotOption
 pub const ScreenshotFrame = @import("screenshot_frame.zig").ScreenshotFrame;
 
 // -----------------------------------------------------------------------------
-// Input, focus, selection and time
+// Time, and the menus and hints drawn over a frame
 
-/// Routes pointer events to a frame's regions (`PointerInput.shared()`).
-pub const PointerInput = @import("pointer_input.zig").PointerInput;
-/// The keyboard focus and the caret's blink (`Focus.shared()`).
-pub const Focus = @import("focus.zig").Focus;
 /// The app's millisecond clock and scrollbar fade timing (`FrameClock.shared()`).
 pub const FrameClock = @import("frame_clock.zig").FrameClock;
-/// The live selection in selectable rich text (`TextSelection.shared()`).
-pub const TextSelection = @import("text_selection.zig").TextSelection;
-/// A selection's byte range in a selectable view.
-pub const SelectionSpan = @import("text_selection.zig").SelectionSpan;
 /// The text-field context menu (`TextContextMenu.shared()`).
 pub const TextContextMenu = @import("text_context_menu.zig").TextContextMenu;
 /// The open menu of a menu-style `Picker`: one at a time, drawn over everything.
@@ -301,6 +216,74 @@ pub const Icon = @import("../module.zig").Icon;
 pub const Empty = @import("../module.zig").Empty;
 /// A filled rectangle (from the views module).
 pub const Rectangle = @import("../module.zig").Rectangle;
+/// One node of the accessibility tree (from the views module).
+pub const A11yNode = @import("../module.zig").A11yNode;
+/// An accessibility role (from the views module).
+pub const A11yRole = @import("../module.zig").A11yRole;
+/// A view's accessibility traits (`.isButton`, `.isSelected`), after SwiftUI's (from the views module).
+pub const AccessibilityTraits = @import("../module.zig").AccessibilityTraits;
+/// How a `Button` or `IconButton` draws its chrome (`.buttonStyle()`) (from the views module).
+pub const ButtonStyle = @import("../module.zig").ButtonStyle;
+/// How a checkbox `Toggle` draws its box (`.checkboxStyle()`) (from the views module).
+pub const CheckboxStyle = @import("../module.zig").CheckboxStyle;
+/// What a background or shape is filled with (from the views module).
+pub const Fill = @import("../module.zig").Fill;
+/// The keyboard focus and the caret's blink (`Focus.shared()`) (from the views module).
+pub const Focus = @import("../module.zig").Focus;
+/// The font a view draws in (SwiftUI's `Font`): a semantic size or `.custom(name, size)` (from the views module).
+pub const Font = @import("../module.zig").Font;
+/// Named typographic styles (from the views module).
+pub const FontToken = @import("../module.zig").FontToken;
+/// A `.frame(...)` modifier's sizes and alignment (from the views module).
+pub const FrameSpecification = @import("../module.zig").FrameSpecification;
+/// A tap region registered while painting (from the views module).
+pub const HitRegion = @import("../module.zig").HitRegion;
+/// An `onHover` region registered while painting (from the views module).
+pub const HoverRegion = @import("../module.zig").HoverRegion;
+/// A translucent, blurred background (from the views module).
+pub const Material = @import("../module.zig").Material;
+/// How a presented overlay is drawn (from the views module).
+pub const OverlayStyle = @import("../module.zig").OverlayStyle;
+/// How a `Picker` draws: segmented or a pop-up menu (`.pickerStyle()`) (from the views module).
+pub const PickerStyle = @import("../module.zig").PickerStyle;
+/// Routes pointer events to a frame's regions (`PointerInput.shared()`) (from the views module).
+pub const PointerInput = @import("../module.zig").PointerInput;
+/// What the pointer looks like over a view (`.pointerStyle()`) (from the views module).
+pub const PointerStyle = @import("../module.zig").PointerStyle;
+/// How a `SceneView` draws its scene and takes gestures (from the views module).
+pub const SceneViewOptions = @import("../module.zig").SceneViewOptions;
+/// Whether scroll views draw their scrollbars (`.scrollIndicators()`) (from the views module).
+pub const ScrollIndicatorVisibility = @import("../module.zig").ScrollIndicatorVisibility;
+/// Where stateless scroll views keep their positions between frames (from the views module).
+pub const ScrollMemory = @import("../module.zig").ScrollMemory;
+/// A scroll view's frame and state, collected while painting (from the views module).
+pub const ScrollRegion = @import("../module.zig").ScrollRegion;
+/// A scroll view's app-owned offset and extents (from the views module).
+pub const ScrollState = @import("../module.zig").ScrollState;
+/// A selectable paragraph's geometry for one frame (from the views module).
+pub const SelectHit = @import("../module.zig").SelectHit;
+/// The outline a shape view fills (from the views module).
+pub const ShapeKind = @import("../module.zig").ShapeKind;
+/// How a `WrappedText` lines up its lines (`.multilineTextAlignment()`) (from the views module).
+pub const TextAlignment = @import("../module.zig").TextAlignment;
+/// Where a `Text` too long for its width is cut (`.truncationMode()`) (from the views module).
+pub const TruncationMode = @import("../module.zig").TruncationMode;
+/// The colors a `TextEditor` draws its caret, selection, gutter and matches in (from the views module).
+pub const TextEditorColors = @import("../module.zig").TextEditorColors;
+/// How a `TextEditor` draws its chrome (`.textEditorStyle()`) (from the views module).
+pub const TextEditorStyle = @import("../module.zig").TextEditorStyle;
+/// How a `TextField` draws its chrome (`.textFieldStyle()`) (from the views module).
+pub const TextFieldStyle = @import("../module.zig").TextFieldStyle;
+/// Whether a view's text can be selected (`.textSelection()`) (from the views module).
+pub const TextSelectability = @import("../module.zig").TextSelectability;
+/// The live selection in selectable rich text (`TextSelection.shared()`) (from the views module).
+pub const TextSelection = @import("../module.zig").TextSelection;
+/// How a `Toggle` draws: a switch or a checkbox (`.toggleStyle()`) (from the views module).
+pub const ToggleStyle = @import("../module.zig").ToggleStyle;
+/// Where a zoomed picture was laid out, and how its content maps into it (from the views module).
+pub const ZoomGeometry = @import("../module.zig").ZoomGeometry;
+/// A `ZoomableImage`'s app-owned zoom, pan and last layout (from the views module).
+pub const ZoomState = @import("../module.zig").ZoomState;
 
 // -----------------------------------------------------------------------------
 // Test Fixtures
@@ -320,47 +303,19 @@ test {
     _ = @import("view.zig");
     _ = @import("kind.zig");
     _ = @import("modifiers.zig");
-    _ = @import("toggle_style.zig");
-    _ = @import("checkbox_style.zig");
-    _ = @import("text_editor_colors.zig");
-    _ = @import("font.zig");
-    _ = @import("text_selectability.zig");
-    _ = @import("text_field_style.zig");
-    _ = @import("text_editor_style.zig");
-    _ = @import("scroll_indicator_visibility.zig");
-    _ = @import("picker_style.zig");
     _ = @import("picker_menu.zig");
-    _ = @import("frame_specification.zig");
-    _ = @import("fill.zig");
-    _ = @import("material.zig");
-    _ = @import("overlay_style.zig");
-    _ = @import("font_token.zig");
-    _ = @import("shape_kind.zig");
     _ = @import("callback.zig");
     _ = @import("hover_callback.zig");
     _ = @import("drag_callback.zig");
-    _ = @import("scroll_state.zig");
-    _ = @import("scroll_region.zig");
     _ = @import("scrollbar.zig");
     _ = @import("context.zig");
-    _ = @import("hit_action.zig");
-    _ = @import("text_click.zig");
-    _ = @import("hit_region.zig");
-    _ = @import("hover_region.zig");
     _ = @import("video_region.zig");
     _ = @import("native_region.zig");
-    _ = @import("a11y_role.zig");
-    _ = @import("a11y_node.zig");
     _ = @import("overlay_request.zig");
-    _ = @import("select_hit.zig");
     _ = @import("graphics_context.zig");
     _ = @import("canvas_markers.zig");
-    _ = @import("zoom_state.zig");
-    _ = @import("scene_view_options.zig");
-    _ = @import("scene_camera_input.zig");
     _ = @import("annotation_state.zig");
     _ = @import("frame_stamp.zig");
-    _ = @import("visibility.zig");
     _ = @import("build_scope.zig");
     _ = @import("build_tokens.zig");
     _ = @import("wrap_cache.zig");
@@ -374,15 +329,10 @@ test {
     _ = @import("screenshot.zig");
     _ = @import("screenshot_options.zig");
     _ = @import("screenshot_frame.zig");
-    _ = @import("pointer_input.zig");
-    _ = @import("focus.zig");
     _ = @import("frame_clock.zig");
-    _ = @import("text_selection.zig");
     _ = @import("text_context_menu.zig");
     _ = @import("help_tip.zig");
     _ = @import("test_environment.zig");
-    _ = @import("accent.zig");
-    _ = @import("pointer_style.zig");
-    _ = @import("scroll_memory.zig");
     _ = @import("test_window.zig");
+    _ = @import("index_callback.zig");
 }

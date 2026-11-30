@@ -290,7 +290,14 @@ pub const Cocoa = struct {
         for (menus) |menu| {
             const holder = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenuItem"), "new", .{});
             const submenu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{Self.menuString(menu.title)});
+            const is_window = std.mem.eql(u8, menu.title, "Window");
+            if (is_window) Self.addWindowItems(submenu);
             self.addItems(submenu, menu.items, target, null);
+            // AppKit's own: the Window menu lists the windows (and adds Fill,
+            // Center, Move & Resize, Bring All to Front); the Help menu takes
+            // the search field.
+            if (is_window) mod.ObjectiveC.send(void, ns_app, "setWindowsMenu:", .{submenu});
+            if (std.mem.eql(u8, menu.title, "Help")) mod.ObjectiveC.send(void, ns_app, "setHelpMenu:", .{submenu});
             mod.ObjectiveC.send(void, holder, "setSubmenu:", .{submenu});
             mod.ObjectiveC.send(void, bar, "addItem:", .{holder});
             // The bar holds the holder and the holder its submenu, as `addItems` leaves its own.
@@ -320,6 +327,24 @@ pub const Cocoa = struct {
         }
         // A title no submenu has: the swap is lost, so say so.
         log.warn("no replaceable submenu {s}", .{title});
+    }
+
+    /// Adds the Window menu's standard head, as every macOS app's: Minimize
+    /// ⌘M and Zoom, sent to the key window (no target: the responder chain),
+    /// then a separator before the app's own entries.
+    ///
+    /// - `menu`: the Window menu's `NSMenu`.
+    fn addWindowItems(menu: mod.Id) void {
+        const standard = [_]struct { title: [:0]const u8, action: [:0]const u8, key: [:0]const u8 }{
+            .{ .title = "Minimize", .action = "performMiniaturize:", .key = "m" },
+            .{ .title = "Zoom", .action = "performZoom:", .key = "" },
+        };
+        for (standard) |entry| {
+            const item = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenuItem"), "alloc", .{}), "initWithTitle:action:keyEquivalent:", .{ Self.menuString(entry.title), mod.ObjectiveC.selectorNamed(entry.action), Self.menuString(entry.key) });
+            mod.ObjectiveC.send(void, menu, "addItem:", .{item});
+            mod.ObjectiveC.release(item);
+        }
+        mod.ObjectiveC.send(void, menu, "addItem:", .{mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenuItem"), "separatorItem", .{})});
     }
 
     /// Adds `items` to `menu`, each entry with a submenu opening one of its own.

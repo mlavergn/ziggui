@@ -1,5 +1,6 @@
-//! macOS theme (light & dark): Apple's "Liquid Glass" appearance — translucent
-//! surfaces, vertical gradient sheens, and bright edge rims. The painter draws
+//! macOS theme (light & dark) in its two looks (`MacosLook`): macOS 26's
+//! "Liquid Glass" — translucent surfaces, vertical gradient sheens, and bright
+//! edge rims — and macOS 27's flat controls (`FlatPainter`). The painters draw
 //! the chrome; palette values approximate macOS's dynamic system colors and the
 //! SF Pro type scale. No Apple assets are used — only color/size tokens.
 
@@ -7,7 +8,133 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_macos_theme);
 const mod = @import("module.zig");
 
-/// The macOS theme family: its painter and its light and dark themes.
+/// macOS 27's flat chrome (`MacosLook.flat`): buttons and pop-up buttons
+/// are translucent fills with no shadow or rim, fields are filled without a
+/// border, a segmented control's selection is a grey pill rather than the
+/// accent, toolbar groups are flat capsules, and settings sections are
+/// rounded cards a step above the window. Every value was sampled from
+/// Inferise Code (SwiftUI, macOS 27) at 2x; switches, sliders, steppers and
+/// progress bars are drawn as Liquid Glass draws them.
+const FlatPainter = struct {
+    const Self = @This();
+
+    /// A control's flat fill: white on dark, black on light, at the alpha
+    /// macOS 27 draws buttons and pop-up buttons with.
+    ///
+    /// - `surface`: where it draws, for the scheme.
+    /// - `alpha`: the fill's alpha.
+    /// - Returns: the color.
+    fn wash(surface: mod.Surface, alpha: f32) mod.Color {
+        return if (surface.scheme == .light) mod.Color.black.withAlpha(alpha * 0.7) else mod.Color.white.withAlpha(alpha);
+    }
+
+    /// `Painter.button`: a flat rounded fill, no shadow or rim; prominent and
+    /// destructive buttons in their tint.
+    ///
+    /// - `surface`: where to draw, with the theme's palette and scheme.
+    /// - `rect`: the button's frame.
+    /// - `role`: the button's role.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
+    /// - Returns: the color the label is drawn in; propagates allocation failure.
+    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.Role, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+        const radius = @min(surface.metrics.control_corner_radius, rect.height / 2);
+        switch (role) {
+            .plain => return surface.palette.secondary_label,
+            .normal => {
+                const alpha: f32 = if (state.disabled) 0.05 else if (state.pressed) 0.16 else if (state.hovered) 0.13 else 0.10;
+                try surface.fill(rect, radius, Self.wash(surface, alpha));
+                return if (state.disabled) surface.palette.tertiary_label else surface.palette.label;
+            },
+            .prominent, .destructive => {
+                var tint = if (role == .prominent) surface.palette.accent else surface.palette.destructive;
+                if (state.pressed) tint = tint.darken(0.08) else if (state.hovered) tint = tint.lighten(0.06);
+                try surface.fill(rect, radius, if (state.disabled) tint.withAlpha(0.4) else tint);
+                return surface.palette.on_accent;
+            },
+        }
+    }
+
+    /// `Painter.field`: a filled field with no border; focused, the accent ring.
+    ///
+    /// - `surface`: where to draw, with the theme's palette and scheme.
+    /// - `rect`: the field's frame.
+    /// - `radius`: the corner radius, in points.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
+    /// - Returns: nothing; propagates allocation failure.
+    fn field(surface: mod.Surface, rect: mod.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
+        try surface.fill(rect, radius, surface.palette.control_background);
+        if (state.focused) {
+            // The focus color, as the Liquid Glass field's (`selection`, the accent's own once an app picks one).
+            try surface.stroke(rect.insetBy(-1.5, -1.5), radius + 1.5, 3, surface.palette.selection.withAlpha(0.35));
+        }
+    }
+
+    /// `Painter.segmented_track`: a flat capsule.
+    ///
+    /// - `surface`: where to draw, with the theme's palette and scheme.
+    /// - `rect`: the whole control's frame.
+    /// - Returns: nothing; propagates allocation failure.
+    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void {
+        try surface.fill(rect, rect.height / 2, surface.palette.control_track);
+    }
+
+    /// `Painter.segmented_selection`: a grey pill inside the track, its label
+    /// in the ordinary label color (macOS 27 keeps the accent off it).
+    ///
+    /// - `surface`: where to draw, with the theme's palette and scheme.
+    /// - `segment`: the selected segment's frame.
+    /// - Returns: the color the selected segment's label is drawn in; propagates allocation failure.
+    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect) std.mem.Allocator.Error!mod.Color {
+        const pill = segment.insetBy(2, 2);
+        const lit = surface.scheme == .light;
+        if (lit) {
+            // Light: a white pill, lifted by a faint shadow.
+            try surface.fill(pill.offsetBy(0, 0.5), pill.height / 2, mod.Color.black.withAlpha(0.10));
+            try surface.fill(pill, pill.height / 2, mod.Color.white);
+        } else {
+            try surface.fill(pill, pill.height / 2, mod.Color.white.withAlpha(0.27));
+        }
+        return surface.palette.label;
+    }
+
+    /// `Painter.panel`: sheets and alerts as opaque cards with a faint rim;
+    /// popovers and menus as near-opaque material.
+    ///
+    /// - `surface`: where to draw, with the theme's palette and scheme.
+    /// - `rect`: the panel's frame.
+    /// - `radius`: the corner radius, in points.
+    /// - `kind`: a modal (sheet, alert), or a popover or menu.
+    /// - Returns: nothing; propagates allocation failure.
+    fn panel(surface: mod.Surface, rect: mod.Rect, radius: f32, kind: mod.PanelKind) std.mem.Allocator.Error!void {
+        // A soft ambient shadow grounds the floating panel.
+        var ring: f32 = 1;
+        while (ring <= 4) : (ring += 1) {
+            try surface.stroke(rect.insetBy(-ring, -ring), radius + ring, 2, mod.Color.black.withAlpha(0.06 - ring * 0.012));
+        }
+        const lit = surface.scheme == .light;
+        const rim = if (lit) mod.Color.black.withAlpha(0.10) else mod.Color.white.withAlpha(0.12);
+        switch (kind) {
+            .modal => try surface.fill(rect, radius, if (lit) mod.Color.white else mod.Color.fromRgb8(38, 38, 38)),
+            .popover => try surface.fill(rect, radius, surface.palette.glass),
+        }
+        try surface.stroke(rect, radius, surface.metrics.hairline, rim);
+    }
+
+    /// The `.glassEffect()` surface (toolbar groups): a flat capsule a step
+    /// above the window, no shadow or rim.
+    ///
+    /// - `surface`: where to draw, with the theme's palette and scheme.
+    /// - `rect`: the surface's frame.
+    /// - `radius`: the corner radius, in points.
+    /// - Returns: nothing; propagates allocation failure.
+    fn flatSurface(surface: mod.Surface, rect: mod.Rect, radius: f32) std.mem.Allocator.Error!void {
+        try surface.fill(rect, radius, Self.wash(surface, 0.075));
+    }
+};
+
+/// The macOS theme family: its two looks (`MacosLook`), Liquid Glass
+/// (`light`, `dark`, the default) and flat (`flat_light`, `flat_dark`), and
+/// their painters.
 pub const MacosTheme = struct {
     const Self = @This();
 
@@ -56,6 +183,8 @@ pub const MacosTheme = struct {
     const control_sigma: f32 = 4;
     /// Frost for popover/menu material panels.
     const popover_sigma: f32 = 18;
+    /// A switch knob's width over its height (macOS 26 and later: 22 by 13 points).
+    const knob_aspect: f32 = 22.0 / 13.0;
 
     /// The Liquid Glass chrome painter.
     pub const painter = mod.Painter{
@@ -137,6 +266,113 @@ pub const MacosTheme = struct {
             .sidebar_background = mod.Color.fromRgb8(26, 27, 27),
         },
     };
+
+    /// Layout metrics of the flat look, sampled from macOS 27: 24pt buttons
+    /// and fields rounded at 6pt, 10pt cards, 8pt sheet-row selection.
+    const flat_metrics = mod.Metrics{
+        .control_height = 24,
+        .control_corner_radius = 6,
+        .corner_radius = 10,
+        .panel_corner_radius = 16,
+        .selection_corner_radius = 8,
+        // A button with a symbol is a rounded rectangle like any other.
+        .pill_icon_buttons = false,
+    };
+
+    /// The flat painter: macOS 27's flat controls, with Liquid Glass's
+    /// switch, slider, stepper and progress bar.
+    pub const flat_painter = mod.Painter{
+        .button = FlatPainter.button,
+        .field = FlatPainter.field,
+        .glass_surface = FlatPainter.flatSurface,
+        .segmented_track = FlatPainter.segmentedTrack,
+        .segmented_selection = FlatPainter.segmentedSelection,
+        .switch_track = Self.switchTrack,
+        .switch_knob = Self.switchKnob,
+        .slider = Self.slider,
+        .stepper_box = Self.stepperBox,
+        .progress = Self.progress,
+        .panel = FlatPainter.panel,
+    };
+
+    /// macOS light, flat (`MacosLook.flat`), as macOS 27 draws: macOS's white window and near-white sidebar, the
+    /// fills as black at the alphas dark mode uses white at.
+    pub const flat_light = mod.Theme{
+        .name = "macOS",
+        .scheme = .light,
+        .typography = Self.typography,
+        .painter = Self.flat_painter,
+        .metrics = Self.flat_metrics,
+        .menu_picker = mod.MenuPickerLook.macos_flat,
+        .toolbar_tab = mod.ToolbarTabLook.macos_flat,
+        .colors = .{
+            .accent = mod.Color.fromRgb8(0, 122, 255),
+            .label = mod.Color.black.withAlpha(0.85),
+            .secondary_label = mod.Color.black.withAlpha(0.50),
+            .tertiary_label = mod.Color.black.withAlpha(0.26),
+            .on_accent = mod.Color.white,
+            .window_background = mod.Color.white,
+            // A settings section's card.
+            .secondary_background = mod.Color.fromRgb8(245, 245, 245),
+            .control_background = mod.Color.black.withAlpha(0.05),
+            .separator = mod.Color.black.withAlpha(0.10),
+            .selection = mod.Color.fromRgb8(0, 122, 255),
+            .destructive = mod.Color.fromRgb8(255, 59, 48),
+            .hover = mod.Color.black.withAlpha(0.05),
+            // The composer's and a focused field's outline.
+            .control_border = mod.Color.black.withAlpha(0.12),
+            .glass = mod.Color.fromRgb8(246, 246, 246).withAlpha(0.96),
+            .control_track = mod.Color.black.withAlpha(0.06),
+            .scrim = mod.Color.black.withAlpha(0.20),
+            .quaternary_fill = mod.Color.black.withAlpha(0.08),
+            .sidebar_background = mod.Color.fromRgb8(246, 246, 246),
+        },
+    };
+
+    /// macOS dark, flat (`MacosLook.flat`), as macOS 27 draws, as sampled: a #1E1E1E window, a #262626 sidebar and
+    /// inspector, #252525 cards, and fills and hairlines in white.
+    pub const flat_dark = mod.Theme{
+        .name = "macOS",
+        .scheme = .dark,
+        .typography = Self.typography,
+        .painter = Self.flat_painter,
+        .metrics = Self.flat_metrics,
+        .menu_picker = mod.MenuPickerLook.macos_flat,
+        .toolbar_tab = mod.ToolbarTabLook.macos_flat,
+        .colors = .{
+            .accent = mod.Color.fromRgb8(0, 122, 255),
+            .label = mod.Color.white.withAlpha(0.85),
+            .secondary_label = mod.Color.white.withAlpha(0.55),
+            .tertiary_label = mod.Color.white.withAlpha(0.25),
+            .on_accent = mod.Color.white,
+            .window_background = mod.Color.fromRgb8(30, 30, 30),
+            .secondary_background = mod.Color.fromRgb8(37, 37, 37),
+            .control_background = mod.Color.white.withAlpha(0.07),
+            .separator = mod.Color.white.withAlpha(0.10),
+            .selection = mod.Color.fromRgb8(0, 122, 255),
+            .destructive = mod.Color.fromRgb8(255, 69, 58),
+            .hover = mod.Color.white.withAlpha(0.06),
+            .control_border = mod.Color.white.withAlpha(0.13),
+            .glass = mod.Color.fromRgb8(40, 40, 40).withAlpha(0.96),
+            .control_track = mod.Color.white.withAlpha(0.065),
+            .scrim = mod.Color.black.withAlpha(0.30),
+            .quaternary_fill = mod.Color.white.withAlpha(0.08),
+            .sidebar_background = mod.Color.fromRgb8(38, 38, 38),
+        },
+    };
+
+    /// The macOS theme in a look and scheme: `automatic` as the Mac it runs
+    /// on draws (`MacosSystemLook`).
+    ///
+    /// - `look`: the look.
+    /// - `scheme`: light or dark.
+    /// - Returns: the theme.
+    pub fn theme(look: mod.MacosLook, scheme: mod.ColorScheme) mod.Theme {
+        return switch (look.resolved()) {
+            .flat => if (scheme == .dark) Self.flat_dark else Self.flat_light,
+            .automatic, .liquidGlass => if (scheme == .dark) Self.dark else Self.light,
+        };
+    }
 
     /// The soft drop shadow that floats a glass capsule off the surface: two
     /// offset translucent fills peeking out below the shape (drawn first, mostly
@@ -338,13 +574,16 @@ pub const MacosTheme = struct {
     /// - `on`: whether the switch is on.
     /// - Returns: nothing; propagates allocation failure.
     fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool) std.mem.Allocator.Error!void {
-        _ = on; // the knob looks the same on or off; its position encodes the state
-        const radius = knob.width / 2;
+        // macOS 26 and later draw the knob as a capsule (sampled: 22 by 13
+        // points in a 36 by 16 track), not a disc: it keeps the square's end
+        // at the track's edge and stretches toward the track's middle.
+        const stretch = knob_aspect * knob.height - knob.width;
+        const capsule = mod.Rect{ .x = if (on) knob.x - stretch else knob.x, .y = knob.y, .width = knob.width + stretch, .height = knob.height };
+        const radius = capsule.height / 2;
         // a soft shadow grounds the floating knob against the track
-        try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() + 0.75 }, radius, mod.Color.black.withAlpha(0.20));
-        // dark-mode knobs are slightly translucent (they pick up the track tint)
-        const knob_color = if (surface.scheme == .light) mod.Color.white else mod.Color.white.withAlpha(0.87);
-        try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, radius, knob_color);
+        try surface.fill(.{ .x = capsule.x, .y = capsule.y + 0.75, .width = capsule.width, .height = capsule.height }, radius, mod.Color.black.withAlpha(0.20));
+        // opaque white in light and dark alike (sampled from macOS 27)
+        try surface.fill(capsule, radius, mod.Color.white);
     }
 
     /// `Painter.slider`.
@@ -512,4 +751,46 @@ test "macos: popover windows are deep-frosted glass; modals are opaque" {
     display_list.clearCommands();
     try MacosTheme.painter.panel(surface, .{ .x = 10, .y = 10, .width = 200, .height = 120 }, 16, .modal);
     for (display_list.commands.items) |command| try std.testing.expect(command != .blurRect);
+}
+
+test "macos flat: the dark window and sidebar are the sampled greys" {
+    try std.testing.expect(MacosTheme.flat_dark.colors.window_background.approxEql(mod.Color.fromRgb8(30, 30, 30), 0.001));
+    try std.testing.expect(MacosTheme.flat_dark.colors.sidebar_background.?.approxEql(mod.Color.fromRgb8(38, 38, 38), 0.001));
+    try std.testing.expect(MacosTheme.flat_light.colors.label.isDark());
+    try std.testing.expect(!MacosTheme.flat_dark.colors.label.isDark());
+}
+
+test "macos flat: buttons are flat, with no shadow or frost" {
+    var display_list = mod.DisplayList.init(std.testing.allocator);
+    defer display_list.deinit();
+    const surface = mod.Surface{ .display_list = &display_list, .palette = &MacosTheme.flat_dark.colors, .metrics = &MacosTheme.flat_dark.metrics, .scheme = .dark };
+    const rect = mod.Rect{ .x = 0, .y = 0, .width = 80, .height = 24 };
+    const label = try MacosTheme.flat_painter.button(surface, rect, .normal, .{});
+    try std.testing.expect(label.approxEql(MacosTheme.flat_dark.colors.label, 0.001));
+    // One fill: no drop shadow, no backdrop blur.
+    try std.testing.expectEqual(@as(usize, 1), display_list.commands.items.len);
+    for (display_list.commands.items) |command| try std.testing.expect(command != .blurRect);
+    try std.testing.expect((try MacosTheme.flat_painter.button(surface, rect, .prominent, .{})).approxEql(MacosTheme.flat_dark.colors.on_accent, 0.001));
+}
+
+test "macos flat: a segmented selection keeps the label color, not the accent's" {
+    var display_list = mod.DisplayList.init(std.testing.allocator);
+    defer display_list.deinit();
+    for ([_]mod.Theme{ MacosTheme.flat_light, MacosTheme.flat_dark }) |theme| {
+        const surface = mod.Surface{ .display_list = &display_list, .palette = &theme.colors, .metrics = &theme.metrics, .scheme = theme.scheme };
+        const color = try MacosTheme.flat_painter.segmented_selection(surface, .{ .x = 0, .y = 0, .width = 40, .height = 20 });
+        try std.testing.expect(color.approxEql(theme.colors.label, 0.001));
+    }
+}
+
+test "macos: a look picks its theme, automatic as the system draws" {
+    const system = mod.MacosSystemLook.shared();
+    const saved = system.look;
+    defer system.look = saved;
+    try std.testing.expect(MacosTheme.theme(.flat, .dark).colors.window_background.approxEql(MacosTheme.flat_dark.colors.window_background, 0.001));
+    try std.testing.expect(MacosTheme.theme(.liquidGlass, .light).colors.window_background.approxEql(MacosTheme.light.colors.window_background, 0.001));
+    system.set(.flat);
+    try std.testing.expectEqual(mod.MenuPickerChrome.bare, MacosTheme.theme(.automatic, .light).menu_picker.chrome);
+    system.set(.liquidGlass);
+    try std.testing.expect(MacosTheme.theme(.automatic, .light).menu_picker.chrome != .bare);
 }

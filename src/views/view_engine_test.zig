@@ -886,6 +886,75 @@ test "view: TextField paints, focuses on tap, and shows a caret" {
     _ = before;
 }
 
+test "view: an accessory-bar IconButton has a ground only under the pointer" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    var display_list = renderer.DisplayList.init(std.testing.allocator);
+    defer display_list.deinit();
+    const Grounds = struct {
+        const Self = @This();
+
+        /// The filled shapes painted.
+        ///
+        /// - `list`: the painted commands.
+        /// - Returns: how many.
+        fn count(list: *const renderer.DisplayList) usize {
+            var fills: usize = 0;
+            for (list.commands.items) |command| switch (command) {
+                .fillRoundedRect => fills += 1,
+                else => {},
+            };
+            return fills;
+        }
+    };
+    const button = mod.IconButton(.plus, 16, mod.Callback.action(Counter.increment)).buttonStyle(.accessoryBar);
+    try mod.ViewRenderer.render(&context, button, .{ .x = 0, .y = 0, .width = 38, .height = 32 }, &display_list);
+    try std.testing.expectEqual(@as(usize, 0), Grounds.count(&display_list));
+    display_list.clearCommands();
+    context.hover_point = .{ .x = 19, .y = 16 };
+    try mod.ViewRenderer.render(&context, button, .{ .x = 0, .y = 0, .width = 38, .height = 32 }, &display_list);
+    try std.testing.expect(Grounds.count(&display_list) > 0);
+}
+
+test "view: a plain trailing TextField ends its text at its trailing edge" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    var field = mod.TextFieldState.init(std.testing.allocator);
+    defer field.deinit();
+    try field.setText("hi");
+    var display_list = renderer.DisplayList.init(std.testing.allocator);
+    defer display_list.deinit();
+    const Ink = struct {
+        const Self = @This();
+
+        /// The glyphs' horizontal extent.
+        ///
+        /// - `list`: the painted commands.
+        /// - Returns: the leftmost and rightmost glyph edges.
+        fn span(list: *const renderer.DisplayList) [2]f32 {
+            var extent = [2]f32{ std.math.floatMax(f32), 0 };
+            for (list.commands.items) |command| if (command == .glyph) {
+                extent[0] = @min(extent[0], command.glyph.rect.x);
+                extent[1] = @max(extent[1], command.glyph.rect.x + command.glyph.rect.width);
+            };
+            return extent;
+        }
+    };
+    // Leading, as always: the text starts past the field's inset.
+    try mod.ViewRenderer.render(&context, mod.TextField("", &field).textFieldStyle(.plain), .{ .x = 0, .y = 0, .width = 180, .height = 28 }, &display_list);
+    try std.testing.expect(Ink.span(&display_list)[0] < 20);
+    // Trailing and plain: it ends at the edge, with no inset.
+    display_list.clearCommands();
+    try mod.ViewRenderer.render(&context, mod.TextField("", &field).textFieldStyle(.plain).multilineTextAlignment(.trailing), .{ .x = 0, .y = 0, .width = 180, .height = 28 }, &display_list);
+    const trailing = Ink.span(&display_list);
+    try std.testing.expect(trailing[0] > 150);
+    try std.testing.expect(trailing[1] <= 180.5 and trailing[1] > 172);
+}
+
 test "view: onSubmit fires only for a focused field with a callback" {
     var environment = mod.TestEnvironment.init();
     environment.setup();
@@ -2337,6 +2406,8 @@ test "painter: every family paints all controls without error" {
     const families = [_]renderer.Theme{
         renderer.MacosTheme.light,
         renderer.MacosTheme.dark,
+        renderer.MacosTheme.flat_light,
+        renderer.MacosTheme.flat_dark,
         renderer.Win2000Theme.light,
         renderer.Windows10Theme.light,
         renderer.Windows10Theme.dark,
@@ -2930,6 +3001,21 @@ test "a menu picker's tap opens its menu over it, and a row's tap chooses and cl
     try std.testing.expect(!mod.PickerMenu.shared().isOpen());
 }
 
+test "a flat macOS menu picker is bare: its tap region as tall as its disc's row, and it still opens" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var selection = renderer.State(i64).init(std.testing.allocator, 1);
+    defer selection.deinit();
+    defer mod.PickerMenu.shared().close();
+
+    try PickerProbe.draw(window, renderer.MacosTheme.flat_dark, &selection);
+    try std.testing.expectEqual(@as(usize, 1), window.hits.items.len);
+    const rect = window.hits.items[0].rect;
+    try std.testing.expectEqual(mod.ControlMetrics.popup_bare_height, rect.height);
+    try std.testing.expect(window.tap(.{ .x = rect.midX(), .y = rect.midY() }));
+    try std.testing.expect(mod.PickerMenu.shared().isOpenFor(selection.binding()));
+}
+
 test "a menu picker opens below on Windows, and the keys move the highlight and choose" {
     const window = try mod.TestWindow.create(std.testing.allocator);
     defer window.destroy();
@@ -3376,4 +3462,32 @@ test "view: fixed icons past a row's end scroll it sideways, clipped to it" {
         }
     }
     try std.testing.expectEqual(@as(u32, 1), Probe.taps);
+}
+
+test "painter: a disabled borderless button's title is the tertiary label color, dimmed once" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    context.disabled = true;
+    context.button_style = .borderless;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var display_list = renderer.DisplayList.init(arena.allocator());
+    const Idle = struct {
+        const Self = @This();
+        /// Does nothing: the button is only painted.
+        fn nothing() void {}
+    };
+    const button = mod.Button("Add", mod.Callback.action(Idle.nothing));
+    try mod.ControlPainter.paintButton(&context, button.kind.button, .{ .x = 0, .y = 0, .width = 80, .height = 24 }, &display_list);
+    var glyphs: usize = 0;
+    for (display_list.commands.items) |command| switch (command) {
+        .glyph => |glyph| {
+            glyphs += 1;
+            try std.testing.expect(glyph.color.approxEql(context.theme.colors.tertiary_label, 0.001));
+        },
+        else => {},
+    };
+    try std.testing.expect(glyphs > 0);
 }

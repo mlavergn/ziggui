@@ -30,6 +30,9 @@ const WrappedTextMeasure = struct {
     /// Its size.
     pixel_size: f32,
 
+    /// The most lines it shows (`.lineLimit()`), or null for all.
+    line_limit: ?u16 = null,
+
     /// The text's size wrapped to the proposed width.
     ///
     /// - `pointer`: the `WrappedTextMeasure`.
@@ -42,10 +45,55 @@ const WrappedTextMeasure = struct {
         const lines = mod.BuildScope.shared().wrapText(self.arena, self.face, self.string, self.pixel_size, max_width);
         var width: f32 = 0;
         for (lines) |line| width = @max(width, line.width);
+        const shown = if (self.line_limit) |limit| @min(lines.len, limit) else lines.len;
         return .{
             .width = @min(width, max_width),
-            .height = @as(f32, @floatFromInt(lines.len)) * line_height,
+            .height = @as(f32, @floatFromInt(shown)) * line_height,
         };
+    }
+};
+
+/// Measurement state captured for a scroll view that fits its content
+/// (`ScrollStateData.fits_content`) when it is lowered to a measured node.
+/// The content is lowered only when a measure needs its height: offered a
+/// height (a window's, a sheet's), the scroll view takes it, and only the
+/// painter lowers the content.
+const ScrollFitMeasure = struct {
+    const Self = @This();
+
+    /// The context the scroll view was lowered in, copied to the frame arena.
+    context: mod.Context,
+    /// The scroll view's content.
+    view: mod.View,
+    /// The content's layout node once a measure lowered it (frame arena).
+    content: *?renderer.Node,
+
+    /// The scroll view's size: the height offered, or, offered none, the
+    /// content's height at the width offered.
+    ///
+    /// - `pointer`: the `ScrollFitMeasure`.
+    /// - `proposal`: the proposed size.
+    /// - Returns: the size.
+    fn measure(pointer: *const anyopaque, proposal: renderer.Proposal) renderer.Size {
+        const self: *const Self = @ptrCast(@alignCast(pointer));
+        if (proposal.width != null and proposal.height != null) return .{ .width = proposal.width.?, .height = proposal.height.? };
+        const node = self.contentNode() catch |err| {
+            log.warn("scroll content not measured: {s}", .{@errorName(err)});
+            return .{ .width = proposal.width orelse 0, .height = proposal.height orelse 0 };
+        };
+        const content = renderer.LayoutEngine.shared().measure(node, .{ .width = proposal.width, .height = null });
+        return .{ .width = proposal.width orelse content.width, .height = proposal.height orelse content.height };
+    }
+
+    /// The content's layout node, lowered on first use and kept.
+    ///
+    /// - `self`: the measure.
+    /// - Returns: the node; propagates allocation failure.
+    fn contentNode(self: *const Self) std.mem.Allocator.Error!renderer.Node {
+        if (self.content.*) |node| return node;
+        const node = try ViewLowering.buildNode(&self.context, self.view);
+        self.content.* = node;
+        return node;
     }
 };
 
@@ -191,7 +239,7 @@ pub const ViewLowering = struct {
             .wrappedText => |wrapped| {
                 const pixel_size = context.resolvedFontSize(view);
                 const measure = try context.arena.create(WrappedTextMeasure);
-                measure.* = .{ .face = context.cache.face, .arena = context.arena, .string = wrapped.string, .pixel_size = pixel_size };
+                measure.* = .{ .face = context.cache.face, .arena = context.arena, .string = wrapped.string, .pixel_size = pixel_size, .line_limit = view.modifiers.line_limit };
                 return .{ .measured = .{ .context = measure, .measure_fn = WrappedTextMeasure.measure } };
             },
             .richText => |rich| {
@@ -294,7 +342,21 @@ pub const ViewLowering = struct {
                 .ideal = .{ .width = 480, .height = 320 },
                 .max = .{ .width = infinity, .height = infinity },
             } },
-            .scroll, .scrollState, .geometry => return .{ .leaf = .{
+            .scrollState => |scroll| {
+                if (scroll.fits_content and !scroll.horizontal) {
+                    const measure = try context.arena.create(ScrollFitMeasure);
+                    const content = try context.arena.create(?renderer.Node);
+                    content.* = null;
+                    measure.* = .{ .context = context.*, .view = scroll.content.*, .content = content };
+                    return .{ .measured = .{ .context = measure, .measure_fn = ScrollFitMeasure.measure } };
+                }
+                return .{ .leaf = .{
+                    .min = .{},
+                    .ideal = .{ .width = 200, .height = 200 },
+                    .max = .{ .width = infinity, .height = infinity },
+                } };
+            },
+            .scroll, .geometry => return .{ .leaf = .{
                 .min = .{},
                 .ideal = .{ .width = 200, .height = 200 },
                 .max = .{ .width = infinity, .height = infinity },
@@ -388,9 +450,11 @@ pub const ViewLowering = struct {
         var widest: f32 = 0;
         for (picker.options) |option| widest = @max(widest, shaper.measureLineWidth(option, pixel_size));
         widest = @max(widest, shaper.measureLineWidth(picker.prompt, pixel_size));
-        const height = @max(shaper.lineHeight(pixel_size), context.theme.metrics.control_height);
+        const bare = context.theme.menu_picker.chrome == .bare;
+        const height = @max(shaper.lineHeight(pixel_size), if (bare) mod.ControlMetrics.popup_bare_height else context.theme.metrics.control_height);
         // The mark's box measured from the trailing edge of a zero-width frame.
         const mark = mod.ControlPainter.menuPickerMark(context.theme.menu_picker, .{ .width = 0, .height = height });
+        if (bare) return .{ .width = widest + mod.ControlMetrics.popup_disc_gap - mark.x, .height = height };
         return .{ .width = mod.ControlMetrics.control_horizontal_padding + widest + mod.ControlMetrics.popup_chevron_gap - mark.x, .height = height };
     }
 
@@ -488,4 +552,18 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
+}
+
+test "a line limit caps a wrapped paragraph's height at its lines" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const font = renderer.FontFile.default();
+    const text = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen";
+    var measure: WrappedTextMeasure = .{ .face = &font.face, .arena = arena.allocator(), .string = text, .pixel_size = 13 };
+    const line_height = renderer.TextShaper.init(&font.face).lineHeight(13);
+    const all = WrappedTextMeasure.measure(&measure, .{ .width = 80 });
+    try std.testing.expect(all.height > 2 * line_height);
+    measure.line_limit = 2;
+    const limited = WrappedTextMeasure.measure(&measure, .{ .width = 80 });
+    try std.testing.expectEqual(2 * line_height, limited.height);
 }

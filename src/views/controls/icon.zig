@@ -40,3 +40,38 @@ test {
     // Nothing here does I/O to trace.
     _ = log;
 }
+
+/// Draws one icon button headless and returns its pixels, for the tests.
+const StyleProbe = struct {
+    const Self = @This();
+
+    /// Does nothing; the button's tap.
+    fn tapped() void {}
+
+    /// Draws `IconButton(.plus)` in macOS dark in a 40 × 40 test window (whose ground is white), styled `style`.
+    ///
+    /// - `style`: the subtree's button style, or null for none.
+    /// - Returns: the pixels, owned by the caller; propagates allocation failure.
+    fn draw(style: ?mod.ButtonStyle) ![]renderer.Color {
+        const window = try mod.TestWindow.create(std.testing.allocator);
+        defer window.destroy();
+        window.begin(renderer.MacosTheme.dark);
+        var view = IconButton(.plus, 14, mod.Callback.action(Self.tapped)).frame(40, 40);
+        if (style) |chosen| view = view.buttonStyle(chosen);
+        window.end();
+        var frame = try window.render(view, 40, 40);
+        defer frame.deinit();
+        return std.testing.allocator.dupe(renderer.Color, frame.pixels);
+    }
+};
+
+test "a borderless icon button paints its glyph without the theme's chrome" {
+    const automatic = try StyleProbe.draw(null);
+    defer std.testing.allocator.free(automatic);
+    const borderless = try StyleProbe.draw(.borderless);
+    defer std.testing.allocator.free(borderless);
+    // Beside the glyph, inside the button: the theme's ground, or the bare window.
+    const at = 20 * 40 + 8;
+    try std.testing.expect(borderless[at].approxEql(renderer.Color.white, 0.01));
+    try std.testing.expect(!automatic[at].approxEql(renderer.Color.white, 0.05));
+}

@@ -19,6 +19,9 @@ const Config = struct {
     optimize: std.lang.Optimize,
     /// The package's version, from build.zig.zon.
     version: std.SemanticVersion,
+    /// Whether `TerminalView` is built, over the lazy `zigtty` dependency
+    /// (`-Dterminal`; on by default only when ziggui is the root build).
+    terminal: bool,
 };
 
 /// What `linkApp` builds the SDL runtime for.
@@ -61,6 +64,8 @@ const Modules = struct {
     const views_name = "ziggui_views";
     /// The name the charts module is registered under, for `linkApp`.
     const charts_name = "ziggui_charts";
+    /// The name the terminal module is registered under, for `linkApp`.
+    const terminal_name = "ziggui_terminal";
     /// The name the app barrel is memoized under, so `linkApp` builds it once.
     const app_name = "ziggui_app_barrel";
     /// The name the SDL runtime module is memoized under, beside the app barrel.
@@ -79,14 +84,18 @@ const Modules = struct {
     views: *std.Build.Module,
     /// The `charts` module.
     charts: *std.Build.Module,
+    /// The `terminal` module (`TerminalView` over zigtty), or null when the
+    /// build did not ask for it or zigtty is not fetched yet.
+    terminal: ?*std.Build.Module,
     /// The core `ziggui` barrel, without the SDL runtime.
     core: *std.Build.Module,
 
-    /// Declare the renderer, scenes, views, charts and core `ziggui` modules.
+    /// Declare the renderer, scenes, views, charts, terminal (when asked for)
+    /// and core `ziggui` modules.
     ///
     /// - `b`: ziggui's build graph.
     /// - `config`: the build's configuration.
-    /// - Returns: the five modules.
+    /// - Returns: the modules.
     fn init(b: *std.Build, config: Config) Self {
         const renderer = b.addModule(Self.renderer_name, .{
             .root_source_file = b.path("src/renderer/module.zig"),
@@ -122,6 +131,8 @@ const Modules = struct {
             },
         });
 
+        const terminal = if (config.terminal) Self.terminalModule(b, config, renderer, views) else null;
+
         const core = b.addModule(config.name, .{
             .root_source_file = b.path("src/module.zig"),
             .target = config.target,
@@ -133,10 +144,34 @@ const Modules = struct {
                 .{ .name = "charts", .module = charts },
             },
         });
-        core.addOptions("config", Self.barrelOptions(b, false));
+        if (terminal) |module| core.addImport("terminal", module);
+        core.addOptions("config", Self.barrelOptions(b, false, terminal != null));
 
-        const self = Self{ .renderer = renderer, .scenes = scenes, .views = views, .charts = charts, .core = core };
+        const self = Self{ .renderer = renderer, .scenes = scenes, .views = views, .charts = charts, .terminal = terminal, .core = core };
         return self;
+    }
+
+    /// The `terminal` module: `TerminalView` and its state, drawing a zigtty
+    /// `VtScreen`. zigtty is a lazy dependency, fetched only here; on the
+    /// configure that fetches it the module is left out and the build reruns.
+    ///
+    /// - `b`: ziggui's build graph.
+    /// - `config`: the build's configuration.
+    /// - `renderer`: the renderer module.
+    /// - `views`: the views module.
+    /// - Returns: the module, or null until zigtty is fetched.
+    fn terminalModule(b: *std.Build, config: Config, renderer: *std.Build.Module, views: *std.Build.Module) ?*std.Build.Module {
+        const zigtty = (b.dependencyLazy("zigtty", .{ .target = config.target, .optimize = config.optimize }) catch null) orelse return null;
+        return b.addModule(Self.terminal_name, .{
+            .root_source_file = b.path("src/terminal/module.zig"),
+            .target = config.target,
+            .optimize = config.optimize,
+            .imports = &.{
+                .{ .name = "renderer", .module = renderer },
+                .{ .name = "views", .module = views },
+                .{ .name = "zigtty", .module = zigtty.module("zigtty") },
+            },
+        });
     }
 
     /// The app `ziggui`: the core barrel plus the SDL runtime, built once per
@@ -152,6 +187,7 @@ const Modules = struct {
         const scenes = b.modules.get(Self.scenes_name).?;
         const views = b.modules.get(Self.views_name).?;
         const charts = b.modules.get(Self.charts_name).?;
+        const terminal = b.modules.get(Self.terminal_name);
         Self.expectSameBuild(renderer.resolved_target.?, renderer.optimize.?, options);
         if (b.modules.get(Self.app_name)) |built| {
             // The first call passed the renderer's check too, so target and
@@ -217,7 +253,8 @@ const Modules = struct {
                 .{ .name = "sdl", .module = sdl },
             },
         });
-        barrel.addOptions("config", Self.barrelOptions(b, true));
+        if (terminal) |module| barrel.addImport("terminal", module);
+        barrel.addOptions("config", Self.barrelOptions(b, true, terminal != null));
         b.modules.put(b.graph.arena, Self.runtime_name, sdl) catch @panic("oom");
         b.modules.put(b.graph.arena, Self.app_name, barrel) catch @panic("oom");
         Self.app_options.put(b.graph.arena, b, options) catch @panic("oom");
@@ -286,15 +323,17 @@ const Modules = struct {
     }
 
     /// The `config` options the barrel reads: the version and whether the SDL
-    /// runtime is there.
+    /// runtime and the terminal are there.
     ///
     /// - `b`: ziggui's build graph.
     /// - `with_sdl`: whether this is the app barrel.
+    /// - `with_terminal`: whether the barrel imports the `terminal` module.
     /// - Returns: the options step.
-    fn barrelOptions(b: *std.Build, with_sdl: bool) *std.Build.Step.Options {
+    fn barrelOptions(b: *std.Build, with_sdl: bool, with_terminal: bool) *std.Build.Step.Options {
         const options = b.addOptions();
         options.addOption([]const u8, "version", zon.version);
         options.addOption(bool, "with_sdl", with_sdl);
+        options.addOption(bool, "with_terminal", with_terminal);
         return options;
     }
 
@@ -644,7 +683,7 @@ const Docs = struct {
                 .{ .name = "charts", .module = charts },
             },
         });
-        root.addOptions("config", Modules.barrelOptions(b, false));
+        root.addOptions("config", Modules.barrelOptions(b, false, false));
 
         const library = b.addLibrary(.{ .name = config.name, .root_module = root, .linkage = .static });
         if (b.graph.host.result.os.tag == .macos) {
@@ -697,6 +736,8 @@ pub fn build(b: *std.Build) !void {
         .target = b.standardTargetOptions(.{}),
         .optimize = b.standardOptimizeOption(.{}),
         .version = try std.SemanticVersion.parse(zon.version),
+        // A dependent asks with `b.dependency("ziggui", .{ ..., .terminal = true })`.
+        .terminal = b.option(bool, "terminal", "Build TerminalView over the lazy zigtty dependency (default: only when ziggui is the root build)") orelse (b.dep_prefix.len == 0),
     };
 
     const test_filter = b.option([]const u8, "test-filter", "Run unit tests that match filter");
@@ -750,7 +791,9 @@ pub fn build(b: *std.Build) !void {
     // separate `test-sdl` step (`SdlTests`).
 
     const tests_step = b.step("test", "Run unit tests");
-    for ([_]*std.Build.Module{ modules.renderer, modules.scenes, modules.views, modules.charts, modules.core, gallery_module }) |module| {
+    const tested = [_]?*std.Build.Module{ modules.renderer, modules.scenes, modules.views, modules.charts, modules.terminal, modules.core, gallery_module };
+    for (tested) |optional| {
+        const module = optional orelse continue;
         const tests = b.addTest(.{ .root_module = module, .filters = filters });
         const tests_run = b.addRunArtifact(tests);
         // force tests to run on every test run
@@ -765,7 +808,8 @@ pub fn build(b: *std.Build) !void {
 }
 
 /// The app `ziggui` for a package that depends on ziggui: the core barrel
-/// plus the SDL runtime as `ziggui.sdl`. An executable imports it as
+/// plus the SDL runtime as `ziggui.sdl` (and `TerminalView` when the
+/// dependency was declared with `.terminal = true`). An executable imports it as
 /// `ziggui`; the package's tests import `ziggui_dep.module("ziggui")`, the core
 /// barrel, also as `ziggui`. Both share ziggui's renderer, scenes, views and
 /// charts modules, so their types agree. SDL3 is fetched lazily and built from the release on

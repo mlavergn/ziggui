@@ -16,6 +16,9 @@ pub const MenuPickerChrome = enum {
     field,
     /// A sunken field with its own button at the trailing edge (Windows 2000).
     fieldWithButton,
+    /// No ground: the chosen title alone, the mark in a small disc at the
+    /// trailing edge (macOS 27's pop-up, the flat macOS look's).
+    bare,
 };
 
 /// The mark at a menu-style picker's trailing edge.
@@ -37,6 +40,9 @@ pub const MenuPickerLook = struct {
     /// macOS's pop-up button: the menu over the button, the chosen option
     /// checked and over the title.
     pub const macos: Self = .{};
+    /// The flat macOS look's (`MacosLook.flat`) pop-up, as macOS 27 draws
+    /// every one: the title, then the chevrons in a disc.
+    pub const macos_flat: Self = .{ .chrome = .bare };
     /// KDE Plasma's combo box, as Qt's style lays its popup over the box.
     pub const kde: Self = .{ .indicator = .chevronDown };
     /// The Windows 10 drop-down list: a list below the box, the chosen
@@ -73,4 +79,5 @@ test "each platform's menu picker opens as its platform does" {
     try std.testing.expect(!MenuPickerLook.windows10.menu_over_control and !MenuPickerLook.windows10.checks_choice);
     try std.testing.expectEqual(MenuPickerChrome.fieldWithButton, MenuPickerLook.win2000.chrome);
     try std.testing.expectEqual(MenuPickerIndicator.triangle, MenuPickerLook.material.indicator);
+    try std.testing.expectEqual(MenuPickerChrome.bare, MenuPickerLook.macos_flat.chrome);
 }

@@ -48,6 +48,8 @@ pub const MetalInterop = @import("metal_interop.zig").MetalInterop;
 pub const MetalSceneRayTracer = @import("metal_scene_ray_tracer.zig").MetalSceneRayTracer;
 /// The macOS device-owner authentication: LocalAuthentication's `LAContext` (Touch ID).
 pub const LaContextBackend = @import("la_context_backend.zig").LaContextBackend;
+/// The macOS version this runs on (`kern.osproductversion`).
+pub const MacosVersion = @import("macos_version.zig").MacosVersion;
 /// The macOS open panel for content types: AppKit's `NSOpenPanel`, which can offer packages (apps).
 pub const NsOpenPanel = @import("ns_open_panel.zig").NsOpenPanel;
 /// The macOS keychain: the login keychain's generic-password items through the Security framework.

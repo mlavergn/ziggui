@@ -73,6 +73,8 @@ pub const Theme = struct {
     metrics: mod.Metrics = .{},
     /// How a menu-style picker looks and opens, after the family's platform.
     menu_picker: mod.MenuPickerLook = .{},
+    /// How a settings window's toolbar of tabs looks.
+    toolbar_tab: mod.ToolbarTabLook = .{},
     /// The chrome painter.
     painter: mod.Painter,
 

@@ -16,19 +16,6 @@ const renderer = @import("renderer");
 /// The title bar's height, in points (Windows 11's caption height).
 pub const title_bar_height: f32 = 32;
 
-/// Which platform's window buttons `WindowButtons` draws: they follow the
-/// system the app runs on, never the theme.
-pub const WindowButtonStyle = enum {
-    const Self = @This();
-
-    /// Windows 11's caption buttons: 46 pt wide glyphs across the bar's
-    /// height, a wash on hover, red behind close.
-    windows,
-
-    /// GNOME's (Adwaita): small glyphs on faint circles, the circle darker on hover.
-    gnome,
-};
-
 /// The middle's text and color, in the build arena: what its
 /// `GeometryReader` builds from at paint time.
 const Middle = struct {
@@ -98,7 +85,7 @@ const Button = struct {
     const close_red = renderer.Color.fromRgb8(196, 43, 28);
 
     /// The platform's look.
-    style: WindowButtonStyle,
+    style: mod.WindowButtonStyle,
 
     /// Which button.
     kind: ButtonKind,
@@ -203,7 +190,7 @@ pub fn TitleBar(leading: mod.View, middle: []const u8, trailing: mod.View) mod.V
 /// - `maximized`: the window is maximized, so the middle button restores it.
 /// - `actions`: what they do.
 /// - Returns: the buttons, `title_bar_height` tall.
-pub fn WindowButtons(style: WindowButtonStyle, maximized: bool, actions: mod.WindowActions) mod.View {
+pub fn WindowButtons(style: mod.WindowButtonStyle, maximized: bool, actions: mod.WindowActions) mod.View {
     const allocator = mod.BuildScope.shared().allocator();
     const color = mod.BuildScope.shared().theme().titleBarForeground();
     const width: f32 = switch (style) {

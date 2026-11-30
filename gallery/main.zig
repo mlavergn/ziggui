@@ -9,7 +9,7 @@ pub const std_options: std.Options = .{
 };
 
 /// The command line: `ziggui-gallery [--section <n>] [--theme <n>] [--accent <n>]
-/// [--dark] [--menu <n>] [--sheet] [--alert] [--popover] [--passthrough]
+/// [--macos-look <n>] [--dark] [--menu <n>] [--sheet] [--alert] [--popover] [--passthrough]
 /// [--options-menu] [--picker-menu] [--find] [--replace] [--editor-style] [--dialog] [--select] [--rename] [--path-entry]
 /// [--search <text>] [--components] [--video <url or path>] [--ray-traced]
 /// [--screenshot <out.bmp> [--size <w>x<h>] [--gpu] [--workers <n>] [--bench <n>]]`.
@@ -22,6 +22,10 @@ pub const std_options: std.Options = .{
 /// the theme's own accent; 1 to 8 are `ziggui.Accent.all` in order (Orange,
 /// Blue, Purple, Pink, Red, Yellow, Green, Graphite), drawn as the apps draw
 /// them (`ziggui.Accent.theme`); past 8 is Graphite.
+///
+/// `--macos-look` picks the macOS family's look `n` (`ziggui.MacosLook.all`):
+/// 0 (the default) draws as this Mac does, which headless is Liquid Glass;
+/// 1 is Liquid Glass and 2 flat.
 ///
 /// `--menu` opens the Menus & Commands section's menu `n` (`--section 10`).
 /// `--sheet` and `--alert` present the Presentations section's sheet and
@@ -76,6 +80,9 @@ const Arguments = struct {
     /// The accent switcher's choice to open with: 0 keeps the theme's own,
     /// n is `ziggui.Accent.all[n - 1]`.
     accent: i64 = 0,
+
+    /// The macOS look to open in, an index into `ziggui.MacosLook.all`.
+    macos_look: i64 = 0,
 
     /// Open in the dark appearance instead of following the OS.
     dark: bool = false,
@@ -220,6 +227,12 @@ const Arguments = struct {
                     log.warn("ignoring --theme {s} [{t}]", .{ argument_vector[index], err });
                     break :blk 0;
                 };
+            } else if (std.mem.eql(u8, argument, "--macos-look") and index + 1 < argument_vector.len) {
+                index += 1;
+                arguments.macos_look = std.fmt.parseInt(i64, argument_vector[index], 10) catch |err| blk: {
+                    log.warn("ignoring --macos-look {s} [{t}]", .{ argument_vector[index], err });
+                    break :blk 0;
+                };
             } else if (std.mem.eql(u8, argument, "--search") and index + 1 < argument_vector.len) {
                 index += 1;
                 arguments.search = argument_vector[index];
@@ -349,6 +362,7 @@ pub fn main(init: std.process.Init) !void {
     shown.section.set(arguments.section);
     shown.theme_family.set(arguments.theme);
     shown.accent.set(arguments.accent);
+    shown.macos_look.set(arguments.macos_look);
     shown.dark.set(arguments.dark);
     arguments.apply(shown);
 
@@ -911,6 +925,146 @@ const Fonts = struct {
     }
 };
 
+/// A window the Windows section's card opens (`App.openWindow`): its own
+/// state, body and handlers, freed as it closes. It asks before closing while
+/// its note has text, in a sheet of its own.
+const ExtraWindow = struct {
+    const Self = @This();
+
+    /// Makes and frees the windows' states, while the loop runs.
+    var allocator: std.mem.Allocator = undefined;
+    /// How many have been opened, for their titles.
+    var opened: u32 = 0;
+
+    /// The window.
+    id: ziggui.WindowId = .main,
+    /// Its number among those opened.
+    number: u32,
+    /// Taps on its button.
+    taps: u32 = 0,
+    /// A field of its own, with its own focus.
+    note: ziggui.TextFieldState,
+    /// Whether its close question shows.
+    asking: ziggui.State(bool),
+
+    /// Opens another window (the card's button).
+    fn open() void {
+        Self.opened += 1;
+        const self = Self.allocator.create(Self) catch |err| return log.warn("window not opened: {s}", .{@errorName(err)});
+        self.* = .{ .number = Self.opened, .note = ziggui.TextFieldState.init(Self.allocator), .asking = ziggui.State(bool).init(Self.allocator, false) };
+        // Holds the title with any `u32`.
+        var title_buffer: [64]u8 = undefined;
+        const title = std.mem.print(&title_buffer, "Gallery Window {d}", .{self.number}) catch unreachable;
+        self.id = ziggui.App.shared().openWindow(Self, self, .{
+            .title = title,
+            .width = 420,
+            .height = 260,
+            .min_width = 320,
+            .min_height = 200,
+            .should_close = Self.shouldClose,
+            .closed = Self.closed,
+        }, Self.body) catch |err| {
+            log.warn("window not opened: {s}", .{@errorName(err)});
+            self.free();
+            return;
+        };
+    }
+
+    /// How many are open.
+    ///
+    /// - Returns: the count.
+    fn openCount() usize {
+        return ziggui.App.shared().openWindowCount();
+    }
+
+    /// The window's view tree.
+    ///
+    /// - `self`: the window's state.
+    /// - Returns: the tree.
+    fn body(self: *Self) ziggui.View {
+        const scope = ziggui.BuildScope.shared();
+        const theme = scope.theme();
+        const place = ziggui.App.shared().windowPlaceOf(self.id);
+        const where = if (place) |at| scope.print("At {d}, {d}, {d} × {d}.", .{ at.x, at.y, at.width, at.height }) else "Not placed yet.";
+        const question = ziggui.VStack(.{
+            ziggui.Text("Close with a note?").font(.headline),
+            ziggui.HStack(.{
+                ziggui.Button("Keep Open", ziggui.Callback.init(Self, self, Self.keepOpen)),
+                ziggui.Button("Close", ziggui.Callback.init(Self, self, Self.closeNow)),
+            }).spacing(8),
+        }).spacing(12).padding(20);
+        return ziggui.VStack(.{
+            ziggui.Text(scope.print("Window {d}", .{self.number})).font(.title),
+            ziggui.Text(where).foregroundStyle(theme.colors.secondary_label),
+            ziggui.TextField("A note (closing asks while it has one)", &self.note),
+            ziggui.HStack(.{
+                ziggui.Button(scope.print("Tapped {d}", .{self.taps}), ziggui.Callback.init(Self, self, Self.tap)),
+                ziggui.Button("Close", ziggui.Callback.init(Self, self, Self.closeTapped)),
+            }).spacing(8),
+            ziggui.Spacer(),
+        }).spacing(12).padding(20).sheet(self.asking.binding(), question);
+    }
+
+    /// Counts a tap.
+    ///
+    /// - `self`: the window's state.
+    fn tap(self: *Self) void {
+        self.taps += 1;
+    }
+
+    /// The window's Close button: asks, as its close button does.
+    ///
+    /// - `self`: the window's state.
+    fn closeTapped(self: *Self) void {
+        ziggui.App.shared().requestWindowClose(self.id);
+    }
+
+    /// The close question's Keep Open.
+    ///
+    /// - `self`: the window's state.
+    fn keepOpen(self: *Self) void {
+        self.asking.set(false);
+    }
+
+    /// The close question's Close: closes without asking again.
+    ///
+    /// - `self`: the window's state.
+    fn closeNow(self: *Self) void {
+        self.asking.set(false);
+        ziggui.App.shared().dismissWindow(self.id);
+    }
+
+    /// Whether the window may close: not while its note has text, which asks first.
+    ///
+    /// - `self`: the window's state.
+    /// - `window`: the window.
+    /// - Returns: true to close.
+    fn shouldClose(self: *Self, window: ziggui.WindowId) bool {
+        _ = window;
+        if (self.note.text().len == 0) return true;
+        self.asking.set(true);
+        return false;
+    }
+
+    /// The window closed: its state goes.
+    ///
+    /// - `self`: the window's state.
+    /// - `window`: the window.
+    fn closed(self: *Self, window: ziggui.WindowId) void {
+        _ = window;
+        self.free();
+    }
+
+    /// Frees the state.
+    ///
+    /// - `self`: the window's state.
+    fn free(self: *Self) void {
+        self.asking.deinit();
+        self.note.deinit();
+        Self.allocator.destroy(self);
+    }
+};
+
 /// The window: SDL's hooks into the gallery. SDL's hooks are plain functions,
 /// so they reach the gallery through `shown`, set before the loop starts.
 const Window = struct {
@@ -941,6 +1095,7 @@ const Window = struct {
         Self.shown = target;
         defer Self.shown = null;
         Self.follow_os = follow;
+        ExtraWindow.allocator = allocator;
         const platform: gallery.Platform = .{
             .minimize_fn = Self.minimize,
             .toggle_maximized_fn = Self.toggleMaximized,
@@ -951,6 +1106,8 @@ const Window = struct {
             .open_file_fn = Self.openFile,
             .save_file_fn = Self.saveFile,
             .take_file_fn = Self.takeFile,
+            .open_window_fn = ExtraWindow.open,
+            .open_windows_fn = ExtraWindow.openCount,
         };
         target.showcase.platform = platform;
         defer target.showcase.platform = .{};
@@ -960,7 +1117,7 @@ const Window = struct {
         // The Files section's Open and Save buttons show the system's panels.
         target.kit.platform = platform;
         defer target.kit.platform = .{};
-        // The recent-projects card's Window menu (macOS) minimizes, zooms and closes.
+        // The recent-projects card's Window menu (macOS) closes the window.
         target.recents.platform = platform;
         defer target.recents.platform = .{};
         // The Media Native section shows a real AppKit view in a window.
@@ -1199,6 +1356,8 @@ const Window = struct {
     /// - Returns: true when a panel used it.
     fn onKey(keycode: u32, modifiers: u16) bool {
         const target = Self.shown orelse return false;
+        // A key in a window the Windows card opened is that window's.
+        if (ziggui.App.shared().focusedWindow()) |window| if (window != .main) return false;
         return target.keyDown(keycode, modifiers);
     }
 

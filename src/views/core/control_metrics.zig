@@ -47,6 +47,16 @@ pub const ControlMetrics = struct {
     pub const popup_chevron_gap: f32 = 8;
     /// A pop-up button's inset from its trailing edge to its chevron.
     pub const popup_chevron_inset: f32 = 7;
+    /// A bare pop-up's (the flat macOS look's) height, its disc reaching past it.
+    pub const popup_bare_height: f32 = 18;
+    /// A bare pop-up's disc behind its chevrons.
+    pub const popup_disc_size: f32 = 20;
+    /// A bare pop-up's chevrons, inside its disc.
+    pub const popup_disc_chevron_size: f32 = 14;
+    /// The gap between a bare pop-up's title and its disc.
+    pub const popup_disc_gap: f32 = 12.5;
+    /// A bare pop-up's inset from its trailing edge to its disc.
+    pub const popup_disc_inset: f32 = 4;
     /// The width of a sunken drop-down list's own button (Windows 2000).
     pub const popup_field_button_width: f32 = 16;
     /// A solid down triangle's width (Windows 2000, Material).

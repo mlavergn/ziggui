@@ -378,6 +378,24 @@ pub const Kit = struct {
         }).spacing(10));
     }
 
+    /// The grouped form card: two sections, each a bold header over a card
+    /// of rows, as SwiftUI's `Form { … }.formStyle(.grouped)`.
+    ///
+    /// - `self`: the kit.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    pub fn groupedFormCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        return gallery.Card.view(theme, "A grouped form: sections of rows on cards", "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", ziggui.GroupedForm(.{
+            ziggui.GroupedSection("Connection", .{
+                ziggui.SettingRow("Skip initialize", "Send standalone requests to a legacy server.", ziggui.Toggle("", self.skip_initialize.binding())),
+                ziggui.SettingRow("Strip inbound auth", "", ziggui.Toggle("", self.strip_auth.binding())),
+            }),
+            ziggui.GroupedSectionFooter("", .{
+                ziggui.WrappedText("A section without a header is its card alone.").font(.caption),
+            }, "A footer sits below its card."),
+        }));
+    }
+
     /// The KeyValueEditor card.
     ///
     /// - `self`: the kit.
@@ -467,6 +485,19 @@ pub const Kit = struct {
             ziggui.PaneTitle("Inbox", true, ziggui.Button("Refresh", call)),
             ziggui.EmptyState("No messages", "New mail shows up here."),
         }).spacing(0).frameMaxWidth().frameHeight(170).background(theme.colors.window_background).cornerRadius(theme.metrics.corner_radius));
+    }
+
+    /// The content-unavailable card: a pane's glyph, bold title, centered
+    /// description and action, as SwiftUI's `ContentUnavailableView`.
+    ///
+    /// - `self`: the kit.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    pub fn unavailableCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        const call = ziggui.Callback.init(Self, self, Self.saved);
+        return gallery.Card.view(theme, "What a pane shows until it has content", "ziggui.ContentUnavailableView · .multilineTextAlignment", ziggui.ContentUnavailableView("No plans yet", .map, "Describe what you want to build or change, and the plan turns it into steps.", .{
+            ziggui.ButtonRoled("New Plan", .prominent, call),
+        }).frameHeight(220).background(theme.colors.window_background).cornerRadius(theme.metrics.corner_radius));
     }
 
     /// The Lists section's reorder cards: a list whose rows drag up and down, and one held

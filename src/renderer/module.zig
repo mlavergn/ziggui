@@ -201,6 +201,8 @@ pub const Typography = @import("theme/module.zig").Typography;
 pub const Metrics = @import("theme/module.zig").Metrics;
 /// How a theme family draws a menu-style picker and opens its menu.
 pub const MenuPickerLook = @import("theme/module.zig").MenuPickerLook;
+/// How a theme family draws a settings window's toolbar of tabs.
+pub const ToolbarTabLook = @import("theme/module.zig").ToolbarTabLook;
 /// What a menu-style picker is drawn as: a button or a field.
 pub const MenuPickerChrome = @import("theme/module.zig").MenuPickerChrome;
 /// The mark at a menu-style picker's trailing edge.
@@ -213,10 +215,14 @@ pub const Painter = @import("theme/module.zig").Painter;
 pub const TextStyleName = @import("theme/module.zig").TextStyleName;
 /// A fully-resolved theme for one color scheme (`Theme.default` is macOS light).
 pub const Theme = @import("theme/module.zig").Theme;
-/// The built-in theme families (`ThemeFamily.all`, `forScheme`).
+/// The built-in theme families (`ThemeFamily.all`, `forScheme`, `forLook`).
 pub const ThemeFamily = @import("theme/module.zig").ThemeFamily;
-/// The macOS Liquid Glass themes.
+/// The macOS themes, in their Liquid Glass and flat looks.
 pub const MacosTheme = @import("theme/module.zig").MacosTheme;
+/// Which look the macOS themes draw in: as the Mac draws, Liquid Glass, or flat.
+pub const MacosLook = @import("theme/module.zig").MacosLook;
+/// The look macOS draws in on this machine, which `MacosLook.automatic` follows.
+pub const MacosSystemLook = @import("theme/module.zig").MacosSystemLook;
 /// The Windows 2000 chiseled themes.
 pub const Win2000Theme = @import("theme/module.zig").Win2000Theme;
 /// The Windows 10 flat themes.

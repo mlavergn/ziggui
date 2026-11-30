@@ -1,8 +1,10 @@
-//! The views: the view engine (`core/`), rich text and editing state
-//! (`text/`), the controls and containers built on it, window plumbing, and
-//! ziggui's own widgets (chat, panes, split views, hover popover, menu bar,
-//! status line, forms), behind one import. Everything is a view, as in SwiftUI, and
-//! the widgets follow SwiftUI's names where SwiftUI has one.
+//! The views: the view engine (`core/`) with its input (`input/`), modifier
+//! values (`style/`) and accessibility tree (`accessibility/`); rich text and
+//! editing state (`text/`); the controls, containers, forms, navigation, the
+//! table and the diff built on it; an app's look (`appearance/`); window
+//! plumbing, the menu bar and status line; media, audio and system services;
+//! all behind one import. Everything is a view, as in SwiftUI, and the
+//! widgets follow SwiftUI's names where SwiftUI has one.
 //!
 //! The root `ziggui` barrel re-exports every name here, flat; this barrel
 //! re-exports each subdirectory's names flat too, so its files reach one
@@ -68,74 +70,22 @@ pub const VideoPlayerData = @import("core/module.zig").VideoPlayerData;
 pub const NativeViewData = @import("core/module.zig").NativeViewData;
 /// A `SceneView`'s payload.
 pub const SceneViewData = @import("core/module.zig").SceneViewData;
-/// How a `SceneView` draws its scene and takes gestures.
-pub const SceneViewOptions = @import("core/module.zig").SceneViewOptions;
-/// The wheel and pinch that zoom a `SceneView`'s camera.
-pub const SceneCameraInput = @import("core/module.zig").SceneCameraInput;
 /// The modifiers applied around a view's content.
 pub const Modifiers = @import("core/module.zig").Modifiers;
-/// How a `Toggle` draws: a switch or a checkbox (`.toggleStyle()`).
-pub const ToggleStyle = @import("core/module.zig").ToggleStyle;
-/// How a checkbox `Toggle` draws its box (`.checkboxStyle()`).
-pub const CheckboxStyle = @import("core/module.zig").CheckboxStyle;
-/// The colors a `TextEditor` draws its caret, selection, gutter and matches in.
-pub const TextEditorColors = @import("core/module.zig").TextEditorColors;
-/// How a `Picker` draws: segmented or a pop-up menu (`.pickerStyle()`).
-pub const PickerStyle = @import("core/module.zig").PickerStyle;
-/// Whether scroll views draw their scrollbars (`.scrollIndicators()`).
-pub const ScrollIndicatorVisibility = @import("core/module.zig").ScrollIndicatorVisibility;
 /// A `.sheet`/`.alert`/`.popover` modifier.
 pub const OverlayModifier = @import("core/module.zig").OverlayModifier;
-/// A `.frame(...)` modifier's sizes and alignment.
-pub const FrameSpecification = @import("core/module.zig").FrameSpecification;
-/// What a background or shape is filled with.
-pub const Fill = @import("core/module.zig").Fill;
-/// A two-color linear gradient fill.
-pub const GradientFill = @import("core/module.zig").GradientFill;
-/// A translucent, blurred background.
-pub const Material = @import("core/module.zig").Material;
-/// A material's tint scale and blur.
-pub const MaterialSpecification = @import("core/module.zig").MaterialSpecification;
-/// How a presented overlay is drawn.
-pub const OverlayStyle = @import("core/module.zig").OverlayStyle;
-/// Named typographic styles.
-pub const FontToken = @import("core/module.zig").FontToken;
-/// The font a view draws in (SwiftUI's `Font`): a semantic size or `.custom(name, size)`.
-pub const Font = @import("core/module.zig").Font;
-/// A family by name at a size.
-pub const CustomFont = @import("core/module.zig").CustomFont;
-/// Whether a view's text can be selected (`.textSelection()`).
-pub const TextSelectability = @import("core/module.zig").TextSelectability;
-/// How a `TextField` draws its chrome (`.textFieldStyle()`).
-pub const TextFieldStyle = @import("core/module.zig").TextFieldStyle;
-/// How a `TextEditor` draws its chrome (`.textEditorStyle()`).
-pub const TextEditorStyle = @import("core/module.zig").TextEditorStyle;
-/// The outline a shape view fills.
-pub const ShapeKind = @import("core/module.zig").ShapeKind;
 /// The semantic appearance of a button.
 pub const ButtonRole = @import("core/module.zig").ButtonRole;
 /// The icon font's glyph names.
 pub const IconName = @import("core/module.zig").IconName;
 /// A read/write handle on a `State`.
 pub const Binding = @import("core/module.zig").Binding;
-/// An app's accent, a setting: the brand's orange or one of macOS's (`theme` applies it, the macOS dark on black).
-pub const Accent = @import("core/module.zig").Accent;
-/// What the pointer looks like over a view (`.pointerStyle()`).
-pub const PointerStyle = @import("core/module.zig").PointerStyle;
-/// Where stateless scroll views keep their positions between frames.
-pub const ScrollMemory = @import("core/module.zig").ScrollMemory;
 /// A tap handler (`init` wraps a method, `action` a function, `select` a selection).
 pub const Callback = @import("core/module.zig").Callback;
 /// What `View.onHover` calls: true on entering a view, false on leaving it.
 pub const HoverCallback = @import("core/module.zig").HoverCallback;
 /// What `View.onDrag` calls.
 pub const DragCallback = @import("core/module.zig").DragCallback;
-/// A span of rows `ScrollState.revealAfterLayout` brings into view once the viewport is measured.
-pub const ScrollReveal = @import("core/module.zig").ScrollReveal;
-/// A scroll view's app-owned offset and extents.
-pub const ScrollState = @import("core/module.zig").ScrollState;
-/// A scroll view's frame and state, collected while painting.
-pub const ScrollRegion = @import("core/module.zig").ScrollRegion;
 /// The overlay scrollbars a scroll view draws and drags.
 pub const Scrollbar = @import("core/module.zig").Scrollbar;
 /// A scrollbar thumb along one axis.
@@ -144,50 +94,22 @@ pub const Thumb = @import("core/module.zig").Thumb;
 pub const Context = @import("core/module.zig").Context;
 /// Where the input sinks stood before clipped content painted.
 pub const InputMarks = @import("core/module.zig").InputMarks;
-/// What a tap region does.
-pub const HitAction = @import("core/module.zig").HitAction;
-/// A slider track's tap action.
-pub const SliderTrack = @import("core/module.zig").SliderTrack;
-/// A stepper half's tap action.
-pub const StepAction = @import("core/module.zig").StepAction;
-/// A picker segment's tap action.
-pub const SelectValue = @import("core/module.zig").SelectValue;
-/// A text field's or editor's clickable text geometry.
-pub const TextClick = @import("core/module.zig").TextClick;
-/// A tap region registered while painting.
-pub const HitRegion = @import("core/module.zig").HitRegion;
-/// An `onHover` region registered while painting.
-pub const HoverRegion = @import("core/module.zig").HoverRegion;
 /// A `VideoPlayer`'s frame registered while painting.
 pub const VideoRegion = @import("core/module.zig").VideoRegion;
 /// A `NativeView`'s frame registered while painting.
 pub const NativeRegion = @import("core/module.zig").NativeRegion;
-/// An accessibility role.
-pub const A11yRole = @import("core/module.zig").A11yRole;
-/// One node of the accessibility tree.
-pub const A11yNode = @import("core/module.zig").A11yNode;
-/// A view's accessibility traits (`.isButton`, `.isSelected`), after SwiftUI's.
-pub const AccessibilityTraits = @import("core/module.zig").AccessibilityTraits;
 /// A popover or sheet waiting to be drawn.
 pub const OverlayRequest = @import("core/module.zig").OverlayRequest;
-/// A selectable paragraph's geometry for one frame.
-pub const SelectHit = @import("core/module.zig").SelectHit;
 /// What a `Canvas` draws with (SwiftUI's `GraphicsContext`).
 pub const GraphicsContext = @import("core/module.zig").GraphicsContext;
 /// Markers a `Canvas` draws over a picture, and the hit test that finds one.
 pub const CanvasMarkers = @import("core/module.zig").CanvasMarkers;
-/// A `ZoomableImage`'s app-owned zoom, pan and last layout.
-pub const ZoomState = @import("core/module.zig").ZoomState;
 /// The marks an app places on a picture: a segment's two clicks, a marker held under a drag.
 pub const AnnotationState = @import("core/module.zig").AnnotationState;
 /// A segment an `AnnotationState`'s two clicks made.
 pub const AnnotationSegment = @import("core/module.zig").AnnotationSegment;
-/// Where a zoomed picture was laid out, and how its content maps into it.
-pub const ZoomGeometry = @import("core/module.zig").ZoomGeometry;
 /// Which window's frame drew a view (`BuildScope.stamp`, `isLatest`).
 pub const FrameStamp = @import("core/module.zig").FrameStamp;
-/// Whether a part of a view shows (`.automatic`, `.visible`, `.hidden`), as SwiftUI's `Visibility`.
-pub const Visibility = @import("core/module.zig").Visibility;
 /// The build arena, published theme and tokens, viewport, wrap cache and link handler (`BuildScope.shared()`).
 pub const BuildScope = @import("core/module.zig").BuildScope;
 /// The build-time theme colors, `label`, `separator`, `added` and `removed` included.
@@ -216,16 +138,8 @@ pub const Screenshot = @import("core/module.zig").Screenshot;
 pub const ScreenshotOptions = @import("core/module.zig").ScreenshotOptions;
 /// A headless frame: fonts and caches, `build` (a view tree to draw commands, settled as a window would), `rasterize` (software); under `Screenshot.render`, and the gallery's `--gpu`.
 pub const ScreenshotFrame = @import("core/module.zig").ScreenshotFrame;
-/// Routes pointer events to a frame's regions (`PointerInput.shared()`).
-pub const PointerInput = @import("core/module.zig").PointerInput;
-/// The keyboard focus and the caret's blink (`Focus.shared()`).
-pub const Focus = @import("core/module.zig").Focus;
 /// The app's millisecond clock and scrollbar fade timing (`FrameClock.shared()`).
 pub const FrameClock = @import("core/module.zig").FrameClock;
-/// The live selection in selectable rich text (`TextSelection.shared()`).
-pub const TextSelection = @import("core/module.zig").TextSelection;
-/// A selection's byte range in a selectable view.
-pub const SelectionSpan = @import("core/module.zig").SelectionSpan;
 /// The text-field context menu (`TextContextMenu.shared()`).
 pub const TextContextMenu = @import("core/module.zig").TextContextMenu;
 /// The open menu of a menu-style `Picker`: one at a time, drawn over everything.
@@ -238,6 +152,122 @@ pub const ClipboardOperations = @import("core/module.zig").ClipboardOperations;
 pub const TestEnvironment = @import("core/module.zig").TestEnvironment;
 /// A headless window for the unit tests.
 pub const TestWindow = @import("core/module.zig").TestWindow;
+/// A callback that takes a row index (`init` wraps a method, `bind` fixes the index).
+pub const IndexCallback = @import("core/module.zig").IndexCallback;
+
+// -----------------------------------------------------------------------------
+// Input (input/)
+
+/// The wheel and pinch that zoom a `SceneView`'s camera.
+pub const SceneCameraInput = @import("input/module.zig").SceneCameraInput;
+/// Where stateless scroll views keep their positions between frames.
+pub const ScrollMemory = @import("input/module.zig").ScrollMemory;
+/// A span of rows `ScrollState.revealAfterLayout` brings into view once the viewport is measured.
+pub const ScrollReveal = @import("input/module.zig").ScrollReveal;
+/// A scroll view's app-owned offset and extents.
+pub const ScrollState = @import("input/module.zig").ScrollState;
+/// A scroll view's frame and state, collected while painting.
+pub const ScrollRegion = @import("input/module.zig").ScrollRegion;
+/// What a tap region does.
+pub const HitAction = @import("input/module.zig").HitAction;
+/// A slider track's tap action.
+pub const SliderTrack = @import("input/module.zig").SliderTrack;
+/// A stepper half's tap action.
+pub const StepAction = @import("input/module.zig").StepAction;
+/// A picker segment's tap action.
+pub const SelectValue = @import("input/module.zig").SelectValue;
+/// A text field's or editor's clickable text geometry.
+pub const TextClick = @import("input/module.zig").TextClick;
+/// A tap region registered while painting.
+pub const HitRegion = @import("input/module.zig").HitRegion;
+/// An `onHover` region registered while painting.
+pub const HoverRegion = @import("input/module.zig").HoverRegion;
+/// A selectable paragraph's geometry for one frame.
+pub const SelectHit = @import("input/module.zig").SelectHit;
+/// A `ZoomableImage`'s app-owned zoom, pan and last layout.
+pub const ZoomState = @import("input/module.zig").ZoomState;
+/// Where a zoomed picture was laid out, and how its content maps into it.
+pub const ZoomGeometry = @import("input/module.zig").ZoomGeometry;
+/// Routes pointer events to a frame's regions (`PointerInput.shared()`).
+pub const PointerInput = @import("input/module.zig").PointerInput;
+/// The keyboard focus and the caret's blink (`Focus.shared()`).
+pub const Focus = @import("input/module.zig").Focus;
+/// A view that takes the keys itself while it holds the focus (a terminal).
+pub const KeyResponder = @import("input/module.zig").KeyResponder;
+/// The live selection in selectable rich text (`TextSelection.shared()`).
+pub const TextSelection = @import("input/module.zig").TextSelection;
+/// A selection's byte range in a selectable view.
+pub const SelectionSpan = @import("input/module.zig").SelectionSpan;
+/// One key press as an app's screens read it.
+pub const Key = @import("input/module.zig").Key;
+/// A key that is not a character.
+pub const KeyName = @import("input/module.zig").KeyName;
+/// An SDL key-down as ziggui's key handler passes it.
+pub const SdlKeyEvent = @import("input/module.zig").SdlKeyEvent;
+/// The SDL3 keycodes and modifier bits ziggui's key handlers pass, mirrored so key handling stays headless.
+pub const SdlKey = @import("input/module.zig").SdlKey;
+
+// -----------------------------------------------------------------------------
+// Modifier values (style/)
+
+/// How a `SceneView` draws its scene and takes gestures.
+pub const SceneViewOptions = @import("style/module.zig").SceneViewOptions;
+/// How a `Toggle` draws: a switch or a checkbox (`.toggleStyle()`).
+pub const ToggleStyle = @import("style/module.zig").ToggleStyle;
+/// How a checkbox `Toggle` draws its box (`.checkboxStyle()`).
+pub const CheckboxStyle = @import("style/module.zig").CheckboxStyle;
+/// The colors a `TextEditor` draws its caret, selection, gutter and matches in.
+pub const TextEditorColors = @import("style/module.zig").TextEditorColors;
+/// How a `Picker` draws: segmented or a pop-up menu (`.pickerStyle()`).
+pub const PickerStyle = @import("style/module.zig").PickerStyle;
+/// Whether scroll views draw their scrollbars (`.scrollIndicators()`).
+pub const ScrollIndicatorVisibility = @import("style/module.zig").ScrollIndicatorVisibility;
+/// A `.frame(...)` modifier's sizes and alignment.
+pub const FrameSpecification = @import("style/module.zig").FrameSpecification;
+/// What a background or shape is filled with.
+pub const Fill = @import("style/module.zig").Fill;
+/// A two-color linear gradient fill.
+pub const GradientFill = @import("style/module.zig").GradientFill;
+/// A translucent, blurred background.
+pub const Material = @import("style/module.zig").Material;
+/// A material's tint scale and blur.
+pub const MaterialSpecification = @import("style/module.zig").MaterialSpecification;
+/// How a presented overlay is drawn.
+pub const OverlayStyle = @import("style/module.zig").OverlayStyle;
+/// Named typographic styles.
+pub const FontToken = @import("style/module.zig").FontToken;
+/// The font a view draws in (SwiftUI's `Font`): a semantic size or `.custom(name, size)`.
+pub const Font = @import("style/module.zig").Font;
+/// A family by name at a size.
+pub const CustomFont = @import("style/module.zig").CustomFont;
+/// Whether a view's text can be selected (`.textSelection()`).
+pub const TextSelectability = @import("style/module.zig").TextSelectability;
+/// How a `TextField` draws its chrome (`.textFieldStyle()`).
+pub const TextFieldStyle = @import("style/module.zig").TextFieldStyle;
+/// How a `Button` or `IconButton` draws its chrome (`.buttonStyle()`).
+pub const ButtonStyle = @import("style/module.zig").ButtonStyle;
+/// How a `WrappedText` lines up its lines (`.multilineTextAlignment()`).
+pub const TextAlignment = @import("style/module.zig").TextAlignment;
+/// Where a `Text` too long for its width is cut (`.truncationMode()`).
+pub const TruncationMode = @import("style/module.zig").TruncationMode;
+/// How a `TextEditor` draws its chrome (`.textEditorStyle()`).
+pub const TextEditorStyle = @import("style/module.zig").TextEditorStyle;
+/// The outline a shape view fills.
+pub const ShapeKind = @import("style/module.zig").ShapeKind;
+/// What the pointer looks like over a view (`.pointerStyle()`).
+pub const PointerStyle = @import("style/module.zig").PointerStyle;
+/// Whether a part of a view shows (`.automatic`, `.visible`, `.hidden`), as SwiftUI's `Visibility`.
+pub const Visibility = @import("style/module.zig").Visibility;
+
+// -----------------------------------------------------------------------------
+// Accessibility (accessibility/)
+
+/// An accessibility role.
+pub const A11yRole = @import("accessibility/module.zig").A11yRole;
+/// One node of the accessibility tree.
+pub const A11yNode = @import("accessibility/module.zig").A11yNode;
+/// A view's accessibility traits (`.isButton`, `.isSelected`), after SwiftUI's.
+pub const AccessibilityTraits = @import("accessibility/module.zig").AccessibilityTraits;
 
 // -----------------------------------------------------------------------------
 // Rich text and editing state (text/)
@@ -282,6 +312,12 @@ pub const LineEnding = @import("text/module.zig").LineEnding;
 pub const TextSearch = @import("text/module.zig").TextSearch;
 /// How a text search matches: case, whole words.
 pub const TextSearchOptions = @import("text/module.zig").TextSearchOptions;
+/// The last thing an action said, kept for the notice strip.
+pub const NoticeText = @import("text/module.zig").NoticeText;
+/// How a highlighted line's plain text, marked ranges and current range are drawn.
+pub const HighlightStyle = @import("text/module.zig").HighlightStyle;
+/// A line with byte ranges marked, as preformatted spans (`HighlightedText`, a diff find's rows).
+pub const HighlightSpans = @import("text/module.zig").HighlightSpans;
 
 // -----------------------------------------------------------------------------
 // Controls (controls/)
@@ -368,26 +404,34 @@ pub const SegmentedControl = @import("controls/module.zig").SegmentedControl;
 pub const IconSegmentedControl = @import("controls/module.zig").IconSegmentedControl;
 /// One segment of an `IconSegmentedControl`: its icon and title.
 pub const IconSegment = @import("controls/module.zig").IconSegment;
-/// An app's appearance setting: follow the system, light or dark.
-pub const Appearance = @import("controls/module.zig").Appearance;
-/// A settings page's appearance choice: Auto, Light and Dark as little windows.
-pub const AppearancePicker = @import("controls/module.zig").AppearancePicker;
-/// A settings page's theme choice: a little window per theme family, then the accent swatches.
-pub const ThemePicker = @import("controls/module.zig").ThemePicker;
 /// A color picker: a title and a row of swatches.
 pub const ColorPicker = @import("controls/module.zig").ColorPicker;
-/// An editor's settings as one plain value an app keeps and saves.
-pub const TextEditorSettings = @import("controls/module.zig").TextEditorSettings;
-/// An app's look as one plain value it keeps and saves: appearance, theme family and accent.
-pub const AppearanceSettings = @import("controls/module.zig").AppearanceSettings;
-/// A Settings page's Appearance section, its pickers bound to an `AppearanceSettings`.
-pub const AppearanceControls = @import("controls/module.zig").AppearanceControls;
-/// The theme families alone, as mini renderings with their names as hover hints.
-pub const ThemeFamilyPicker = @import("controls/module.zig").ThemeFamilyPicker;
 /// A label renamed in place: a click while it is selected makes it a field.
 pub const EditableText = @import("controls/module.zig").EditableText;
 /// An `EditableText`'s text, edit and armed click; app-owned.
 pub const EditableTextState = @import("controls/module.zig").EditableTextState;
+/// A vertical group of radio buttons.
+pub const RadioGroup = @import("controls/module.zig").RadioGroup;
+
+// -----------------------------------------------------------------------------
+// Appearance (appearance/)
+
+/// An app's accent, a setting: the brand's orange or one of macOS's (`theme` applies it, the macOS Liquid Glass dark on black; `themeForLook` for a chosen `MacosLook`).
+pub const Accent = @import("appearance/module.zig").Accent;
+/// An app's appearance setting: follow the system, light or dark.
+pub const Appearance = @import("appearance/module.zig").Appearance;
+/// A settings page's appearance choice: Auto, Light and Dark as little windows.
+pub const AppearancePicker = @import("appearance/module.zig").AppearancePicker;
+/// A settings page's theme choice: a little window per theme family, then the accent swatches.
+pub const ThemePicker = @import("appearance/module.zig").ThemePicker;
+/// An editor's settings as one plain value an app keeps and saves.
+pub const TextEditorSettings = @import("appearance/module.zig").TextEditorSettings;
+/// An app's look as one plain value it keeps and saves: appearance, theme family, accent and macOS look.
+pub const AppearanceSettings = @import("appearance/module.zig").AppearanceSettings;
+/// A Settings page's Appearance section, its pickers bound to an `AppearanceSettings`.
+pub const AppearanceControls = @import("appearance/module.zig").AppearanceControls;
+/// The theme families alone, as mini renderings with their names as hover hints.
+pub const ThemeFamilyPicker = @import("appearance/module.zig").ThemeFamilyPicker;
 
 // -----------------------------------------------------------------------------
 // Containers (containers/)
@@ -428,28 +472,6 @@ pub const List = @import("containers/module.zig").List;
 pub const LazyVGrid = @import("containers/module.zig").LazyVGrid;
 /// A grid that fills columns of a fixed row count.
 pub const LazyHGrid = @import("containers/module.zig").LazyHGrid;
-/// One tab of a `TabView`.
-pub const Tab = @import("containers/module.zig").Tab;
-/// Tabs over one shown page.
-pub const TabView = @import("containers/module.zig").TabView;
-/// One tab of a `TabBar`.
-pub const TabBarItem = @import("containers/module.zig").TabBarItem;
-/// A browser's tab bar: a tab per document, close buttons, a new-tab button.
-pub const TabBar = @import("containers/module.zig").TabBar;
-/// What a `TabBar` keeps across frames to reorder its tabs by dragging.
-pub const TabBarState = @import("containers/module.zig").TabBarState;
-/// A navigation stack of routes.
-pub const NavigationPath = @import("containers/module.zig").NavigationPath;
-/// A sidebar | detail split with a fixed sidebar.
-pub const NavigationSplitView = @import("containers/module.zig").NavigationSplitView;
-/// A `NavigationSplitView` whose sidebar is an inset panel.
-pub const NavigationSplitViewInset = @import("containers/module.zig").NavigationSplitViewInset;
-/// A list row that pushes a route: its title and a trailing chevron.
-pub const NavigationLink = @import("containers/module.zig").NavigationLink;
-/// A `NavigationLink` row led by an icon.
-pub const NavigationLinkIcon = @import("containers/module.zig").NavigationLinkIcon;
-/// A button that pops a route.
-pub const NavigationBackButton = @import("containers/module.zig").NavigationBackButton;
 /// A button that opens a popover of items.
 pub const Menu = @import("containers/module.zig").Menu;
 /// A trigger view that opens a popover of items.
@@ -464,86 +486,16 @@ pub const CheckRow = @import("containers/module.zig").CheckRow;
 pub const CheckList = @import("containers/module.zig").CheckList;
 /// An empty pane's message: a quiet title over a wrapped detail, centered.
 pub const EmptyState = @import("containers/module.zig").EmptyState;
+/// SwiftUI's `ContentUnavailableView`: a glyph, a bold title, a description and actions, centered.
+pub const ContentUnavailableView = @import("containers/module.zig").ContentUnavailableView;
 /// The notice strip: a busy mark, the last notice, and an optional action.
 pub const NoticeBar = @import("containers/module.zig").NoticeBar;
 /// A pane's title row over a divider, in the accent while the pane has the keys.
 pub const PaneTitle = @import("containers/module.zig").PaneTitle;
-/// A form field: its label over the control, and a line of help under it.
-pub const LabeledField = @import("containers/module.zig").LabeledField;
 /// A question an app asks before something it cannot undo.
 pub const Confirm = @import("containers/module.zig").Confirm;
 /// A yes-or-no question's panel, the refusal first.
 pub const ConfirmAlert = @import("containers/module.zig").ConfirmAlert;
-/// The last thing an action said, kept for the notice strip.
-pub const NoticeText = @import("text/module.zig").NoticeText;
-/// One key press as an app's screens read it.
-pub const Key = @import("menu_bar/module.zig").Key;
-/// A key that is not a character.
-pub const KeyName = @import("menu_bar/module.zig").KeyName;
-/// An SDL key-down as ziggui's key handler passes it.
-pub const SdlKeyEvent = @import("menu_bar/module.zig").SdlKeyEvent;
-/// One native (macOS) menu-bar entry.
-pub const CommandItem = @import("menu_bar/module.zig").CommandItem;
-/// One native (macOS) menu-bar menu.
-pub const CommandMenu = @import("menu_bar/module.zig").CommandMenu;
-/// Which systems a menu entry shows on.
-pub const MenuOnly = @import("menu_bar/module.zig").MenuOnly;
-/// One entry a listing menu entry lists (File → Open Recent's repositories).
-pub const ListedMenuItem = @import("menu_bar/module.zig").ListedMenuItem;
-/// An app's menus as one table, built into either menu bar.
-pub const MenuTable = @import("menu_bar/module.zig").MenuTable;
-/// Where the running executable's freedesktop entry stands.
-pub const DesktopEntryState = @import("window/module.zig").DesktopEntryState;
-/// What an app's platform layer answers with no window: tests and headless runs.
-pub const HeadlessPlatform = @import("window/module.zig").HeadlessPlatform;
-/// A window's frame: its measures, its top band and drawn title bar, and how its menu bar spells a key.
-pub const WindowChrome = @import("window/module.zig").WindowChrome;
-/// Where a window was and how big: what an app saves to reopen it there.
-pub const WindowPlace = @import("window/module.zig").WindowPlace;
-/// Holds a window's place and its dragged dividers for the app to save once they rest.
-pub const WindowMemory = @import("window/module.zig").WindowMemory;
-/// One row of a `Sidebar`.
-pub const SidebarItem = @import("containers/module.zig").SidebarItem;
-/// How a `Sidebar` highlights its selection.
-pub const SidebarStyle = @import("containers/module.zig").SidebarStyle;
-/// A sidebar list driven by a selection binding.
-pub const Sidebar = @import("containers/module.zig").Sidebar;
-/// A `Sidebar` with an explicit selection style.
-pub const SidebarStyled = @import("containers/module.zig").SidebarStyled;
-/// A vertical group of radio buttons.
-pub const RadioGroup = @import("containers/module.zig").RadioGroup;
-/// A settings form in columns: labels right-aligned in one column, sections divided.
-pub const Form = @import("containers/module.zig").Form;
-/// A group of a `Form`'s rows.
-pub const Section = @import("containers/module.zig").Section;
-/// A `Form` row: a label in the form's label column, its controls beside it.
-pub const LabeledContent = @import("containers/module.zig").LabeledContent;
-/// An app's settings: a toolbar of tabs over the selected page.
-pub const Settings = @import("containers/module.zig").Settings;
-/// The order a column is sorted in (`.forward`, `.reverse`), as SwiftUI's `SortOrder`.
-pub const SortOrder = @import("containers/module.zig").SortOrder;
-/// A `Table`'s sort column and order.
-pub const SortColumn = @import("containers/module.zig").SortColumn;
-/// One column of a `Table`.
-pub const TableColumn = @import("containers/module.zig").TableColumn;
-/// What a `Table` selects: nothing, rows or a cell.
-pub const TableSelectionMode = @import("containers/module.zig").TableSelectionMode;
-/// A `Table` cell, by position.
-pub const TableCell = @import("containers/module.zig").TableCell;
-/// A ⇧-range of a `Table`'s rows, by position.
-pub const TableSpan = @import("containers/module.zig").TableSpan;
-/// A `Table`'s row IDs, type-erased.
-pub const TableIdSource = @import("containers/module.zig").TableIdSource;
-/// What a `Table` keeps between frames (`handleKey`, `invalidate`, the selection).
-pub const TableState = @import("containers/module.zig").TableState;
-/// How a `Table` lays out, selects, sorts and draws its header.
-pub const TableOptions = @import("containers/module.zig").TableOptions;
-/// How a `Table` lays its rows out: `.scrolling` or `.fitted`.
-pub const TableLayout = @import("containers/module.zig").TableLayout;
-/// A `Table`'s context over rows of text, and the cell function that reads them.
-pub const TableRows = @import("containers/module.zig").TableRows;
-/// A table: a header over rows built while in view (or laid inline), with sortable, resizable columns and selection.
-pub const Table = @import("containers/module.zig").Table;
 /// The colors a `SelectableRow`'s content is drawn in (`selectionText`).
 pub const SelectableRowStyle = @import("containers/module.zig").SelectableRowStyle;
 /// A list row showing its selection and whether its list has the focus.
@@ -564,148 +516,60 @@ pub const OutlineState = @import("containers/module.zig").OutlineState;
 pub const OutlineRow = @import("containers/module.zig").OutlineRow;
 /// A pane's title block: a title, a one-line description, an accessory.
 pub const PaneHeader = @import("containers/module.zig").PaneHeader;
-/// A settings row: a label and its description, a control at the far edge.
-pub const SettingRow = @import("containers/module.zig").SettingRow;
-
-// -----------------------------------------------------------------------------
-// Window plumbing and the title bar (window/)
-
-/// The key-up and quit handlers the SDL runtime's `App` forwards SDL's events to (pure).
-pub const AppHooks = @import("window/module.zig").AppHooks;
-/// What a press in a window does for the window manager (pure; the SDL runtime's `WindowHitTest` maps it to SDL).
-pub const WindowHit = @import("window/module.zig").WindowHit;
-/// The window state a `WindowHit` is found from.
-pub const WindowHitArea = @import("window/module.zig").WindowHitArea;
-/// Escaped values for a freedesktop desktop entry (`.desktop`).
-pub const DesktopEntry = @import("window/module.zig").DesktopEntry;
-/// What `WindowButtons` do: minimize, maximize or restore, close.
-pub const WindowActions = @import("window/module.zig").WindowActions;
-/// A `TitleBar`'s height, in points.
-pub const title_bar_height = @import("window/module.zig").title_bar_height;
-/// Which platform's window buttons `WindowButtons` draws.
-pub const WindowButtonStyle = @import("window/module.zig").WindowButtonStyle;
-/// An app-drawn title bar: leading content, a centered middle, trailing content.
-pub const TitleBar = @import("window/module.zig").TitleBar;
-/// Minimize, maximize or restore, and close, in the platform's look.
-pub const WindowButtons = @import("window/module.zig").WindowButtons;
-
-// -----------------------------------------------------------------------------
-// Chat (chat/)
-
 /// Where the thing a `StatusMark` stands for is.
-pub const StatusMarkState = @import("chat/module.zig").StatusMarkState;
+pub const StatusMarkState = @import("containers/module.zig").StatusMarkState;
 /// A round mark for a row's state.
-pub const StatusMark = @import("chat/module.zig").StatusMark;
+pub const StatusMark = @import("containers/module.zig").StatusMark;
 /// A header that folds content away, like SwiftUI's `DisclosureGroup`.
-pub const DisclosureGroup = @import("chat/module.zig").DisclosureGroup;
+pub const DisclosureGroup = @import("containers/module.zig").DisclosureGroup;
 /// A `DisclosureGroup` with an accessory at its header row's trailing edge.
-pub const DisclosureGroupAccessory = @import("chat/module.zig").DisclosureGroupAccessory;
+pub const DisclosureGroupAccessory = @import("containers/module.zig").DisclosureGroupAccessory;
 /// A small capsule: a mode, a model, an attachment.
-pub const Chip = @import("chat/module.zig").Chip;
+pub const Chip = @import("containers/module.zig").Chip;
 /// Preformatted text on a tinted panel.
-pub const CodeBlock = @import("chat/module.zig").CodeBlock;
+pub const CodeBlock = @import("containers/module.zig").CodeBlock;
 /// A quoted block behind a bar.
-pub const Quote = @import("chat/module.zig").Quote;
+pub const Quote = @import("containers/module.zig").Quote;
 /// A message bubble.
-pub const Bubble = @import("chat/module.zig").Bubble;
-
-// -----------------------------------------------------------------------------
-// Panes (panes/)
-
-/// A callback that takes a row index (`init` wraps a method, `bind` fixes the index).
-pub const IndexCallback = @import("panes/module.zig").IndexCallback;
+pub const Bubble = @import("containers/module.zig").Bubble;
 /// The rows a `VirtualList` builds (`visible` says which are in view).
-pub const RowRange = @import("panes/module.zig").RowRange;
-/// The height of one diff row, in points.
-pub const diff_row_height = @import("panes/module.zig").diff_row_height;
-/// What a `DiffLine` is.
-pub const DiffLineKind = @import("panes/module.zig").DiffLineKind;
-/// One row of a `DiffView` (`hunkCount`, `hunkRow` and `revealHunk` work on a diff; `wrap` and `wrapColumns` wrap one to a width, `anchorAt` and `offsetAt` keep a scroll position across a re-wrap).
-pub const DiffLine = @import("panes/module.zig").DiffLine;
-/// Where a scroll offset over a diff's rows falls, kept across a re-wrap (`DiffLine.anchorAt`, `DiffLine.offsetAt`).
-pub const DiffAnchor = @import("panes/module.zig").DiffAnchor;
-/// How a `DiffView` lays out a row (text size, cells, tabs, gutter), shared with `DiffLine.wrap`.
-pub const DiffLayout = @import("panes/module.zig").DiffLayout;
+pub const RowRange = @import("containers/module.zig").RowRange;
 /// A list that builds only the rows in view.
-pub const VirtualList = @import("panes/module.zig").VirtualList;
+pub const VirtualList = @import("containers/module.zig").VirtualList;
 /// A `VirtualList` that also scrolls sideways, as wide as its widest row.
-pub const VirtualListBoth = @import("panes/module.zig").VirtualListBoth;
-/// A unified diff over a `VirtualList`.
-pub const DiffView = @import("panes/module.zig").DiffView;
-/// A `DiffView` whose lines can be selected and copied (`DiffSelection`).
-pub const SelectableDiffView = @import("panes/module.zig").SelectableDiffView;
-/// A `SelectableDiffView` with links on every hunk header, pinned to the pane's right edge (`HunkAction`).
-pub const SelectableDiffViewWithActions = @import("panes/module.zig").SelectableDiffViewWithActions;
-/// A link on a `SelectableDiffViewWithActions`' hunk headers, called with its hunk's index.
-pub const HunkAction = @import("panes/module.zig").HunkAction;
-/// The lines selected in a `SelectableDiffView`, kept by the app.
-pub const DiffSelection = @import("panes/module.zig").DiffSelection;
-/// A `SelectableDiffViewWithActions` with a find bar and its matches marked (`DiffFindState`).
-pub const FindableDiffView = @import("panes/module.zig").FindableDiffView;
-/// A diff's find, kept by the app: the query, the options, the matches and the current one.
-pub const DiffFindState = @import("panes/module.zig").DiffFindState;
-/// One match of a diff find: a row and a byte range of its text.
-pub const DiffMatch = @import("panes/module.zig").DiffMatch;
-
-// -----------------------------------------------------------------------------
-// Split views (split/)
-
+pub const VirtualListBoth = @import("containers/module.zig").VirtualListBoth;
 /// Where a split view's divider sits.
-pub const SplitState = @import("split/module.zig").SplitState;
+pub const SplitState = @import("containers/module.zig").SplitState;
 /// Two panes side by side, like SwiftUI's `HSplitView`.
-pub const HSplitView = @import("split/module.zig").HSplitView;
+pub const HSplitView = @import("containers/module.zig").HSplitView;
 /// Two panes stacked, like SwiftUI's `VSplitView`.
-pub const VSplitView = @import("split/module.zig").VSplitView;
-
-// -----------------------------------------------------------------------------
-// Hover popover (hover/)
-
+pub const VSplitView = @import("containers/module.zig").VSplitView;
 /// Which row of a list the pointer rests on, and since when (a `HoverPopover`'s delay).
-pub const HoverState = @import("hover/module.zig").HoverState;
+pub const HoverState = @import("containers/module.zig").HoverState;
 /// A view's details in a popover once the pointer rests on it.
-pub const HoverPopover = @import("hover/module.zig").HoverPopover;
-
-// -----------------------------------------------------------------------------
-// Menu bar (menu_bar/)
-
-/// The SDL3 keycodes and modifier bits ziggui's key handlers pass, mirrored so key handling stays headless.
-pub const SdlKey = @import("menu_bar/module.zig").SdlKey;
-/// One entry of a `MenuBarMenu`.
-pub const MenuBarItem = @import("menu_bar/module.zig").MenuBarItem;
-/// One menu of a `MenuBar`: a title and its entries (`fold` makes the narrow bar's `☰`).
-pub const MenuBarMenu = @import("menu_bar/module.zig").MenuBarMenu;
-/// How a `MenuBar` is drawn (the titles' color on a colored title bar).
-pub const MenuBarOptions = @import("menu_bar/module.zig").MenuBarOptions;
-/// A menu bar's menus, every one and folded into one `☰`, picked by width (`MenuBarState.shown`).
-pub const MenuBarMenus = @import("menu_bar/module.zig").MenuBarMenus;
-/// A key an open `MenuBar` reads (`fromKeycode` reads an SDL key event, `toKeycode` makes one).
-pub const MenuBarKey = @import("menu_bar/module.zig").MenuBarKey;
-/// A `MenuBar`'s state: the open menu, the highlighted entry, an Alt tap under way; takes the app's raw key and mouse events.
-pub const MenuBarState = @import("menu_bar/module.zig").MenuBarState;
-/// A `MenuBar`'s height, in points.
-pub const menu_bar_height = @import("menu_bar/module.zig").menu_bar_height;
-/// A menu bar drawn in the window, for systems without a global one.
-pub const MenuBar = @import("menu_bar/module.zig").MenuBar;
-/// Two menus for the menu bar's unit tests, counting their choices.
-pub const TestMenus = @import("menu_bar/module.zig").TestMenus;
-
-// -----------------------------------------------------------------------------
-// Status line (status_line/)
-
-/// One `key action` pair of a `StatusLine`.
-pub const KeyHint = @import("status_line/module.zig").KeyHint;
-/// A `StatusLine`'s height, in points.
-pub const status_line_height = @import("status_line/module.zig").status_line_height;
-/// A window's status line: the keys that work now, as `key action` pairs.
-pub const StatusLine = @import("status_line/module.zig").StatusLine;
-/// The most hints a `KeyHintBar` shows.
-pub const key_hint_bar_limit = @import("status_line/module.zig").key_hint_bar_limit;
-/// A bar of the keys that work now, each a key cap followed by its action.
-pub const KeyHintBar = @import("status_line/module.zig").KeyHintBar;
+pub const HoverPopover = @import("containers/module.zig").HoverPopover;
 
 // -----------------------------------------------------------------------------
 // Forms (forms/)
 
+/// A grouped settings form (`.formStyle(.grouped)`): sections one above the other.
+pub const GroupedForm = @import("forms/module.zig").GroupedForm;
+/// A grouped form's section: a bold header over a rounded card of rows.
+pub const GroupedSection = @import("forms/module.zig").GroupedSection;
+/// A grouped form's section with a note wrapped below its card.
+pub const GroupedSectionFooter = @import("forms/module.zig").GroupedSectionFooter;
+/// A form field: its label over the control, and a line of help under it.
+pub const LabeledField = @import("forms/module.zig").LabeledField;
+/// A settings form in columns: labels right-aligned in one column, sections divided.
+pub const Form = @import("forms/module.zig").Form;
+/// A group of a `Form`'s rows.
+pub const Section = @import("forms/module.zig").Section;
+/// A `Form` row: a label in the form's label column, its controls beside it.
+pub const LabeledContent = @import("forms/module.zig").LabeledContent;
+/// An app's settings: a toolbar of tabs over the selected page.
+pub const Settings = @import("forms/module.zig").Settings;
+/// A settings row: a label and its description, a control at the far edge.
+pub const SettingRow = @import("forms/module.zig").SettingRow;
 /// One row of a `KeyValueEditor`: its name and value fields, on the heap.
 pub const KeyValueRow = @import("forms/module.zig").KeyValueRow;
 /// What a `KeyValueEditor` edits: name/value rows (`setPairs`, `pairs`, `add`, `remove`, `count`).
@@ -738,16 +602,184 @@ pub const FindReplace = @import("forms/module.zig").FindReplace;
 pub const FindMatchesKey = @import("forms/module.zig").FindMatchesKey;
 /// A find's matches, kept until what was searched, the query or the options change.
 pub const FindMatches = @import("forms/module.zig").FindMatches;
-/// How a highlighted line's plain text, marked ranges and current range are drawn.
-pub const HighlightStyle = @import("text/module.zig").HighlightStyle;
-/// A line with byte ranges marked, as preformatted spans (`HighlightedText`, a diff find's rows).
-pub const HighlightSpans = @import("text/module.zig").HighlightSpans;
 /// A text editor's find and replace, which `View.findNavigator` attaches.
 pub const TextFindState = @import("forms/module.zig").TextFindState;
 /// A find bar: a search field, the count, and Previous, Next and Done.
 pub const FindBar = @import("forms/module.zig").FindBar;
 /// A composed field's look: the raised ground, a strong hairline border, a 6pt corner.
 pub const FieldChrome = @import("forms/module.zig").FieldChrome;
+
+// -----------------------------------------------------------------------------
+// Navigation (navigation/)
+
+/// One tab of a `TabView`.
+pub const Tab = @import("navigation/module.zig").Tab;
+/// Tabs over one shown page.
+pub const TabView = @import("navigation/module.zig").TabView;
+/// One tab of a `TabBar`.
+pub const TabBarItem = @import("navigation/module.zig").TabBarItem;
+/// A browser's tab bar: a tab per document, close buttons, a new-tab button.
+pub const TabBar = @import("navigation/module.zig").TabBar;
+/// What a `TabBar` keeps across frames to reorder its tabs by dragging.
+pub const TabBarState = @import("navigation/module.zig").TabBarState;
+/// A navigation stack of routes.
+pub const NavigationPath = @import("navigation/module.zig").NavigationPath;
+/// A sidebar | detail split with a fixed sidebar.
+pub const NavigationSplitView = @import("navigation/module.zig").NavigationSplitView;
+/// A `NavigationSplitView` whose sidebar is an inset panel.
+pub const NavigationSplitViewInset = @import("navigation/module.zig").NavigationSplitViewInset;
+/// A list row that pushes a route: its title and a trailing chevron.
+pub const NavigationLink = @import("navigation/module.zig").NavigationLink;
+/// A `NavigationLink` row led by an icon.
+pub const NavigationLinkIcon = @import("navigation/module.zig").NavigationLinkIcon;
+/// A button that pops a route.
+pub const NavigationBackButton = @import("navigation/module.zig").NavigationBackButton;
+/// One row of a `Sidebar`.
+pub const SidebarItem = @import("navigation/module.zig").SidebarItem;
+/// How a `Sidebar` highlights its selection.
+pub const SidebarStyle = @import("navigation/module.zig").SidebarStyle;
+/// A sidebar list driven by a selection binding.
+pub const Sidebar = @import("navigation/module.zig").Sidebar;
+/// A `Sidebar` with an explicit selection style.
+pub const SidebarStyled = @import("navigation/module.zig").SidebarStyled;
+
+// -----------------------------------------------------------------------------
+// Table (table/)
+
+/// The order a column is sorted in (`.forward`, `.reverse`), as SwiftUI's `SortOrder`.
+pub const SortOrder = @import("table/module.zig").SortOrder;
+/// A `Table`'s sort column and order.
+pub const SortColumn = @import("table/module.zig").SortColumn;
+/// One column of a `Table`.
+pub const TableColumn = @import("table/module.zig").TableColumn;
+/// What a `Table` selects: nothing, rows or a cell.
+pub const TableSelectionMode = @import("table/module.zig").TableSelectionMode;
+/// A `Table` cell, by position.
+pub const TableCell = @import("table/module.zig").TableCell;
+/// A ⇧-range of a `Table`'s rows, by position.
+pub const TableSpan = @import("table/module.zig").TableSpan;
+/// A `Table`'s row IDs, type-erased.
+pub const TableIdSource = @import("table/module.zig").TableIdSource;
+/// What a `Table` keeps between frames (`handleKey`, `invalidate`, the selection).
+pub const TableState = @import("table/module.zig").TableState;
+/// How a `Table` lays out, selects, sorts and draws its header.
+pub const TableOptions = @import("table/module.zig").TableOptions;
+/// How a `Table` lays its rows out: `.scrolling` or `.fitted`.
+pub const TableLayout = @import("table/module.zig").TableLayout;
+/// A `Table`'s context over rows of text, and the cell function that reads them.
+pub const TableRows = @import("table/module.zig").TableRows;
+/// A table: a header over rows built while in view (or laid inline), with sortable, resizable columns and selection.
+pub const Table = @import("table/module.zig").Table;
+
+// -----------------------------------------------------------------------------
+// Diffs (diff/)
+
+/// The height of one diff row, in points.
+pub const diff_row_height = @import("diff/module.zig").diff_row_height;
+/// What a `DiffLine` is.
+pub const DiffLineKind = @import("diff/module.zig").DiffLineKind;
+/// One row of a `DiffView` (`hunkCount`, `hunkRow` and `revealHunk` work on a diff; `wrap` and `wrapColumns` wrap one to a width, `anchorAt` and `offsetAt` keep a scroll position across a re-wrap).
+pub const DiffLine = @import("diff/module.zig").DiffLine;
+/// Where a scroll offset over a diff's rows falls, kept across a re-wrap (`DiffLine.anchorAt`, `DiffLine.offsetAt`).
+pub const DiffAnchor = @import("diff/module.zig").DiffAnchor;
+/// How a `DiffView` lays out a row (text size, cells, tabs, gutter), shared with `DiffLine.wrap`.
+pub const DiffLayout = @import("diff/module.zig").DiffLayout;
+/// A unified diff over a `VirtualList`.
+pub const DiffView = @import("diff/module.zig").DiffView;
+/// A `DiffView` whose lines can be selected and copied (`DiffSelection`).
+pub const SelectableDiffView = @import("diff/module.zig").SelectableDiffView;
+/// A `SelectableDiffView` with links on every hunk header, pinned to the pane's right edge (`HunkAction`).
+pub const SelectableDiffViewWithActions = @import("diff/module.zig").SelectableDiffViewWithActions;
+/// A link on a `SelectableDiffViewWithActions`' hunk headers, called with its hunk's index.
+pub const HunkAction = @import("diff/module.zig").HunkAction;
+/// The lines selected in a `SelectableDiffView`, kept by the app.
+pub const DiffSelection = @import("diff/module.zig").DiffSelection;
+/// A `SelectableDiffViewWithActions` with a find bar and its matches marked (`DiffFindState`).
+pub const FindableDiffView = @import("diff/module.zig").FindableDiffView;
+/// A diff's find, kept by the app: the query, the options, the matches and the current one.
+pub const DiffFindState = @import("diff/module.zig").DiffFindState;
+/// One match of a diff find: a row and a byte range of its text.
+pub const DiffMatch = @import("diff/module.zig").DiffMatch;
+
+// -----------------------------------------------------------------------------
+// Window plumbing and the title bar (window/)
+
+/// Where the running executable's freedesktop entry stands.
+pub const DesktopEntryState = @import("window/module.zig").DesktopEntryState;
+/// What an app's platform layer answers with no window: tests and headless runs.
+pub const HeadlessPlatform = @import("window/module.zig").HeadlessPlatform;
+/// A window's frame: its measures, its top band and drawn title bar, and how its menu bar spells a key.
+pub const WindowChrome = @import("window/module.zig").WindowChrome;
+/// Where a window was and how big: what an app saves to reopen it there.
+pub const WindowPlace = @import("window/module.zig").WindowPlace;
+/// Which of an app's windows: the main one, or one opened at run time.
+pub const WindowId = @import("window/module.zig").WindowId;
+/// Holds a window's place and its dragged dividers for the app to save once they rest.
+pub const WindowMemory = @import("window/module.zig").WindowMemory;
+/// The key-up and quit handlers the SDL runtime's `App` forwards SDL's events to (pure).
+pub const AppHooks = @import("window/module.zig").AppHooks;
+/// What a press in a window does for the window manager (pure; the SDL runtime's `WindowHitTest` maps it to SDL).
+pub const WindowHit = @import("window/module.zig").WindowHit;
+/// The window state a `WindowHit` is found from.
+pub const WindowHitArea = @import("window/module.zig").WindowHitArea;
+/// Escaped values for a freedesktop desktop entry (`.desktop`).
+pub const DesktopEntry = @import("window/module.zig").DesktopEntry;
+/// What `WindowButtons` do: minimize, maximize or restore, close.
+pub const WindowActions = @import("window/module.zig").WindowActions;
+/// A `TitleBar`'s height, in points.
+pub const title_bar_height = @import("window/module.zig").title_bar_height;
+/// Which platform's window buttons `WindowButtons` draws.
+pub const WindowButtonStyle = @import("window/module.zig").WindowButtonStyle;
+/// An app-drawn title bar: leading content, a centered middle, trailing content.
+pub const TitleBar = @import("window/module.zig").TitleBar;
+/// Minimize, maximize or restore, and close, in the platform's look.
+pub const WindowButtons = @import("window/module.zig").WindowButtons;
+
+// -----------------------------------------------------------------------------
+// Menu bar (menu_bar/)
+
+/// One native (macOS) menu-bar entry.
+pub const CommandItem = @import("menu_bar/module.zig").CommandItem;
+/// One native (macOS) menu-bar menu.
+pub const CommandMenu = @import("menu_bar/module.zig").CommandMenu;
+/// Which systems a menu entry shows on.
+pub const MenuOnly = @import("menu_bar/module.zig").MenuOnly;
+/// One entry a listing menu entry lists (File → Open Recent's repositories).
+pub const ListedMenuItem = @import("menu_bar/module.zig").ListedMenuItem;
+/// An app's menus as one table, built into either menu bar.
+pub const MenuTable = @import("menu_bar/module.zig").MenuTable;
+/// One entry of a `MenuBarMenu`.
+pub const MenuBarItem = @import("menu_bar/module.zig").MenuBarItem;
+/// One menu of a `MenuBar`: a title and its entries (`fold` makes the narrow bar's `☰`).
+pub const MenuBarMenu = @import("menu_bar/module.zig").MenuBarMenu;
+/// How a `MenuBar` is drawn (the titles' color on a colored title bar).
+pub const MenuBarOptions = @import("menu_bar/module.zig").MenuBarOptions;
+/// A menu bar's menus, every one and folded into one `☰`, picked by width (`MenuBarState.shown`).
+pub const MenuBarMenus = @import("menu_bar/module.zig").MenuBarMenus;
+/// A key an open `MenuBar` reads (`fromKeycode` reads an SDL key event, `toKeycode` makes one).
+pub const MenuBarKey = @import("menu_bar/module.zig").MenuBarKey;
+/// A `MenuBar`'s state: the open menu, the highlighted entry, an Alt tap under way; takes the app's raw key and mouse events.
+pub const MenuBarState = @import("menu_bar/module.zig").MenuBarState;
+/// A `MenuBar`'s height, in points.
+pub const menu_bar_height = @import("menu_bar/module.zig").menu_bar_height;
+/// A menu bar drawn in the window, for systems without a global one.
+pub const MenuBar = @import("menu_bar/module.zig").MenuBar;
+/// Two menus for the menu bar's unit tests, counting their choices.
+pub const TestMenus = @import("menu_bar/module.zig").TestMenus;
+
+// -----------------------------------------------------------------------------
+// Status line (status_line/)
+
+/// One `key action` pair of a `StatusLine`.
+pub const KeyHint = @import("status_line/module.zig").KeyHint;
+/// A `StatusLine`'s height, in points.
+pub const status_line_height = @import("status_line/module.zig").status_line_height;
+/// A window's status line: the keys that work now, as `key action` pairs.
+pub const StatusLine = @import("status_line/module.zig").StatusLine;
+/// The most hints a `KeyHintBar` shows.
+pub const key_hint_bar_limit = @import("status_line/module.zig").key_hint_bar_limit;
+/// A bar of the keys that work now, each a key cap followed by its action.
+pub const KeyHintBar = @import("status_line/module.zig").KeyHintBar;
 
 // -----------------------------------------------------------------------------
 // Media playback (media/)
@@ -808,6 +840,10 @@ pub const WebPageBackend = @import("media/module.zig").WebPageBackend;
 pub const WebView = @import("media/module.zig").WebView;
 /// A platform view the app owns, placed where layout puts it.
 pub const NativeView = @import("media/module.zig").NativeView;
+
+// -----------------------------------------------------------------------------
+// Audio (audio/)
+
 /// One device sound can play through (`AudioOutputs.list`, `Player.setAudioOutput`).
 pub const AudioOutput = @import("audio/module.zig").AudioOutput;
 /// A platform's audio device listing, installed by the SDL runtime.
@@ -840,6 +876,10 @@ pub const AudioClipPlayer = @import("audio/module.zig").AudioClipPlayer;
 pub const TestAudioStream = @import("audio/module.zig").TestAudioStream;
 /// A fake audio device backend for tests.
 pub const TestAudioDevices = @import("audio/module.zig").TestAudioDevices;
+
+// -----------------------------------------------------------------------------
+// System services (system/)
+
 /// How the window's frames are drawn: GPU, software, or not yet known.
 pub const GraphicsRenderer = @import("system/module.zig").GraphicsRenderer;
 /// One reading of the system (`SystemInfo.report`).
@@ -913,10 +953,6 @@ test {
     _ = @import("controls/module.zig");
     _ = @import("containers/module.zig");
     _ = @import("window/module.zig");
-    _ = @import("chat/module.zig");
-    _ = @import("panes/module.zig");
-    _ = @import("split/module.zig");
-    _ = @import("hover/module.zig");
     _ = @import("menu_bar/module.zig");
     _ = @import("status_line/module.zig");
     _ = @import("media/module.zig");
@@ -925,4 +961,11 @@ test {
     _ = @import("forms/module.zig");
     _ = @import("view_engine_test.zig");
     _ = @import("integration_test.zig");
+    _ = @import("accessibility/module.zig");
+    _ = @import("appearance/module.zig");
+    _ = @import("diff/module.zig");
+    _ = @import("input/module.zig");
+    _ = @import("navigation/module.zig");
+    _ = @import("style/module.zig");
+    _ = @import("table/module.zig");
 }

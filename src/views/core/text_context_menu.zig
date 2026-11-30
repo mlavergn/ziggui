@@ -92,6 +92,10 @@ const OpenMenu = struct {
 
     /// The row under the pointer.
     hover: ?MenuAction = null,
+
+    /// The secondary window it opened in (`BuildScope.window`), 0 for the
+    /// main window and the popover window: only that window draws it.
+    window: u32 = 0,
 };
 
 /// The text-field context menu: whether it is open, for which field, and the
@@ -132,6 +136,18 @@ pub const TextContextMenu = struct {
         return self.open_menu != null;
     }
 
+    /// Whether the menu is open in one window: what a window asks before it
+    /// treats the menu as its own (hides its native views, skips its mouse
+    /// handler, stops its drag band).
+    ///
+    /// - `self`: the menu.
+    /// - `window`: the window's number (`BuildScope.beginWindow`), 0 for the main window.
+    /// - Returns: true while it is open there.
+    pub fn isOpenIn(self: *const Self, window: u32) bool {
+        const menu = self.open_menu orelse return false;
+        return menu.window == window;
+    }
+
     /// Closes the menu.
     ///
     /// - `self`: the menu.
@@ -146,6 +162,15 @@ pub const TextContextMenu = struct {
     /// - `field`: the field going away.
     pub fn forget(self: *Self, field: *const mod.TextFieldState) void {
         if (self.open_menu) |menu| if (menu.field == field) self.close();
+    }
+
+    /// Closes a menu a window opened: the window is going away
+    /// (`AppWindow.destroy`), so nothing would draw or dismiss it.
+    ///
+    /// - `self`: the menu.
+    /// - `window`: the closing window's number.
+    pub fn forgetWindow(self: *Self, window: u32) void {
+        if (self.isOpenIn(window)) self.close();
     }
 
     /// The top-most editable field whose hit region contains `point`, or null. The
@@ -178,8 +203,28 @@ pub const TextContextMenu = struct {
     /// - `field`: the field.
     /// - `point`: where it opens.
     pub fn open(self: *Self, field: *mod.TextFieldState, point: renderer.Point) void {
+        self.openInWindow(field, point, 0);
+    }
+
+    /// Opens the menu for `field` at `point`, as `open` does, in a secondary
+    /// window (an app window opened at run time): only that window draws it.
+    ///
+    /// - `self`: the menu.
+    /// - `field`: the field.
+    /// - `point`: where it opens, in that window's points.
+    /// - `window`: the window's number (`BuildScope.beginWindow`), 0 for the main window.
+    pub fn openInWindow(self: *Self, field: *mod.TextFieldState, point: renderer.Point, window: u32) void {
         mod.Focus.shared().set(field);
-        self.open_menu = .{ .field = field, .position = point };
+        self.open_menu = .{ .field = field, .position = point, .window = window };
+    }
+
+    /// The window the open menu belongs to (`openInWindow`).
+    ///
+    /// - `self`: the menu.
+    /// - Returns: its window's number (0 for the main window), or null when closed.
+    pub fn openedIn(self: *const Self) ?u32 {
+        const menu = self.open_menu orelse return null;
+        return menu.window;
     }
 
     /// Updates which menu item the cursor is over (for the hover highlight). The
@@ -223,6 +268,8 @@ pub const TextContextMenu = struct {
     /// - Returns: nothing; propagates allocation failure.
     pub fn draw(self: *const Self, context: *const mod.Context, root: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
         const menu = self.open_menu orelse return;
+        // Another window's menu: that window draws it.
+        if (menu.window != mod.BuildScope.shared().window) return;
         // Dismiss region beneath the menu: a tap anywhere not on an item closes it.
         // Appended before the items (added by renderInto below), so back-to-front
         // dispatch gives the items priority.
@@ -468,4 +515,22 @@ test "text context menu: with no operations registered, Copy and Paste use the c
     var paste_item = MenuItem{ .field = &field, .action = .paste };
     MenuItem.perform(&paste_item);
     try std.testing.expectEqualStrings("world", field.text());
+}
+
+test "text context menu: a menu is open in its own window only, and closes with that window" {
+    const menu = TextContextMenu.shared();
+    defer menu.close();
+    var field = mod.TextFieldState.init(std.testing.allocator);
+    defer field.deinit();
+    menu.openInWindow(&field, .{ .x = 4, .y = 4 }, 7);
+    try std.testing.expect(menu.isOpenIn(7));
+    try std.testing.expect(!menu.isOpenIn(0));
+    // Another window going away leaves it open.
+    menu.forgetWindow(3);
+    try std.testing.expect(menu.isOpen());
+    menu.forgetWindow(7);
+    try std.testing.expect(!menu.isOpen());
+    // The main window's menu is window 0's, and no secondary window's.
+    menu.open(&field, .{ .x = 4, .y = 4 });
+    try std.testing.expect(menu.isOpenIn(0) and !menu.isOpenIn(7));
 }

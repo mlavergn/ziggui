@@ -29,6 +29,10 @@ pub const Metrics = struct {
     window_corner_radius: f32 = 10,
     /// Hairline thickness for separators/borders at 1x.
     hairline: f32 = 1,
+    /// A normal button with a symbol beside its title is a toolbar pill
+    /// (macOS 26's glass capsule, `Painter.glass_surface`); else it is drawn
+    /// as any button (macOS 27's rounded rectangle).
+    pill_icon_buttons: bool = true,
     /// The chiseled look (Windows 2000): a view's own `.cornerRadius(r)` squares
     /// off and its `.border(...)` becomes a sunken bevel, so an app's cards,
     /// wells and pills match the painter's controls.

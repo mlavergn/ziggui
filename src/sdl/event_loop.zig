@@ -9,56 +9,6 @@ const renderer = @import("renderer");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
-/// Rolling per-second render-time accumulator (see `App.setFrameLog`).
-const FrameStatistics = struct {
-    const Self = @This();
-
-    /// Frames since the last report.
-    count: u32 = 0,
-    /// Their summed render time.
-    sum_ns: u64 = 0,
-    /// The longest of them.
-    max_ns: u64 = 0,
-    /// When the last report printed (SDL ticks).
-    last_report_ms: u64 = 0,
-
-    /// Adds one frame's render time, printing a report about once a second.
-    ///
-    /// - `self`: the log.
-    /// - `elapsed_ns`: the frame's render time, in nanoseconds.
-    /// - `now_ms`: the time now, in milliseconds.
-    fn record(self: *Self, elapsed_ns: u64, now_ms: u64) void {
-        self.count += 1;
-        self.sum_ns += elapsed_ns;
-        if (elapsed_ns > self.max_ns) self.max_ns = elapsed_ns;
-        if (self.last_report_ms == 0) self.last_report_ms = now_ms;
-        if (now_ms - self.last_report_ms >= 1000 and self.count > 0) {
-            const last_ms = @as(f64, @floatFromInt(elapsed_ns)) / 1.0e6;
-            const average_ms = @as(f64, @floatFromInt(self.sum_ns)) / @as(f64, @floatFromInt(self.count)) / 1.0e6;
-            const max_ms = @as(f64, @floatFromInt(self.max_ns)) / 1.0e6;
-            Self.print("[ziggui] render: last {d:.2}ms  avg {d:.2}ms  max {d:.2}ms  ({d} frames, {d:.0} fps-equiv)\n", .{
-                last_ms, average_ms, max_ms, self.count, if (average_ms > 0) 1000.0 / average_ms else 0,
-            });
-            self.count = 0;
-            self.sum_ns = 0;
-            self.max_ns = 0;
-            self.last_report_ms = now_ms;
-        }
-    }
-
-    /// Writes a line of the frame log (`ZIGGUI_FRAME_LOG`) to standard error,
-    /// whatever the build's log level, since the log is asked for.
-    ///
-    /// - `format`: the line's format string.
-    /// - `args`: the values it formats.
-    fn print(comptime format: []const u8, args: anytype) void {
-        var buffer: [256]u8 = undefined;
-        var stderr = std.Io.File.stderr().writerStreaming(std.Io.Threaded.global_single_threaded.io(), &buffer);
-        stderr.interface.print(format, args) catch |err| return log.warn("frame log not written: {s}", .{@errorName(err)});
-        stderr.interface.flush() catch |err| log.warn("frame log not written: {s}", .{@errorName(err)});
-    }
-};
-
 /// A wheel event's sideways and vertical deltas.
 const WheelDelta = struct {
     const Self = @This();
@@ -68,373 +18,6 @@ const WheelDelta = struct {
     /// Vertical lines, positive = away from the user.
     y: f32,
 };
-
-/// Everything one `draw` needs for one window (the main window or the popover window),
-/// shared by the main loop and the resize watch (which run on the same
-/// thread, never concurrently).
-///
-/// - `AppState`: the app's state type.
-/// - Returns: the frame type.
-fn WindowFrame(comptime AppState: type) type {
-    return struct {
-        const Self = @This();
-
-        /// Owns the pixel buffers.
-        allocator: std.mem.Allocator,
-        /// The window drawn into.
-        window: *sdl_c.SDL_Window,
-        /// The window's SDL renderer, or null when it draws through `gpu_backend`.
-        sdl_renderer: ?*sdl_c.SDL_Renderer,
-        /// The window's GPU backend, or null for the software path.
-        gpu_backend: ?*mod.Gpu,
-        /// The text glyphs, shared by the windows.
-        cache: *renderer.GlyphCache,
-        /// The icon glyphs, shared by the windows.
-        icon_cache: *renderer.GlyphCache,
-        /// The window and rendering configuration.
-        config: mod.AppConfig,
-        /// The app's state, handed to the bodies.
-        state: *AppState,
-        /// Builds the main window's tree.
-        ///
-        /// - Returns: the view tree.
-        body: *const fn (*AppState) views.View,
-        /// Non-null for a popover window frame: that body replaces the main window's.
-        ///
-        /// - Returns: the popover window's view tree.
-        popover_body: ?*const fn (*AppState) views.View = null,
-        /// Where this frame's hover point lives (main window or popover window).
-        hover: ?*?renderer.Point = null,
-        /// Where this window's event scale goes as it draws (`App.event_scale`,
-        /// `PopoverWindow.event_scale`): each window converts its own events.
-        event_scale: *f32,
-        /// Where this frame's press point lives (the main window only).
-        press: ?*?renderer.Point = null,
-        /// Where this frame's `onHover` regions go (the main window only).
-        hover_regions: ?*std.ArrayList(views.HoverRegion) = null,
-        /// Resize the window to the view tree's content height each frame
-        /// (the popover window: no scrollbars, like Swift's auto-sizing popover window).
-        auto_height: bool = false,
-        /// Transparent popover window frame: clear to alpha 0 and paint a translucent
-        /// rounded background, so corners reveal the desktop behind it.
-        transparent: bool = false,
-        /// Collect this frame's `VideoPlayer` regions and put the platform
-        /// players' pictures behind them (the main window, where the OS can).
-        presents_video: bool = false,
-        /// Collect this frame's `NativeView` regions and place the app's
-        /// platform views over them (the main window, where the OS can).
-        presents_native: bool = false,
-        /// The software path's streaming texture, made again when the size changes.
-        texture: *?*sdl_c.SDL_Texture,
-        /// The width `texture` was made at.
-        texture_width: *c_int,
-        /// The height `texture` was made at.
-        texture_height: *c_int,
-        // Persistent pixel buffers reused across frames (realloc only on resize),
-        // so steady-state frames allocate no per-frame framebuffer/RGBA scratch.
-        /// The software path's framebuffer.
-        framebuffer: *renderer.Framebuffer,
-        /// The software path's RGBA pixels, uploaded to `texture`.
-        rgba: *[]u8,
-        /// The workers the software path rasterizes with, or null for the UI thread alone.
-        raster_pool: ?*renderer.WorkerPool,
-        /// SDL's performance counter ticks a second, for timing frames.
-        perf_frequency: u64,
-        /// Where each frame's render time is recorded (`App.setFrameLog`).
-        statistics: *FrameStatistics,
-        /// The arena frames drawn during a live resize use.
-        resize_arena: *std.heap.ArenaAllocator,
-        /// Receives the hit regions of frames drawn during a live resize.
-        resize_hits: *std.ArrayList(views.HitRegion),
-        /// Receives the scroll regions of frames drawn during a live resize.
-        resize_scrolls: *std.ArrayList(views.ScrollRegion),
-
-        /// Build, rasterize and present one frame into `frame_arena`, recording
-        /// hit/scroll regions into the given lists. Returns false (no present) if
-        /// the window is hidden or has a degenerate size.
-        ///
-        /// - `self`: the window's frame.
-        /// - `frame_arena`: the frame's arena, reset here.
-        /// - `hits`: receives the frame's hit regions.
-        /// - `scrolls`: receives the frame's scroll regions.
-        /// - Returns: true when a frame was presented.
-        fn draw(
-            self: *Self,
-            frame_arena: *std.heap.ArenaAllocator,
-            hits: *std.ArrayList(views.HitRegion),
-            scrolls: *std.ArrayList(views.ScrollRegion),
-        ) bool {
-            const app = mod.App.shared();
-            if ((sdl_c.SDL_GetWindowFlags(self.window) & sdl_c.SDL_WINDOW_HIDDEN) != 0) return false;
-            // Logical size (points) drives layout; pixel size drives the
-            // framebuffer so output is crisp on Retina. Their ratio is the scale.
-            var logical_width: c_int = 0;
-            var logical_height: c_int = 0;
-            _ = sdl_c.SDL_GetWindowSize(self.window, &logical_width, &logical_height);
-            var pixel_width: c_int = 0;
-            var pixel_height: c_int = 0;
-            _ = sdl_c.SDL_GetWindowSizeInPixels(self.window, &pixel_width, &pixel_height);
-            if (logical_width <= 0 or logical_height <= 0 or pixel_width <= 0 or pixel_height <= 0) return false;
-            const start_counter = sdl_c.SDL_GetPerformanceCounter();
-            const float_pixel_width: f32 = @floatFromInt(pixel_width);
-            const float_pixel_height: f32 = @floatFromInt(pixel_height);
-            // `display_scale` is the OS-honored content scale: it folds the HiDPI
-            // backing density AND the user's display-scale setting (Windows
-            // 125/150/200%, fractional scaling on Linux). The earlier `pw/lw`
-            // captured only the backing density, so non-100% OS scaling was
-            // ignored everywhere except macOS (where the two coincide). We lay the
-            // UI out in `device_pixels / display_scale` design points and scale
-            // each ×display_scale, so a control keeps its physical size on any
-            // display. A 0.0 return means SDL couldn't query it: fall back to 1.
-            const display_scale = sdl_c.SDL_GetWindowDisplayScale(self.window);
-            const base_scale: f32 = if (display_scale > 0) display_scale else 1;
-            // Supersampling (SSAA): render into a framebuffer `supersample`×
-            // larger per axis, then downscale on present. This is the lever that
-            // makes text crisp on a low-DPI (100%) display. Capped so the *total*
-            // device scale stays ≤ 2: a Retina/HiDPI panel already has the
-            // pixels, so we never render it at 4×.
-            const supersample: f32 = @max(1, @min(@max(1, self.config.supersample), 2 / base_scale));
-            // `scale` is device-pixels-per-design-point (backing × supersample);
-            // layout still happens in design points (`base_scale` only), so hit
-            // regions and event mapping are unaffected by `supersample`.
-            const scale: f32 = base_scale * supersample;
-            const point_width = float_pixel_width / base_scale;
-            const point_height_in = float_pixel_height / base_scale;
-            var point_height = point_height_in;
-            // SDL mouse events arrive in logical window points; hit regions live
-            // in design points. Convert by pixel_density / display_scale (== 1 on
-            // macOS); `supersample` cancels out since it doesn't change the
-            // design space.
-            const pixel_density = float_pixel_width / @as(f32, @floatFromInt(logical_width));
-            self.event_scale.* = pixel_density / base_scale;
-            // The framebuffer/scene is the oversampled device size; present
-            // downscales it to the window's actual pixel size.
-            var scaled_width: u32 = @intFromFloat(@round(float_pixel_width * supersample));
-            var scaled_height: u32 = @intFromFloat(@round(float_pixel_height * supersample));
-
-            // Frame clock for time-based UI (auto-hiding scrollbars, etc.), and
-            // the display's refresh, which animating views keep pace with. The
-            // loop began the frame (`beginFrame`, once a pass, so a second
-            // window's draw never clears a request the first made).
-            views.FrameClock.shared().setTime(sdl_c.SDL_GetTicks());
-            if (sdl_c.SDL_GetCurrentDisplayMode(sdl_c.SDL_GetDisplayForWindow(self.window))) |mode| {
-                if (mode.*.refresh_rate > 1) views.FrameClock.shared().setFrameInterval(@intFromFloat(@floor(1000.0 / mode.*.refresh_rate)));
-            }
-
-            // Live theme: query the provider (if any) so light/dark switches take
-            // effect without a restart. Read it after `body` builds the tree so the
-            // framebuffer clear and Context agree with whatever the body painted.
-            _ = frame_arena.reset(.retain_capacity);
-            const arena = frame_arena.allocator();
-            const theme = if (app.theme_provider) |provider| provider() else self.config.theme;
-            // Publish the active theme's selection tints so composed constructors
-            // (Sidebar/Table/RadioGroup) pick up dark mode and custom accents.
-            views.BuildScope.shared().setTheme(theme);
-            views.BuildScope.shared().setViewport(point_width, point_height);
-            app.caret_drawn = app.caretPhaseOn(sdl_c.SDL_GetTicks());
-            views.Focus.shared().setCaretVisible(app.caret_drawn);
-            // The popover window's build leaves the frame count the main window's, so a
-            // view it drew still takes the events that follow (`ZoomState.contains`).
-            if (self.popover_body != null) views.BuildScope.shared().beginPopoverWindow(arena) else views.BuildScope.shared().begin(arena);
-            const root = if (self.popover_body) |popover_body| popover_body(self.state) else self.body(self.state);
-            views.BuildScope.shared().end();
-
-            // Reset to empty (not clearRetainingCapacity): the previous buffer was
-            // arena-allocated and the reset above reclaimed it, so keeping the old
-            // pointer would alias freshly handed-out arena memory.
-            hits.* = .empty;
-            scrolls.* = .empty;
-            var overlays: std.ArrayList(views.OverlayRequest) = .empty;
-            var context = views.Context.initFull(theme, self.cache, arena, hits, &overlays, null);
-            context.scroll_regions = scrolls;
-            context.icon_cache = self.icon_cache;
-            context.fonts = app.fonts;
-            context.hover_point = if (self.hover) |hover| hover.* else null;
-            context.press_point = if (self.press) |press| press.* else null;
-            if (self.hover_regions) |list| {
-                list.* = .empty; // arena-backed, like `hits`
-                context.hover_regions = list;
-            }
-            // Arena-backed like `hits`; a `VideoPlayer` erases its frame and
-            // registers it here only when the OS can show a picture behind it.
-            var video_regions: std.ArrayList(views.VideoRegion) = .empty;
-            if (self.presents_video) context.video_regions = &video_regions;
-            // Arena-backed too; a `NativeView` registers its frame here only
-            // when the OS can place a platform view over the surface.
-            var native_regions: std.ArrayList(views.NativeRegion) = .empty;
-            if (self.presents_native) context.native_regions = &native_regions;
-
-            // Auto-height popover window: measure the tree and resize the window to it,
-            // clamped to the screen's usable height. Swift's MenuBarExtra popover window
-            // sizes itself to its content; matching that keeps the footer
-            // visible instead of scrolling inside a fixed frame.
-            if (self.auto_height) autoHeight: {
-                const measured = views.ViewRenderer.measure(&context, root, .{ .width = point_width, .height = null }) catch break :autoHeight;
-                var wanted: f32 = @max(measured.height, 60);
-                var bounds: sdl_c.SDL_Rect = undefined;
-                const display = sdl_c.SDL_GetDisplayForWindow(self.window);
-                if (sdl_c.SDL_GetDisplayUsableBounds(display, &bounds)) wanted = @min(wanted, @as(f32, @floatFromInt(bounds.h)));
-                const wanted_points: c_int = @intFromFloat(@round(wanted));
-                if (wanted_points == logical_height) break :autoHeight;
-                _ = sdl_c.SDL_SetWindowSize(self.window, logical_width, wanted_points);
-                var grown_pixel_width: c_int = 0;
-                var grown_pixel_height: c_int = 0;
-                _ = sdl_c.SDL_GetWindowSizeInPixels(self.window, &grown_pixel_width, &grown_pixel_height);
-                if (grown_pixel_width <= 0 or grown_pixel_height <= 0) break :autoHeight;
-                point_height = @as(f32, @floatFromInt(grown_pixel_height)) / base_scale;
-                scaled_width = @intFromFloat(@round(@as(f32, @floatFromInt(grown_pixel_width)) * supersample));
-                scaled_height = @intFromFloat(@round(@as(f32, @floatFromInt(grown_pixel_height)) * supersample));
-                // Keep the bottom edge on screen when the popover window grew.
-                if (sdl_c.SDL_GetDisplayUsableBounds(display, &bounds)) {
-                    var window_x: c_int = 0;
-                    var window_y: c_int = 0;
-                    if (sdl_c.SDL_GetWindowPosition(self.window, &window_x, &window_y)) {
-                        const max_y = bounds.y + bounds.h - wanted_points;
-                        if (window_y > max_y) _ = sdl_c.SDL_SetWindowPosition(self.window, window_x, if (max_y < bounds.y) bounds.y else max_y);
-                    }
-                }
-            }
-
-            // Coverage gamma for text: a straight sRGB alpha-blend renders the
-            // anti-aliased edge of light glyphs on a dark background too thin
-            // (the classic "soft" custom-UI text). Gamma-correcting the coverage
-            // restores weight. Dark themes lighten the edge (~0.6 ≈ the
-            // gamma-correct result); light themes are left untouched (1.0) since
-            // dark-on-light doesn't suffer the same thinning. Both backends apply
-            // the same exponent, so software/GPU output stays pixel-matched.
-            const dark_ui = theme.colors.window_background.luminance() < 0.5;
-            renderer.TextPainter.shared().setGamma(if (dark_ui) 0.6 else 1.0);
-
-            var display_list = renderer.DisplayList.init(arena);
-            if (self.transparent) {
-                // The frosted NSVisualEffectView behind the SDL content view is
-                // the popover window's own chrome (Swift's MenuBarExtra popover). Painting
-                // an opaque-ish window-background fill here would cover that
-                // frost with a flat gray rectangle, so only the hairline rim is
-                // drawn: every other pixel stays transparent and lets the
-                // material show through.
-                // Appended before renderScaled, which scales only the view's commands, so scale it here.
-                // Only macOS has glass behind the window; elsewhere the popover window is a solid card.
-                if (mod.os_tag != .macos) display_list.fillRoundedRect(.{ .x = 0, .y = 0, .width = point_width * scale, .height = point_height * scale }, 12 * scale, theme.colors.window_background) catch |err| log.debug("popover window card not drawn [{t}]", .{err});
-                display_list.strokeRoundedRect(.{ .x = 0.5 * scale, .y = 0.5 * scale, .width = (point_width - 1) * scale, .height = (point_height - 1) * scale }, 12 * scale, scale, theme.colors.separator) catch |err| log.debug("popover window rim not drawn [{t}]", .{err});
-            } else {
-                // No background fill command here: the framebuffer's `clear` below paints
-                // the window background with a fast @memset, so emitting a full-window
-                // fillRoundedRect would just re-rasterize every pixel through the SDF path.
-            }
-            views.ViewRenderer.renderScaled(&context, root, .{ .x = 0, .y = 0, .width = point_width, .height = point_height }, scale, &display_list) catch |err| log.debug("view tree not drawn [{t}]", .{err});
-            // The pictures move with the frame that erased their holes.
-            if (self.presents_video) mod.VideoBackend.present(self.window, video_regions.items);
-            // Frames the renderer draws under those holes (Windows), where the
-            // player cannot show its picture behind the window.
-            const underlays: []const mod.VideoUnderlay = if (self.presents_video) mod.VideoBackend.underlays() else &.{};
-            // The platform views sit over the surface, so nothing ziggui draws
-            // can cover them: an overlay (or the text menu) hides them instead.
-            if (self.presents_native) mod.NativeBackend.present(self.window, native_regions.items, overlays.items.len > 0 or views.TextContextMenu.shared().isOpen());
-            // Holes must reach the window's compositor as transparency.
-            const see_through = self.transparent or video_regions.items.len > 0;
-
-            if (self.gpu_backend) |gpu| {
-                // GPU backend: translate + replay the command list on the GPU.
-                // `supersample` makes it render the scene oversampled and
-                // downscale on the final blit (SSAA), mirroring the software
-                // texture path below.
-                const clear = if (self.transparent) renderer.Color.transparent else theme.colors.window_background;
-                if (!gpu.frame(arena, display_list.commands.items, clear, supersample, underlays, scale)) return false;
-            } else {
-                // Software backend. Persistent framebuffer + RGBA buffer:
-                // reallocated only when the pixel size changes, so a
-                // steady-state frame does zero pixel-buffer allocation.
-                const sdl_renderer = self.sdl_renderer.?;
-                self.framebuffer.ensureSize(self.allocator, scaled_width, scaled_height) catch return false;
-                const byte_count: usize = @as(usize, scaled_width) * @as(usize, scaled_height) * 4;
-                if (self.rgba.*.len != byte_count) {
-                    if (self.rgba.*.len > 0) self.allocator.free(self.rgba.*);
-                    self.rgba.* = &.{};
-                    self.rgba.* = self.allocator.alloc(u8, byte_count) catch return false;
-                }
-                // Bands of rows on the pool's workers, each cleared, drawn and
-                // converted while in its core's cache: the same image as one thread draws.
-                const background = if (self.transparent) renderer.Color.transparent else theme.colors.window_background;
-                renderer.ParallelRasterizer.init(arena, self.framebuffer, self.raster_pool).drawFrame(background, display_list.commands.items, self.rgba.*) catch return false;
-                for (underlays) |underlay| underlay.composite(self.rgba.*, scaled_width, scaled_height, scale);
-
-                // Debug: ZIGGUI_POPOVER_WINDOW_DUMP=<absolute path> writes the transparent (popover window)
-                // frame's RGBA buffer once per size: u32 w, u32 h, then w*h*4
-                // bytes. For offline analysis of what the app actually drew.
-                if (self.transparent) {
-                    if (sdl_c.SDL_getenv("ZIGGUI_POPOVER_WINDOW_DUMP")) |path_sentinel| {
-                        const size_key: u64 = @as(u64, @intCast(scaled_width)) << 32 | @as(u64, @intCast(scaled_height));
-                        const popover_window = mod.PopoverWindow.shared();
-                        if (popover_window.dump_written != size_key) {
-                            popover_window.dump_written = size_key;
-                            const path = std.mem.span(@as([*:0]const u8, @ptrCast(path_sentinel)));
-                            var threaded = std.Io.Threaded.init(self.allocator, .{});
-                            defer threaded.deinit();
-                            const io = threaded.io();
-                            if (std.Io.Dir.createFileAbsolute(io, path, .{})) |file| {
-                                var header: [8]u8 = undefined;
-                                std.mem.writeInt(u32, header[0..4], @intCast(scaled_width), .little);
-                                std.mem.writeInt(u32, header[4..8], @intCast(scaled_height), .little);
-                                file.writeStreamingAll(io, header[0..]) catch |err| log.debug("popover window dump header not written [{t}]", .{err});
-                                file.writeStreamingAll(io, self.rgba.*) catch |err| log.debug("popover window dump pixels not written [{t}]", .{err});
-                                file.close(io);
-                            } else |err| log.warn("popover window dump not written to {s}: {s}", .{ path, @errorName(err) });
-                        }
-                    }
-                }
-
-                // The texture is the oversampled size; `SDL_RenderTexture` with a
-                // null dst stretches it to the window's pixel size, and the
-                // LINEAR scale mode makes that a clean SSAA downsample.
-                const texture_width: c_int = @intCast(scaled_width);
-                const texture_height: c_int = @intCast(scaled_height);
-                if (self.texture.* == null or self.texture_width.* != texture_width or self.texture_height.* != texture_height) {
-                    if (self.texture.*) |texture| sdl_c.SDL_DestroyTexture(texture);
-                    self.texture.* = sdl_c.SDL_CreateTexture(sdl_renderer, sdl_c.SDL_PIXELFORMAT_ABGR8888, sdl_c.SDL_TEXTUREACCESS_STREAMING, texture_width, texture_height);
-                    if (self.texture.*) |texture| _ = sdl_c.SDL_SetTextureScaleMode(texture, sdl_c.SDL_SCALEMODE_LINEAR);
-                    self.texture_width.* = texture_width;
-                    self.texture_height.* = texture_height;
-                }
-                if (see_through) {
-                    if (self.texture.*) |texture| _ = sdl_c.SDL_SetTextureBlendMode(texture, sdl_c.SDL_BLENDMODE_BLEND);
-                    _ = sdl_c.SDL_SetRenderDrawColor(sdl_renderer, 0, 0, 0, 0);
-                }
-                _ = sdl_c.SDL_UpdateTexture(self.texture.*, null, self.rgba.*.ptr, @intCast(scaled_width * 4));
-                _ = sdl_c.SDL_RenderClear(sdl_renderer);
-                _ = sdl_c.SDL_RenderTexture(sdl_renderer, self.texture.*, null, null);
-                _ = sdl_c.SDL_RenderPresent(sdl_renderer);
-            }
-
-            if (app.frame_log) {
-                const end_counter = sdl_c.SDL_GetPerformanceCounter();
-                const elapsed_ns = (end_counter -% start_counter) *% 1_000_000_000 / self.perf_frequency;
-                self.statistics.record(elapsed_ns, sdl_c.SDL_GetTicks());
-            }
-            return true;
-        }
-
-        /// SDL event watch: fires synchronously while events are pumped, INCLUDING
-        /// during the macOS modal live-resize loop (when the main loop is blocked
-        /// in SDL_WaitEvent). Redraw on resize/expose so content reflows live
-        /// instead of the old texture being stretched until the mouse is released.
-        ///
-        /// - `userdata`: the window's frame.
-        /// - `event`: the event.
-        /// - Returns: true, so SDL keeps the event.
-        fn resizeWatch(userdata: ?*anyopaque, event: [*c]sdl_c.SDL_Event) callconv(.c) bool {
-            const frame: *Self = @ptrCast(@alignCast(userdata.?));
-            switch (event.*.type) {
-                sdl_c.SDL_EVENT_WINDOW_RESIZED,
-                sdl_c.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED,
-                sdl_c.SDL_EVENT_WINDOW_EXPOSED,
-                => _ = frame.draw(frame.resize_arena, frame.resize_hits, frame.resize_scrolls),
-                else => {},
-            }
-            return true;
-        }
-    };
-}
 
 /// The popover window's mouse handler, type-erased for the event router:
 /// the loop's trampoline, which calls the specification's `mouse` with the
@@ -579,6 +162,8 @@ const EventRouter = struct {
         };
         const popover_window = mod.PopoverWindow.shared();
         if (popover_window.id != 0 and window_id == popover_window.id) return false;
+        // Native views live in the main window: another window's keys are ziggui's.
+        if (mod.App.shared().ownsWindow(window_id)) return false;
         return mod.NativeBackend.hasFocus();
     }
 
@@ -660,7 +245,14 @@ const EventRouter = struct {
         const popover_window = mod.PopoverWindow.shared();
         // With frame logging on, also log which events wake the loop (each wake
         // costs a full rebuild+raster) so redraw storms can be attributed.
-        if (app.frame_log) FrameStatistics.print("[ziggui] event 0x{x}\n", .{event.type});
+        if (app.frame_log) mod.FrameStatistics.print("[ziggui] event 0x{x}\n", .{event.type});
+        // A window `App.openWindow` opened handles its own events.
+        const window_id = Self.windowIdOf(event);
+        if (window_id != 0) if (app.windowOf(views.WindowId.fromNumber(window_id))) |window| return self.handleWindow(window, event);
+        // A window that went still sends its last events (SDL_DestroyWindow's
+        // mouse-leave and focus-lost, after `reapClosedWindows` took it off
+        // the list): they are not the main window's.
+        if (window_id != 0 and window_id != popover_window.id and window_id != Self.mainWindowId(app)) return;
         const on_popover_window = Self.isPopoverWindowEvent(event, popover_window.id);
         // A release ends the press and any drag whoever takes it: an app's
         // handler that consumes it must not leave a button drawn pressed.
@@ -669,7 +261,7 @@ const EventRouter = struct {
             views.PointerInput.shared().endDrag();
         }
         // Each window's mouse handler hears only its own window's events, in its points.
-        if (!views.TextContextMenu.shared().isOpen()) {
+        if (!views.TextContextMenu.shared().isOpenIn(views.WindowId.main.number())) {
             if (on_popover_window) {
                 if (self.popover_mouse) |handler| if (mod.MouseEvent.fromSdl(event, popover_window.event_scale, popover_window.hover)) |mouse| if (handler.function(handler.context, mouse)) return;
             } else if (app.mouse_handler) |handler| if (mod.MouseEvent.fromSdl(event, app.event_scale, app.hover_point)) |mouse| if (handler(mouse)) return;
@@ -693,21 +285,32 @@ const EventRouter = struct {
                 views.PointerInput.shared().endDrag();
                 if (app.focus_handler) |handler| handler(false);
             },
-            sdl_c.SDL_EVENT_WINDOW_FOCUS_GAINED => if (event.window.windowID != popover_window.id) if (app.focus_handler) |handler| handler(true),
+            sdl_c.SDL_EVENT_WINDOW_FOCUS_GAINED => if (event.window.windowID != popover_window.id) {
+                // Back from another of the app's windows: the main window's focus comes back.
+                app.noteFocusedWindow(.main);
+                if (app.focus_handler) |handler| handler(true);
+            },
             // The flags are read as the event is handled, after a maximize's
             // own resize has set them, so only a restored frame is kept.
             sdl_c.SDL_EVENT_WINDOW_MOVED, sdl_c.SDL_EVENT_WINDOW_RESIZED => if (event.window.windowID != popover_window.id) if (app.window) |window| app.noteWindowFrame(window),
             // The close button: hide-to-tray when configured, else quit. (⌘Q still
             // sends SDL_EVENT_QUIT.)
-            sdl_c.SDL_EVENT_WINDOW_CLOSE_REQUESTED => if (on_popover_window) popover_window.hide() else if (app.hide_on_close) app.hideWindow() else {
+            // With windows `App.openWindow` opened still open, it only hides.
+            sdl_c.SDL_EVENT_WINDOW_CLOSE_REQUESTED => if (on_popover_window) popover_window.hide() else if (app.hide_on_close or app.openWindowCount() > 0) app.hideWindow() else {
                 app.hooks.requestQuit(self.running);
             },
             sdl_c.SDL_EVENT_MOUSE_BUTTON_DOWN => {
+                // The window pressed has the keyboard from here, though its
+                // focus-gained comes after the press (X11, Wayland): its own
+                // field is back before the press focuses one.
+                app.noteFocusedWindow(.main);
                 // A press hides the hover hint until the pointer rests on another view.
                 views.HelpTip.shared().press();
                 const point = Self.pointIn(on_popover_window, event.button.x, event.button.y);
                 // The button under it draws pressed until the release.
                 if (!on_popover_window and event.button.button == sdl_c.SDL_BUTTON_LEFT) app.press_point = point;
+                // A context menu a window `App.openWindow` opened showed closes at a press here.
+                if (views.TextContextMenu.shared().openedIn()) |opened_in| if (opened_in != 0) views.TextContextMenu.shared().close();
                 if (event.button.button == sdl_c.SDL_BUTTON_RIGHT) {
                     // Right-click pops the text context menu when over an editable
                     // field; elsewhere it just dismisses any open menu.
@@ -746,7 +349,7 @@ const EventRouter = struct {
                 }
                 // Track the hovered context-menu item (the loop redraws after this
                 // event, so the highlight follows the cursor).
-                if (views.TextContextMenu.shared().isOpen()) views.TextContextMenu.shared().hover(target_hits, motion_point);
+                if (views.TextContextMenu.shared().isOpenIn(views.WindowId.main.number())) views.TextContextMenu.shared().hover(target_hits, motion_point);
                 if ((event.motion.state & sdl_c.SDL_BUTTON_LMASK) != 0) {
                     views.PointerInput.shared().drag(target_hits, motion_point);
                 }
@@ -766,128 +369,277 @@ const EventRouter = struct {
                 const delta = Self.wheelDeltas(event.wheel.x, event.wheel.y, @intCast(sdl_c.SDL_GetModState()));
                 _ = views.PointerInput.shared().scrollBoth(target_scrolls, Self.pointIn(on_popover_window, event.wheel.mouse_x, event.wheel.mouse_y), delta.x, delta.y);
             },
-            sdl_c.SDL_EVENT_TEXT_INPUT => {
-                // Text a key the picker menu took would type goes nowhere.
-                if (views.PickerMenu.shared().takesText()) return;
-                const typed = std.mem.span(event.text.text);
-                if (app.text_handler) |handler| if (handler(typed)) return;
-                if (views.Focus.shared().focused()) |field| {
-                    field.insert(typed) catch |err| log.debug("typed text not inserted [{t}]", .{err});
-                }
-            },
+            sdl_c.SDL_EVENT_TEXT_INPUT => Self.textInput(event),
             sdl_c.SDL_EVENT_KEY_DOWN => {
-                // A text event follows its key-down: the menu notes each key it takes.
-                views.PickerMenu.shared().noteKey(false);
                 // Escape dismisses the popover before anything else sees the key.
                 if (on_popover_window and event.key.key == sdl_c.SDLK_ESCAPE) {
+                    views.PickerMenu.shared().noteKey(false);
                     popover_window.hide();
                     return;
                 }
-                // An open picker menu takes the keys, as a platform menu does while
-                // it is up: arrows move its highlight, a letter or digit moves it
-                // to the next option starting with it, Return or Space chooses,
-                // Escape closes it, and any other key closes it unused; a
-                // modifier pressed alone leaves it up. The text a taken key
-                // types is dropped.
-                if (views.PickerMenu.shared().isOpen()) {
-                    const menu = views.PickerMenu.shared();
-                    if (event.key.key >= sdl_c.SDLK_LCTRL and event.key.key <= sdl_c.SDLK_RGUI) return;
-                    menu.noteKey(true);
-                    switch (event.key.key) {
-                        sdl_c.SDLK_UP => menu.moveHighlight(-1),
-                        sdl_c.SDLK_DOWN => menu.moveHighlight(1),
-                        sdl_c.SDLK_RETURN, sdl_c.SDLK_KP_ENTER, sdl_c.SDLK_SPACE => menu.chooseHighlighted(),
-                        // A letter key's keycode is its lowercase character.
-                        'a'...'z', '0'...'9' => menu.typeSelect(@intCast(event.key.key)),
-                        else => menu.close(),
+                Self.keyDown(event, self.hits);
+            },
+            else => {},
+        }
+    }
+
+    /// Takes typed text (after IME composition): the app's text handler
+    /// first, then a view that reads the keys itself (a terminal), then the
+    /// focused field; text a key the picker menu took goes nowhere.
+    ///
+    /// - `event`: the text event.
+    fn textInput(event: *const sdl_c.SDL_Event) void {
+        const app = mod.App.shared();
+        if (views.PickerMenu.shared().takesText()) return;
+        const typed = std.mem.span(event.text.text);
+        if (app.text_handler) |handler| if (handler(typed)) return;
+        if (views.Focus.shared().responder()) |responder| if (responder.typeText(typed)) return;
+        if (views.Focus.shared().focused()) |field| {
+            field.insert(typed) catch |err| log.debug("typed text not inserted [{t}]", .{err});
+        }
+    }
+
+    /// Takes a key-down in any window: an open picker menu's keys, the app's
+    /// key handler, Escape for the context menu, a view reading the keys
+    /// itself, the find navigator, copying selected text, then the focused
+    /// field's editing (Tab moving among `hits`' fields).
+    ///
+    /// - `event`: the key event.
+    /// - `hits`: the hit regions of the window the key came to.
+    fn keyDown(event: *const sdl_c.SDL_Event, hits: []const views.HitRegion) void {
+        const app = mod.App.shared();
+        // A text event follows its key-down: the menu notes each key it takes.
+        views.PickerMenu.shared().noteKey(false);
+        // An open picker menu takes the keys, as a platform menu does while
+        // it is up: arrows move its highlight, a letter or digit moves it
+        // to the next option starting with it, Return or Space chooses,
+        // Escape closes it, and any other key closes it unused; a
+        // modifier pressed alone leaves it up. The text a taken key
+        // types is dropped.
+        if (views.PickerMenu.shared().isOpen()) {
+            const menu = views.PickerMenu.shared();
+            if (event.key.key >= sdl_c.SDLK_LCTRL and event.key.key <= sdl_c.SDLK_RGUI) return;
+            menu.noteKey(true);
+            switch (event.key.key) {
+                sdl_c.SDLK_UP => menu.moveHighlight(-1),
+                sdl_c.SDLK_DOWN => menu.moveHighlight(1),
+                sdl_c.SDLK_RETURN, sdl_c.SDLK_KP_ENTER, sdl_c.SDLK_SPACE => menu.chooseHighlighted(),
+                // A letter key's keycode is its lowercase character.
+                'a'...'z', '0'...'9' => menu.typeSelect(@intCast(event.key.key)),
+                else => menu.close(),
+            }
+            return;
+        }
+        // App shortcuts/clipboard get first refusal; a true return consumes
+        // the key so default editing below is skipped.
+        if (app.key_handler) |handler| {
+            if (handler(event.key.key, @intCast(event.key.mod))) return;
+        }
+        // Escape closes an open context menu before anything else sees the key.
+        if (views.TextContextMenu.shared().isOpen() and event.key.key == sdl_c.SDLK_ESCAPE) {
+            views.TextContextMenu.shared().close();
+            return;
+        }
+        // A view that reads the keys itself (a terminal) takes them
+        // before the find navigator and the text-editing keys.
+        if (views.Focus.shared().responder()) |responder| {
+            if (responder.keyDown(event.key.key, @intCast(event.key.mod))) return;
+        }
+        // A text editor's find navigator takes its keys (⌘F, ⌘G, Esc, …)
+        // while the editor or the find's fields hold the keyboard.
+        if (views.Key.fromSdl(event.key.key, @intCast(event.key.mod), mod.os_tag == .macos)) |key| {
+            if (views.TextFindState.keyDown(key, mod.os_tag == .macos)) return;
+        }
+        // ⌘C with no field focused copies selected text (chat, code).
+        if (views.Focus.shared().focused() == null and event.key.key == sdl_c.SDLK_C and (event.key.mod & (sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_CTRL)) != 0) {
+            if (views.TextSelection.shared().selectedText()) |selected| mod.Clipboard.setText(std.heap.page_allocator, selected);
+            return;
+        }
+        if (views.Focus.shared().focused()) |field| {
+            // Clipboard shortcuts (⌘ on macOS, Ctrl elsewhere) take priority
+            // over plain editing. With the command/ctrl modifier held SDL does
+            // not emit a matching TEXT_INPUT, so consuming the key here is safe.
+            if ((event.key.mod & (sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_CTRL)) != 0) {
+                switch (event.key.key) {
+                    // A secure field's text never reaches the clipboard.
+                    sdl_c.SDLK_C => {
+                        if (!field.secure) mod.Clipboard.copySelection(field);
+                        return;
+                    },
+                    sdl_c.SDLK_X => {
+                        if (field.secure) return;
+                        mod.Clipboard.copySelection(field);
+                        _ = field.deleteSelection();
+                        return;
+                    },
+                    sdl_c.SDLK_V => {
+                        mod.Clipboard.paste(field);
+                        return;
+                    },
+                    sdl_c.SDLK_A => {
+                        field.selectAll();
+                        return;
+                    },
+                    // ⌘Z undoes and ⇧⌘Z redoes; off macOS Ctrl+Y redoes too.
+                    sdl_c.SDLK_Z => {
+                        const redoing = (event.key.mod & sdl_c.SDL_KMOD_SHIFT) != 0;
+                        _ = (if (redoing) field.redo() else field.undo()) catch |err| log.warn("undo failed: {s}", .{@errorName(err)});
+                        return;
+                    },
+                    sdl_c.SDLK_Y => if (mod.os_tag != .macos) {
+                        _ = field.redo() catch |err| log.warn("redo failed: {s}", .{@errorName(err)});
+                        return;
+                    },
+                    else => {},
+                }
+            }
+            const shift = (event.key.mod & sdl_c.SDL_KMOD_SHIFT) != 0;
+            // macOS: ⌘←/⌘→ go to the line's start and end (a one-line
+            // field's head and tail), ⌘↑/⌘↓ to the text's.
+            const command = mod.os_tag == .macos and (event.key.mod & sdl_c.SDL_KMOD_GUI) != 0;
+            // A word at a time: ⌥←/⌥→ and ⌥⌫/⌥⌦ on macOS, Ctrl with them elsewhere.
+            const word = (event.key.mod & (if (mod.os_tag == .macos) sdl_c.SDL_KMOD_ALT else sdl_c.SDL_KMOD_CTRL)) != 0;
+            switch (event.key.key) {
+                sdl_c.SDLK_BACKSPACE => if (word) field.deleteWordBackward() else field.backspace(),
+                sdl_c.SDLK_DELETE => if (word) field.deleteWordForward() else field.deleteForward(),
+                sdl_c.SDLK_LEFT => if (command) field.home(shift) else if (word) field.moveWordLeft(shift) else field.moveLeft(shift),
+                sdl_c.SDLK_RIGHT => if (command) field.end(shift) else if (word) field.moveWordRight(shift) else field.moveRight(shift),
+                sdl_c.SDLK_UP => if (command) field.moveToStart(shift) else field.moveUp(shift),
+                sdl_c.SDLK_DOWN => if (command) field.moveToEnd(shift) else field.moveDown(shift),
+                sdl_c.SDLK_HOME => field.home(shift),
+                sdl_c.SDLK_END => field.end(shift),
+                // Multi-line editors insert a newline; single-line fields submit.
+                sdl_c.SDLK_RETURN, sdl_c.SDLK_KP_ENTER => if (field.multiline) field.insert("\n") catch |err| log.debug("newline not inserted [{t}]", .{err}) else views.Focus.shared().submit(),
+                // Tab indents a multi-line editor (⇧Tab outdents); in a
+                // one-line field it moves to the next field (⇧Tab the previous).
+                sdl_c.SDLK_TAB => if (field.multiline) (if (shift) field.outdent() else field.indent()) catch |err| log.debug("indent not changed [{t}]", .{err}) else {
+                    _ = views.Focus.shared().advance(hits, shift);
+                },
+                sdl_c.SDLK_ESCAPE => views.Focus.shared().clear(),
+                else => {},
+            }
+        }
+    }
+
+    /// The SDL window an event happened in, for the kinds that carry one.
+    ///
+    /// - `event`: the event.
+    /// - Returns: the window's number, 0 when the event names none.
+    fn windowIdOf(event: *const sdl_c.SDL_Event) sdl_c.SDL_WindowID {
+        return switch (event.type) {
+            sdl_c.SDL_EVENT_MOUSE_BUTTON_DOWN, sdl_c.SDL_EVENT_MOUSE_BUTTON_UP => event.button.windowID,
+            sdl_c.SDL_EVENT_MOUSE_MOTION => event.motion.windowID,
+            sdl_c.SDL_EVENT_MOUSE_WHEEL => event.wheel.windowID,
+            sdl_c.SDL_EVENT_KEY_DOWN, sdl_c.SDL_EVENT_KEY_UP => event.key.windowID,
+            sdl_c.SDL_EVENT_TEXT_INPUT => event.text.windowID,
+            sdl_c.SDL_EVENT_DROP_FILE, sdl_c.SDL_EVENT_DROP_TEXT, sdl_c.SDL_EVENT_DROP_BEGIN, sdl_c.SDL_EVENT_DROP_COMPLETE, sdl_c.SDL_EVENT_DROP_POSITION => event.drop.windowID,
+            sdl_c.SDL_EVENT_PINCH_BEGIN, sdl_c.SDL_EVENT_PINCH_UPDATE, sdl_c.SDL_EVENT_PINCH_END => event.pinch.windowID,
+            sdl_c.SDL_EVENT_WINDOW_FIRST...sdl_c.SDL_EVENT_WINDOW_LAST => event.window.windowID,
+            else => 0,
+        };
+    }
+
+    /// The main window's SDL window ID.
+    ///
+    /// - `app`: the app.
+    /// - Returns: the ID, 0 before the window exists.
+    fn mainWindowId(app: *const mod.App) sdl_c.SDL_WindowID {
+        const window = app.window orelse return 0;
+        return sdl_c.SDL_GetWindowID(window);
+    }
+
+    /// Handles one event of a window `App.openWindow` opened, against that
+    /// window's own last frame: its close button, focus, frame, presses,
+    /// motion, wheel, dropped files, typing and keys, as the main window's
+    /// are handled against its own.
+    ///
+    /// - `self`: the router.
+    /// - `window`: the window.
+    /// - `event`: the event.
+    fn handleWindow(self: *const Self, window: *mod.AppWindow, event: *sdl_c.SDL_Event) void {
+        _ = self;
+        const app = mod.App.shared();
+        if (window.closing) return;
+        const hits = window.hits.items;
+        const scrolls = window.scrolls.items;
+        const number = window.id.number();
+        const input = views.PointerInput.shared();
+        const menu = views.TextContextMenu.shared();
+        // A release ends the press and any drag, whoever takes it.
+        if (event.type == sdl_c.SDL_EVENT_MOUSE_BUTTON_UP) {
+            if (event.button.button == sdl_c.SDL_BUTTON_LEFT) window.press_point = null;
+            input.endDrag();
+        }
+        switch (event.type) {
+            sdl_c.SDL_EVENT_KEY_DOWN, sdl_c.SDL_EVENT_TEXT_INPUT, sdl_c.SDL_EVENT_MOUSE_BUTTON_DOWN => app.blink_epoch = sdl_c.SDL_GetTicks(),
+            else => {},
+        }
+        switch (event.type) {
+            sdl_c.SDL_EVENT_WINDOW_FOCUS_LOST => {
+                // A release outside a window that lost focus may never arrive.
+                window.press_point = null;
+                input.endDrag();
+                window.vtable.focus_changed(window.binding, window.id, false);
+            },
+            sdl_c.SDL_EVENT_WINDOW_FOCUS_GAINED => {
+                app.noteFocusedWindow(window.id);
+                window.vtable.focus_changed(window.binding, window.id, true);
+            },
+            sdl_c.SDL_EVENT_WINDOW_MOVED, sdl_c.SDL_EVENT_WINDOW_RESIZED => window.noteFrame(),
+            sdl_c.SDL_EVENT_WINDOW_CLOSE_REQUESTED => app.requestWindowClose(window.id),
+            sdl_c.SDL_EVENT_MOUSE_BUTTON_DOWN => {
+                // The keyboard is this window's from the press on, as in `handle`.
+                app.noteFocusedWindow(window.id);
+                views.HelpTip.shared().press();
+                const point = window.eventPoint(event.button.x, event.button.y);
+                if (event.button.button == sdl_c.SDL_BUTTON_LEFT) window.press_point = point;
+                // A context menu another window opened closes at a press here.
+                if (menu.openedIn()) |opened_in| if (opened_in != number) menu.close();
+                if (event.button.button == sdl_c.SDL_BUTTON_RIGHT) {
+                    if (menu.fieldAt(hits, point)) |field| {
+                        menu.openInWindow(field, point, number);
+                    } else if (!input.secondaryTap(hits, point)) {
+                        menu.close();
                     }
-                    return;
-                }
-                // App shortcuts/clipboard get first refusal; a true return consumes
-                // the key so default editing below is skipped.
-                if (app.key_handler) |handler| {
-                    if (handler(event.key.key, @intCast(event.key.mod))) return;
-                }
-                // Escape closes an open context menu before anything else sees the key.
-                if (views.TextContextMenu.shared().isOpen() and event.key.key == sdl_c.SDLK_ESCAPE) {
-                    views.TextContextMenu.shared().close();
-                    return;
-                }
-                // A text editor's find navigator takes its keys (⌘F, ⌘G, Esc, …)
-                // while the editor or the find's fields hold the keyboard.
-                if (views.Key.fromSdl(event.key.key, @intCast(event.key.mod), mod.os_tag == .macos)) |key| {
-                    if (views.TextFindState.keyDown(key, mod.os_tag == .macos)) return;
-                }
-                // ⌘C with no field focused copies selected text (chat, code).
-                if (views.Focus.shared().focused() == null and event.key.key == sdl_c.SDLK_C and (event.key.mod & (sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_CTRL)) != 0) {
-                    if (views.TextSelection.shared().selectedText()) |selected| mod.Clipboard.setText(std.heap.page_allocator, selected);
-                    return;
-                }
-                if (views.Focus.shared().focused()) |field| {
-                    // Clipboard shortcuts (⌘ on macOS, Ctrl elsewhere) take priority
-                    // over plain editing. With the command/ctrl modifier held SDL does
-                    // not emit a matching TEXT_INPUT, so consuming the key here is safe.
-                    if ((event.key.mod & (sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_CTRL)) != 0) {
-                        switch (event.key.key) {
-                            // A secure field's text never reaches the clipboard.
-                            sdl_c.SDLK_C => {
-                                if (!field.secure) mod.Clipboard.copySelection(field);
-                                return;
-                            },
-                            sdl_c.SDLK_X => {
-                                if (field.secure) return;
-                                mod.Clipboard.copySelection(field);
-                                _ = field.deleteSelection();
-                                return;
-                            },
-                            sdl_c.SDLK_V => {
-                                mod.Clipboard.paste(field);
-                                return;
-                            },
-                            sdl_c.SDLK_A => {
-                                field.selectAll();
-                                return;
-                            },
-                            // ⌘Z undoes and ⇧⌘Z redoes; off macOS Ctrl+Y redoes too.
-                            sdl_c.SDLK_Z => {
-                                const redoing = (event.key.mod & sdl_c.SDL_KMOD_SHIFT) != 0;
-                                _ = (if (redoing) field.redo() else field.undo()) catch |err| log.warn("undo failed: {s}", .{@errorName(err)});
-                                return;
-                            },
-                            sdl_c.SDLK_Y => if (mod.os_tag != .macos) {
-                                _ = field.redo() catch |err| log.warn("redo failed: {s}", .{@errorName(err)});
-                                return;
-                            },
-                            else => {},
-                        }
-                    }
-                    const shift = (event.key.mod & sdl_c.SDL_KMOD_SHIFT) != 0;
-                    // macOS: ⌘←/⌘→ go to the line's start and end (a one-line
-                    // field's head and tail), ⌘↑/⌘↓ to the text's.
-                    const command = mod.os_tag == .macos and (event.key.mod & sdl_c.SDL_KMOD_GUI) != 0;
-                    // A word at a time: ⌥←/⌥→ and ⌥⌫/⌥⌦ on macOS, Ctrl with them elsewhere.
-                    const word = (event.key.mod & (if (mod.os_tag == .macos) sdl_c.SDL_KMOD_ALT else sdl_c.SDL_KMOD_CTRL)) != 0;
-                    switch (event.key.key) {
-                        sdl_c.SDLK_BACKSPACE => if (word) field.deleteWordBackward() else field.backspace(),
-                        sdl_c.SDLK_DELETE => if (word) field.deleteWordForward() else field.deleteForward(),
-                        sdl_c.SDLK_LEFT => if (command) field.home(shift) else if (word) field.moveWordLeft(shift) else field.moveLeft(shift),
-                        sdl_c.SDLK_RIGHT => if (command) field.end(shift) else if (word) field.moveWordRight(shift) else field.moveRight(shift),
-                        sdl_c.SDLK_UP => if (command) field.moveToStart(shift) else field.moveUp(shift),
-                        sdl_c.SDLK_DOWN => if (command) field.moveToEnd(shift) else field.moveDown(shift),
-                        sdl_c.SDLK_HOME => field.home(shift),
-                        sdl_c.SDLK_END => field.end(shift),
-                        // Multi-line editors insert a newline; single-line fields submit.
-                        sdl_c.SDLK_RETURN, sdl_c.SDLK_KP_ENTER => if (field.multiline) field.insert("\n") catch |err| log.debug("newline not inserted [{t}]", .{err}) else views.Focus.shared().submit(),
-                        // Tab indents a multi-line editor (⇧Tab outdents); in a
-                        // one-line field it moves to the next field (⇧Tab the previous).
-                        sdl_c.SDLK_TAB => if (field.multiline) (if (shift) field.outdent() else field.indent()) catch |err| log.debug("indent not changed [{t}]", .{err}) else {
-                            _ = views.Focus.shared().advance(self.hits, shift);
-                        },
-                        sdl_c.SDLK_ESCAPE => views.Focus.shared().clear(),
-                        else => {},
+                } else if (blk: {
+                    const modifiers = sdl_c.SDL_GetModState();
+                    input.setClickModifiers((modifiers & sdl_c.SDL_KMOD_SHIFT) != 0, (modifiers & (sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_CTRL)) != 0);
+                    break :blk menu.isOpen();
+                }) {
+                    _ = input.tap(hits, point);
+                } else {
+                    views.Focus.shared().clear();
+                    input.endDrag();
+                    if (event.button.clicks >= 3 and input.tripleClick(hits, point)) {} else if (event.button.clicks == 2 and input.doubleClick(hits, point)) {} else {
+                        input.setTapCount(event.button.clicks);
+                        defer input.setTapCount(1);
+                        _ = input.tap(hits, point);
                     }
                 }
             },
+            sdl_c.SDL_EVENT_MOUSE_MOTION => {
+                const point = window.eventPoint(event.motion.x, event.motion.y);
+                _ = input.hover(window.hover_regions.items, window.hover_point, point);
+                window.hover_point = point;
+                if (menu.isOpenIn(number)) menu.hover(hits, point);
+                if ((event.motion.state & sdl_c.SDL_BUTTON_LMASK) != 0) input.drag(hits, point);
+                app.setPointerStyle(input.pointerStyleAt(hits, point));
+            },
+            sdl_c.SDL_EVENT_WINDOW_MOUSE_LEAVE => {
+                _ = input.hover(window.hover_regions.items, window.hover_point, null);
+                window.hover_point = null;
+            },
+            sdl_c.SDL_EVENT_KEY_UP => app.hooks.keyUp(event.key.key, @intCast(event.key.mod)),
+            sdl_c.SDL_EVENT_DROP_FILE => if (event.drop.data != null) {
+                const path = std.mem.span(event.drop.data);
+                if (!window.vtable.dropped(window.binding, window.id, path)) if (app.drop_handler) |handler| handler(path);
+            },
+            sdl_c.SDL_EVENT_MOUSE_WHEEL => {
+                const delta = Self.wheelDeltas(event.wheel.x, event.wheel.y, @intCast(sdl_c.SDL_GetModState()));
+                _ = input.scrollBoth(scrolls, window.eventPoint(event.wheel.mouse_x, event.wheel.mouse_y), delta.x, delta.y);
+            },
+            sdl_c.SDL_EVENT_TEXT_INPUT => Self.textInput(event),
+            sdl_c.SDL_EVENT_KEY_DOWN => Self.keyDown(event, hits),
             else => {},
         }
     }
@@ -1007,7 +759,7 @@ pub fn EventLoop(comptime AppState: type) type {
         /// The performance counter's ticks per second, for frame timing.
         perf_frequency: u64 = 0,
         /// Frame timings, logged with `ZIGGUI_FRAME_LOG`.
-        statistics: FrameStatistics = .{},
+        statistics: mod.FrameStatistics = .{},
 
         /// Caches wrapped-text layout across frames so a long, static
         /// transcript isn't re-wrapped on every redraw.
@@ -1032,13 +784,16 @@ pub fn EventLoop(comptime AppState: type) type {
         pressed: bool = false,
 
         /// The main window's frame.
-        frame: WindowFrame(AppState) = undefined,
+        frame: mod.WindowPainter(AppState) = undefined,
         /// The popover window's frame, when there is a popover window.
-        popover_frame: ?WindowFrame(AppState) = null,
+        popover_frame: ?mod.WindowPainter(AppState) = null,
         /// The popover window's hit regions from its last frame.
         popover_hits: std.ArrayList(views.HitRegion) = .empty,
         /// The popover window's scroll regions from its last frame.
         popover_scrolls: std.ArrayList(views.ScrollRegion) = .empty,
+        /// What the windows `App.openWindow` opens draw with, lent to `App`
+        /// for the loop's duration (`App.window_resources`).
+        window_resources: mod.WindowResources = undefined,
 
         /// Starts SDL, opens the main window (and the hidden popover window when
         /// `popover_window` is set), and readies the renderer, fonts and buffers. On
@@ -1163,6 +918,18 @@ pub fn EventLoop(comptime AppState: type) type {
             mod.SdlClipboard.install();
             mod.SdlFileDialog.install();
             app.hide_on_close = config.hide_on_close;
+            // Windows opened at run time draw with the loop's caches and workers.
+            self.window_resources = .{
+                .allocator = allocator,
+                .cache = &self.cache,
+                .icon_cache = &self.icon_cache,
+                .config = config,
+                .raster_pool = self.raster_pool,
+                .perf_frequency = self.perf_frequency,
+                .statistics = &self.statistics,
+                .gpu = self.gpu_backend != null,
+            };
+            app.window_resources = &self.window_resources;
 
             self.frame = .{
                 .allocator = allocator,
@@ -1192,7 +959,7 @@ pub fn EventLoop(comptime AppState: type) type {
                 .resize_hits = &self.resize_hits,
                 .resize_scrolls = &self.resize_scrolls,
             };
-            _ = sdl_c.SDL_AddEventWatch(WindowFrame(AppState).resizeWatch, &self.frame);
+            _ = sdl_c.SDL_AddEventWatch(mod.WindowPainter(AppState).resizeWatch, &self.frame);
 
             if (popover_window) |specification| {
                 if (self.popover_sdl_window) |popover_sdl_window| self.popover_frame = .{
@@ -1231,7 +998,10 @@ pub fn EventLoop(comptime AppState: type) type {
         /// - `self`: the loop.
         pub fn destroy(self: *Self) void {
             const app = mod.App.shared();
-            sdl_c.SDL_RemoveEventWatch(WindowFrame(AppState).resizeWatch, &self.frame);
+            // Quitting closes every window the app opened, each told first.
+            app.closeAllWindows(self.allocator);
+            app.window_resources = null;
+            sdl_c.SDL_RemoveEventWatch(mod.WindowPainter(AppState).resizeWatch, &self.frame);
             // Before the window goes: the pictures leave it, players live on.
             mod.VideoBackend.uninstall();
             mod.AudioBackend.uninstall();
@@ -1281,6 +1051,9 @@ pub fn EventLoop(comptime AppState: type) type {
                 mod.StatusItem.shared().takeLinuxClick();
                 // Another launch of the app asked this one to come forward (`AppInstance`).
                 if (app.takeActivationRequest()) app.showWindow();
+                // Windows closed since the last pass go, before anything draws.
+                app.reapClosedWindows(&self.running);
+                if (!self.running) break;
                 // One frame for every window drawn in this pass: the requests it meets are cleared once.
                 views.FrameClock.shared().beginFrame(sdl_c.SDL_GetTicks());
                 self.pressed = false;
@@ -1304,6 +1077,14 @@ pub fn EventLoop(comptime AppState: type) type {
                 popover_window.hits = if (drew_popover_window) self.popover_hits.items else &.{};
                 popover_window.scrolls = if (drew_popover_window) self.popover_scrolls.items else &.{};
 
+                // Each window `App.openWindow` opened, on its own arena and
+                // renderer; by index, since a body may open another.
+                var drew_windows = false;
+                var index: usize = 0;
+                while (index < app.windows.items.len) : (index += 1) {
+                    if (app.windows.items[index].draw()) drew_windows = true;
+                }
+
                 // Event handling. Hit/scroll regions stay in design points
                 // (renderScaled leaves them unscaled); SDL reports mouse coordinates
                 // in logical window points, so the router converts via
@@ -1315,7 +1096,7 @@ pub fn EventLoop(comptime AppState: type) type {
                     .scrolls = scrolls.items,
                     .popover_mouse = if (self.popover_window) |specification| (if (specification.mouse != null) .{ .context = self, .function = Self.popoverMouse } else null) else null,
                 };
-                if (!drew_main and !drew_popover_window) {
+                if (!drew_main and !drew_popover_window and !drew_windows) {
                     // Nothing drew: pump events and block efficiently. While a busy
                     // predicate is set (e.g. a generation in flight), wake on a ~60fps
                     // timeout so the frame hook keeps the tray status live. Cap the
@@ -1636,4 +1417,370 @@ test "a press, its release and a pinch belong to the window they happened in" {
     event.type = sdl_c.SDL_EVENT_PINCH_UPDATE;
     event.pinch.windowID = 7;
     try std.testing.expect(EventRouter.isPopoverWindowEvent(&event, 7));
+}
+
+test "a window opened at run time draws, takes its own events, asks before closing, and goes" {
+    // SDL's dummy video: real windows and software renderers, none shown.
+    if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
+    defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
+    if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
+    defer sdl_c.SDL_Quit();
+    const allocator = std.testing.allocator;
+    var font = renderer.FontFile.default();
+    var cache = renderer.GlyphCache.init(allocator, &font.face);
+    defer cache.deinit();
+    var icon_font = renderer.FontFile.icons();
+    var icon_cache = renderer.GlyphCache.init(allocator, &icon_font.face);
+    defer icon_cache.deinit();
+    var statistics: mod.FrameStatistics = .{};
+    var resources: mod.WindowResources = .{
+        .allocator = allocator,
+        .cache = &cache,
+        .icon_cache = &icon_cache,
+        .config = .{ .gpu = false },
+        .raster_pool = null,
+        .perf_frequency = sdl_c.SDL_GetPerformanceFrequency(),
+        .statistics = &statistics,
+        .gpu = false,
+    };
+    const app = mod.App.shared();
+    app.window_resources = &resources;
+    defer {
+        app.closeAllWindows(allocator);
+        app.window_resources = null;
+    }
+
+    const Project = struct {
+        const Self = @This();
+
+        taps: u32 = 0,
+        allows_close: bool = false,
+        closes: u32 = 0,
+        focuses: u32 = 0,
+        note: views.TextFieldState,
+
+        fn body(self: *Self) views.View {
+            return views.VStack(.{
+                views.Button("Tap", views.Callback.init(Self, self, Self.tap)),
+                views.TextField("Note", &self.note),
+            });
+        }
+
+        fn tap(self: *Self) void {
+            self.taps += 1;
+        }
+
+        fn shouldClose(self: *Self, window: views.WindowId) bool {
+            _ = window;
+            return self.allows_close;
+        }
+
+        fn closed(self: *Self, window: views.WindowId) void {
+            _ = window;
+            self.closes += 1;
+        }
+
+        fn focusChanged(self: *Self, window: views.WindowId, gained: bool) void {
+            _ = window;
+            if (gained) self.focuses += 1;
+        }
+    };
+    var project: Project = .{ .note = views.TextFieldState.init(allocator) };
+    defer project.note.deinit();
+    const id = try app.openWindow(Project, &project, .{
+        .title = "Project",
+        .width = 240,
+        .height = 120,
+        .should_close = Project.shouldClose,
+        .closed = Project.closed,
+        .focus_changed = Project.focusChanged,
+    }, Project.body);
+    try std.testing.expect(id != .main and app.isWindowOpen(id));
+    try std.testing.expectEqual(@as(usize, 1), app.openWindowCount());
+    try std.testing.expect(app.windowPlaceOf(id) != null);
+    const window = app.windowOf(id).?;
+    try std.testing.expect(window.draw());
+    try std.testing.expect(window.hits.items.len >= 2);
+
+    var running = true;
+    var pressed = false;
+    const router: EventRouter = .{ .running = &running, .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
+    // The window takes the keyboard: it is the one in front.
+    var event = std.mem.zeroes(sdl_c.SDL_Event);
+    event.type = sdl_c.SDL_EVENT_WINDOW_FOCUS_GAINED;
+    event.window.windowID = id.number();
+    router.handle(&event);
+    try std.testing.expectEqual(id, app.focusedWindow().?);
+    try std.testing.expectEqual(@as(u32, 1), project.focuses);
+    // A press on its button lands on its own frame's regions.
+    const button = window.hits.items[0].rect;
+    event = std.mem.zeroes(sdl_c.SDL_Event);
+    event.type = sdl_c.SDL_EVENT_MOUSE_BUTTON_DOWN;
+    event.button.windowID = id.number();
+    event.button.button = sdl_c.SDL_BUTTON_LEFT;
+    event.button.clicks = 1;
+    event.button.x = (button.x + button.width / 2) / window.event_scale;
+    event.button.y = (button.y + button.height / 2) / window.event_scale;
+    router.handle(&event);
+    try std.testing.expectEqual(@as(u32, 1), project.taps);
+    // Typing goes to its field once a press focuses it.
+    const field = window.hits.items[window.hits.items.len - 1].rect;
+    event.button.x = (field.x + field.width / 2) / window.event_scale;
+    event.button.y = (field.y + field.height / 2) / window.event_scale;
+    router.handle(&event);
+    try std.testing.expectEqual(&project.note, views.Focus.shared().focused().?);
+    event = std.mem.zeroes(sdl_c.SDL_Event);
+    event.type = sdl_c.SDL_EVENT_TEXT_INPUT;
+    event.text.windowID = id.number();
+    event.text.text = "hi";
+    router.handle(&event);
+    try std.testing.expectEqualStrings("hi", project.note.text());
+    // The main window coming back parks the window's focus, and returning gives it back.
+    app.noteFocusedWindow(.main);
+    try std.testing.expect(views.Focus.shared().focused() == null);
+    app.noteFocusedWindow(id);
+    try std.testing.expectEqual(&project.note, views.Focus.shared().focused().?);
+    // A press in it before its focus-gained (X11 and Wayland send the press
+    // first) hands it the keyboard: its field is its own, never parked as
+    // the main window's.
+    app.noteFocusedWindow(.main);
+    event = std.mem.zeroes(sdl_c.SDL_Event);
+    event.type = sdl_c.SDL_EVENT_MOUSE_BUTTON_DOWN;
+    event.button.windowID = id.number();
+    event.button.button = sdl_c.SDL_BUTTON_LEFT;
+    event.button.clicks = 1;
+    event.button.x = (field.x + field.width / 2) / window.event_scale;
+    event.button.y = (field.y + field.height / 2) / window.event_scale;
+    router.handle(&event);
+    try std.testing.expectEqual(id, app.focusedWindow().?);
+    event = std.mem.zeroes(sdl_c.SDL_Event);
+    event.type = sdl_c.SDL_EVENT_WINDOW_FOCUS_GAINED;
+    event.window.windowID = id.number();
+    router.handle(&event);
+    try std.testing.expectEqual(&project.note, views.Focus.shared().focused().?);
+    app.noteFocusedWindow(.main);
+    try std.testing.expect(views.Focus.shared().focused() == null);
+    app.noteFocusedWindow(id);
+    // A window that is gone (no such ID) still sending motion moves nothing of the main window's.
+    const saved_hover = app.hover_point;
+    defer app.hover_point = saved_hover;
+    app.hover_point = .{ .x = 3, .y = 3 };
+    event = std.mem.zeroes(sdl_c.SDL_Event);
+    event.type = sdl_c.SDL_EVENT_MOUSE_MOTION;
+    event.motion.windowID = id.number() + 1000;
+    event.motion.x = 50;
+    event.motion.y = 50;
+    router.handle(&event);
+    try std.testing.expectEqual(renderer.Point{ .x = 3, .y = 3 }, app.hover_point.?);
+
+    // Its close button asks first: refused, it stays.
+    event = std.mem.zeroes(sdl_c.SDL_Event);
+    event.type = sdl_c.SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+    event.window.windowID = id.number();
+    router.handle(&event);
+    try std.testing.expect(app.isWindowOpen(id));
+    project.allows_close = true;
+    router.handle(&event);
+    try std.testing.expect(!app.isWindowOpen(id));
+    try std.testing.expectEqual(@as(u32, 0), project.closes);
+    // The next pass tells it and frees it; with no window left, the app quits.
+    app.reapClosedWindows(&running);
+    try std.testing.expectEqual(@as(u32, 1), project.closes);
+    try std.testing.expect(app.windowOf(id) == null);
+    try std.testing.expect(!running);
+    try std.testing.expect(views.Focus.shared().focused() == null);
+}
+
+test "windows open as the loop ends are each told once and freed, and none opens then" {
+    if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
+    defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
+    if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
+    defer sdl_c.SDL_Quit();
+    const allocator = std.testing.allocator;
+    var font = renderer.FontFile.default();
+    var cache = renderer.GlyphCache.init(allocator, &font.face);
+    defer cache.deinit();
+    var icon_font = renderer.FontFile.icons();
+    var icon_cache = renderer.GlyphCache.init(allocator, &icon_font.face);
+    defer icon_cache.deinit();
+    var statistics: mod.FrameStatistics = .{};
+    var resources: mod.WindowResources = .{
+        .allocator = allocator,
+        .cache = &cache,
+        .icon_cache = &icon_cache,
+        .config = .{ .gpu = false },
+        .raster_pool = null,
+        .perf_frequency = sdl_c.SDL_GetPerformanceFrequency(),
+        .statistics = &statistics,
+        .gpu = false,
+    };
+    const app = mod.App.shared();
+    app.window_resources = &resources;
+    defer app.window_resources = null;
+
+    // A document whose close reopens a launcher, as an app might when its
+    // last document goes.
+    const Document = struct {
+        const Self = @This();
+
+        closes: u32 = 0,
+        refused: bool = false,
+
+        fn body(self: *Self) views.View {
+            _ = self;
+            return views.Text("Document");
+        }
+
+        fn closed(self: *Self, window: views.WindowId) void {
+            _ = window;
+            self.closes += 1;
+            _ = mod.App.shared().openWindow(Self, self, .{ .title = "Launcher" }, Self.body) catch |err| {
+                self.refused = err == mod.AppError.NotRunning;
+            };
+        }
+    };
+    var first: Document = .{};
+    var second: Document = .{};
+    _ = try app.openWindow(Document, &first, .{ .title = "First", .closed = Document.closed }, Document.body);
+    _ = try app.openWindow(Document, &second, .{ .title = "Second", .closed = Document.closed }, Document.body);
+    app.closeAllWindows(allocator);
+    // Each told once, nothing reopened, nothing leaked (the test allocator checks).
+    try std.testing.expectEqual(@as(u32, 1), first.closes);
+    try std.testing.expectEqual(@as(u32, 1), second.closes);
+    try std.testing.expect(first.refused and second.refused);
+    try std.testing.expectEqual(@as(usize, 0), app.openWindowCount());
+}
+
+test "a window dismissed mid-drag ends the drag, and a refused quit shows the main window again" {
+    if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
+    defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
+    if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
+    defer sdl_c.SDL_Quit();
+    const allocator = std.testing.allocator;
+    var font = renderer.FontFile.default();
+    var cache = renderer.GlyphCache.init(allocator, &font.face);
+    defer cache.deinit();
+    var icon_font = renderer.FontFile.icons();
+    var icon_cache = renderer.GlyphCache.init(allocator, &icon_font.face);
+    defer icon_cache.deinit();
+    var statistics: mod.FrameStatistics = .{};
+    var resources: mod.WindowResources = .{
+        .allocator = allocator,
+        .cache = &cache,
+        .icon_cache = &icon_cache,
+        .config = .{ .gpu = false },
+        .raster_pool = null,
+        .perf_frequency = sdl_c.SDL_GetPerformanceFrequency(),
+        .statistics = &statistics,
+        .gpu = false,
+    };
+    const app = mod.App.shared();
+    app.window_resources = &resources;
+    defer {
+        app.closeAllWindows(allocator);
+        app.window_resources = null;
+    }
+    // The main window, hidden as its close hides it while another is open.
+    const main = sdl_c.SDL_CreateWindow("Main", 200, 100, sdl_c.SDL_WINDOW_HIDDEN) orelse return error.SkipZigTest;
+    defer sdl_c.SDL_DestroyWindow(main);
+    const saved_window = app.window;
+    app.window = main;
+    defer app.window = saved_window;
+    // The app asks before quitting, in the main window.
+    const Asker = struct {
+        const Self = @This();
+
+        var asked: u32 = 0;
+
+        fn ask() bool {
+            Self.asked += 1;
+            return false;
+        }
+    };
+    const saved_quit = app.hooks.quit;
+    app.hooks.quit = Asker.ask;
+    defer app.hooks.quit = saved_quit;
+
+    const Document = struct {
+        const Self = @This();
+
+        drags_ended: u32 = 0,
+
+        fn body(self: *Self) views.View {
+            _ = self;
+            return views.Text("Document");
+        }
+
+        fn moved(context: ?*anyopaque, delta_x: f32, delta_y: f32) void {
+            _ = context;
+            _ = delta_x;
+            _ = delta_y;
+        }
+
+        fn ended(context: ?*anyopaque) void {
+            const self: *Self = @ptrCast(@alignCast(context.?));
+            self.drags_ended += 1;
+        }
+    };
+    var document: Document = .{};
+    const id = try app.openWindow(Document, &document, .{ .title = "Document" }, Document.body);
+    // A drag under way in it, as a press there armed one.
+    app.windowOf(id).?.press_point = .{ .x = 10, .y = 10 };
+    views.PointerInput.shared().armDrag(.{ .context = &document, .function = Document.moved, .end = Document.ended });
+    // A shortcut closes it mid-drag: the drag ends while its state lives.
+    app.dismissWindow(id);
+    try std.testing.expectEqual(@as(u32, 1), document.drags_ended);
+    try std.testing.expect(views.PointerInput.shared().area_drag == null);
+
+    // No window shows, so the app asks to quit, and refuses: the main window comes back.
+    var running = true;
+    app.reapClosedWindows(&running);
+    try std.testing.expect(running);
+    try std.testing.expectEqual(@as(u32, 1), Asker.asked);
+    try std.testing.expectEqual(views.WindowId.main, app.focusedWindow().?);
+}
+
+test "a view that reads the keys itself takes key-downs and typing before the fields" {
+    const Probe = struct {
+        const Self = @This();
+
+        keys: u32 = 0,
+        typed: [8]u8 = undefined,
+        typed_length: usize = 0,
+
+        fn key(self: *Self, keycode: u32, modifiers: u16) bool {
+            _ = modifiers;
+            if (keycode != sdl_c.SDLK_RETURN) return false;
+            self.keys += 1;
+            return true;
+        }
+
+        fn text(self: *Self, typed: []const u8) bool {
+            @memcpy(self.typed[0..typed.len], typed);
+            self.typed_length = typed.len;
+            return true;
+        }
+    };
+    var probe: Probe = .{};
+    var field = views.TextFieldState.init(std.testing.allocator);
+    defer field.deinit();
+    views.Focus.shared().setResponder(views.KeyResponder.init(Probe, &probe, Probe.key, Probe.text));
+    defer views.Focus.shared().clear();
+    var running = true;
+    var pressed = false;
+    const router: EventRouter = .{ .running = &running, .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
+    var event = std.mem.zeroes(sdl_c.SDL_Event);
+    event.type = sdl_c.SDL_EVENT_KEY_DOWN;
+    event.key.key = sdl_c.SDLK_RETURN;
+    router.handle(&event);
+    try std.testing.expectEqual(@as(u32, 1), probe.keys);
+    event = std.mem.zeroes(sdl_c.SDL_Event);
+    event.type = sdl_c.SDL_EVENT_TEXT_INPUT;
+    event.text.text = "ok";
+    router.handle(&event);
+    try std.testing.expectEqualStrings("ok", probe.typed[0..probe.typed_length]);
+    // A field taking the focus takes the typing back.
+    views.Focus.shared().set(&field);
+    router.handle(&event);
+    try std.testing.expectEqualStrings("ok", field.text());
 }

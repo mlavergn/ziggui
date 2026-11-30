@@ -34,6 +34,15 @@ pub const version = std.SemanticVersion.parse(config.version) catch
 /// are also below under "App runtime" (`void` in the core build).
 pub const sdl = if (config.with_sdl) @import("sdl") else struct {};
 
+/// The terminal (`TerminalView` over zigtty): present only when the build
+/// asks for it (`-Dterminal`, `b.dependency("ziggui", .{ .terminal = true })`);
+/// empty otherwise. Its names are also below under "Terminal" (`void` without it).
+pub const terminal = if (config.with_terminal) @import("terminal") else struct {};
+
+/// Whether this build has the terminal (`TerminalView`), so code built either
+/// way can ask.
+pub const has_terminal = config.with_terminal;
+
 // -----------------------------------------------------------------------------
 // Geometry
 
@@ -231,6 +240,8 @@ pub const Typography = renderer.Typography;
 pub const Metrics = renderer.Metrics;
 /// How a theme family draws a menu-style picker and opens its menu.
 pub const MenuPickerLook = renderer.MenuPickerLook;
+/// How a theme family draws a settings window's toolbar of tabs.
+pub const ToolbarTabLook = renderer.ToolbarTabLook;
 /// What a menu-style picker is drawn as: a button or a field.
 pub const MenuPickerChrome = renderer.MenuPickerChrome;
 /// The mark at a menu-style picker's trailing edge.
@@ -243,10 +254,14 @@ pub const Painter = renderer.Painter;
 pub const TextStyleName = renderer.TextStyleName;
 /// A theme: palette, metrics and painter (`Theme.default` is the one apps start with).
 pub const Theme = renderer.Theme;
-/// A theme family (macOS, Windows, KDE, Material): `ThemeFamily.all`, and `forScheme` for its theme.
+/// A theme family (macOS, Windows, KDE, Material): `ThemeFamily.all`, `forScheme` for its theme (macOS in the Mac's own look), `forLook` for macOS in a chosen `MacosLook`.
 pub const ThemeFamily = renderer.ThemeFamily;
-/// The macOS themes.
+/// The macOS themes, in their Liquid Glass and flat looks.
 pub const MacosTheme = renderer.MacosTheme;
+/// Which look the macOS themes draw in: as the Mac draws, Liquid Glass, or flat.
+pub const MacosLook = renderer.MacosLook;
+/// The look macOS draws in on this machine, which `MacosLook.automatic` follows.
+pub const MacosSystemLook = renderer.MacosSystemLook;
 /// The Windows 2000 themes.
 pub const Win2000Theme = renderer.Win2000Theme;
 /// The Windows 10 themes.
@@ -255,7 +270,7 @@ pub const Windows10Theme = renderer.Windows10Theme;
 pub const KdeTheme = renderer.KdeTheme;
 /// The Material themes.
 pub const MuiTheme = renderer.MuiTheme;
-/// An app's accent, a setting: the brand's orange or one of macOS's (`theme` applies it, the macOS dark on black).
+/// An app's accent, a setting: the brand's orange or one of macOS's (`theme` applies it, the macOS Liquid Glass dark on black; `themeForLook` for a chosen `MacosLook`).
 pub const Accent = views.Accent;
 /// What the pointer looks like over a view (`.pointerStyle()`).
 pub const PointerStyle = views.PointerStyle;
@@ -359,6 +374,12 @@ pub const CustomFont = views.CustomFont;
 pub const TextSelectability = views.TextSelectability;
 /// How a `TextField` draws its chrome (`.textFieldStyle()`).
 pub const TextFieldStyle = views.TextFieldStyle;
+/// How a `Button` or `IconButton` draws its chrome (`.buttonStyle()`).
+pub const ButtonStyle = views.ButtonStyle;
+/// How a `WrappedText` lines up its lines (`.multilineTextAlignment()`).
+pub const TextAlignment = views.TextAlignment;
+/// Where a `Text` too long for its width is cut (`.truncationMode()`).
+pub const TruncationMode = views.TruncationMode;
 /// How a `TextEditor` draws its chrome (`.textEditorStyle()`).
 pub const TextEditorStyle = views.TextEditorStyle;
 /// The outline a shape view fills.
@@ -464,8 +485,11 @@ pub const ScreenshotFrame = views.ScreenshotFrame;
 /// Routes the app's pointer events to a frame's regions: `PointerInput.shared().tap(...)`,
 /// `drag`, `hover`, `scrollBoth`, `tapCount`, `clickShift`, `clickCommand`, `armDrag`, `endDrag`.
 pub const PointerInput = views.PointerInput;
-/// The keyboard focus: `Focus.shared().set(field)`, `clear()`, `focused()`, `submit()`.
+/// The keyboard focus: `Focus.shared().set(field)`, `clear()`, `focused()`, `submit()`;
+/// `setResponder` for a view that reads the keys itself; `park`/`unpark` per window.
 pub const Focus = views.Focus;
+/// A view that takes the keys and typed text itself while it holds the focus (a terminal).
+pub const KeyResponder = views.KeyResponder;
 /// The app's millisecond clock: `FrameClock.shared().setTime(ms)`, `time()`, `scrollbarsAnimating(now)`.
 pub const FrameClock = views.FrameClock;
 /// The live selection in selectable rich text: `TextSelection.shared().selectedText()`.
@@ -574,7 +598,7 @@ pub const ThemePicker = views.ThemePicker;
 pub const ColorPicker = views.ColorPicker;
 /// An editor's settings as one plain value an app keeps and saves.
 pub const TextEditorSettings = views.TextEditorSettings;
-/// An app's look as one plain value it keeps and saves: appearance, theme family and accent.
+/// An app's look as one plain value it keeps and saves: appearance, theme family, accent and macOS look.
 pub const AppearanceSettings = views.AppearanceSettings;
 /// A Settings page's Appearance section, its pickers bound to an `AppearanceSettings`.
 pub const AppearanceControls = views.AppearanceControls;
@@ -770,6 +794,14 @@ pub const CheckRow = views.CheckRow;
 pub const CheckList = views.CheckList;
 /// An empty pane's message: a quiet title over a wrapped detail, centered.
 pub const EmptyState = views.EmptyState;
+/// A grouped settings form (`.formStyle(.grouped)`): sections one above the other.
+pub const GroupedForm = views.GroupedForm;
+/// A grouped form's section: a bold header over a rounded card of rows.
+pub const GroupedSection = views.GroupedSection;
+/// A grouped form's section with a note wrapped below its card.
+pub const GroupedSectionFooter = views.GroupedSectionFooter;
+/// SwiftUI's `ContentUnavailableView`: a glyph, a bold title, a description and actions, centered.
+pub const ContentUnavailableView = views.ContentUnavailableView;
 /// The notice strip: a busy mark, the last notice, and an optional action.
 pub const NoticeBar = views.NoticeBar;
 /// A pane's title row over a divider, in the accent while the pane has the keys.
@@ -807,6 +839,8 @@ pub const WindowChrome = views.WindowChrome;
 /// Where a window was and how big: what an app saves to reopen it there
 /// (`App.windowPlace`, `AppConfig.restoring`).
 pub const WindowPlace = views.WindowPlace;
+/// Which of the app's windows: `.main` (`App.run`'s) or one `App.openWindow` opened.
+pub const WindowId = views.WindowId;
 /// Holds a window's place and its dragged dividers for the app to save once
 /// they rest (`noteWindow`, `notePanes`, `due`, `restore`).
 pub const WindowMemory = views.WindowMemory;
@@ -968,6 +1002,8 @@ pub const MouseEventKind = if (config.with_sdl) sdl.MouseEventKind else void;
 pub const SystemTheme = if (config.with_sdl) sdl.SystemTheme else void;
 /// The popover window a status-item click opens (app build only).
 pub const PopoverWindow = if (config.with_sdl) sdl.PopoverWindow else void;
+/// How `App.openWindow` opens a window at run time, and its handlers (app build only).
+pub const WindowSpecification = if (config.with_sdl) sdl.WindowSpecification else void;
 /// What the popover window shows and how big it is (app build only).
 pub const PopoverWindowSpecification = if (config.with_sdl) sdl.PopoverWindowSpecification else void;
 /// Shows a local file in the system's file manager (app build only).
@@ -1008,7 +1044,7 @@ pub const Quote = views.Quote;
 pub const Bubble = views.Bubble;
 
 // -----------------------------------------------------------------------------
-// Panes
+// Virtual lists and diffs
 
 /// A callback that takes a row index (`init` wraps a method, `bind` fixes the index).
 pub const IndexCallback = views.IndexCallback;
@@ -1296,6 +1332,35 @@ pub const KeychainBackend = views.KeychainBackend;
 pub const Keychain = views.Keychain;
 /// A fake keychain backend for tests, held in memory, never the system's.
 pub const TestKeychain = views.TestKeychain;
+
+// -----------------------------------------------------------------------------
+// Terminal (`void` unless the build asks for it: `has_terminal`)
+
+/// The zigtty library `TerminalView` draws (`Pty`, `PtySession`, `VtScreen`):
+/// an app reaches it here so its types are the view's (empty without the terminal).
+pub const zigtty = if (config.with_terminal) terminal.zigtty else struct {};
+/// A character grid painted by a terminal byte stream: what `TerminalView` draws.
+pub const VtScreen = if (config.with_terminal) terminal.zigtty.VtScreen else void;
+/// A terminal pane drawing a `zigtty.VtScreen`, taking keys, typing, pastes and the mouse for its program.
+pub const TerminalView = if (config.with_terminal) terminal.TerminalView else void;
+/// What a `TerminalView` keeps between frames: its program's callbacks, font size, colours, scroll, selection.
+pub const TerminalState = if (config.with_terminal) terminal.TerminalState else void;
+/// The colours a terminal draws in: defaults, cursor, selection and the 16 ANSI colours.
+pub const TerminalColors = if (config.with_terminal) terminal.TerminalColors else void;
+/// Encodes key-downs and pastes as a VT program reads them.
+pub const TerminalKeys = if (config.with_terminal) terminal.TerminalKeys else void;
+/// The program's modes that change what a key sends.
+pub const TerminalKeyModes = if (config.with_terminal) terminal.TerminalKeyModes else void;
+/// Receives the bytes a terminal sends its program (the app writes them to its pseudo-terminal).
+pub const TerminalInputCallback = if (config.with_terminal) terminal.TerminalInputCallback else void;
+/// Told the columns and rows a terminal fits (the app resizes its pseudo-terminal and screen).
+pub const TerminalResizeCallback = if (config.with_terminal) terminal.TerminalResizeCallback else void;
+/// Where a terminal's cells fall, and how many fit.
+pub const TerminalGrid = if (config.with_terminal) terminal.TerminalGrid else void;
+/// The text selected in a terminal.
+pub const TerminalSelection = if (config.with_terminal) terminal.TerminalSelection else void;
+/// A cell of a terminal's history or rows.
+pub const TerminalPosition = if (config.with_terminal) terminal.TerminalPosition else void;
 
 // -----------------------------------------------------------------------------
 // Testing

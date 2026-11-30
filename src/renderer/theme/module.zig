@@ -28,6 +28,8 @@ pub const MenuPickerLook = @import("menu_picker_look.zig").MenuPickerLook;
 pub const MenuPickerChrome = @import("menu_picker_look.zig").MenuPickerChrome;
 /// The mark at a menu-style picker's trailing edge.
 pub const MenuPickerIndicator = @import("menu_picker_look.zig").MenuPickerIndicator;
+/// How a theme family draws a settings window's toolbar of tabs.
+pub const ToolbarTabLook = @import("toolbar_tab_look.zig").ToolbarTabLook;
 /// Everything a painter needs to draw chrome.
 pub const Surface = @import("surface.zig").Surface;
 /// A theme's vtable of chrome-drawing functions.
@@ -38,8 +40,12 @@ pub const TextStyleName = @import("theme.zig").TextStyleName;
 pub const Theme = @import("theme.zig").Theme;
 /// The built-in theme families.
 pub const ThemeFamily = @import("theme_family.zig").ThemeFamily;
-/// The macOS Liquid Glass themes.
+/// The macOS themes, in their Liquid Glass and flat looks.
 pub const MacosTheme = @import("macos_theme.zig").MacosTheme;
+/// Which look the macOS themes draw in: as the Mac draws, Liquid Glass, or flat.
+pub const MacosLook = @import("macos_look.zig").MacosLook;
+/// The look macOS draws in on this machine, which `MacosLook.automatic` follows.
+pub const MacosSystemLook = @import("macos_system_look.zig").MacosSystemLook;
 /// The Windows 2000 chiseled themes.
 pub const Win2000Theme = @import("win2000_theme.zig").Win2000Theme;
 /// The Windows 10 flat themes.
@@ -79,11 +85,14 @@ test {
     _ = @import("typography.zig");
     _ = @import("metrics.zig");
     _ = @import("menu_picker_look.zig");
+    _ = @import("toolbar_tab_look.zig");
     _ = @import("surface.zig");
     _ = @import("painter.zig");
     _ = @import("theme.zig");
     _ = @import("theme_family.zig");
     _ = @import("macos_theme.zig");
+    _ = @import("macos_look.zig");
+    _ = @import("macos_system_look.zig");
     _ = @import("win2000_theme.zig");
     _ = @import("windows10_theme.zig");
     _ = @import("kde_theme.zig");

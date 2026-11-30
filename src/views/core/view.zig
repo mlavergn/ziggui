@@ -121,6 +121,21 @@ pub const View = struct {
         return view;
     }
 
+    /// Keeps the view at least `height` tall (SwiftUI
+    /// `.frame(minHeight:)`): never shorter than `height`, taller when its
+    /// content asks.
+    ///
+    /// - `self`: the view.
+    /// - `height`: the least height.
+    /// - Returns: the framed view.
+    pub fn frameMinHeight(self: *const Self, height: f32) Self {
+        var view = self.*;
+        var frame_specification = view.modifiers.frame orelse mod.FrameSpecification{};
+        frame_specification.min_height = height;
+        view.modifiers.frame = frame_specification;
+        return view;
+    }
+
     /// Keeps the view at its ideal width whatever it is offered (SwiftUI
     /// `.fixedSize(horizontal: true, vertical: false)`): a `Toggle` beside a
     /// `Spacer` keeps its switch by its label instead of sharing the slack.
@@ -185,6 +200,20 @@ pub const View = struct {
     pub fn truncated(self: *const Self) Self {
         var view = self.*;
         view.modifiers.truncate = true;
+        return view;
+    }
+
+    /// Where a `Text` too long for its width loses characters for the
+    /// ellipsis (SwiftUI `.truncationMode()`): `.middle` keeps both ends, as
+    /// a path shows ("/Users/…/settings.json").
+    ///
+    /// - `self`: the view.
+    /// - `mode`: where to cut.
+    /// - Returns: the view.
+    pub fn truncationMode(self: *const Self, mode: mod.TruncationMode) Self {
+        var view = self.*;
+        view.modifiers.truncate = true;
+        view.modifiers.truncation_mode = mode;
         return view;
     }
 
@@ -402,6 +431,46 @@ pub const View = struct {
     pub fn textFieldStyle(self: *const Self, style: mod.TextFieldStyle) Self {
         var view = self.*;
         view.modifiers.text_field_style = style;
+        return view;
+    }
+
+    /// Sets how the buttons in this subtree draw their chrome (SwiftUI's
+    /// `.buttonStyle()`): `.borderless` draws an `IconButton`'s glyph alone,
+    /// lit under the pointer, or a `Button`'s title alone in the accent.
+    ///
+    /// - `self`: the view.
+    /// - `style`: `.automatic` (the theme's button), `.borderless`, or
+    ///   `.accessoryBar` (no chrome until the pointer is over it).
+    /// - Returns: the styled view.
+    pub fn buttonStyle(self: *const Self, style: mod.ButtonStyle) Self {
+        var view = self.*;
+        view.modifiers.button_style = style;
+        return view;
+    }
+
+    /// Sets how the `WrappedText`s in this subtree line up their lines
+    /// (SwiftUI's `.multilineTextAlignment()`): each line from the leading
+    /// edge, centered, or to the trailing edge.
+    ///
+    /// - `self`: the view.
+    /// - `lines`: `.leading`, `.center` or `.trailing`.
+    /// - Returns: the aligned view.
+    pub fn multilineTextAlignment(self: *const Self, lines: mod.TextAlignment) Self {
+        var view = self.*;
+        view.modifiers.text_alignment = lines;
+        return view;
+    }
+
+    /// Shows at most `lines` lines of a `WrappedText` (SwiftUI's
+    /// `.lineLimit()`): text that runs on ends the last of them in an ellipsis,
+    /// and the view is no taller than they are.
+    ///
+    /// - `self`: the view.
+    /// - `lines`: the most lines, at least one.
+    /// - Returns: the limited view.
+    pub fn lineLimit(self: *const Self, lines: u16) Self {
+        var view = self.*;
+        view.modifiers.line_limit = @max(lines, 1);
         return view;
     }
 

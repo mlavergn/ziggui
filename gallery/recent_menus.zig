@@ -3,8 +3,8 @@
 //! Recent), drawn as a `MenuBar` here and, on macOS, installed as the menu
 //! bar's File menu by `main.zig`, which swaps its Open Recent submenu
 //! through `App.replaceSubmenu` as the list changes. A macOS-only Window
-//! menu keeps what SDL's own gave (Minimize, Zoom, Close), since installing
-//! menus replaces it.
+//! menu adds Close Window below the Minimize and Zoom every installed Window
+//! menu opens with, since installing menus replaces SDL's own.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_recent_menus);
@@ -20,10 +20,6 @@ pub const RecentMenuAction = enum {
 
     /// Opens the next sample project, putting it first among the recents.
     openSample,
-    /// Minimizes the window (macOS's Window menu).
-    minimize,
-    /// Zooms the window, or puts it back (macOS's Window menu).
-    zoom,
     /// Asks to close the window (macOS's Window menu).
     closeWindow,
 };
@@ -67,9 +63,6 @@ pub const RecentMenus = struct {
         .entries = &.{
             .{ .menu = "File", .title = "Open Sample Project", .does = .openSample },
             .{ .menu = "File", .title = open_recent, .listing = Self.recentItems },
-            .{ .menu = "Window", .title = "Minimize", .shortcut = "m", .does = .minimize, .only = .mac },
-            .{ .menu = "Window", .title = "Zoom", .does = .zoom, .only = .mac },
-            .{ .menu = "Window", .only = .mac },
             .{ .menu = "Window", .title = "Close Window", .shortcut = "w", .does = .closeWindow, .only = .mac },
         },
         .mac_titles = &.{ "File", "Window" },
@@ -199,8 +192,6 @@ pub const RecentMenus = struct {
     fn perform(self: *Self, action: RecentMenuAction) void {
         switch (action) {
             .openSample => self.openSample(),
-            .minimize => self.platform.minimize(),
-            .zoom => self.platform.toggleMaximized(),
             .closeWindow => self.platform.requestClose(),
         }
     }

@@ -1,17 +1,10 @@
 //! A menu bar drawn in the window, for systems without a global one: its menus,
-//! options and state, and the SDL keys it reads (mirrored, so it tests headless).
+//! options and state, and the menu table an app declares its menus in (drawn
+//! here, or installed natively).
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_menu_bar_module);
 
-/// The SDL3 keycodes and modifier bits ziggui's key handlers pass, mirrored so key handling stays headless.
-pub const SdlKey = @import("sdl_key.zig").SdlKey;
-/// One key press as an app's screens read it.
-pub const Key = @import("key.zig").Key;
-/// A key that is not a character.
-pub const KeyName = @import("key.zig").KeyName;
-/// An SDL key-down as ziggui's key handler passes it.
-pub const SdlKeyEvent = @import("key.zig").SdlKeyEvent;
 /// One native (macOS) menu-bar entry.
 pub const CommandItem = @import("command_menu.zig").CommandItem;
 /// One native (macOS) menu-bar menu.
@@ -70,6 +63,8 @@ pub const Text = @import("../module.zig").Text;
 pub const VStack = @import("../module.zig").VStack;
 /// A node of the view tree (from the views module).
 pub const View = @import("../module.zig").View;
+/// The SDL3 keycodes and modifier bits ziggui's key handlers pass, mirrored so key handling stays headless (from the views module).
+pub const SdlKey = @import("../module.zig").SdlKey;
 
 // -----------------------------------------------------------------------------
 // Test Fixtures
@@ -84,8 +79,6 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("sdl_key.zig");
-    _ = @import("key.zig");
     _ = @import("command_menu.zig");
     _ = @import("menu_table.zig");
     _ = @import("menu_bar_menu.zig");

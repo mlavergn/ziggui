@@ -45,6 +45,8 @@ pub const AuthenticationDemo = @import("authentication_demo.zig").Authentication
 pub const RecentMenus = @import("recent_menus.zig").RecentMenus;
 /// What an entry of the recent-projects card's table does.
 pub const RecentMenuAction = @import("recent_menus.zig").RecentMenuAction;
+/// The Terminal section's card: a `TerminalView` over a toy shell.
+pub const TerminalDemo = @import("terminal_demo.zig").TerminalDemo;
 /// The Pickers panel: menu-style pickers in a form, and outside one.
 pub const Pickers = @import("pickers.zig").Pickers;
 /// The Media Audio section's voice memos card: record, keep as WAV, play back.

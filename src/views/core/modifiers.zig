@@ -105,6 +105,15 @@ pub const Modifiers = struct {
     /// How the `TextField`s in this subtree draw their chrome, or null to
     /// inherit. See `.textFieldStyle()`.
     text_field_style: ?mod.TextFieldStyle = null,
+    /// How the buttons in this subtree draw their chrome, or null to
+    /// inherit. See `.buttonStyle()`.
+    button_style: ?mod.ButtonStyle = null,
+    /// How the `WrappedText`s in this subtree line up their lines, or null to
+    /// inherit. See `.multilineTextAlignment()`.
+    text_alignment: ?mod.TextAlignment = null,
+    /// The most lines a `WrappedText` shows, the last ending in an ellipsis
+    /// when the text runs on, or null for all of them. See `.lineLimit()`.
+    line_limit: ?u16 = null,
     /// How the `TextEditor`s in this subtree draw their chrome, or null to
     /// inherit. See `.textEditorStyle()`.
     text_editor_style: ?mod.TextEditorStyle = null,
@@ -137,6 +146,9 @@ pub const Modifiers = struct {
     /// Every `Text` now truncates, so this only records that the caller expects
     /// it. Only meaningful on a `Text`. See `.truncated()`.
     truncate: bool = false,
+    /// Where a `Text` too long for its width is cut: its tail (the default)
+    /// or its middle. See `.truncationMode()`.
+    truncation_mode: mod.TruncationMode = .tail,
     /// An `Image` that scales to fit its frame, preserving aspect ratio and
     /// centering (letterboxed) — instead of rendering at fixed native pixels.
     /// See `.scaledToFit()`.

@@ -17,12 +17,14 @@ Three things set it apart:
 - **Views:** text and rich text, buttons, toggles and checkboxes, sliders, steppers, pickers (segmented, or a pop-up menu drawn as each platform draws one), text fields, secure fields, a text editor (any registered TrueType family, undo and redo, find and replace, indentation, LF or CRLF), a color picker, images, Lucide icons, shapes, gradients, and a `Canvas` that draws through a `GraphicsContext`.
 - **Layout and navigation:** stacks, flow stacks, grids, scroll views, lists with disclosure groups and outlines, tabs, navigation stacks and split views, menus and context menus, sheets, alerts and popovers.
 - **Widgets for real apps:** a virtual list, a table that scales from a few fitted rows to millions built only while in view (sortable, resizable, selection by row ID), a diff view with selection, hunk actions and find, split views, hover popovers and hints, chat pieces, reorderable and renamable rows, a token field, a find bar, and an in-window file-or-folder picker.
-- **Settings:** `Settings`, `Form`, `Section` and `LabeledContent` lay out a settings window as macOS does, with ready-made appearance and theme pickers and a plain value to save the look in.
+- **Settings:** `Settings`, `Form`, `Section` and `LabeledContent` lay out a settings window as macOS does (or as grouped cards, `GroupedForm`), with ready-made appearance and theme pickers and a plain value to save the look in.
 - **Charts:** `LineChart` and `BarChart`, after Swift Charts.
 - **3D scenes:** `SceneView` draws an app-owned scene graph after SceneKit (meshes, textured materials, lights, shadows, translucency, shader modifiers, an orbiting camera), ray traced on Metal (Apple silicon) and on Vulkan GPUs with ray queries.
-- **Themes:** five native-looking families (macOS, Windows 10, Windows 2000, KDE Plasma, Material), each light and dark with an accent color; an app with its own design system can recolor every widget.
+- **Themes:** five native-looking families (macOS, Windows 10, Windows 2000, KDE Plasma, Material), macOS in the look of the Mac it runs on by default (macOS 26's Liquid Glass, or macOS 27's flat controls) or in either one chosen, each light and dark with an accent color; an app with its own design system can recolor every widget.
 - **Rendering:** SDL_GPU on Metal, Vulkan or Direct3D 12, falling back automatically to a multi-core software rasterizer.
-- **The app's frame:** the macOS top band, or a drawn title bar and in-window menu bar elsewhere, all built from one menu table; a notice strip, confirm alerts, empty states, a key-hint status line, and a window that reopens where it was left.
+- **The app's frame:** the macOS top band, or a drawn title bar and in-window menu bar elsewhere, all built from one menu table; a notice strip, confirm alerts, empty states (`ContentUnavailableView`), a key-hint status line, and a window that reopens where it was left.
+- **Several windows:** `App.openWindow` opens windows at run time beside the main one (one per document or project, a settings or usage window), each drawn from its own state with its own sheets, alerts, popovers, focus, hover and scroll; a close guard per window (an unsaved-changes question), a handler as each closes, `focusedWindow` for the menu commands to act on, `windowPlaceOf` to save and reopen each where it was. The app runs while any window is open.
+- **Terminal:** `TerminalView` draws a zigtty `VtScreen` (256-colour and 24-bit colour, bold, italic, underline, inverse, the cursor's shapes, scrollback on the wheel, selection and copy, pastes bracketed when asked, keys encoded as xterm sends them, Option or AltGr typing a layout's characters, mouse reporting); the app owns the process and its pseudo-terminal, and writes its output through `TerminalState.feed`, which answers the program's queries even while the terminal is not drawn. Built only with `-Dterminal` (`.terminal = true`), over the lazy `zigtty` dependency.
 - **Desktop integration:** native menus, a status item or tray icon with a popover window, clipboard, file dialogs, revealing files in Finder or Explorer, Linux desktop entries, and keeping an app to one running copy.
 - **Media:** a video player after `AVPlayer` with standard controls, an audio player bar, per-player audio output, microphone recording and clip playback, and a system-info view for bug reports.
 - **Native and web views:** platform views placed by layout, and `WebPage`/`WebView` after SwiftUI's (WebKit, WebKitGTK, WebView2) with message bridges, new-window requests, downloads (to `~/Downloads`) and Safari's Web Inspector (the context menu's Download Linked File and in-app developer tools need `webkit_private_api`); `TabBar` draws a browser's reorderable tabs.
@@ -79,6 +81,7 @@ make validate      # clean, format, lint, build, test
 Build options, beyond Zig's standard target and optimize:
 
 - `-Dtest-filter=<text>`: run only the unit tests whose names match.
+- `-Dterminal` (or `b.dependency("ziggui", .{ ..., .terminal = true })`): build `TerminalView` over the lazy `zigtty` dependency (`../zigtty`, cloned from `git@github.com:mlavergn/zigtty.git`). On by default only when ziggui is the root build; an app that never asks never fetches zigtty. Without it `ziggui.TerminalView` and its types are `void` and `ziggui.has_terminal` is false.
 - `-Dsdl3-prefix=<dir>`: link a prebuilt SDL3 (`include/`, `lib/`) instead of building the release. 3D scenes are then never ray traced.
 - `-Dwindows-console`: keep a console window for the Windows gallery.
 - `-Dwebkit-private-api` (or `linkApp(…, .{ .webkit_private_api = true })`): enable, on macOS, `WebPage.setMediaVolume`, the context menu's Download Linked File and in-app developer tools (`WebPage.setDeveloperTools`, `showInspector`). **It uses WebKit's private API: unsupported, liable to break in any macOS release, and grounds for Mac App Store rejection.** Off by default, and then absent from the binary.
@@ -148,6 +151,50 @@ pub fn main(init: std.process.Init) !void {
 ```
 
 `body` runs each frame, and what it builds lives in that frame's arena. Test a window headless with `ziggui.Screenshot`, or draw and tap it with `ziggui.TestWindow`. The apps above are full examples.
+
+More windows open at run time, from a tap or a menu command, each over its own state:
+
+```zig
+const Project = struct {
+    const Self = @This();
+
+    id: ziggui.WindowId = .main,
+    dirty: bool = false,
+
+    fn body(self: *Self) ziggui.View {
+        _ = self;
+        return ziggui.Text("A project").padding(24);
+    }
+
+    fn shouldClose(self: *Self, window: ziggui.WindowId) bool {
+        _ = window;
+        return !self.dirty; // false keeps it open: ask in a sheet, then App.dismissWindow
+    }
+};
+
+// In a tap or menu handler, with `run` under way:
+project.id = try ziggui.App.shared().openWindow(Project, project, .{
+    .title = "Flow — project",
+    .width = 1280,
+    .height = 800,
+    .min_width = 900,
+    .min_height = 560,
+    .place = saved_place, // App.windowPlaceOf(id) from the `closed` handler, saved
+    .should_close = Project.shouldClose,
+}, Project.body);
+// Later: App.focusedWindow(), focusWindow(id), setWindowTitle(id, ...), dismissWindow(id).
+```
+
+A terminal pane draws a `VtScreen` the app feeds from its program, and hands back what is typed (build with `.terminal = true`, and reach zigtty as `ziggui.zigtty` so the types agree):
+
+```zig
+var screen = try ziggui.VtScreen.initWithOptions(gpa, 80, 24, .{ .mode = .terminal, .scrollback_limit = 10_000 });
+var terminal = ziggui.TerminalState.init(gpa);
+terminal.on_input = ziggui.TerminalInputCallback.init(Shell, &shell, Shell.write); // bytes for the pty
+terminal.on_resize = ziggui.TerminalResizeCallback.init(Shell, &shell, Shell.resize); // pty.resize + screen.resize
+// In body: ziggui.TerminalView(&terminal, &screen)
+// As output arrives: try screen.write(bytes); ziggui.FrameClock.shared().wake();
+```
 
 ## Architecture
 

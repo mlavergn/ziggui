@@ -13,7 +13,7 @@ const mod = @import("module.zig");
 pub const ThemeFamily = enum {
     const Self = @This();
 
-    /// macOS 26 Liquid Glass.
+    /// macOS, in its look (`MacosLook`): as the Mac draws, Liquid Glass or flat.
     macos,
     /// Windows 10 flat.
     windows10,
@@ -25,6 +25,8 @@ pub const ThemeFamily = enum {
     mui,
 
     /// All families, in display order (handy for building a theme switcher).
+    /// A new family is appended, so an index a saved setting or `--theme`
+    /// holds still names its family.
     pub const all = [_]Self{ .macos, .windows10, .win2000, .kde, .mui };
 
     /// A human-readable name for menus/switchers.
@@ -41,15 +43,27 @@ pub const ThemeFamily = enum {
         };
     }
 
-    /// Resolve the family to a concrete `Theme` for `scheme`.
+    /// Resolve the family to a concrete `Theme` for `scheme`, macOS in the
+    /// look the Mac it runs on draws (`MacosLook.automatic`).
     ///
     /// - `self`: the family.
     /// - `scheme`: light or dark.
     /// - Returns: the theme.
     pub fn forScheme(self: *const Self, scheme: mod.ColorScheme) mod.Theme {
+        return self.forLook(scheme, .automatic);
+    }
+
+    /// Resolve the family to a concrete `Theme` for `scheme`, macOS in
+    /// `macos_look`; the other families have one look.
+    ///
+    /// - `self`: the family.
+    /// - `scheme`: light or dark.
+    /// - `macos_look`: the macOS family's look.
+    /// - Returns: the theme.
+    pub fn forLook(self: *const Self, scheme: mod.ColorScheme, macos_look: mod.MacosLook) mod.Theme {
         const dark = scheme == .dark;
         return switch (self.*) {
-            .macos => if (dark) mod.MacosTheme.dark else mod.MacosTheme.light,
+            .macos => mod.MacosTheme.theme(macos_look, scheme),
             .windows10 => if (dark) mod.Windows10Theme.dark else mod.Windows10Theme.light,
             .win2000 => if (dark) mod.Win2000Theme.dark else mod.Win2000Theme.light,
             .kde => if (dark) mod.KdeTheme.dark else mod.KdeTheme.light,

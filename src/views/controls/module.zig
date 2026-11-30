@@ -1,5 +1,5 @@
-//! The controls: text, shapes, gradients, buttons, switches, sliders,
-//! steppers, progress bars, pickers, segmented controls, text fields and
+//! The controls: text, shapes, gradients, buttons, switches, sliders, steppers,
+//! progress bars, pickers, segmented controls and radio groups, text fields and
 //! editors, labels, badges, key caps, images, icons and drawings. View
 //! constructors over the view engine in `core/`.
 
@@ -71,13 +71,13 @@ pub const Canvas = @import("canvas.zig").Canvas;
 /// A picture that zooms and pans, with an overlay drawn through its geometry.
 pub const ZoomableImage = @import("zoomable_image.zig").ZoomableImage;
 /// The picture a `ZoomableImage` shows.
-pub const ZoomPicture = @import("zoomable_image.zig").ZoomPicture;
+pub const ZoomPicture = @import("zoom_picture.zig").ZoomPicture;
 /// An app-owned 3D scene, drawn on the GPU.
 pub const SceneView = @import("scene_view.zig").SceneView;
 /// A push button with its keyboard shortcut in a key cap after the label.
 pub const ButtonKeyed = @import("button.zig").ButtonKeyed;
 /// What a `Badge` says: its soft ground and strong text (`ground`, `text`).
-pub const BadgeTone = @import("badge.zig").BadgeTone;
+pub const BadgeTone = @import("badge_tone.zig").BadgeTone;
 /// A short label on a soft ground in its tone's strong color.
 pub const Badge = @import("badge.zig").Badge;
 /// A keyboard key's glyph in a small cap.
@@ -88,28 +88,14 @@ pub const SegmentedControl = @import("segmented_control.zig").SegmentedControl;
 pub const IconSegmentedControl = @import("segmented_control.zig").IconSegmentedControl;
 /// One segment of an `IconSegmentedControl`: its icon and title.
 pub const IconSegment = @import("icon_segment.zig").IconSegment;
-/// An app's appearance setting: follow the system, light or dark.
-pub const Appearance = @import("appearance.zig").Appearance;
-/// A settings page's appearance choice: Auto, Light and Dark as little windows.
-pub const AppearancePicker = @import("appearance_picker.zig").AppearancePicker;
-/// A settings page's theme choice: a little window per theme family, then the accent swatches.
-pub const ThemePicker = @import("theme_picker.zig").ThemePicker;
 /// A color picker: a title and a row of swatches.
 pub const ColorPicker = @import("color_picker.zig").ColorPicker;
-/// An editor's settings as one plain value an app keeps and saves.
-pub const TextEditorSettings = @import("text_editor_settings.zig").TextEditorSettings;
-/// An app's look as one plain value it keeps and saves: appearance, theme family and accent.
-pub const AppearanceSettings = @import("appearance_settings.zig").AppearanceSettings;
-/// A Settings page's Appearance section, its pickers bound to an `AppearanceSettings`.
-pub const AppearanceControls = @import("appearance_controls.zig").AppearanceControls;
-/// The theme families alone, as mini renderings with their names as hover hints.
-pub const ThemeFamilyPicker = @import("theme_picker.zig").ThemeFamilyPicker;
-/// The frame both settings pickers draw a choice in (internal to the controls).
-pub const ThumbnailChoice = @import("thumbnail_choice.zig").ThumbnailChoice;
 /// A label renamed in place: a click while it is selected makes it a field.
 pub const EditableText = @import("editable_text.zig").EditableText;
 /// An `EditableText`'s text, edit and armed click; app-owned.
 pub const EditableTextState = @import("editable_text_state.zig").EditableTextState;
+/// A vertical group of radio buttons.
+pub const RadioGroup = @import("radio_group.zig").RadioGroup;
 
 /// A node of the view tree (from the views module).
 pub const View = @import("../module.zig").View;
@@ -117,6 +103,8 @@ pub const View = @import("../module.zig").View;
 pub const BuildScope = @import("../module.zig").BuildScope;
 /// A tap handler (from the views module).
 pub const Callback = @import("../module.zig").Callback;
+/// How a button draws its chrome (from the views module).
+pub const ButtonStyle = @import("../module.zig").ButtonStyle;
 /// A read/write handle on a `State` (from the views module).
 pub const Binding = @import("../module.zig").Binding;
 /// A button's semantic appearance (from the views module).
@@ -125,24 +113,10 @@ pub const ButtonRole = @import("../module.zig").ButtonRole;
 pub const TextFieldState = @import("../module.zig").TextFieldState;
 /// A line with byte ranges marked, as preformatted spans, from the views module.
 pub const HighlightSpans = @import("../module.zig").HighlightSpans;
-/// Line and character stepping over UTF-8 text (from the views module).
-pub const TextLines = @import("../module.zig").TextLines;
 /// A scroll view's app-owned offsets (from the views module).
 pub const ScrollState = @import("../module.zig").ScrollState;
-/// The colors a `TextEditor` draws its caret, selection, gutter and matches in (from the views module).
-pub const TextEditorColors = @import("../module.zig").TextEditorColors;
-/// How an editor indents (from the views module).
-pub const TextIndentation = @import("../module.zig").TextIndentation;
-/// What Tab inserts (from the views module).
-pub const IndentationStyle = @import("../module.zig").IndentationStyle;
-/// How a document's lines end on disk (from the views module).
-pub const LineEnding = @import("../module.zig").LineEnding;
-/// A family by name at a size (from the views module).
-pub const CustomFont = @import("../module.zig").CustomFont;
 /// What a `Canvas` draws with (from the views module).
 pub const GraphicsContext = @import("../module.zig").GraphicsContext;
-/// A view's text style token (from the views module).
-pub const FontToken = @import("../module.zig").FontToken;
 /// An app's accent color, a setting (from the views module).
 pub const Accent = @import("../module.zig").Accent;
 /// Markers a `Canvas` draws over a picture (from the views module).
@@ -159,14 +133,6 @@ pub const Span = @import("../module.zig").Span;
 pub const TextRange = @import("../module.zig").TextRange;
 /// Children side by side (from the views module).
 pub const HStack = @import("../module.zig").HStack;
-/// Children one above another (from the views module).
-pub const VStack = @import("../module.zig").VStack;
-/// A settings form in columns (from the views module).
-pub const Form = @import("../module.zig").Form;
-/// A group of a form's rows (from the views module).
-pub const Section = @import("../module.zig").Section;
-/// A form row: a label in the form's label column, its controls beside it (from the views module).
-pub const LabeledContent = @import("../module.zig").LabeledContent;
 /// Flexible space in a stack (from the views module).
 pub const Spacer = @import("../module.zig").Spacer;
 /// Builds stack views from tuples or slices (from the views module).
@@ -187,6 +153,8 @@ pub const PointerInput = @import("../module.zig").PointerInput;
 pub const SdlKey = @import("../module.zig").SdlKey;
 /// A headless window for the unit tests (from the views module).
 pub const TestWindow = @import("../module.zig").TestWindow;
+/// Children layered front to back (from the views module).
+pub const ZStack = @import("../module.zig").ZStack;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -213,18 +181,14 @@ test {
     _ = @import("icon.zig");
     _ = @import("canvas.zig");
     _ = @import("zoomable_image.zig");
+    _ = @import("zoom_picture.zig");
     _ = @import("scene_view.zig");
     _ = @import("badge.zig");
+    _ = @import("badge_tone.zig");
     _ = @import("key_cap.zig");
     _ = @import("segmented_control.zig");
-    _ = @import("appearance.zig");
-    _ = @import("appearance_picker.zig");
-    _ = @import("theme_picker.zig");
     _ = @import("color_picker.zig");
-    _ = @import("text_editor_settings.zig");
-    _ = @import("appearance_settings.zig");
-    _ = @import("appearance_controls.zig");
-    _ = @import("thumbnail_choice.zig");
     _ = @import("editable_text.zig");
     _ = @import("editable_text_state.zig");
+    _ = @import("radio_group.zig");
 }

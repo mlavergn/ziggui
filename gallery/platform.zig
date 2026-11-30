@@ -64,6 +64,14 @@ pub const Platform = struct {
     /// - Returns: the outcome, `.none` while the dialog is still up.
     take_file_fn: ?*const fn (allocator: std.mem.Allocator) FileDialogOutcome = null,
 
+    /// Opens another window beside the gallery's (`App.openWindow`).
+    open_window_fn: ?*const fn () void = null,
+
+    /// How many windows the gallery opened are open.
+    ///
+    /// - Returns: the count.
+    open_windows_fn: ?*const fn () usize = null,
+
     /// Minimizes the window, if there is one.
     ///
     /// - `self`: the platform.
@@ -138,6 +146,22 @@ pub const Platform = struct {
     pub fn takeFile(self: *const Self, allocator: std.mem.Allocator) FileDialogOutcome {
         const hook = self.take_file_fn orelse return .none;
         return hook(allocator);
+    }
+
+    /// Opens another window beside the gallery's; nothing headless.
+    ///
+    /// - `self`: the platform.
+    pub fn openWindow(self: *const Self) void {
+        if (self.open_window_fn) |hook| hook();
+    }
+
+    /// How many windows the gallery opened are open.
+    ///
+    /// - `self`: the platform.
+    /// - Returns: the count; 0 headless.
+    pub fn openWindows(self: *const Self) usize {
+        const hook = self.open_windows_fn orelse return 0;
+        return hook();
     }
 };
 

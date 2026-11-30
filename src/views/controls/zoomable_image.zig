@@ -8,24 +8,6 @@ const log = std.log.scoped(.ziggui_zoomable_image);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 
-/// The picture a `ZoomableImage` shows.
-pub const ZoomPicture = struct {
-    const Self = @This();
-
-    /// The pixels; borrowed for the frame.
-    image: renderer.Image,
-    /// The picture's identity for its texture (`GraphicsContext.picture`): its
-    /// pixels' address, say.
-    key: usize,
-    /// Bumped when the pixels behind `key` change, so the texture uploads afresh.
-    generation: u64 = 1,
-    /// What the zoom chip says after the zoom level.
-    fit_hint: []const u8 = "click to fit",
-    /// Whether the zoom chip shows while zoomed or panned; an app that fits the
-    /// picture its own way (a key, a menu) may leave it out.
-    zoom_chip: bool = true,
-};
-
 /// What a `ZoomableImage`'s canvas draws with: the app's context and overlay,
 /// the state and the picture, kept in the build arena for the frame.
 ///
@@ -41,7 +23,7 @@ fn ZoomableImageModel(comptime T: type, comptime overlay: fn (*const T, *mod.Gra
         /// The zoom and pan, written back with the layout and the chip.
         state: *mod.ZoomState,
         /// The picture.
-        picture: ZoomPicture,
+        picture: mod.ZoomPicture,
 
         /// Lays the picture out at the state's zoom, draws it, the app's
         /// overlay over it, and while zoomed or panned the chip that fits it.
@@ -86,7 +68,7 @@ fn ZoomableImageModel(comptime T: type, comptime overlay: fn (*const T, *mod.Gra
 /// - `state`: the zoom and pan; must outlive the frame.
 /// - `picture`: what to show.
 /// - Returns: the view.
-pub fn ZoomableImage(comptime T: type, context: *const T, comptime overlay: fn (*const T, *mod.GraphicsContext, mod.ZoomGeometry) std.mem.Allocator.Error!void, state: *mod.ZoomState, picture: ZoomPicture) mod.View {
+pub fn ZoomableImage(comptime T: type, context: *const T, comptime overlay: fn (*const T, *mod.GraphicsContext, mod.ZoomGeometry) std.mem.Allocator.Error!void, state: *mod.ZoomState, picture: mod.ZoomPicture) mod.View {
     const Model = ZoomableImageModel(T, overlay);
     const model = mod.BuildScope.shared().allocator().create(Model) catch @panic("oom");
     model.* = .{ .context = context, .state = state, .picture = picture };

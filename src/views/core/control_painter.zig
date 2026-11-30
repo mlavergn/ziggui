@@ -44,13 +44,22 @@ pub const ControlPainter = struct {
     /// - `display_list`: where it is painted.
     /// - Returns: nothing; propagates allocation failure.
     pub fn paintButton(context: *const mod.Context, button: mod.ButtonData, rect: renderer.Rect, display_list: *renderer.DisplayList) !void {
-        const dim: f32 = if (context.disabled) 0.4 else 1.0;
+        const borderless = context.button_style == .borderless and button.role != .prominent and button.role != .destructive;
+        // A borderless title is already the tertiary color while disabled: dimmed again, it would all but vanish.
+        const dim: f32 = if (context.disabled and !borderless) 0.4 else 1.0;
         // The theme's painter draws the button chrome and tells us the label color.
         const hovered = if (context.hover_point) |point| rect.contains(point) else false;
         const pressed = Self.isPressed(context, rect);
         const surface = context.surface(display_list);
         var label_color: renderer.Color = undefined;
-        if (button.icon != null and button.role == .normal and context.theme.painter.glass_surface != null) {
+        const bar = context.button_style == .accessoryBar and (button.role == .normal or button.role == .plain);
+        if (bar) {
+            label_color = try Self.accessoryBarGround(context, surface, rect, hovered, pressed);
+        } else if (borderless) {
+            // Borderless: the title alone, in the accent (or its `.foregroundStyle()`), as macOS draws it.
+            const tint = context.tint orelse context.theme.colors.accent;
+            label_color = if (context.disabled) context.theme.colors.tertiary_label else if (pressed) tint.multiplyAlpha(0.7) else tint;
+        } else if (button.icon != null and button.role == .normal and context.theme.metrics.pill_icon_buttons and context.theme.painter.glass_surface != null) {
             // Icon-label buttons are the macOS *toolbar pill* style: a freestanding
             // glass capsule rather than the gently-rounded in-content button.
             try context.theme.painter.glass_surface.?(surface, rect, rect.height / 2);
@@ -325,12 +334,22 @@ pub const ControlPainter = struct {
         // Icon buttons get the same neutral chrome as ordinary buttons (native
         // glass icon buttons are small capsules), with the glyph as the label.
         const hovered = if (context.hover_point) |point| rect.contains(point) else false;
-        const label_color = try context.theme.painter.button(context.surface(display_list), rect, .normal, .{
-            .disabled = context.disabled,
-            .hovered = hovered and !context.disabled,
-            .pressed = Self.isPressed(context, rect),
-        });
-        const dim: f32 = if (context.disabled) 0.4 else 1;
+        const pressed = Self.isPressed(context, rect);
+        // Borderless (`.buttonStyle(.borderless)`): the glyph alone, in the
+        // secondary label color (or its `.foregroundStyle()`), brighter under
+        // the pointer and dimmer pressed.
+        const label_color = if (context.button_style == .borderless)
+            Self.borderlessColor(context, hovered, pressed)
+        else if (context.button_style == .accessoryBar)
+            try Self.accessoryBarGround(context, context.surface(display_list), rect, hovered, pressed)
+        else
+            try context.theme.painter.button(context.surface(display_list), rect, .normal, .{
+                .disabled = context.disabled,
+                .hovered = hovered and !context.disabled,
+                .pressed = pressed,
+            });
+        // A borderless or bar glyph is already the tertiary color while disabled.
+        const dim: f32 = if (context.disabled and context.button_style == .automatic) 0.4 else 1;
         const color = label_color.multiplyAlpha(context.opacity * dim);
         // The glyph at its own size, centred: the button may be taller than it
         // and its padding (the theme's control height).
@@ -368,6 +387,12 @@ pub const ControlPainter = struct {
                 try context.theme.painter.field(surface, rect, context.theme.metrics.control_corner_radius, .{ .disabled = context.disabled });
                 mark_color = try context.theme.painter.button(surface, mark_box, .normal, state);
             },
+            .bare => {
+                // The disc, a control's ground, lit under the pointer.
+                var disc = context.theme.colors.control_background;
+                if (state.pressed) disc = disc.multiplyAlpha(2.2) else if (state.hovered) disc = disc.multiplyAlpha(1.6);
+                try surface.fill(mark_box, mark_box.height / 2, disc.multiplyAlpha(context.opacity * dim));
+            },
         }
         const pixel_size = context.theme.typography.body.size;
         const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(pixel_size);
@@ -375,14 +400,13 @@ pub const ControlPainter = struct {
         const chosen = picker.chosenTitle();
         const title = chosen orelse picker.prompt;
         if (chosen == null) label_color = context.theme.colors.secondary_label;
-        const title_x = rect.x + mod.ControlMetrics.control_horizontal_padding;
-        const room = mark_box.x - mod.ControlMetrics.popup_chevron_gap - title_x;
-        const shown = try context.truncateToWidth(title, pixel_size, room);
+        const shown = try Self.menuPickerShownTitle(context, look, rect, title);
+        const title_x = Self.menuPickerTitleX(context, look, rect, shown);
         context.drawText(display_list, shown, pixel_size, label_color.multiplyAlpha(context.opacity * dim), .{ .x = title_x, .y = Self.verticalCenter(rect, line_height) }) catch |err| log.debug("text not drawn [{t}]", .{err});
         try Self.paintMenuPickerMark(context, look.indicator, mark_box, mark_color.multiplyAlpha(context.opacity * dim), display_list);
         const ordinal = mod.PickerMenu.shared().nextOrdinal();
         try context.hit_regions.append(context.arena, .{ .rect = rect, .action = .{ .callback = try mod.PickerMenu.opener(context, picker.selection, ordinal) }, .disabled = context.disabled });
-        try mod.PickerMenu.shared().present(context, picker, rect, ordinal);
+        try mod.PickerMenu.shared().present(context, picker, rect, ordinal, title_x);
     }
 
     /// Where a menu-style picker's trailing mark goes: the sunken field's
@@ -396,7 +420,40 @@ pub const ControlPainter = struct {
             const inset: f32 = 2;
             return .{ .x = rect.maxX() - inset - mod.ControlMetrics.popup_field_button_width, .y = rect.y + inset, .width = mod.ControlMetrics.popup_field_button_width, .height = @max(0, rect.height - 2 * inset) };
         }
+        if (look.chrome == .bare) {
+            return .{ .x = rect.maxX() - mod.ControlMetrics.popup_disc_inset - mod.ControlMetrics.popup_disc_size, .y = Self.verticalCenter(rect, mod.ControlMetrics.popup_disc_size), .width = mod.ControlMetrics.popup_disc_size, .height = mod.ControlMetrics.popup_disc_size };
+        }
         return .{ .x = rect.maxX() - mod.ControlMetrics.popup_chevron_inset - mod.ControlMetrics.popup_chevron_size, .y = Self.verticalCenter(rect, mod.ControlMetrics.popup_chevron_size), .width = mod.ControlMetrics.popup_chevron_size, .height = mod.ControlMetrics.popup_chevron_size };
+    }
+
+    /// The title a menu-style picker shows in `rect`: `title` cut to the room
+    /// before its mark.
+    ///
+    /// - `context`: the paint context.
+    /// - `look`: the theme's menu-picker look.
+    /// - `rect`: the picker's frame.
+    /// - `title`: the chosen option's title, or the prompt.
+    /// - Returns: the title as shown, in the frame's arena; propagates allocation failure.
+    pub fn menuPickerShownTitle(context: *const mod.Context, look: renderer.MenuPickerLook, rect: renderer.Rect, title: []const u8) std.mem.Allocator.Error![]const u8 {
+        const bare = look.chrome == .bare;
+        const lead = if (bare) rect.x else rect.x + mod.ControlMetrics.control_horizontal_padding;
+        const gap = if (bare) mod.ControlMetrics.popup_disc_gap else mod.ControlMetrics.popup_chevron_gap;
+        return context.truncateToWidth(title, context.theme.typography.body.size, Self.menuPickerMark(look, rect).x - gap - lead);
+    }
+
+    /// Where a menu-style picker draws its title's leading edge: inset from
+    /// the frame, or, for a bare pop-up, against its disc whatever the widest
+    /// option. Its menu opens with the chosen row's title over it.
+    ///
+    /// - `context`: the paint context.
+    /// - `look`: the theme's menu-picker look.
+    /// - `rect`: the picker's frame.
+    /// - `shown`: the title as shown (`menuPickerShownTitle`).
+    /// - Returns: the x of the title's leading edge.
+    pub fn menuPickerTitleX(context: *const mod.Context, look: renderer.MenuPickerLook, rect: renderer.Rect, shown: []const u8) f32 {
+        if (look.chrome != .bare) return rect.x + mod.ControlMetrics.control_horizontal_padding;
+        const width = renderer.TextShaper.init(context.cache.face).measureLineWidth(shown, context.theme.typography.body.size);
+        return @max(rect.x, Self.menuPickerMark(look, rect).x - mod.ControlMetrics.popup_disc_gap - width);
     }
 
     /// Paints a segmented picker, its segments in proportion to their labels
@@ -473,6 +530,42 @@ pub const ControlPainter = struct {
         return width;
     }
 
+    /// An accessory-bar button's ground (`.buttonStyle(.accessoryBar)`): a
+    /// rounded fill under the pointer, darker pressed, none at rest.
+    ///
+    /// - `context`: the context.
+    /// - `surface`: where to draw.
+    /// - `rect`: the button's frame.
+    /// - `hovered`: whether the pointer is over it.
+    /// - `pressed`: whether it is held down.
+    /// - Returns: its glyph's or title's color; propagates allocation failure.
+    fn accessoryBarGround(context: *const mod.Context, surface: renderer.Surface, rect: renderer.Rect, hovered: bool, pressed: bool) !renderer.Color {
+        if (context.disabled) return context.theme.colors.tertiary_label;
+        const radius = @min(rect.width, rect.height) / 2;
+        if (pressed) {
+            try surface.fill(rect, radius, pressed_shade);
+        } else if (hovered) {
+            try surface.fill(rect, radius, context.theme.colors.hover);
+        }
+        return context.tint orelse context.theme.colors.label;
+    }
+
+    /// A borderless icon button's glyph color: its `.foregroundStyle()`, else
+    /// the secondary label color; the label color under the pointer, dimmer
+    /// pressed, the tertiary label color disabled.
+    ///
+    /// - `context`: the context.
+    /// - `hovered`: the pointer is over it.
+    /// - `pressed`: it is held down.
+    /// - Returns: the color.
+    fn borderlessColor(context: *const mod.Context, hovered: bool, pressed: bool) renderer.Color {
+        if (context.disabled) return context.theme.colors.tertiary_label;
+        const rest = context.tint orelse context.theme.colors.secondary_label;
+        if (pressed) return rest.multiplyAlpha(0.6);
+        if (hovered) return context.tint orelse context.theme.colors.label;
+        return rest;
+    }
+
     /// Paints a menu-style picker's mark, centered in `box`: a chevron icon,
     /// or a solid down triangle drawn as narrowing half-point rows (as
     /// Windows 2000 draws its pixel triangle).
@@ -499,7 +592,9 @@ pub const ControlPainter = struct {
                 return;
             },
         };
-        const icon_box = renderer.Rect{ .x = box.x + (box.width - mod.ControlMetrics.popup_chevron_size) / 2, .y = box.y + (box.height - mod.ControlMetrics.popup_chevron_size) / 2, .width = mod.ControlMetrics.popup_chevron_size, .height = mod.ControlMetrics.popup_chevron_size };
+        // A bare pop-up's disc holds larger chevrons than a button's corner.
+        const side = if (box.width >= mod.ControlMetrics.popup_disc_size) mod.ControlMetrics.popup_disc_chevron_size else mod.ControlMetrics.popup_chevron_size;
+        const icon_box = renderer.Rect{ .x = box.x + (box.width - side) / 2, .y = box.y + (box.height - side) / 2, .width = side, .height = side };
         renderer.TextPainter.shared().drawIcon(display_list, context.icon_cache orelse return, icon.codepoint(), icon_box, context.scale, color) catch |err| log.debug("icon not drawn [{t}]", .{err});
     }
 

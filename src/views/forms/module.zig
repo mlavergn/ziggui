@@ -1,9 +1,8 @@
-//! Form editors: name/value rows (`KeyValueEditor` over `KeyValueState`) and
-//! token fields (`TokenField` over `TokenFieldState`), and a local file and
-//! folder picker (`FileBrowser` over `FileBrowserState`), and a search field
-//! with a clear button (`SearchField`) and the find bar around one
-//! (`FindBar`), composed from text
-//! fields, buttons, rows and stacks.
+//! Forms and their editors: `Form`, `Section` and `LabeledContent`, the grouped
+//! form, `Settings` and its rows, labeled fields in their chrome, name/value
+//! rows (`KeyValueEditor`), token fields, a local file and folder picker
+//! (`FileBrowser`), a search field and the find bar around one, composed from
+//! text fields, buttons, rows and stacks.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_forms_module);
@@ -46,6 +45,24 @@ pub const TextFindState = @import("text_find_state.zig").TextFindState;
 pub const FindBar = @import("find_bar.zig").FindBar;
 /// A composed field's look: the raised ground, a strong hairline border, a 6pt corner.
 pub const FieldChrome = @import("field_chrome.zig").FieldChrome;
+/// A settings form in columns: labels right-aligned in one column, sections divided.
+pub const Form = @import("form.zig").Form;
+/// A group of a `Form`'s rows.
+pub const Section = @import("form.zig").Section;
+/// A `Form` row: a label in the form's label column, its controls beside it.
+pub const LabeledContent = @import("form.zig").LabeledContent;
+/// A grouped settings form (`.formStyle(.grouped)`): sections one above the other.
+pub const GroupedForm = @import("grouped_form.zig").GroupedForm;
+/// A grouped form's section: a bold header over a rounded card of rows.
+pub const GroupedSection = @import("grouped_form.zig").GroupedSection;
+/// A grouped form's section with a note wrapped below its card.
+pub const GroupedSectionFooter = @import("grouped_form.zig").GroupedSectionFooter;
+/// An app's settings: a toolbar of tabs over the selected page.
+pub const Settings = @import("settings.zig").Settings;
+/// A settings row: a label and its description, a control at the far edge.
+pub const SettingRow = @import("setting_row.zig").SettingRow;
+/// A form field: its label over the control, and a line of help under it.
+pub const LabeledField = @import("labeled_field.zig").LabeledField;
 
 // -----------------------------------------------------------------------------
 // From the views module
@@ -123,6 +140,26 @@ pub const Binding = @import("../module.zig").Binding;
 pub const ButtonRole = @import("../module.zig").ButtonRole;
 /// A multi-line editor (from the views module).
 pub const TextEditor = @import("../module.zig").TextEditor;
+/// What a frame is painted with (from the views module).
+pub const Context = @import("../module.zig").Context;
+/// Text made safe to draw: each invalid UTF-8 byte becomes U+FFFD (from the views module).
+pub const DisplayText = @import("../module.zig").DisplayText;
+/// A slice mapped to views, spliced into the enclosing stack (from the views module).
+pub const ForEach = @import("../module.zig").ForEach;
+/// Children side by side (from the views module).
+pub const HStack = @import("../module.zig").HStack;
+/// The hover hint a view's `.help(text)` shows (`HelpTip.shared()`) (from the views module).
+pub const HelpTip = @import("../module.zig").HelpTip;
+/// A filled rectangle (from the views module).
+pub const Rectangle = @import("../module.zig").Rectangle;
+/// A scrolling viewport at the top (from the views module).
+pub const ScrollView = @import("../module.zig").ScrollView;
+/// One tab of a `TabView` (from the views module).
+pub const Tab = @import("../module.zig").Tab;
+/// Measures and renders view trees, drawing their overlays (`render`, `renderScaled`, `measure`) (from the views module).
+pub const ViewRenderer = @import("../module.zig").ViewRenderer;
+/// Text that wraps to the width it is given (from the views module).
+pub const WrappedText = @import("../module.zig").WrappedText;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -141,4 +178,9 @@ test {
     _ = @import("field_chrome.zig");
     _ = @import("find_matches.zig");
     _ = @import("text_find_state.zig");
+    _ = @import("form.zig");
+    _ = @import("grouped_form.zig");
+    _ = @import("settings.zig");
+    _ = @import("setting_row.zig");
+    _ = @import("labeled_field.zig");
 }

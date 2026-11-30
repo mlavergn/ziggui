@@ -140,10 +140,16 @@ pub const TextViewPainter = struct {
         const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(pixel_size);
         const color = context.foreground.multiplyAlpha(opacity);
         const lines = mod.BuildScope.shared().wrapText(context.arena, context.cache.face, wrapped.string, pixel_size, rect.width);
-        for (lines, 0..) |line, index| {
-            const slice = wrapped.string[line.start..line.end];
+        const shaper = renderer.TextShaper.init(context.cache.face);
+        const limit = view.modifiers.line_limit orelse lines.len;
+        for (lines[0..@min(lines.len, limit)], 0..) |line, index| {
+            // `.lineLimit()`: the last line shown carries the rest, cut with an ellipsis.
+            const runs_on = index + 1 == limit and lines.len > limit;
+            const slice = if (runs_on) try Self.runOnLine(context, wrapped.string[line.start..], pixel_size, rect.width) else wrapped.string[line.start..line.end];
             const y = rect.y + @as(f32, @floatFromInt(index)) * line_height;
-            context.drawText(display_list, slice, pixel_size, color, .{ .x = rect.x, .y = y }) catch |err| log.debug("text not drawn [{t}]", .{err});
+            // `.multilineTextAlignment()`: each line where its alignment puts it.
+            const x = rect.x + if (context.text_alignment == .leading) 0 else context.text_alignment.offset(rect.width, shaper.measureLineWidth(std.mem.trimEnd(u8, slice, " "), pixel_size));
+            context.drawText(display_list, slice, pixel_size, color, .{ .x = x, .y = y }) catch |err| log.debug("text not drawn [{t}]", .{err});
         }
     }
 
@@ -195,10 +201,19 @@ pub const TextViewPainter = struct {
         const caret_at = if (secure) Self.secureOffset(real, field.state.caret) else field.state.caret;
         const caret_offset = shaper.measureLineWidth(content[0..caret_at], pixel_size);
         const visible_width = @max(1, rect.width - inset * 2);
-        const scroll_x: f32 = if (focused) Self.followCaret(field.state.scroll_x, caret_offset, shaper.measureLineWidth(content, pixel_size), visible_width) else 0;
+        const content_width = shaper.measureLineWidth(content, pixel_size);
+        const scroll_x: f32 = if (focused) Self.followCaret(field.state.scroll_x, caret_offset, content_width, visible_width) else 0;
         field.state.scroll_x = scroll_x;
-        const origin_x = rect.x + inset - scroll_x;
-        try display_list.pushClip(.{ .x = rect.x + inset / 2, .y = rect.y, .width = @max(0, rect.width - inset), .height = rect.height }, 0);
+        // `.multilineTextAlignment(.trailing)`: text that fits ends at the
+        // trailing edge, as a form's field shows its value (SwiftUI's
+        // `TextField` in a grouped `Form`); a plain field has no inset there.
+        const trailing = context.text_alignment == .trailing;
+        const end_inset: f32 = if (trailing and context.text_field_style == .plain) 0 else inset;
+        const shown_width = if (content.len == 0) shaper.measureLineWidth(field.placeholder, pixel_size) else content_width;
+        const lead: f32 = if (trailing and shown_width <= rect.width - inset - end_inset) rect.width - end_inset - shown_width else inset;
+        const origin_x = rect.x + lead - scroll_x;
+        const clip_end: f32 = if (end_inset == 0) 0 else inset / 2;
+        try display_list.pushClip(.{ .x = rect.x + inset / 2, .y = rect.y, .width = @max(0, rect.width - inset / 2 - clip_end), .height = rect.height }, 0);
 
         // Selection highlight, drawn behind the text so the glyphs stay readable.
         // A secure field's selection is over the real text; it highlights the
@@ -469,6 +484,23 @@ pub const TextViewPainter = struct {
         if (context.scroll_regions) |regions| try regions.append(context.arena, .{ .rect = rect, .state = editor.scroll });
     }
 
+    /// The last line `.lineLimit()` shows, when text runs on past it: the rest
+    /// of its paragraph, cut to `width` with an ellipsis. A paragraph that
+    /// follows (after a `'\n'`) is hidden, so it ends in an ellipsis even when
+    /// its own paragraph fits.
+    ///
+    /// - `context`: the context.
+    /// - `rest`: the text from the line's start to the end.
+    /// - `pixel_size`: the font size, in pixels.
+    /// - `width`: the line's width.
+    /// - Returns: the line; propagates allocation failure.
+    fn runOnLine(context: *const mod.Context, rest: []const u8, pixel_size: f32, width: f32) std.mem.Allocator.Error![]const u8 {
+        const text = std.mem.trim(u8, rest, " \n");
+        const paragraph_end = std.mem.findScalar(u8, text, '\n') orelse return context.truncateToWidth(text, pixel_size, width);
+        const paragraph = std.mem.trimEnd(u8, text[0..paragraph_end], " ");
+        return context.truncateToWidth(try std.mem.concat(context.arena, u8, &.{ paragraph, "…" }), pixel_size, width);
+    }
+
     /// Marks a find's matches on one row: each fill in `find_match`, the
     /// current one outlined in `find_current`.
     ///
@@ -622,6 +654,22 @@ pub const TextViewPainter = struct {
 
 test {
     std.testing.refAllDecls(@This());
+}
+
+test "a limited text's last line ends its paragraph, with an ellipsis when more is hidden" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    const pixel_size = context.theme.typography.body.size;
+    // The next paragraph is hidden: an ellipsis, though "Short" fits.
+    try std.testing.expectEqualStrings("Short…", try TextViewPainter.runOnLine(&context, "Short\nSecond paragraph", pixel_size, 1000));
+    // One paragraph that fits: the line as it is.
+    try std.testing.expectEqualStrings("one paragraph", try TextViewPainter.runOnLine(&context, "one paragraph \n", pixel_size, 1000));
+    // Too wide: cut, never a newline inside.
+    const cut = try TextViewPainter.runOnLine(&context, "a long first paragraph\nand a second", pixel_size, 40);
+    try std.testing.expect(std.mem.endsWith(u8, cut, "…"));
+    try std.testing.expect(std.mem.findScalar(u8, cut, '\n') == null);
 }
 
 test "a wrapped row starts a line at the text's start and after a line break, not mid-line" {

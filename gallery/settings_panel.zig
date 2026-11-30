@@ -112,17 +112,18 @@ pub const SettingsPanel = struct {
     /// - `theme`: the theme this frame draws with.
     /// - `family`: the gallery's theme family, its index in `ziggui.ThemeFamily.all`.
     /// - `accent`: the gallery's accent, its choice index (`ziggui.Accent.atChoice`).
+    /// - `macos_look`: the gallery's macOS look, its index in `ziggui.MacosLook.all`.
     /// - Returns: the panel's view.
-    pub fn panel(self: *Self, theme: ziggui.Theme, family: ziggui.Binding(i64), accent: ziggui.Binding(i64)) ziggui.View {
+    pub fn panel(self: *Self, theme: ziggui.Theme, family: ziggui.Binding(i64), accent: ziggui.Binding(i64), macos_look: ziggui.Binding(i64)) ziggui.View {
         const tokens = ziggui.BuildScope.shared().tokens();
-        const window = self.settings(family, accent)
+        const window = self.settings(family, accent, macos_look)
             .frameWidth(500)
             .background(theme.colors.window_background)
             .cornerRadius(10)
             .border(theme.colors.separator, theme.metrics.hairline);
         // Built only while presented: the settings are a whole tree of forms.
         const sheet = if (self.show_sheet.get()) ziggui.VStack(.{
-            self.settings(family, accent),
+            self.settings(family, accent, macos_look),
             ziggui.HStack(.{
                 ziggui.Spacer(),
                 ziggui.ButtonRoled("Done", .prominent, ziggui.Callback.init(Self, self, Self.closeSheet)).help("Close the settings; every change is already kept"),
@@ -143,10 +144,11 @@ pub const SettingsPanel = struct {
     /// - `self`: the panel.
     /// - `family`: the theme family's index, for the General page's theme picker.
     /// - `accent`: the accent's choice index, for the same picker.
+    /// - `macos_look`: the macOS look's index, for the General page's look picker.
     /// - Returns: the settings view.
-    fn settings(self: *Self, family: ziggui.Binding(i64), accent: ziggui.Binding(i64)) ziggui.View {
+    fn settings(self: *Self, family: ziggui.Binding(i64), accent: ziggui.Binding(i64), macos_look: ziggui.Binding(i64)) ziggui.View {
         const tabs = ziggui.BuildScope.shared().allocator().dupe(ziggui.Tab, &.{
-            .{ .label = "General", .icon = .settings, .content = self.generalPage(family, accent), .help = "Startup, updates, appearance and theme" },
+            .{ .label = "General", .icon = .settings, .content = self.generalPage(family, accent, macos_look), .help = "Startup, updates, appearance and theme" },
             .{ .label = "Editing", .icon = .pencilLine, .content = self.editingPage(), .help = "Line numbers, wrapping, indentation and saving" },
             .{ .label = "Advanced", .icon = .slidersHorizontal, .content = self.advancedPage(), .help = "Logging and how the window draws" },
         }) catch @panic("oom");
@@ -158,8 +160,24 @@ pub const SettingsPanel = struct {
     /// - `self`: the panel.
     /// - `family`: the theme family's index, for the theme picker.
     /// - `accent`: the accent's choice index, for the theme picker.
+    /// - `macos_look`: the macOS look's index, for its picker while the family is macOS.
     /// - Returns: the page.
-    fn generalPage(self: *Self, family: ziggui.Binding(i64), accent: ziggui.Binding(i64)) ziggui.View {
+    fn generalPage(self: *Self, family: ziggui.Binding(i64), accent: ziggui.Binding(i64), macos_look: ziggui.Binding(i64)) ziggui.View {
+        // The theme rows: the look picker only while the family is macOS, as `AppearanceControls.section` shows it.
+        const allocator = ziggui.BuildScope.shared().allocator();
+        const look_names = allocator.alloc([]const u8, ziggui.MacosLook.all.len) catch @panic("oom");
+        for (ziggui.MacosLook.all, look_names) |look, *name| name.* = look.displayName();
+        const theme_rows = allocator.alloc(ziggui.View, 4) catch @panic("oom");
+        theme_rows[0] = ziggui.LabeledContent("Appearance:", ziggui.VStack(.{
+            ziggui.AppearancePicker(self.appearance.binding()).help("Draw light, dark, or as the system does"),
+            Self.help(self.appearanceHelp()),
+        }).spacing(4).alignment(.leading));
+        theme_rows[1] = ziggui.LabeledContent("Theme:", ziggui.ThemePicker(family, accent).help("The look the window takes, and its accent color"));
+        const last_family: i64 = ziggui.ThemeFamily.all.len - 1;
+        const shows_look = ziggui.ThemeFamily.all[@intCast(std.math.clamp(family.get(), 0, last_family))] == .macos;
+        theme_rows[2] = ziggui.LabeledContent("macOS look:", ziggui.Picker(macos_look, look_names).help("Draw as this Mac does, or always as Liquid Glass or flat"));
+        theme_rows[if (shows_look) 3 else 2] = ziggui.LabeledContent("Open files in:", ziggui.Picker(self.open_in.binding(), &open_options).help("Whether a file you open goes in a new window or the current one"));
+        const shown_rows: []const ziggui.View = theme_rows[0..if (shows_look) 4 else 3];
         return ziggui.Form(.{
             ziggui.Section(.{
                 ziggui.LabeledContent("Startup:", ziggui.VStack(.{
@@ -173,14 +191,7 @@ pub const SettingsPanel = struct {
                         .help(if (self.check_updates.get()) "Offer beta versions too; they may be less stable" else "Turn on automatic updates to include beta releases"),
                 }).spacing(8).alignment(.leading)),
             }),
-            ziggui.Section(.{
-                ziggui.LabeledContent("Appearance:", ziggui.VStack(.{
-                    ziggui.AppearancePicker(self.appearance.binding()).help("Draw light, dark, or as the system does"),
-                    Self.help(self.appearanceHelp()),
-                }).spacing(4).alignment(.leading)),
-                ziggui.LabeledContent("Theme:", ziggui.ThemePicker(family, accent).help("The look the window takes, and its accent color")),
-                ziggui.LabeledContent("Open files in:", ziggui.Picker(self.open_in.binding(), &open_options).help("Whether a file you open goes in a new window or the current one")),
-            }),
+            ziggui.Section(shown_rows),
             ziggui.Section(.{
                 ziggui.LabeledContent("", ziggui.VStack(.{
                     ziggui.Toggle("Send anonymous crash reports", self.crash_reports.binding()).help("Send a report when the app crashes, so the fault can be fixed"),
@@ -291,10 +302,12 @@ test "settings panel: beta releases are offered only while updates are checked" 
     defer family.deinit();
     var accent = ziggui.State(i64).init(std.testing.allocator, 0);
     defer accent.deinit();
+    var look = ziggui.State(i64).init(std.testing.allocator, 0);
+    defer look.deinit();
     for ([_]bool{ true, false }) |checking| {
         panel.check_updates.set(checking);
         window.begin(ziggui.MacosTheme.light);
-        const view = panel.settings(family.binding(), accent.binding());
+        const view = panel.settings(family.binding(), accent.binding(), look.binding());
         window.end();
         var frame = try window.render(view, 500, 640);
         defer frame.deinit();

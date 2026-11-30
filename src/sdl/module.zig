@@ -1,7 +1,9 @@
 //! The SDL runtime barrel: the `sdl` build module, which the app `ziggui`
 //! (`linkApp`) imports and re-exports. It opens the window, drives the event
 //! loop, presents frames on the GPU or the software rasterizer, and reaches
-//! the OS for menus, the tray, the clipboard and file dialogs.
+//! the OS for menus, the tray, the clipboard and file dialogs. The platform
+//! backends are in `backends/`, the windows in `window/`, each OS's own code
+//! in `macos/`, `windows/` and `linux/`, and the GPU's in `gpu/`.
 //!
 //! Only application executables compile this module; the core library and
 //! its tests never link SDL, so `zig build test` stays headless.
@@ -48,31 +50,47 @@ pub const AppInstance = @import("app_instance.zig").AppInstance;
 /// What `AppInstance.claim` found.
 pub const AppInstanceClaim = @import("app_instance.zig").AppInstanceClaim;
 /// A window or tray icon as RGBA8 pixels.
-pub const WindowIcon = @import("window_icon.zig").WindowIcon;
+pub const WindowIcon = @import("window/module.zig").WindowIcon;
 /// Where the main window is and how big.
-pub const WindowFrame = @import("window_frame.zig").WindowFrame;
+pub const WindowFrame = @import("window/module.zig").WindowFrame;
 /// The event loop `App.run` drives for one app state type.
 pub const EventLoop = @import("event_loop.zig").EventLoop;
+/// Draws one window's frame (the main window, the popover window, or one `App.openWindow` opened).
+pub const WindowPainter = @import("window/module.zig").WindowPainter;
+/// The rolling frame-time log (`App.setFrameLog`).
+pub const FrameStatistics = @import("frame_statistics.zig").FrameStatistics;
+/// How `App.openWindow` opens a window, and the app's handlers for it.
+pub const WindowSpecification = @import("window/module.zig").WindowSpecification;
+/// A window `App.openWindow` opened.
+pub const AppWindow = @import("window/module.zig").AppWindow;
+/// The app-typed side of an `AppWindow`.
+pub const AppWindowBinding = @import("window/module.zig").AppWindowBinding;
+/// The calls an `AppWindow` makes on its binding.
+pub const AppWindowVtable = @import("window/module.zig").AppWindowVtable;
+/// The untyped part of a window's specification.
+pub const AppWindowShape = @import("window/module.zig").AppWindowShape;
+/// What the running loop lends the windows `App.openWindow` opens.
+pub const WindowResources = @import("window/module.zig").WindowResources;
 /// A mouse event in the main window, in points.
 pub const MouseEvent = @import("mouse_event.zig").MouseEvent;
 /// What a `MouseEvent` reports: a press, a release, a move or a wheel turn.
 pub const MouseEventKind = @import("mouse_event.zig").MouseEventKind;
 /// The OS light/dark preference.
-pub const SystemTheme = @import("system_theme.zig").SystemTheme;
+pub const SystemTheme = @import("backends/module.zig").SystemTheme;
 /// One native menu-bar menu (macOS): the core's, so a `MenuTable` builds it.
 pub const CommandMenu = views.CommandMenu;
 /// One entry of a `CommandMenu`: the core's.
 pub const CommandItem = views.CommandItem;
 /// The popover window a status-item click opens.
-pub const PopoverWindow = @import("popover_window.zig").PopoverWindow;
+pub const PopoverWindow = @import("window/module.zig").PopoverWindow;
 /// What the popover window shows and how big it is.
-pub const PopoverWindowSpecification = @import("popover_window_specification.zig").PopoverWindowSpecification;
+pub const PopoverWindowSpecification = @import("window/module.zig").PopoverWindowSpecification;
 /// The system clipboard and the OS URL handler: the core's, which `SdlClipboard` backs.
 pub const Clipboard = views.Clipboard;
 /// SDL's clipboard and URL handler for `Clipboard`, installed as the loop starts.
-pub const SdlClipboard = @import("sdl_clipboard.zig").SdlClipboard;
+pub const SdlClipboard = @import("backends/module.zig").SdlClipboard;
 /// Shows a local file in the system's file manager.
-pub const FileManager = @import("file_manager.zig").FileManager;
+pub const FileManager = @import("backends/module.zig").FileManager;
 /// The native open and save panels: the core's, which `SdlFileDialog` backs.
 pub const FileDialog = views.FileDialog;
 /// What a finished `FileDialog` returned: the core's.
@@ -80,15 +98,15 @@ pub const FileDialogResult = views.FileDialogResult;
 /// A `FileDialog` file filter: the core's.
 pub const FileFilter = views.FileFilter;
 /// SDL's open and save panels for `FileDialog` (and AppKit's for content types), installed as the loop starts.
-pub const SdlFileDialog = @import("sdl_file_dialog.zig").SdlFileDialog;
+pub const SdlFileDialog = @import("backends/module.zig").SdlFileDialog;
 /// A system-tray icon with an OS-drawn menu.
-pub const MenuBarExtra = @import("menu_bar_extra.zig").MenuBarExtra;
+pub const MenuBarExtra = @import("window/module.zig").MenuBarExtra;
 /// A `MenuBarExtra` menu or submenu.
-pub const MenuBarExtraMenu = @import("menu_bar_extra.zig").MenuBarExtraMenu;
+pub const MenuBarExtraMenu = @import("window/module.zig").MenuBarExtraMenu;
 /// One `MenuBarExtra` menu entry.
-pub const MenuBarExtraEntry = @import("menu_bar_extra.zig").MenuBarExtraEntry;
+pub const MenuBarExtraEntry = @import("window/module.zig").MenuBarExtraEntry;
 /// A plain status icon whose click runs a callback (no menu).
-pub const StatusItem = @import("status_item.zig").StatusItem;
+pub const StatusItem = @import("window/module.zig").StatusItem;
 /// The Linux status item over D-Bus.
 pub const StatusNotifier = @import("linux/module.zig").StatusNotifier;
 /// The Linux freedesktop entry for the running executable.
@@ -100,7 +118,7 @@ pub const Cocoa = @import("macos/module.zig").Cocoa;
 /// The Win32 calls SDL does not make: the notification-area icon and the icon resource.
 pub const Win32 = @import("windows/module.zig").Win32;
 /// The window manager's hit test: the drag band and the resize edges.
-pub const WindowHitTest = @import("window_hit_test.zig").WindowHitTest;
+pub const WindowHitTest = @import("window/module.zig").WindowHitTest;
 /// The SDL_GPU backend.
 pub const Gpu = @import("gpu/module.zig").Gpu;
 /// Draws 3D scenes (`SceneView`) on the GPU device `Gpu` draws with.
@@ -108,13 +126,13 @@ pub const SceneRenderer = @import("gpu/module.zig").SceneRenderer;
 /// The shaders a `SceneRenderer`'s pipelines are made from.
 pub const SceneShaders = @import("gpu/module.zig").SceneShaders;
 /// This OS's media player for `Player`, and the placement of its pictures.
-pub const VideoBackend = @import("video_backend.zig").VideoBackend;
+pub const VideoBackend = @import("backends/module.zig").VideoBackend;
 /// This OS's audio output listing for `AudioOutputs`.
-pub const AudioBackend = @import("audio_backend.zig").AudioBackend;
+pub const AudioBackend = @import("backends/module.zig").AudioBackend;
 /// SDL's audio devices for `AudioRecorder` and `AudioClipPlayer`.
-pub const SdlAudioDevices = @import("sdl_audio_devices.zig").SdlAudioDevices;
+pub const SdlAudioDevices = @import("backends/module.zig").SdlAudioDevices;
 /// A video frame the player hands the renderer to draw under the surface (Windows).
-pub const VideoUnderlay = @import("video_underlay.zig").VideoUnderlay;
+pub const VideoUnderlay = @import("backends/module.zig").VideoUnderlay;
 /// The macOS media player: AVFoundation, its pictures behind the Metal view.
 pub const AvFoundationPlayer = @import("macos/module.zig").AvFoundationPlayer;
 /// The macOS audio outputs: Core Audio's output devices, by UID.
@@ -130,21 +148,23 @@ pub const GstreamerAudioOutputs = @import("linux/module.zig").GstreamerAudioOutp
 /// GStreamer and its app sink (Linux), loaded at run time.
 pub const Gstreamer = @import("linux/module.zig").Gstreamer;
 /// This OS's host for `NativeView`: placement, overlay hiding and keyboard focus.
-pub const NativeBackend = @import("native_backend.zig").NativeBackend;
+pub const NativeBackend = @import("backends/module.zig").NativeBackend;
 /// Asks for frames for a moment after the window's content resizes, so placed views land.
-pub const ResizeSettle = @import("resize_settle.zig").ResizeSettle;
+pub const ResizeSettle = @import("window/module.zig").ResizeSettle;
 /// This OS's web view for `WebPage`, installed as the loop starts.
-pub const WebBackend = @import("web_backend.zig").WebBackend;
+pub const WebBackend = @import("backends/module.zig").WebBackend;
 /// The macOS web view: a `WKWebView` per `WebPage`, placed by the native-view host.
 pub const WkWebViewBackend = @import("macos/module.zig").WkWebViewBackend;
 /// This OS's device-owner authentication for `AuthenticationContext`, installed as the loop starts.
-pub const LocalAuthenticationBackend = @import("local_authentication_backend.zig").LocalAuthenticationBackend;
+pub const LocalAuthenticationBackend = @import("backends/module.zig").LocalAuthenticationBackend;
 /// The macOS device-owner authentication: LocalAuthentication's `LAContext` (Touch ID).
 pub const LaContextBackend = @import("macos/module.zig").LaContextBackend;
+/// The macOS version this runs on (macOS only).
+pub const MacosVersion = @import("macos/module.zig").MacosVersion;
 /// The macOS open panel for content types: AppKit's `NSOpenPanel`, which can offer packages (apps).
 pub const NsOpenPanel = @import("macos/module.zig").NsOpenPanel;
 /// This OS's keychain for `Keychain`, installed as the loop starts (and by an app before `App.run`, to read a key sooner).
-pub const SystemKeychainBackend = @import("system_keychain_backend.zig").SystemKeychainBackend;
+pub const SystemKeychainBackend = @import("backends/module.zig").SystemKeychainBackend;
 /// The macOS keychain: the login keychain's generic-password items through the Security framework.
 pub const SecItemKeychainBackend = @import("macos/module.zig").SecItemKeychainBackend;
 /// The Linux web view: a WebKitGTK `WebKitWebView` per `WebPage`, placed by the native-view host.
@@ -154,7 +174,7 @@ pub const Gtk = @import("linux/module.zig").Gtk;
 /// Runs GLib's main context inside the SDL loop (Linux).
 pub const GlibPump = @import("linux/module.zig").GlibPump;
 /// The origin rule every web view's bridges apply.
-pub const WebOrigin = @import("web_origin.zig").WebOrigin;
+pub const WebOrigin = @import("backends/module.zig").WebOrigin;
 /// The Windows web view: a WebView2 controller per `WebPage`, placed by the
 /// native-view host.
 pub const WebView2Backend = @import("windows/module.zig").WebView2Backend;
@@ -163,7 +183,7 @@ pub const AppKitNativeHost = @import("macos/module.zig").AppKitNativeHost;
 /// The Linux native-view host: app `GtkWidget`s in X11 child windows of SDL's.
 pub const GtkNativeHost = @import("linux/module.zig").GtkNativeHost;
 /// The native-view host for an OS with none: it places nothing.
-pub const NativeHostStub = @import("native_host_stub.zig").NativeHostStub;
+pub const NativeHostStub = @import("backends/module.zig").NativeHostStub;
 /// The Windows native-view host: child windows above SDL's swapchain.
 pub const Win32NativeHost = @import("windows/module.zig").Win32NativeHost;
 /// The bits of COM the Windows web view and player share.
@@ -241,7 +261,7 @@ test {
         /// declarations: every struct's, except `sdl_c` (all of SDL's C API)
         /// and the structs built for one OS (`Cocoa`, `AvFoundationPlayer`,
         /// `AppKitNativeHost`, `WkWebViewBackend`, `CoreAudioOutputs`,
-        /// `ObjectiveC`, `MetalInterop`, `MetalSceneRayTracer`, `LaContextBackend`, `NsOpenPanel` and `SecItemKeychainBackend` on macOS,
+        /// `ObjectiveC`, `MetalInterop`, `MetalSceneRayTracer`, `LaContextBackend`, `NsOpenPanel`, `SecItemKeychainBackend` and `MacosVersion` on macOS,
         /// `Win32`, `Win32NativeHost`, `Com`, `WebView2Backend` and
         /// `MediaFoundationPlayer` and `MmDeviceAudioOutputs` on Windows, `StatusNotifier`, `Gtk`,
         /// `GlibPump`, `GtkNativeHost`, `WebKitGtkBackend`, `Gstreamer`,
@@ -255,7 +275,7 @@ test {
         /// - Returns: true when the test references its declarations.
         fn descends(comptime name: []const u8) bool {
             if (std.mem.eql(u8, name, "sdl_c")) return false;
-            if (std.mem.eql(u8, name, "Cocoa") or std.mem.eql(u8, name, "AvFoundationPlayer") or std.mem.eql(u8, name, "AppKitNativeHost") or std.mem.eql(u8, name, "WkWebViewBackend") or std.mem.eql(u8, name, "CoreAudioOutputs") or std.mem.eql(u8, name, "ObjectiveC") or std.mem.eql(u8, name, "MetalInterop") or std.mem.eql(u8, name, "MetalSceneRayTracer") or std.mem.eql(u8, name, "LaContextBackend") or std.mem.eql(u8, name, "NsOpenPanel") or std.mem.eql(u8, name, "SecItemKeychainBackend")) return os_tag == .macos;
+            if (std.mem.eql(u8, name, "Cocoa") or std.mem.eql(u8, name, "AvFoundationPlayer") or std.mem.eql(u8, name, "AppKitNativeHost") or std.mem.eql(u8, name, "WkWebViewBackend") or std.mem.eql(u8, name, "CoreAudioOutputs") or std.mem.eql(u8, name, "ObjectiveC") or std.mem.eql(u8, name, "MetalInterop") or std.mem.eql(u8, name, "MetalSceneRayTracer") or std.mem.eql(u8, name, "LaContextBackend") or std.mem.eql(u8, name, "NsOpenPanel") or std.mem.eql(u8, name, "SecItemKeychainBackend") or std.mem.eql(u8, name, "MacosVersion")) return os_tag == .macos;
             if (std.mem.eql(u8, name, "Win32") or std.mem.eql(u8, name, "Win32NativeHost") or std.mem.eql(u8, name, "Com") or std.mem.eql(u8, name, "WebView2Backend") or std.mem.eql(u8, name, "MediaFoundationPlayer") or std.mem.eql(u8, name, "MmDeviceAudioOutputs")) return os_tag == .windows;
             if (std.mem.eql(u8, name, "VulkanInterop") or std.mem.eql(u8, name, "VulkanFunctions") or std.mem.eql(u8, name, "VulkanBuffer") or std.mem.eql(u8, name, "VulkanSceneRayTracer")) return has_vulkan_interop;
             if (std.mem.eql(u8, name, "SceneRayTracer")) return os_tag == .macos or has_vulkan_interop;
@@ -278,6 +298,9 @@ test {
     // The generic types, instantiated over the probe state.
     std.testing.refAllDecls(EventLoop(Reach.Probe));
     std.testing.refAllDecls(PopoverWindowSpecification(Reach.Probe));
+    std.testing.refAllDecls(WindowSpecification(Reach.Probe));
+    std.testing.refAllDecls(AppWindowBinding(Reach.Probe));
+    std.testing.refAllDecls(WindowPainter(Reach.Probe));
     // Nothing here does I/O to trace.
     _ = log;
 }

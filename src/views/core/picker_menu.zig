@@ -26,6 +26,10 @@ const OpenPicker = struct {
     ordinal: ?usize = null,
     /// The option the keyboard highlights (↑/↓), or null before a key.
     highlighted: ?usize = null,
+    /// The window it opened in (`BuildScope.window`, 0 for the main window
+    /// and the popover window), or null for a menu opened in code until a
+    /// window presents it: only that window draws it.
+    window: ?u32 = null,
     /// The picker's options as it last painted, in that frame's arena: read
     /// between that frame and the next build (keys), never kept past it.
     options: []const []const u8 = &.{},
@@ -40,13 +44,15 @@ const MenuOpener = struct {
     selection: renderer.Binding(i64),
     /// The picker's place among the menu-style pickers its render painted.
     ordinal: usize,
+    /// The window its render painted it in (`BuildScope.window`).
+    window: u32 = 0,
 
     /// Opens the picker's menu.
     ///
     /// - `context`: the `MenuOpener`.
     fn open(context: ?*anyopaque) void {
         const self: *Self = @ptrCast(@alignCast(context.?));
-        PickerMenu.shared().open_picker = .{ .selection = self.selection, .ordinal = self.ordinal };
+        PickerMenu.shared().open_picker = .{ .selection = self.selection, .ordinal = self.ordinal, .window = self.window };
     }
 };
 
@@ -109,6 +115,16 @@ pub const PickerMenu = struct {
     /// - `self`: the menu.
     pub fn close(self: *Self) void {
         self.open_picker = null;
+    }
+
+    /// Closes the menu when it is a window's that is going away: its
+    /// selection and options point into that window's state and frames.
+    ///
+    /// - `self`: the menu.
+    /// - `window`: the window's number (`BuildScope.beginWindow`).
+    pub fn forgetWindow(self: *Self, window: u32) void {
+        const open_picker = self.open_picker orelse return;
+        if (open_picker.window == window) self.close();
     }
 
     /// Starts counting the menu-style pickers a render paints; the renderer
@@ -217,11 +233,18 @@ pub const PickerMenu = struct {
     /// - `picker`: the picker.
     /// - `rect`: the picker's frame.
     /// - `ordinal`: the picker's place in this render (`nextOrdinal`).
+    /// - `title_x`: where the picker drew its title's leading edge
+    ///   (`ControlPainter.menuPickerTitleX`), which the chosen row's title lies over.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn present(self: *Self, context: *const mod.Context, picker: mod.PickerData, rect: renderer.Rect, ordinal: usize) std.mem.Allocator.Error!void {
+    pub fn present(self: *Self, context: *const mod.Context, picker: mod.PickerData, rect: renderer.Rect, ordinal: usize, title_x: f32) std.mem.Allocator.Error!void {
         if (!self.isOpenFor(picker.selection)) return;
         // A menu opened in code goes to the first picker bound to it; one
         // opened by a tap to the picker tapped.
+        // Another window's picker at the same place, bound alike, is not it.
+        const window = mod.BuildScope.shared().window;
+        if (self.open_picker.?.window) |opened_in| {
+            if (opened_in != window) return;
+        } else self.open_picker.?.window = window;
         if (self.open_picker.?.ordinal) |opened| {
             if (opened != ordinal) return;
         } else self.open_picker.?.ordinal = ordinal;
@@ -243,16 +266,16 @@ pub const PickerMenu = struct {
         for (picker.options) |option| widest = @max(widest, shaper.measureLineWidth(option, pixel_size));
         const look = context.theme.menu_picker;
         const check_width: f32 = if (look.checks_choice) mod.ControlMetrics.popup_check_width else 0;
-        const title_x = mod.ControlMetrics.popup_menu_inset + mod.ControlMetrics.popup_row_padding_x + check_width;
+        const row_title_x = mod.ControlMetrics.popup_menu_inset + mod.ControlMetrics.popup_row_padding_x + check_width;
         // Over the picker, the chosen row's title lies over the picker's: the
         // menu starts that far before and above it. Below it, nothing to align.
         const content_anchor: ?renderer.Point = if (look.menu_over_control) .{
-            .x = title_x - mod.ControlMetrics.control_horizontal_padding,
+            .x = row_title_x - (title_x - rect.x),
             .y = mod.ControlMetrics.popup_menu_inset + @as(f32, @floatFromInt(chosen orelse 0)) * row_height + (row_height - rect.height) / 2,
         } else null;
         // As wide as the widest title, and at least as wide as the picker.
         const reach = if (content_anchor) |point| point.x + rect.width else rect.width;
-        const width = @max(title_x + widest + mod.ControlMetrics.popup_row_padding_x + mod.ControlMetrics.popup_menu_inset + mod.ControlMetrics.popup_chevron_size, reach);
+        const width = @max(row_title_x + widest + mod.ControlMetrics.popup_row_padding_x + mod.ControlMetrics.popup_menu_inset + mod.ControlMetrics.popup_chevron_size, reach);
         const rows = try context.arena.alloc(mod.View, picker.options.len);
         for (picker.options, 0..) |option, index| rows[index] = self.row(context, look, option, index, index == chosen);
         const content = mod.StackBuilder.fromSlice(.vertical, 0, .leading, rows).padding(mod.ControlMetrics.popup_menu_inset).frameWidth(width);
@@ -274,7 +297,7 @@ pub const PickerMenu = struct {
     /// - Returns: the callback; propagates allocation failure.
     pub fn opener(context: *const mod.Context, selection: renderer.Binding(i64), ordinal: usize) std.mem.Allocator.Error!mod.Callback {
         const target = try context.arena.create(MenuOpener);
-        target.* = .{ .selection = selection, .ordinal = ordinal };
+        target.* = .{ .selection = selection, .ordinal = ordinal, .window = mod.BuildScope.shared().window };
         return .{ .context = target, .function = MenuOpener.open };
     }
 
@@ -358,4 +381,20 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
+}
+
+test "a window going away closes its own picker menu, not another's" {
+    var choice: renderer.State(i64) = .init(std.testing.allocator, 0);
+    defer choice.deinit();
+    const menu = PickerMenu.shared();
+    defer menu.close();
+    menu.open_picker = .{ .selection = choice.binding(), .window = 2 };
+    menu.forgetWindow(3);
+    try std.testing.expect(menu.isOpen());
+    menu.forgetWindow(2);
+    try std.testing.expect(!menu.isOpen());
+    // A menu opened in code, not yet presented, belongs to no window.
+    menu.open(choice.binding());
+    menu.forgetWindow(0);
+    try std.testing.expect(menu.isOpen());
 }

@@ -22,6 +22,8 @@ pub const HeadlessPlatform = @import("headless_platform.zig").HeadlessPlatform;
 pub const WindowChrome = @import("window_chrome.zig").WindowChrome;
 /// Where a window was and how big: what an app saves to reopen it there.
 pub const WindowPlace = @import("window_place.zig").WindowPlace;
+/// Which of an app's windows: the main one, or one opened at run time.
+pub const WindowId = @import("window_id.zig").WindowId;
 /// Holds a window's place and its dragged dividers for the app to save once they rest.
 pub const WindowMemory = @import("window_memory.zig").WindowMemory;
 /// What `WindowButtons` do: minimize, maximize or restore, close.
@@ -29,7 +31,7 @@ pub const WindowActions = @import("window_actions.zig").WindowActions;
 /// A `TitleBar`'s height, in points.
 pub const title_bar_height = @import("title_bar.zig").title_bar_height;
 /// Which platform's window buttons `WindowButtons` draws.
-pub const WindowButtonStyle = @import("title_bar.zig").WindowButtonStyle;
+pub const WindowButtonStyle = @import("window_button_style.zig").WindowButtonStyle;
 /// An app-drawn title bar: leading content, a centered middle, trailing content.
 pub const TitleBar = @import("title_bar.zig").TitleBar;
 /// Minimize, maximize or restore, and close, in the platform's look.
@@ -101,6 +103,7 @@ test {
     _ = @import("desktop_entry.zig");
     _ = @import("window_actions.zig");
     _ = @import("title_bar.zig");
+    _ = @import("window_button_style.zig");
     _ = @import("desktop_entry_state.zig");
     _ = @import("headless_platform.zig");
     _ = @import("window_chrome.zig");

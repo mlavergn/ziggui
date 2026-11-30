@@ -52,6 +52,25 @@ pub const BuildScope = struct {
     /// so its scroll views keep positions apart from the main window's.
     popover_window: bool = false,
 
+    /// The secondary window whose frame is being built (`beginWindow`): an
+    /// app window opened at run time, by its window number; 0 for the main
+    /// window and the popover window.
+    window: u32 = 0,
+
+    /// The frame count of the secondary window being built (`beginWindow`).
+    window_frame_number: u64 = 0,
+
+    /// Whether the window being built is the key window, the one taking the
+    /// keyboard (SwiftUI's `appearsActive`): macOS draws an inactive window's
+    /// toolbar dimmed. The app runtime sets it each frame (`setKeyWindow`);
+    /// true elsewhere (headless frames, tests).
+    key_window: bool = true,
+
+    /// Each secondary window's frame count, by its window number, in the
+    /// process's allocator (as `selection_counts`): what `isLatest` compares
+    /// a secondary window's stamps with.
+    window_frame_numbers: std.AutoHashMapUnmanaged(u32, u64) = .empty,
+
     /// The current thread's scope.
     threadlocal var shared_scope: Self = .{};
 
@@ -83,6 +102,7 @@ pub const BuildScope = struct {
     pub fn begin(self: *Self, arena: std.mem.Allocator) void {
         self.frame_number +%= 1;
         self.popover_window = false;
+        self.window = 0;
         self.open(arena);
     }
 
@@ -96,7 +116,36 @@ pub const BuildScope = struct {
     pub fn beginPopoverWindow(self: *Self, arena: std.mem.Allocator) void {
         self.popover_window_frame_number +%= 1;
         self.popover_window = true;
+        self.window = 0;
         self.open(arena);
+    }
+
+    /// Opens the build arena for a secondary window's frame (an app window
+    /// the SDL loop opened at run time, `App.openWindow`), as `begin` does,
+    /// counting that window's frames apart: neither `frame_number` nor the
+    /// popover window's moves, so what the other windows drew stays latest.
+    /// Its scroll views keep their positions apart from every other window's.
+    ///
+    /// - `self`: the scope.
+    /// - `arena`: the arena view constructors allocate from.
+    /// - `window`: the window's number, never 0.
+    pub fn beginWindow(self: *Self, arena: std.mem.Allocator, window: u32) void {
+        // The process's allocator, as `selection_counts`: kept across frames.
+        const entry = self.window_frame_numbers.getOrPut(std.heap.page_allocator, window) catch @panic("oom");
+        entry.value_ptr.* = if (entry.found_existing) entry.value_ptr.* +% 1 else 1;
+        self.window_frame_number = entry.value_ptr.*;
+        self.popover_window = false;
+        self.window = window;
+        self.open(arena);
+    }
+
+    /// A secondary window closed: nothing it drew shows any more, so
+    /// `isLatest` is false for its stamps from now on.
+    ///
+    /// - `self`: the scope.
+    /// - `window`: the window's number.
+    pub fn forgetWindow(self: *Self, window: u32) void {
+        _ = self.window_frame_numbers.remove(window);
     }
 
     /// The second window (the popover window) was hidden: what its last frame
@@ -114,6 +163,7 @@ pub const BuildScope = struct {
     /// - `self`: the scope.
     /// - Returns: the stamp.
     pub fn stamp(self: *const Self) mod.FrameStamp {
+        if (self.window != 0) return .{ .popover_window = false, .number = self.window_frame_number, .window = self.window };
         return .{ .popover_window = self.popover_window, .number = if (self.popover_window) self.popover_window_frame_number else self.frame_number };
     }
 
@@ -126,7 +176,28 @@ pub const BuildScope = struct {
     /// - `frame`: the stamp a view kept.
     /// - Returns: true while that window has not drawn (or hidden) since.
     pub fn isLatest(self: *const Self, frame: mod.FrameStamp) bool {
+        if (frame.window != 0) {
+            const latest = self.window_frame_numbers.get(frame.window) orelse return false;
+            return frame.number == latest;
+        }
         return frame.number == (if (frame.popover_window) self.popover_window_frame_number else self.frame_number);
+    }
+
+    /// Whether the window being built is the key window (`key_window`).
+    ///
+    /// - `self`: the scope.
+    /// - Returns: true while it takes the keyboard.
+    pub fn isKeyWindow(self: *const Self) bool {
+        return self.key_window;
+    }
+
+    /// Sets whether the window being built is the key window; the app runtime
+    /// calls it before each window's build.
+    ///
+    /// - `self`: the scope.
+    /// - `key`: whether it takes the keyboard.
+    pub fn setKeyWindow(self: *Self, key: bool) void {
+        self.key_window = key;
     }
 
     /// Closes the build arena.
@@ -186,7 +257,7 @@ pub const BuildScope = struct {
     pub fn scrollViewKey(self: *Self) u64 {
         const ordinal = self.scroll_count;
         self.scroll_count += 1;
-        return (@as(u64, @intFromBool(self.popover_window)) << 32) | ordinal;
+        return (@as(u64, self.window) << 40) | (@as(u64, @intFromBool(self.popover_window)) << 32) | ordinal;
     }
 
     /// The key that keeps an overflowing stack's scroll position
@@ -198,7 +269,7 @@ pub const BuildScope = struct {
     pub fn stackScrollKey(self: *Self) u64 {
         const ordinal = self.stack_count;
         self.stack_count +%= 1;
-        return (@as(u64, 1) << 33) | (@as(u64, @intFromBool(self.popover_window)) << 32) | ordinal;
+        return (@as(u64, self.window) << 40) | (@as(u64, 1) << 33) | (@as(u64, @intFromBool(self.popover_window)) << 32) | ordinal;
     }
 
     /// Formats a string in the build arena (for state-derived text).
@@ -416,4 +487,43 @@ test "a frame stamp stays latest through the other window's frames, until its ow
     // A hidden popover window shows nothing it drew.
     scope.forgetPopoverWindow();
     try std.testing.expect(!scope.isLatest(popover_frame));
+}
+
+test "a secondary window counts its own frames, keys its scroll views apart, and forgets its stamps when it closes" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const scope = BuildScope.shared();
+    const saved_main = scope.frame_number;
+    defer {
+        scope.frame_number = saved_main;
+        scope.window = 0;
+        scope.forgetWindow(7);
+        scope.forgetWindow(9);
+    }
+
+    scope.begin(arena.allocator());
+    const main_frame = scope.stamp();
+    const main_key = scope.scrollViewKey();
+    scope.end();
+    scope.beginWindow(arena.allocator(), 7);
+    const window_frame = scope.stamp();
+    const window_key = scope.scrollViewKey();
+    scope.end();
+    scope.beginWindow(arena.allocator(), 9);
+    const other_frame = scope.stamp();
+    scope.end();
+    try std.testing.expectEqual(@as(u32, 7), window_frame.window);
+    try std.testing.expect(main_key != window_key);
+    // Every window's frame leaves the others' stamps latest.
+    try std.testing.expect(scope.isLatest(main_frame) and scope.isLatest(window_frame) and scope.isLatest(other_frame));
+    scope.beginWindow(arena.allocator(), 7);
+    scope.end();
+    try std.testing.expect(!scope.isLatest(window_frame) and scope.isLatest(main_frame) and scope.isLatest(other_frame));
+    // The main window's next build is the main window's again.
+    scope.begin(arena.allocator());
+    try std.testing.expectEqual(@as(u32, 0), scope.stamp().window);
+    scope.end();
+    // A closed window shows nothing it drew.
+    scope.forgetWindow(9);
+    try std.testing.expect(!scope.isLatest(other_frame));
 }

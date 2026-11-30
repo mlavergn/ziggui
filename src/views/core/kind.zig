@@ -272,6 +272,12 @@ pub const ScrollStateData = struct {
     /// `state`: a position shown elsewhere (a table's header hands it to the
     /// table's rows), or null for `state`.
     vertical_target: ?*mod.ScrollState = null,
+
+    /// Offered no height (a sheet or card sized to its content), the view is
+    /// as tall as its content rather than its ideal 200 points; offered one,
+    /// it fills it and scrolls. `Settings` pages use it, so a page shows
+    /// whole in a sheet and scrolls under the toolbar in a window.
+    fits_content: bool = false,
 };
 
 /// A `GeometryReader`'s content builder and its context.

@@ -18,6 +18,9 @@ pub const SceneViewport = struct {
     frame_number: u64,
     /// Whether it drew in the popover window rather than the main one.
     popover_window: bool,
+    /// The secondary window it drew in (`BuildScope.window`), 0 for the main
+    /// window and the popover window.
+    window: u32 = 0,
     /// Whether the view lets gestures move the camera.
     camera_control: bool,
 
