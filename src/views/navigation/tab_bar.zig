@@ -25,6 +25,13 @@ const bar_padding: f32 = 4;
 /// The new-tab button's width, in points: its glyph and padding.
 const new_button_width: f32 = 28;
 
+/// The side of the close button's square (its icon and padding), where a
+/// changed tab's dot stands instead, in points.
+const close_side: f32 = 18;
+
+/// The changed mark's diameter, in points.
+const dot_diameter: f32 = 8;
+
 /// What the bar's `GeometryReader` builds from: the arguments, kept in the
 /// frame's build arena.
 const TabBarContent = struct {
@@ -73,8 +80,10 @@ const TabBarContent = struct {
         for (items, cells[0..items.len], 0..) |item, *cell, index| {
             const is_selected = index == selected;
             const color = if (is_selected) tokens.label else tokens.secondary_label;
-            const close = if (item.on_close) |on_close| mod.Icon(.x, 12, tokens.secondary_label).padding(3).onTapGesture(on_close).help("Close this tab") else mod.Empty();
+            const close = Self.closeMark(item, color);
             const symbol = if (item.icon) |icon| mod.Icon(icon, 14, color) else mod.Empty();
+            // A hover scope: a changed tab's close button shows over its dot
+            // while the pointer is on the tab, as the frame paints.
             const tab = mod.HStack(.{ symbol, mod.Text(item.title).font(.callout).foregroundStyle(color).frameMaxWidth(), close })
                 .spacing(6)
                 .paddingInsets(.{ .leading = 10, .trailing = 6 })
@@ -82,7 +91,8 @@ const TabBarContent = struct {
                 .frameMinWidth(tab_min_width)
                 .frameMaxWidth()
                 .background(if (is_selected) ground else renderer.Color.clear)
-                .cornerRadius(7);
+                .cornerRadius(7)
+                .hoverScope();
             const tappable = tab.onTapGesture(mod.Callback.select(selection, @intCast(index))).help(if (item.help.len > 0) item.help else item.title);
             // The drag on a wrapper, the tap on the tab inside it: one view's drag
             // region sits over its own tap region and would take every press, where
@@ -92,10 +102,28 @@ const TabBarContent = struct {
         cells[items.len] = if (on_new) |action| mod.Icon(.plus, 14, tokens.secondary_label).padding(7).onTapGesture(action).help("Open a new tab") else mod.Empty();
         return mod.HStack(cells).spacing(tab_spacing).padding(bar_padding).frameMaxWidth();
     }
+
+    /// A tab's close button; for a tab whose document has unsaved changes,
+    /// a dot in its place that gives way to it while the pointer is on the
+    /// tab (the tab's hover scope), and closes too.
+    ///
+    /// - `item`: the tab.
+    /// - `color`: the tab's text color, the dot's.
+    /// - Returns: the mark; empty for a tab that does not close.
+    fn closeMark(item: mod.TabBarItem, color: renderer.Color) mod.View {
+        const on_close = item.on_close orelse return mod.Empty();
+        const tokens = mod.BuildScope.shared().tokens();
+        const button = mod.Icon(.x, 12, tokens.secondary_label).padding(3).onTapGesture(on_close).help("Close this tab");
+        if (!item.changed) return button;
+        // The circle in a stack of its own: a second frame on the circle would replace its first.
+        const dot = mod.ZStack(.{mod.Circle(color).frame(dot_diameter, dot_diameter)}).frame(close_side, close_side);
+        return mod.ZStack(.{ dot.onTapGesture(on_close).help("Unsaved changes: close this tab").concealOnHover(), button.revealOnHover() });
+    }
 };
 
 /// A row of equal-width tabs filling the width it is offered, the selected
-/// one on the control ground, each with its close button when it has one,
+/// one on the control ground, each with its close button when it has one
+/// (a dot in its place for a `changed` tab, while the pointer is elsewhere),
 /// then a new-tab button when `on_new` is set. Titles cut off with "…" as
 /// tabs narrow; past `tab_min_width` each, the row scrolls sideways. With a
 /// `state`, a tab dragged past the middle of a neighbour changes places with
@@ -142,6 +170,41 @@ const TestSupport = struct {
     /// - Returns: its centre.
     fn centre(rect: renderer.Rect) renderer.Point {
         return .{ .x = rect.x + rect.width / 2, .y = rect.y + rect.height / 2 };
+    }
+
+    /// Whether two frames of one size draw anything differently inside a rectangle.
+    ///
+    /// - `first`: one frame.
+    /// - `second`: the other, the same size.
+    /// - `rect`: the rectangle compared, in pixels.
+    /// - Returns: true when a pixel inside it differs.
+    fn differsWithin(first: *const renderer.Framebuffer, second: *const renderer.Framebuffer, rect: renderer.Rect) bool {
+        const left: usize = @intFromFloat(rect.x);
+        const top: usize = @intFromFloat(rect.y);
+        const right: usize = @intFromFloat(rect.x + rect.width);
+        const bottom: usize = @intFromFloat(rect.y + rect.height);
+        for (top..bottom) |y| for (left..right) |x| {
+            const at = y * first.width + x;
+            if (!std.meta.eql(first.pixels[at], second.pixels[at])) return true;
+        };
+        return false;
+    }
+
+    /// How many pixels across a rectangle's middle row differ from its leftmost: the width of what is drawn there.
+    ///
+    /// - `framebuffer`: the frame.
+    /// - `rect`: the rectangle, in pixels.
+    /// - Returns: the count.
+    fn inkWidth(framebuffer: *const renderer.Framebuffer, rect: renderer.Rect) usize {
+        const left: usize = @intFromFloat(rect.x);
+        const right: usize = @intFromFloat(rect.x + rect.width);
+        const row: usize = @intFromFloat(rect.y + rect.height / 2);
+        const ground = framebuffer.pixels[row * framebuffer.width + left];
+        var count: usize = 0;
+        for (left..right) |x| {
+            if (!std.meta.eql(framebuffer.pixels[row * framebuffer.width + x], ground)) count += 1;
+        }
+        return count;
     }
 };
 
@@ -200,8 +263,55 @@ test "tab bar selects a tapped tab while its tabs can be dragged too" {
     var frame = try window.render(view, 600, 44);
     defer frame.deinit();
     const second = window.hits.items[window.hits.items.len - 1].rect;
-    try std.testing.expect(window.tap(.{ .x = second.x + second.width / 2, .y = second.y + second.height / 2 }));
+    try std.testing.expect(window.tap(TestSupport.centre(second)));
     try std.testing.expectEqual(@as(i64, 1), selection.get());
     // The press armed the second tab's drag too.
     try std.testing.expectEqual(@as(?usize, 1), state.dragging);
+}
+
+test "a changed tab shows a dot for its close button while the pointer is elsewhere, and the dot closes" {
+    const allocator = std.testing.allocator;
+    var selection = renderer.State(i64).init(allocator, 0);
+    defer selection.deinit();
+    TestSupport.closed = 0;
+    const window = try mod.TestWindow.create(allocator);
+    defer window.destroy();
+    const items = [_]mod.TabBarItem{
+        .{ .title = "main.zig", .on_close = mod.Callback.action(TestSupport.close), .changed = true },
+        .{ .title = "app.zig", .on_close = mod.Callback.action(TestSupport.close) },
+    };
+
+    window.begin(renderer.MacosTheme.light);
+    const dotted = TabBar(selection.binding(), &items, null, null);
+    window.end();
+    var dotted_frame = try window.render(dotted, 600, 44);
+    defer dotted_frame.deinit();
+    // The dot sits where the close button would: a square of the button's side, which closes.
+    const dot = for (window.hits.items) |hit| {
+        if (hit.rect.width == close_side and hit.rect.height == close_side) break hit.rect;
+    } else return error.TestUnexpectedResult;
+    try std.testing.expect(window.tap(TestSupport.centre(dot)));
+    try std.testing.expectEqual(1, TestSupport.closed);
+    // The dot keeps its own size inside the square.
+    const ink: f32 = @floatFromInt(TestSupport.inkWidth(&dotted_frame, dot));
+    try std.testing.expect(ink >= dot_diameter - 2 and ink <= dot_diameter + 2);
+
+    // The pointer on the changed tab: its close button shows in the dot's place.
+    const centre = TestSupport.centre(dot);
+    window.begin(renderer.MacosTheme.light);
+    window.hover_point = .{ .x = centre.x - 60, .y = centre.y };
+    const pointed = TabBar(selection.binding(), &items, null, null);
+    window.end();
+    var pointed_frame = try window.render(pointed, 600, 44);
+    defer pointed_frame.deinit();
+    try std.testing.expect(TestSupport.differsWithin(&dotted_frame, &pointed_frame, dot));
+
+    // The pointer on the other tab: the dot again, as no state is kept.
+    window.begin(renderer.MacosTheme.light);
+    window.hover_point = .{ .x = 590, .y = centre.y };
+    const elsewhere = TabBar(selection.binding(), &items, null, null);
+    window.end();
+    var elsewhere_frame = try window.render(elsewhere, 600, 44);
+    defer elsewhere_frame.deinit();
+    try std.testing.expect(!TestSupport.differsWithin(&dotted_frame, &elsewhere_frame, dot));
 }

@@ -13,6 +13,9 @@ const ziggui = @import("ziggui");
 /// The hover rows' names.
 const hover_rows = [_][]const u8{ "Inbox", "Drafts", "Sent", "Archive" };
 
+/// Each hover row's count, which gives way to its delete button under the pointer.
+const hover_counts = [_][]const u8{ "12", "3", "48", "7" };
+
 /// What the log card's lines say: few, so many lines read alike, which is
 /// what `.selectionId` tells apart.
 const log_lines = [_][]const u8{ "GET /health 200", "GET /health 200", "POST /orders 201", "GET /health 200", "GET /orders/17 404" };
@@ -191,7 +194,10 @@ pub const ModifiersDemo = struct {
                 ziggui.Icon(.folder, 14, if (selected and focused) ink else tokens.accent),
                 ziggui.Text(name).foregroundStyle(ink),
                 ziggui.Spacer(),
-                ziggui.IconButton(.trash2, 13, ziggui.Callback.tagged(Self, self, Self.remove, index)).help("Delete").revealOnHover(),
+                ziggui.ZStack(.{
+                    ziggui.Text(hover_counts[index]).font(.footnote).foregroundStyle(if (selected and focused) ink else tokens.secondary_label).concealOnHover(),
+                    ziggui.IconButton(.trash2, 13, ziggui.Callback.tagged(Self, self, Self.remove, index)).help("Delete").revealOnHover(),
+                }),
             }).spacing(8).padding(6).cornerRadius(6).hoverScope()
                 .onTapGesture(ziggui.Callback.tagged(Self, self, Self.selectHover, index))
                 .onSecondaryTap(ziggui.Callback.tagged(Self, self, Self.noteRightClick, index));
@@ -202,14 +208,14 @@ pub const ModifiersDemo = struct {
         const status = if (self.right_clicked) |index|
             allocator.print("Right-clicked: {s}", .{hover_rows[index]}) catch @panic("oom")
         else
-            "Hover a row to show its delete button; right-click one. A tap selects, ↑↓ move, Delete removes.";
+            "Hover a row to swap its count for its delete button; right-click one. A tap selects, ↑↓ move, Delete removes.";
         const list = gallery.RowKeys.attach(ziggui.VStack(rows.items).spacing(2).frameMaxWidth(), id, .{
             .selection = .{ .context = self, .get_fn = Self.boundHover, .set_fn = Self.bindHover },
             .count = shown.items.len,
             .order = shown.items,
             .on_delete = ziggui.Callback.init(Self, self, Self.removeSelected),
         });
-        return gallery.Card.view(theme, "Rows that answer the pointer", ".hoverFill · .hoverScope · .revealOnHover · .onSecondaryTap", ziggui.VStack(.{
+        return gallery.Card.view(theme, "Rows that answer the pointer", ".hoverFill · .hoverScope · .revealOnHover · .concealOnHover · .onSecondaryTap", ziggui.VStack(.{
             list,
             ziggui.HStack(.{
                 ziggui.Text(status).font(.footnote).foregroundStyle(theme.colors.secondary_label),

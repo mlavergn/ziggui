@@ -1714,6 +1714,33 @@ test "view: onHover fires once on enter and once on leave, and only on movement"
     try std.testing.expectEqual(@as(u32, 1), Probe.enters);
 }
 
+test "view: a hover scope reveals one view and conceals another in its place" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    // The row is 100 wide, centered in the window's 200: from 50 to 150.
+    const pointers = [_]?renderer.Point{ null, .{ .x = 190, .y = 90 }, .{ .x = 60, .y = 5 } };
+    // The concealed square (20) paints away from the row, the revealed one (10) on it.
+    const sides = [_]f32{ 20, 20, 10 };
+    for (pointers, sides) |point, side| {
+        window.begin(renderer.MacosTheme.light);
+        window.hover_point = point;
+        const row = mod.HStack(.{
+            mod.ZStack(.{
+                mod.Rectangle(renderer.Color.red).frame(20, 20).onTapGesture(mod.Callback.action(Counter.increment)).concealOnHover(),
+                mod.Rectangle(renderer.Color.blue).frame(10, 10).onTapGesture(mod.Callback.action(Counter.increment)).revealOnHover(),
+            }),
+            mod.Spacer(),
+        }).frameWidth(100).hoverScope();
+        const view = mod.VStack(.{ row, mod.Spacer() }).frameMaxWidth().frameMaxHeight();
+        window.end();
+        var frame = try window.render(view, 200, 100);
+        defer frame.deinit();
+        // One of the two paints and takes taps.
+        try std.testing.expectEqual(@as(usize, 1), window.hits.items.len);
+        try std.testing.expectEqual(side, window.hits.items[0].rect.width);
+    }
+}
+
 test "view: a popoverPassthrough view takes taps while a popover is open" {
     var environment = mod.TestEnvironment.init();
     environment.setup();

@@ -1,7 +1,9 @@
 //! The view engine: the `View` value, its kinds and modifiers, callbacks,
 //! the build scope, lowering to the layout tree, painting and rendering with
-//! overlays, the frame clock, the menus and hints drawn over a frame, and the
-//! test fixtures. Input is in `input/`, modifier values in `style/`.
+//! overlays, and the frame clock. Input is in `input/`, modifier values in
+//! `style/`; what a frame draws over itself is with its kind (the picker and
+//! text menus in `menus/`, the hover hint in `presentations/`, the scrollbars
+//! in `layout/`), and headless frames and the test fixtures in `headless/`.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_core_module);
@@ -94,14 +96,6 @@ pub const MoveCommandCallback = @import("move_command_callback.zig").MoveCommand
 pub const FocusModifiers = @import("focus_modifiers.zig").FocusModifiers;
 
 // -----------------------------------------------------------------------------
-// Scroll bars
-
-/// The overlay scrollbars a scroll view draws and drags.
-pub const Scrollbar = @import("scrollbar.zig").Scrollbar;
-/// A scrollbar thumb along one axis.
-pub const Thumb = @import("scrollbar.zig").Thumb;
-
-// -----------------------------------------------------------------------------
 // The render context and what painting collects
 
 /// What a frame is laid out and painted with.
@@ -114,14 +108,6 @@ pub const VideoRegion = @import("video_region.zig").VideoRegion;
 pub const NativeRegion = @import("native_region.zig").NativeRegion;
 /// A popover, sheet or alert waiting to be drawn.
 pub const OverlayRequest = @import("overlay_request.zig").OverlayRequest;
-/// What a `Canvas` draws with (SwiftUI's `GraphicsContext`).
-pub const GraphicsContext = @import("graphics_context.zig").GraphicsContext;
-/// Markers a `Canvas` draws over a picture, and the hit test that finds one.
-pub const CanvasMarkers = @import("canvas_markers.zig").CanvasMarkers;
-/// The marks an app places on a picture: a segment's two clicks, a marker held under a drag.
-pub const AnnotationState = @import("annotation_state.zig").AnnotationState;
-/// A segment an `AnnotationState`'s two clicks made.
-pub const AnnotationSegment = @import("annotation_state.zig").AnnotationSegment;
 /// Which window's frame drew a view (`BuildScope.stamp`, `isLatest`).
 pub const FrameStamp = @import("frame_stamp.zig").FrameStamp;
 /// What a frame's views ask of their window's width (`BuildScope.requestWindowWidth`).
@@ -152,26 +138,12 @@ pub const ControlPainter = @import("control_painter.zig").ControlPainter;
 pub const TextViewPainter = @import("text_view_painter.zig").TextViewPainter;
 /// Measures and renders view trees, drawing their overlays.
 pub const ViewRenderer = @import("view_renderer.zig").ViewRenderer;
-/// A body drawn to pixels with no window, and the pixels encoded as a BMP.
-pub const Screenshot = @import("screenshot.zig").Screenshot;
-/// What `Screenshot.render` draws: the size, the theme, the frames built first.
-pub const ScreenshotOptions = @import("screenshot_options.zig").ScreenshotOptions;
-/// A headless frame: fonts and caches, `build` (a view tree to draw commands, settled as a window would), `rasterize` (software); under `Screenshot.render`, and the gallery's `--gpu`.
-pub const ScreenshotFrame = @import("screenshot_frame.zig").ScreenshotFrame;
 
 // -----------------------------------------------------------------------------
-// Time, and the menus and hints drawn over a frame
+// Time
 
 /// The app's millisecond clock and scrollbar fade timing (`FrameClock.shared()`).
 pub const FrameClock = @import("frame_clock.zig").FrameClock;
-/// The text-field context menu (`TextContextMenu.shared()`).
-pub const TextContextMenu = @import("text_context_menu.zig").TextContextMenu;
-/// The open menu of a menu-style `Picker`: one at a time, drawn over everything.
-pub const PickerMenu = @import("picker_menu.zig").PickerMenu;
-/// The hover hint a view's `.help(text)` shows (`HelpTip.shared()`).
-pub const HelpTip = @import("help_tip.zig").HelpTip;
-/// The clipboard the context menu copies to and pastes from.
-pub const ClipboardOperations = @import("text_context_menu.zig").ClipboardOperations;
 
 // -----------------------------------------------------------------------------
 // From the views module
@@ -180,12 +152,6 @@ pub const ClipboardOperations = @import("text_context_menu.zig").ClipboardOperat
 pub const TextFieldState = @import("../module.zig").TextFieldState;
 /// An app's fonts: the interface's family and size, the monospaced family and size (from the views module).
 pub const FontSettings = @import("../module.zig").FontSettings;
-/// The system clipboard the context menu falls back to (from the views module).
-pub const Clipboard = @import("../module.zig").Clipboard;
-/// A fake clipboard backend for the context menu's tests (from the views module).
-pub const TestClipboard = @import("../module.zig").TestClipboard;
-/// Text made safe to draw (from the views module).
-pub const DisplayText = @import("../module.zig").DisplayText;
 /// One styled run of a `RichText` (from the views module).
 pub const Span = @import("../module.zig").Span;
 /// A laid-out piece of one span on one line (from the views module).
@@ -208,24 +174,12 @@ pub const TextFindState = @import("../module.zig").TextFindState;
 pub const Player = @import("../module.zig").Player;
 /// One line of text (from the views module).
 pub const Text = @import("../module.zig").Text;
-/// Multi-line text, word-wrapped to its width (from the views module).
-pub const WrappedText = @import("../module.zig").WrappedText;
 /// A one-line text field (from the views module).
 pub const TextField = @import("../module.zig").TextField;
 /// Children side by side (from the views module).
 pub const HStack = @import("../module.zig").HStack;
-/// Children stacked vertically (from the views module).
-pub const VStack = @import("../module.zig").VStack;
 /// Flexible space in a stack (from the views module).
 pub const Spacer = @import("../module.zig").Spacer;
-/// A hairline across a stack (from the views module).
-pub const Divider = @import("../module.zig").Divider;
-/// A Lucide icon (from the views module).
-pub const Icon = @import("../module.zig").Icon;
-/// A view of no size (from the views module).
-pub const Empty = @import("../module.zig").Empty;
-/// A filled rectangle (from the views module).
-pub const Rectangle = @import("../module.zig").Rectangle;
 /// One node of the accessibility tree (from the views module).
 pub const A11yNode = @import("../module.zig").A11yNode;
 /// An accessibility role (from the views module).
@@ -280,8 +234,6 @@ pub const SceneViewOptions = @import("../module.zig").SceneViewOptions;
 pub const ScrollIndicatorVisibility = @import("../module.zig").ScrollIndicatorVisibility;
 /// Where stateless scroll views keep their positions between frames (from the views module).
 pub const ScrollMemory = @import("../module.zig").ScrollMemory;
-/// The row a list's keys moved to, waiting to be scrolled into sight (from the views module).
-pub const ScrollTarget = @import("../module.zig").ScrollTarget;
 /// A scroll view's frame and state, collected while painting (from the views module).
 pub const ScrollRegion = @import("../module.zig").ScrollRegion;
 /// A scroll view's app-owned offset and extents (from the views module).
@@ -306,18 +258,20 @@ pub const TextSelectability = @import("../module.zig").TextSelectability;
 pub const TextSelection = @import("../module.zig").TextSelection;
 /// How a `Toggle` draws: a switch or a checkbox (`.toggleStyle()`) (from the views module).
 pub const ToggleStyle = @import("../module.zig").ToggleStyle;
-/// Where a zoomed picture was laid out, and how its content maps into it (from the views module).
-pub const ZoomGeometry = @import("../module.zig").ZoomGeometry;
-/// A `ZoomableImage`'s app-owned zoom, pan and last layout (from the views module).
-pub const ZoomState = @import("../module.zig").ZoomState;
-
-// -----------------------------------------------------------------------------
-// Test Fixtures
-
-/// A headless frame for the view engine's unit tests.
-pub const TestEnvironment = @import("test_environment.zig").TestEnvironment;
-/// A headless window for the unit tests: draws a view, collects its overlays and `onHover` regions, replays taps and pointer moves.
-pub const TestWindow = @import("test_window.zig").TestWindow;
+/// What a `Canvas` draws with (SwiftUI's `GraphicsContext`) (from the views module).
+pub const GraphicsContext = @import("../module.zig").GraphicsContext;
+/// The hover hint a view's `.help(text)` shows (`HelpTip.shared()`) (from the views module).
+pub const HelpTip = @import("../module.zig").HelpTip;
+/// The open pop-up menu (from the views module).
+pub const PickerMenu = @import("../module.zig").PickerMenu;
+/// The overlay scrollbars a scroll view draws and drags (from the views module).
+pub const Scrollbar = @import("../module.zig").Scrollbar;
+/// A headless frame for the view engine's unit tests (from the views module).
+pub const TestEnvironment = @import("../module.zig").TestEnvironment;
+/// A headless window for the unit tests (from the views module).
+pub const TestWindow = @import("../module.zig").TestWindow;
+/// The right-click menu of text fields (from the views module).
+pub const TextContextMenu = @import("../module.zig").TextContextMenu;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -329,21 +283,16 @@ test {
     _ = @import("view.zig");
     _ = @import("kind.zig");
     _ = @import("modifiers.zig");
-    _ = @import("picker_menu.zig");
     _ = @import("callback.zig");
     _ = @import("key_press_callback.zig");
     _ = @import("move_command_callback.zig");
     _ = @import("focus_modifiers.zig");
     _ = @import("hover_callback.zig");
     _ = @import("drag_callback.zig");
-    _ = @import("scrollbar.zig");
     _ = @import("context.zig");
     _ = @import("video_region.zig");
     _ = @import("native_region.zig");
     _ = @import("overlay_request.zig");
-    _ = @import("graphics_context.zig");
-    _ = @import("canvas_markers.zig");
-    _ = @import("annotation_state.zig");
     _ = @import("frame_stamp.zig");
     _ = @import("window_width_request.zig");
     _ = @import("build_scope.zig");
@@ -356,13 +305,6 @@ test {
     _ = @import("control_painter.zig");
     _ = @import("text_view_painter.zig");
     _ = @import("view_renderer.zig");
-    _ = @import("screenshot.zig");
-    _ = @import("screenshot_options.zig");
-    _ = @import("screenshot_frame.zig");
     _ = @import("frame_clock.zig");
-    _ = @import("text_context_menu.zig");
-    _ = @import("help_tip.zig");
-    _ = @import("test_environment.zig");
-    _ = @import("test_window.zig");
     _ = @import("index_callback.zig");
 }

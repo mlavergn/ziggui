@@ -107,4 +107,5 @@ test {
     _ = @import("frame_specification.zig");
     _ = @import("scene_view_options.zig");
     _ = @import("focus_interactions.zig");
+    _ = @import("truncation_mode.zig");
 }

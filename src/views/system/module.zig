@@ -69,31 +69,31 @@ pub const TestKeychain = @import("test_keychain.zig").TestKeychain;
 // -----------------------------------------------------------------------------
 // From the views module
 
-/// A node of the view tree, from the views module.
+/// A node of the view tree (from the views module).
 pub const View = @import("../module.zig").View;
-/// The frame's arena and tokens, from the views module.
+/// The frame's arena and tokens (from the views module).
 pub const BuildScope = @import("../module.zig").BuildScope;
-/// Stacks built from slices, from the views module.
+/// Stacks built from slices (from the views module).
 pub const StackBuilder = @import("../module.zig").StackBuilder;
-/// A line of text, from the views module.
+/// A line of text (from the views module).
 pub const Text = @import("../module.zig").Text;
-/// Text made safe to draw, from the views module.
+/// Text made safe to draw (from the views module).
 pub const DisplayText = @import("../module.zig").DisplayText;
-/// A columned form, from the views module.
+/// A columned form (from the views module).
 pub const Form = @import("../module.zig").Form;
-/// A form's section, from the views module.
+/// A form's section (from the views module).
 pub const Section = @import("../module.zig").Section;
-/// A form's labeled row, from the views module.
+/// A form's labeled row (from the views module).
 pub const LabeledContent = @import("../module.zig").LabeledContent;
-/// One audio output, from the views module.
+/// One audio output (from the views module).
 pub const AudioOutput = @import("../module.zig").AudioOutput;
-/// The audio outputs, from the views module.
+/// The audio outputs (from the views module).
 pub const AudioOutputs = @import("../module.zig").AudioOutputs;
-/// The media player (its installed backend's name and version), from the views module.
+/// The media player (its installed backend's name and version) (from the views module).
 pub const Player = @import("../module.zig").Player;
 /// A headless window for the unit tests (from the views module).
 pub const TestWindow = @import("../module.zig").TestWindow;
-/// A text field's buffer, caret and selection (`Clipboard.copySelection`, `.paste`), from the views module.
+/// A text field's buffer, caret and selection (`Clipboard.copySelection`, `.paste`) (from the views module).
 pub const TextFieldState = @import("../module.zig").TextFieldState;
 
 // -----------------------------------------------------------------------------

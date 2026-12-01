@@ -1,7 +1,9 @@
 //! The window plumbing that needs no SDL: the app's key-up and quit hooks,
 //! the window manager's hit test, and desktop-entry values, which
 //! the SDL runtime (`src/sdl`) maps to SDL so what they decide is tested headless; and
-//! an app-drawn title bar with its window buttons, for a custom-titlebar window.
+//! an app-drawn title bar with its window buttons, for a custom-titlebar window;
+//! and `NativeView`, a platform view the app owns, placed in the window where
+//! layout puts it.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_window_module);
@@ -95,6 +97,8 @@ pub const View = @import("../module.zig").View;
 pub const VStack = @import("../module.zig").VStack;
 /// Children layered front to back (from the views module).
 pub const ZStack = @import("../module.zig").ZStack;
+/// A platform view the app owns, placed where layout puts it.
+pub const NativeView = @import("native_view.zig").NativeView;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -115,4 +119,6 @@ test {
     _ = @import("desktop_entry_state.zig");
     _ = @import("headless_platform.zig");
     _ = @import("window_chrome.zig");
+    _ = @import("native_view.zig");
+    _ = @import("window_id.zig");
 }

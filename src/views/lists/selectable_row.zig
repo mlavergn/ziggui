@@ -8,6 +8,44 @@ const log = std.log.scoped(.ziggui_selectable_row);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 
+/// A selectable row's measures.
+const RowShape = struct {
+    const Self = @This();
+
+    /// The row's height, in points.
+    height: f32,
+    /// The padding at each side, in points.
+    padding: f32,
+    /// The corner radius of its fills, in points.
+    radius: f32,
+
+    /// `SelectableRow`'s.
+    const regular: Self = .{ .height = 28, .padding = 8, .radius = 6 };
+    /// `SelectableCompactRow`'s.
+    const compact: Self = .{ .height = 22, .padding = 6, .radius = 4 };
+
+    /// The row in these measures.
+    ///
+    /// - `self`: the measures.
+    /// - `content`: the row's content.
+    /// - `selected`: whether the row is selected.
+    /// - `focused`: whether its list has the keyboard focus.
+    /// - `on_tap`: what a tap calls.
+    /// - Returns: the row.
+    fn row(self: *const Self, content: mod.View, selected: bool, focused: bool, on_tap: mod.Callback) mod.View {
+        const tokens = mod.BuildScope.shared().tokens();
+        const shaped = mod.StackBuilder.make(.horizontal, 0, .center, .{content})
+            .paddingInsets(.{ .leading = self.padding, .trailing = self.padding })
+            .frameHeight(self.height)
+            .frameMaxWidth()
+            .frameAlign(.leading)
+            .cornerRadius(self.radius)
+            .onTapGesture(on_tap);
+        if (!selected) return shaped.hoverFill(tokens.hover);
+        return shaped.background(if (focused) tokens.accent else tokens.quaternary_fill);
+    }
+};
+
 /// A selectable list row: `content` pinned leading in a full-width, 28pt row
 /// with 8pt of side padding and corner radius 6. A selected row of the
 /// focused list fills with the accent (color the content with
@@ -21,16 +59,21 @@ const renderer = @import("renderer");
 /// - `on_tap`: what a tap calls.
 /// - Returns: the row.
 pub fn SelectableRow(content: mod.View, selected: bool, focused: bool, on_tap: mod.Callback) mod.View {
-    const tokens = mod.BuildScope.shared().tokens();
-    const row = mod.StackBuilder.make(.horizontal, 0, .center, .{content})
-        .paddingInsets(.{ .leading = 8, .trailing = 8 })
-        .frameHeight(28)
-        .frameMaxWidth()
-        .frameAlign(.leading)
-        .cornerRadius(6)
-        .onTapGesture(on_tap);
-    if (!selected) return row.hoverFill(tokens.hover);
-    return row.background(if (focused) tokens.accent else tokens.quaternary_fill);
+    return RowShape.regular.row(content, selected, focused, on_tap);
+}
+
+/// A `SelectableRow` for a dense list, as an editor's file tree or a
+/// sidebar draws one: 22pt high, 6pt of side padding, corner radius 4;
+/// otherwise the same (the selection in the accent while its list has the
+/// focus, a hover fill, `on_tap`).
+///
+/// - `content`: the row's content.
+/// - `selected`: whether the row is selected.
+/// - `focused`: whether its list has the keyboard focus.
+/// - `on_tap`: what a tap calls.
+/// - Returns: the row.
+pub fn SelectableCompactRow(content: mod.View, selected: bool, focused: bool, on_tap: mod.Callback) mod.View {
+    return RowShape.compact.row(content, selected, focused, on_tap);
 }
 
 /// A `SelectableRow` of a label and a value, as SwiftUI's `LabeledContent`
@@ -126,4 +169,25 @@ test "a selectable labeled row puts its value at the trailing edge" {
         if (pixel.r < 0.7) rightmost = @max(rightmost, @as(u32, @intCast(x)));
     };
     try std.testing.expect(rightmost > 270);
+}
+
+test "a compact selectable row is 22 points high, a regular one 28" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const Probe = struct {
+        const Self = @This();
+
+        /// Does nothing: the rows are only measured.
+        fn nothing() void {}
+    };
+    window.begin(renderer.MacosTheme.light);
+    const rows = mod.VStack(.{
+        SelectableCompactRow(mod.Text("compact"), true, true, mod.Callback.action(Probe.nothing)),
+        SelectableRow(mod.Text("regular"), false, false, mod.Callback.action(Probe.nothing)),
+    }).spacing(0);
+    window.end();
+    var frame = try window.render(rows, 300, 100);
+    defer frame.deinit();
+    try std.testing.expectEqual(@as(f32, 22), window.hits.items[0].rect.height);
+    try std.testing.expectEqual(@as(f32, 28), window.hits.items[1].rect.height);
 }

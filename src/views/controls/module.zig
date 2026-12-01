@@ -1,7 +1,7 @@
-//! The controls: text, shapes, gradients, buttons, switches, sliders, steppers,
-//! progress bars, pickers, segmented controls and radio groups, text fields and
-//! editors, labels, badges, key caps, images, icons and drawings. View
-//! constructors over the view engine in `core/`.
+//! The controls: text, buttons, switches, sliders, steppers, progress bars,
+//! pickers, segmented controls and radio groups, text fields and editors,
+//! labels, badges and key caps. View constructors over the view engine in
+//! `core/`; images, shapes, icons and drawings are in `drawing/`.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_controls_module);
@@ -18,18 +18,6 @@ pub const RichTextPreformatted = @import("text.zig").RichTextPreformatted;
 pub const RichTextSpaced = @import("text.zig").RichTextSpaced;
 /// One line of text with runs of it marked, as search results mark a match.
 pub const HighlightedText = @import("text.zig").HighlightedText;
-/// A filled rectangle.
-pub const Rectangle = @import("shapes.zig").Rectangle;
-/// A filled rounded rectangle.
-pub const RoundedRectangle = @import("shapes.zig").RoundedRectangle;
-/// A filled circle.
-pub const Circle = @import("shapes.zig").Circle;
-/// A filled capsule.
-pub const Capsule = @import("shapes.zig").Capsule;
-/// A filled ellipse.
-pub const Ellipse = @import("shapes.zig").Ellipse;
-/// A gradient that fills its frame.
-pub const LinearGradient = @import("linear_gradient.zig").LinearGradient;
 /// Three bouncing dots.
 pub const LoadingDots = @import("loading_dots.zig").LoadingDots;
 /// A ring of dots turning: a small indeterminate busy mark.
@@ -60,20 +48,6 @@ pub const SecureField = @import("text_field.zig").SecureField;
 pub const TextEditor = @import("text_editor.zig").TextEditor;
 /// A title behind a color swatch.
 pub const Label = @import("label.zig").Label;
-/// An image of RGBA pixels.
-pub const Image = @import("image.zig").Image;
-/// A glyph from the icon font.
-pub const Icon = @import("icon.zig").Icon;
-/// A borderless tappable glyph.
-pub const IconButton = @import("icon.zig").IconButton;
-/// A view that paints itself through a callback.
-pub const Canvas = @import("canvas.zig").Canvas;
-/// A picture that zooms and pans, with an overlay drawn through its geometry.
-pub const ZoomableImage = @import("zoomable_image.zig").ZoomableImage;
-/// The picture a `ZoomableImage` shows.
-pub const ZoomPicture = @import("zoom_picture.zig").ZoomPicture;
-/// An app-owned 3D scene, drawn on the GPU.
-pub const SceneView = @import("scene_view.zig").SceneView;
 /// A push button with its keyboard shortcut in a key cap after the label.
 pub const ButtonKeyed = @import("button.zig").ButtonKeyed;
 /// What a `Badge` says: its soft ground and strong text (`ground`, `text`).
@@ -90,10 +64,6 @@ pub const IconSegmentedControl = @import("segmented_control.zig").IconSegmentedC
 pub const IconSegment = @import("icon_segment.zig").IconSegment;
 /// A color picker: a title and a row of swatches.
 pub const ColorPicker = @import("color_picker.zig").ColorPicker;
-/// A label renamed in place: a click while it is selected makes it a field.
-pub const EditableText = @import("editable_text.zig").EditableText;
-/// An `EditableText`'s text, edit and armed click; app-owned.
-pub const EditableTextState = @import("editable_text_state.zig").EditableTextState;
 /// A vertical group of radio buttons.
 pub const RadioGroup = @import("radio_group.zig").RadioGroup;
 
@@ -103,15 +73,13 @@ pub const View = @import("../module.zig").View;
 pub const BuildScope = @import("../module.zig").BuildScope;
 /// A tap handler (from the views module).
 pub const Callback = @import("../module.zig").Callback;
-/// How a button draws its chrome (from the views module).
-pub const ButtonStyle = @import("../module.zig").ButtonStyle;
 /// A read/write handle on a `State` (from the views module).
 pub const Binding = @import("../module.zig").Binding;
 /// A button's semantic appearance (from the views module).
 pub const ButtonRole = @import("../module.zig").ButtonRole;
 /// A text field's buffer, caret and selection (from the views module).
 pub const TextFieldState = @import("../module.zig").TextFieldState;
-/// A line with byte ranges marked, as preformatted spans, from the views module.
+/// A line with byte ranges marked, as preformatted spans (from the views module).
 pub const HighlightSpans = @import("../module.zig").HighlightSpans;
 /// A scroll view's app-owned offsets (from the views module).
 pub const ScrollState = @import("../module.zig").ScrollState;
@@ -119,14 +87,6 @@ pub const ScrollState = @import("../module.zig").ScrollState;
 pub const GraphicsContext = @import("../module.zig").GraphicsContext;
 /// An app's accent color, a setting (from the views module).
 pub const Accent = @import("../module.zig").Accent;
-/// Markers a `Canvas` draws over a picture (from the views module).
-pub const CanvasMarkers = @import("../module.zig").CanvasMarkers;
-/// A `ZoomableImage`'s zoom and pan (from the views module).
-pub const ZoomState = @import("../module.zig").ZoomState;
-/// How a `SceneView` draws its scene (from the views module).
-pub const SceneViewOptions = @import("../module.zig").SceneViewOptions;
-/// A zoomed picture's layout (from the views module).
-pub const ZoomGeometry = @import("../module.zig").ZoomGeometry;
 /// One styled run of a `RichText` (from the views module).
 pub const Span = @import("../module.zig").Span;
 /// A run of a text's bytes, as `HighlightedText` marks them (from the views module).
@@ -145,12 +105,6 @@ pub const ControlMetrics = @import("../module.zig").ControlMetrics;
 pub const CheckboxStyle = @import("../module.zig").CheckboxStyle;
 /// The keyboard focus (from the views module).
 pub const Focus = @import("../module.zig").Focus;
-/// The frame time and frame requests (from the views module).
-pub const FrameClock = @import("../module.zig").FrameClock;
-/// Taps, drags and click counts (from the views module).
-pub const PointerInput = @import("../module.zig").PointerInput;
-/// SDL3 keycodes and modifier bits as named constants (from the views module).
-pub const SdlKey = @import("../module.zig").SdlKey;
 /// A headless window for the unit tests (from the views module).
 pub const TestWindow = @import("../module.zig").TestWindow;
 /// Children layered front to back (from the views module).
@@ -172,6 +126,16 @@ pub const MoveCommandDirection = @import("../module.zig").MoveCommandDirection;
 pub const PickerMenu = @import("../module.zig").PickerMenu;
 
 // -----------------------------------------------------------------------------
+// From the views module
+
+/// A view that paints itself through a callback (from the views module).
+pub const Canvas = @import("../module.zig").Canvas;
+/// A filled circle (from the views module).
+pub const Circle = @import("../module.zig").Circle;
+/// An icon from the icon font (from the views module).
+pub const Icon = @import("../module.zig").Icon;
+
+// -----------------------------------------------------------------------------
 // Unit Tests
 
 test {
@@ -180,8 +144,6 @@ test {
     // Nothing here does I/O to trace.
     _ = log;
     _ = @import("text.zig");
-    _ = @import("shapes.zig");
-    _ = @import("linear_gradient.zig");
     _ = @import("loading_dots.zig");
     _ = @import("spinner.zig");
     _ = @import("button.zig");
@@ -193,18 +155,11 @@ test {
     _ = @import("text_field.zig");
     _ = @import("text_editor.zig");
     _ = @import("label.zig");
-    _ = @import("image.zig");
-    _ = @import("icon.zig");
-    _ = @import("canvas.zig");
-    _ = @import("zoomable_image.zig");
-    _ = @import("zoom_picture.zig");
-    _ = @import("scene_view.zig");
     _ = @import("badge.zig");
     _ = @import("badge_tone.zig");
     _ = @import("key_cap.zig");
     _ = @import("segmented_control.zig");
     _ = @import("color_picker.zig");
-    _ = @import("editable_text.zig");
-    _ = @import("editable_text_state.zig");
     _ = @import("radio_group.zig");
+    _ = @import("icon_segment.zig");
 }

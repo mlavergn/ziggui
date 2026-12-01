@@ -118,6 +118,8 @@ pub const Modifiers = struct {
     pointer_style: ?mod.PointerStyle = null,
     /// Painted only while the cursor is inside the nearest `hover_scope`.
     reveal_on_hover: bool = false,
+    /// Painted only while the cursor is outside the nearest `hover_scope`.
+    conceal_on_hover: bool = false,
     /// How the `TextField`s in this subtree draw their chrome, or null to
     /// inherit. See `.textFieldStyle()`.
     text_field_style: ?mod.TextFieldStyle = null,

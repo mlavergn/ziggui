@@ -442,9 +442,13 @@ pub const Kit = struct {
                 ziggui.Button("Disconnect", call),
                 ziggui.ButtonRoled("Call", .prominent, call),
             }).spacing(8))}).background(theme.colors.window_background).cornerRadius(theme.metrics.corner_radius)),
-            gallery.Card.view(theme, "SelectableRow: a press gives a list the arrow keys, its selection in the accent only then", "ziggui.SelectableRow", ziggui.HStack(.{
+            gallery.Card.view(theme, "SelectableRow: a press gives a list the arrow keys, its selection in the accent only then; SelectableCompactRow, 22pt, for a file tree", "ziggui.SelectableRow · ziggui.SelectableCompactRow", ziggui.HStack(.{
                 Self.sampleList(&rows_order, &self.row_selection, @intFromPtr(&self.row_selection), null),
                 Self.sampleList(&rows_order, &self.row_selection, @intFromPtr(&self.row_selection) + 1, null),
+                ziggui.VStack(.{
+                    ziggui.SelectableCompactRow(ziggui.Text("build.zig"), true, false, call),
+                    ziggui.SelectableCompactRow(ziggui.Text("README.md"), false, false, call),
+                }).spacing(0).frameWidth(160),
             }).spacing(16).alignment(.top)),
             gallery.Card.view(theme, "SelectableLabeledRow: a title with its value at the trailing edge", "ziggui.SelectableLabeledRow", self.labeledList()),
         }).spacing(16);

@@ -4,6 +4,8 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_display_text);
+const mod = @import("module.zig");
+const renderer = @import("renderer");
 
 /// Cleans text for drawing, as an app's views do with every string from outside.
 ///
@@ -39,6 +41,93 @@ pub const DisplayText = struct {
     pub fn cleanAlloc(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]const u8 {
         if (std.unicode.utf8ValidateSlice(text)) return text;
         return Self.copy(allocator, text);
+    }
+
+    /// A name (a file's, a folder's) made safe to show as text: invalid
+    /// bytes replaced as `clean` does, and every character that would hide
+    /// or disguise it shown as an escape: control characters (`\x0A`,
+    /// `\x7F`, C1's `\u{0085}`) and the invisible ones that reorder or hide
+    /// text (direction marks, embeddings and isolates such as the
+    /// right-to-left override `\u{202E}`, zero-width spaces and joiners, the
+    /// byte-order mark). A name that is already plain comes back as it is.
+    ///
+    /// Like every allocation a view constructor makes, a copy that cannot be
+    /// made panics (`oom`): a view cannot fail.
+    ///
+    /// - `allocator`: owns a copy when one is made; typically the build arena.
+    /// - `text`: the name.
+    /// - Returns: `text` itself when it needs nothing, else the escaped copy.
+    pub fn cleanName(allocator: std.mem.Allocator, text: []const u8) []const u8 {
+        return Self.cleanNameAlloc(allocator, text) catch @panic("oom");
+    }
+
+    /// `cleanName` for code that can fail rather than panic.
+    ///
+    /// - `allocator`: owns a copy when one is made; the caller frees it only
+    ///   when the result is not `text` itself.
+    /// - `text`: the name.
+    /// - Returns: `text` itself when it needs nothing, else the escaped copy;
+    ///   propagates allocation failure.
+    pub fn cleanNameAlloc(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]const u8 {
+        const valid = try Self.cleanAlloc(allocator, text);
+        if (!Self.hidesAny(valid)) return valid;
+        defer if (valid.ptr != text.ptr) allocator.free(valid);
+        var out: std.Io.Writer.Allocating = .init(allocator);
+        errdefer out.deinit();
+        const lines = mod.TextLines.init(valid);
+        var start: usize = 0;
+        while (start < valid.len) {
+            const end = lines.nextCodepointEnd(start);
+            const character = valid[start..end];
+            start = end;
+            const codepoint = Self.decode(character);
+            const written = if (!Self.hides(codepoint))
+                out.writer.writeAll(character)
+            else if (codepoint < 0x80)
+                out.writer.print("\\x{X:0>2}", .{codepoint})
+            else
+                out.writer.print("\\u{{{X:0>4}}}", .{codepoint});
+            // An allocating writer fails only when it cannot grow.
+            written catch return error.OutOfMemory;
+        }
+        return out.toOwnedSlice();
+    }
+
+    /// The character one UTF-8 sequence of valid text encodes.
+    ///
+    /// - `character`: one sequence, as `TextLines.nextCodepointEnd` steps
+    ///   over it in text `cleanAlloc` made valid.
+    /// - Returns: its codepoint.
+    fn decode(character: []const u8) u21 {
+        // `cleanAlloc` replaced every byte that does not decode, so this never fails.
+        return renderer.TextShaper.decodeSequence(character) catch @panic("a cleaned sequence does not decode");
+    }
+
+    /// Whether a character would hide or disguise a name shown as text.
+    ///
+    /// - `codepoint`: the character.
+    /// - Returns: true for a control character or an invisible format one.
+    fn hides(codepoint: u21) bool {
+        return switch (codepoint) {
+            0x00...0x1F, 0x7F...0x9F => true,
+            0x061C, 0x180E, 0x200B...0x200F, 0x202A...0x202E, 0x2060...0x2064, 0x2066...0x2069, 0xFEFF => true,
+            else => false,
+        };
+    }
+
+    /// Whether any character of valid UTF-8 text would hide or disguise it.
+    ///
+    /// - `text`: valid UTF-8.
+    /// - Returns: true when one would.
+    fn hidesAny(text: []const u8) bool {
+        const lines = mod.TextLines.init(text);
+        var start: usize = 0;
+        while (start < text.len) {
+            const end = lines.nextCodepointEnd(start);
+            if (Self.hides(Self.decode(text[start..end]))) return true;
+            start = end;
+        }
+        return false;
     }
 
     /// How much of `text` fits in `capacity` bytes, cut on a character,
@@ -109,4 +198,20 @@ test "display text fits a fixed buffer on a character" {
     try std.testing.expectEqual(@as(usize, 4), DisplayText.fitLength("abé", 4));
     try std.testing.expectEqual(@as(usize, 4), DisplayText.fitLength("abé", 10));
     try std.testing.expectEqual(@as(usize, 0), DisplayText.fitLength("é", 1));
+}
+
+test "a name shows its hidden characters as escapes, and a plain one comes back as it is" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const plain = "main é.zig";
+    try std.testing.expectEqual(plain.ptr, DisplayText.cleanName(allocator, plain).ptr);
+    try std.testing.expectEqualStrings("a\\x0Ab", DisplayText.cleanName(allocator, "a\nb"));
+    // The right-to-left override that makes "evil\u{202E}gpj.exe" read "evilexe.jpg".
+    try std.testing.expectEqualStrings("evil\\u{202E}gpj.exe", DisplayText.cleanName(allocator, "evil\u{202E}gpj.exe"));
+    try std.testing.expectEqualStrings("a\\u{200B}b\\x7F", DisplayText.cleanName(allocator, "a\u{200B}b\x7f"));
+    try std.testing.expectEqualStrings("a\u{FFFD}\\x1B", DisplayText.cleanName(allocator, "a\xff\x1b"));
+    const copied = try DisplayText.cleanNameAlloc(std.testing.allocator, "\x01");
+    defer std.testing.allocator.free(copied);
+    try std.testing.expectEqualStrings("\\x01", copied);
 }

@@ -29,7 +29,7 @@ Three things set it apart:
 - **Terminal:** `TerminalView` draws a zigtty `VtScreen` (256-colour and 24-bit colour, bold, italic, underline, inverse, the cursor's shapes, scrollback on the wheel, selection and copy, pastes bracketed when asked, keys encoded as xterm sends them, Option or AltGr typing a layout's characters, mouse reporting); the app owns the process and its pseudo-terminal, and writes its output through `TerminalState.feed`, which answers the program's queries even while the terminal is not drawn. Built only with `-Dterminal` (`.terminal = true`), over the lazy `zigtty` dependency.
 - **Desktop integration:** native menus, a status item or tray icon with a popover window, clipboard, file dialogs, revealing files in Finder or Explorer, Linux desktop entries, and keeping an app to one running copy.
 - **Media:** a video player after `AVPlayer` with standard controls, an audio player bar, per-player audio output, microphone recording and clip playback, and a system-info view for bug reports.
-- **Native and web views:** platform views placed by layout, and `WebPage`/`WebView` after SwiftUI's (WebKit, WebKitGTK, WebView2) with message bridges, new-window requests, downloads (to `~/Downloads`) and Safari's Web Inspector (the context menu's Download Linked File and in-app developer tools need `webkit_private_api`); `TabBar` draws a browser's reorderable tabs.
+- **Native and web views:** platform views placed by layout, and `WebPage`/`WebView` after SwiftUI's (WebKit, WebKitGTK, WebView2) with message bridges, new-window requests, downloads (to `~/Downloads`) and Safari's Web Inspector (the context menu's Download Linked File and in-app developer tools need `webkit_private_api`); `TabBar` draws a browser's reorderable tabs, or an editor's, a dot standing for a tab's close button while its document has unsaved changes.
 - **Security:** Touch ID through `AuthenticationContext` and secrets in the login keychain through `Keychain` (macOS).
 
 A component gallery shows every view in every theme, grouped as SwiftUI's documentation groups them, with a searchable sidebar.
@@ -226,7 +226,7 @@ terminal.on_resize = ziggui.TerminalResizeCallback.init(Shell, &shell, Shell.res
 ```
 src/renderer/   pure Zig: geometry, layout, color, rasterizer, GPU scene, text, themes, state
 src/scenes/     pure Zig: the 3D scene graph (math, nodes, geometry, materials, lights, cameras)
-src/views/      the views: the engine, controls, containers, text, media, and the widget groups
+src/views/      the views: the engine, controls, drawing, layout, lists, text, media, web, and the widget groups
 src/charts/     line and bar charts, after Swift Charts, composed on the views
 src/sdl/        the SDL3 runtime: window, event loop, menus, tray, clipboard, dialogs, media, GPU
   gpu/          SDL_GPU drawing: the UI, 3D scenes, Vulkan ray tracing

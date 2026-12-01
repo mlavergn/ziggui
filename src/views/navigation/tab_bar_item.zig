@@ -5,8 +5,9 @@ const log = std.log.scoped(.ziggui_tab_bar_item);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 
-/// One tab of a `TabBar`: its title, an optional symbol before it, and what
-/// its close button does (none, no button).
+/// One tab of a `TabBar`: its title, an optional symbol before it, what
+/// its close button does (none, no button), and whether its document has
+/// unsaved changes.
 pub const TabBarItem = struct {
     const Self = @This();
 
@@ -21,6 +22,11 @@ pub const TabBarItem = struct {
 
     /// The hover hint on the tab; empty uses the title.
     help: []const u8 = "",
+
+    /// The tab's document has unsaved changes: a dot stands in the close
+    /// button's place, and closes as the button would; the button shows
+    /// in its place while the pointer is on the tab.
+    changed: bool = false,
 };
 
 // -----------------------------------------------------------------------------

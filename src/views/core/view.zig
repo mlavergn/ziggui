@@ -590,6 +590,19 @@ pub const View = struct {
         return view;
     }
 
+    /// Draws (and hit-tests) this view only while the cursor is outside the
+    /// nearest enclosing `hoverScope`, the opposite of `revealOnHover`: a
+    /// row's count that gives way to its delete button. Layout space is
+    /// always reserved, so hiding never reflows the row.
+    ///
+    /// - `self`: the view.
+    /// - Returns: the concealed-on-hover view.
+    pub fn concealOnHover(self: *const Self) Self {
+        var view = self.*;
+        view.modifiers.conceal_on_hover = true;
+        return view;
+    }
+
     /// Sets the subtree's opacity.
     ///
     /// - `self`: the view.

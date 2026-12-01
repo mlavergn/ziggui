@@ -85,4 +85,5 @@ test {
     _ = @import("text_indentation.zig");
     _ = @import("line_ending.zig");
     _ = @import("text_search.zig");
+    _ = @import("text_range.zig");
 }

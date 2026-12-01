@@ -936,6 +936,8 @@ pub const Table = views.Table;
 pub const SelectableRowStyle = views.SelectableRowStyle;
 /// A list row showing its selection and whether its list has the focus.
 pub const SelectableRow = views.SelectableRow;
+/// A `SelectableRow` for a dense list: 22pt (a file tree, a sidebar).
+pub const SelectableCompactRow = views.SelectableCompactRow;
 /// A `SelectableRow` of an icon, a title and a trailing value (`LabeledContent`).
 pub const SelectableLabeledRow = views.SelectableLabeledRow;
 /// A finished reorder: `from`, `to` (`apply` makes it on a slice).

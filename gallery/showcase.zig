@@ -315,6 +315,9 @@ pub const Showcase = struct {
     /// recently closed first.
     browser_order: [browser_titles.len]u8 = std.simd.iota(u8, browser_titles.len),
 
+    /// The TabBar card's drag state, reordering `browser_order`.
+    browser_drag: ziggui.TabBarState = .{},
+
     /// The Table panel's table: its scroll, widths and selection.
     table: ziggui.TableState,
 
@@ -949,16 +952,22 @@ pub const Showcase = struct {
         return gallery.Card.view(theme, "TabView", "ziggui.TabView", ziggui.TabView(self.tab.binding(), &tabs).frameMaxWidth().frameHeight(170));
     }
 
-    /// The TabBar card: a browser's tabs, each closable, and + for another (up to eight).
+    /// The TabBar card: a browser's tabs, each closable and dragged to
+    /// reorder, the Zig page's marked changed (a dot for its close button),
+    /// and + for another (up to eight).
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn tabBarCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        // Pointed at the showcase where it lives now; the rest of the state is kept.
+        const tab_bar_state = ziggui.TabBarState.init(Self, self, Self.moveBrowserTab);
+        self.browser_drag.context = tab_bar_state.context;
+        self.browser_drag.on_move = tab_bar_state.on_move;
         const items = ziggui.BuildScope.shared().allocator().alloc(ziggui.TabBarItem, self.browser_tabs) catch @panic("oom");
-        for (items, self.browser_order[0..self.browser_tabs], 0..) |*item, title, index| item.* = .{ .title = browser_titles[title], .icon = .globe, .on_close = ziggui.Callback.tagged(Self, self, Self.closeBrowserTab, index) };
-        const bar = ziggui.TabBar(self.browser_tab.binding(), items, if (self.browser_tabs < browser_titles.len) ziggui.Callback.init(Self, self, Self.openBrowserTab) else null, null);
-        return gallery.Card.view(theme, "TabBar", "ziggui.TabBar · ziggui.TabBarItem", bar.frameMaxWidth());
+        for (items, self.browser_order[0..self.browser_tabs], 0..) |*item, title, index| item.* = .{ .title = browser_titles[title], .icon = .globe, .on_close = ziggui.Callback.tagged(Self, self, Self.closeBrowserTab, index), .changed = title == 1 };
+        const bar = ziggui.TabBar(self.browser_tab.binding(), items, if (self.browser_tabs < browser_titles.len) ziggui.Callback.init(Self, self, Self.openBrowserTab) else null, &self.browser_drag);
+        return gallery.Card.view(theme, "TabBar", "ziggui.TabBar · ziggui.TabBarItem · ziggui.TabBarState", bar.frameMaxWidth());
     }
 
     /// The Scroll indicators card: one column per visibility.
@@ -1077,7 +1086,8 @@ pub const Showcase = struct {
     }
 
     /// The question card: the panel an app's yes-or-no question shows, the
-    /// refusal first (Enter or y agrees, Esc or n refuses).
+    /// refusal first (Enter or y agrees, Esc or n refuses), and one with a
+    /// third answer on the left.
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
@@ -1087,7 +1097,12 @@ pub const Showcase = struct {
         // In the build arena: the alert keeps a pointer to its question.
         const question = ziggui.BuildScope.shared().allocator().create(ziggui.Confirm) catch @panic("oom");
         question.* = .{ .title = "Move “report.pdf” to the Trash?", .detail = "You can put it back from the Trash.", .yes_label = "Move to Trash", .on_yes = ignore };
-        return gallery.Card.view(theme, "A question's panel", "ziggui.ConfirmAlert · ziggui.Confirm", ziggui.HStack(.{ ziggui.ConfirmAlert(question, "Cancel", ignore, ignore), ziggui.Spacer() }));
+        const saving = ziggui.BuildScope.shared().allocator().create(ziggui.Confirm) catch @panic("oom");
+        saving.* = .{ .title = "Save the changes to “notes.txt”?", .detail = "Your changes are lost if you don't save them.", .yes_label = "Save", .destructive = false, .on_yes = ignore, .alternate_label = "Don't Save", .on_alternate = ignore };
+        return gallery.Card.view(theme, "A question's panel", "ziggui.ConfirmAlert · ziggui.Confirm", ziggui.VStack(.{
+            ziggui.HStack(.{ ziggui.ConfirmAlert(question, "Cancel", ignore, ignore), ziggui.Spacer() }),
+            ziggui.HStack(.{ ziggui.ConfirmAlert(saving, "Cancel", ignore, ignore), ziggui.Spacer() }),
+        }).spacing(12));
     }
 
     /// Whether a field is one of the filtered table's filter fields.
@@ -1489,6 +1504,26 @@ pub const Showcase = struct {
         self.browser_order[self.browser_tabs] = closed;
         const selected: usize = @intCast(@max(self.browser_tab.get(), 0));
         if (index < selected or selected >= self.browser_tabs) self.browser_tab.set(@intCast(selected -| 1));
+    }
+
+    /// Moves one of the TabBar card's tabs to another place, the selection
+    /// staying on the tab it chose.
+    ///
+    /// - `self`: the showcase.
+    /// - `from`: the tab's place.
+    /// - `to`: its new place.
+    fn moveBrowserTab(self: *Self, from: usize, to: usize) void {
+        if (from >= self.browser_tabs or to >= self.browser_tabs or from == to) return;
+        const moved = self.browser_order[from];
+        if (from < to) {
+            @memmove(self.browser_order[from..to], self.browser_order[from + 1 .. to + 1]);
+        } else {
+            @memmove(self.browser_order[to + 1 .. from + 1], self.browser_order[to..from]);
+        }
+        self.browser_order[to] = moved;
+        const selected: usize = @intCast(@max(self.browser_tab.get(), 0));
+        const kept = if (selected == from) to else if (from < selected and selected <= to) selected - 1 else if (to <= selected and selected < from) selected + 1 else selected;
+        self.browser_tab.set(@intCast(kept));
     }
 
     /// Opens another of the TabBar card's tabs and selects it.
@@ -2346,6 +2381,24 @@ test "the highlighted table's match steps through its rows and back to the first
     try std.testing.expect(showcase.isMatch(0) and !showcase.isMatch(1));
     for (0..plain_rows.len) |_| showcase.nextMatch();
     try std.testing.expect(showcase.isMatch(0));
+}
+
+test "the TabBar card's tabs move, the selection staying on the tab it chose" {
+    const allocator = std.testing.allocator;
+    var showcase = try Showcase.init(allocator);
+    defer showcase.deinit();
+    showcase.browser_tab.set(0);
+    // The selected first tab dragged to the last place: the others step back.
+    showcase.moveBrowserTab(0, 2);
+    try std.testing.expectEqualSlices(u8, &.{ 1, 2, 0 }, showcase.browser_order[0..showcase.browser_tabs]);
+    try std.testing.expectEqual(@as(i64, 2), showcase.browser_tab.get());
+    // Another tab moved past the selected one: the selection steps to keep it.
+    showcase.moveBrowserTab(0, 2);
+    try std.testing.expectEqualSlices(u8, &.{ 2, 0, 1 }, showcase.browser_order[0..showcase.browser_tabs]);
+    try std.testing.expectEqual(@as(i64, 1), showcase.browser_tab.get());
+    showcase.moveBrowserTab(2, 0);
+    try std.testing.expectEqualSlices(u8, &.{ 1, 2, 0 }, showcase.browser_order[0..showcase.browser_tabs]);
+    try std.testing.expectEqual(@as(i64, 2), showcase.browser_tab.get());
 }
 
 test "the Picture card's Grid toggle paints the pattern again without its grid, and back" {

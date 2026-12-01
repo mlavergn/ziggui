@@ -24,6 +24,7 @@ pub const ViewPainter = struct {
     pub fn paint(context: *const mod.Context, view: mod.View, layout: renderer.LayoutResult, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
         const outer = layout.frame;
         if (view.modifiers.reveal_on_hover and !context.in_hover_scope) return;
+        if (view.modifiers.conceal_on_hover and context.in_hover_scope) return;
         // Scrolled out of view: nothing of it can show (a long transcript paints
         // only the screenful it shows). A view that presents an overlay still
         // paints, so the overlay request is not lost.

@@ -66,6 +66,8 @@ pub const RowMotion = @import("../module.zig").RowMotion;
 pub const ButtonRoled = @import("../module.zig").ButtonRoled;
 /// A tap handler (`init` wraps a method, `action` a function, `select` a selection) (from the views module).
 pub const Callback = @import("../module.zig").Callback;
+/// A filled circle (from the views module).
+pub const Circle = @import("../module.zig").Circle;
 /// A hairline across a stack (from the views module).
 pub const Divider = @import("../module.zig").Divider;
 /// What `View.onDrag` calls (from the views module).
