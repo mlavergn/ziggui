@@ -7,6 +7,23 @@ const mod = @import("module.zig");
 const renderer = @import("renderer");
 const scenes = @import("scenes");
 
+/// Every theme family's light and dark themes, macOS in both its looks: what
+/// the painter tests run each control in.
+const painter_families = [_]renderer.Theme{
+    renderer.MacosTheme.light,
+    renderer.MacosTheme.dark,
+    renderer.MacosTheme.flat_light,
+    renderer.MacosTheme.flat_dark,
+    renderer.Win2000Theme.light,
+    renderer.Win2000Theme.dark,
+    renderer.Windows10Theme.light,
+    renderer.Windows10Theme.dark,
+    renderer.KdeTheme.light,
+    renderer.KdeTheme.dark,
+    renderer.MuiTheme.light,
+    renderer.MuiTheme.dark,
+};
+
 /// Counts the taps `Callback.action` handlers make.
 const Counter = struct {
     const Self = @This();
@@ -2427,37 +2444,221 @@ test "painter: Material tint follows the color scheme" {
 test "painter: every family paints all controls without error" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const families = [_]renderer.Theme{
-        renderer.MacosTheme.light,
-        renderer.MacosTheme.dark,
-        renderer.MacosTheme.flat_light,
-        renderer.MacosTheme.flat_dark,
-        renderer.Win2000Theme.light,
-        renderer.Windows10Theme.light,
-        renderer.Windows10Theme.dark,
-        renderer.KdeTheme.light,
-        renderer.KdeTheme.dark,
-        renderer.MuiTheme.light,
-        renderer.MuiTheme.dark,
-    };
     const rect = renderer.Rect{ .x = 0, .y = 0, .width = 60, .height = 24 };
     const knob = renderer.Rect{ .x = 0, .y = 0, .width = 18, .height = 18 };
-    for (families) |theme| {
+    for (painter_families) |theme| {
         var display_list = renderer.DisplayList.init(arena.allocator());
         const surface = renderer.Surface{ .display_list = &display_list, .palette = &theme.colors, .metrics = &theme.metrics, .scheme = theme.scheme };
         const painter = theme.painter;
         _ = try painter.button(surface, rect, .normal, .{});
         try painter.field(surface, rect, 4, .{});
-        try painter.segmented_track(surface, rect);
-        _ = try painter.segmented_selection(surface, rect);
-        try painter.switch_track(surface, rect, true);
-        try painter.switch_knob(surface, knob, true);
+        try painter.segmented_track(surface, rect, .{});
+        _ = try painter.segmented_selection(surface, rect, .{});
+        try painter.switch_track(surface, rect, true, .{});
+        try painter.switch_knob(surface, knob, true, .{});
         try painter.slider(surface, rect, 0.5, knob, .{});
         try painter.stepper_box(surface, rect, .{});
         try painter.progress(surface, rect, 0.5);
         try painter.panel(surface, rect, 8, .modal);
         try painter.panel(surface, rect, 8, .popover);
         try std.testing.expect(display_list.commands.items.len > 0);
+    }
+}
+
+test "painter: every family draws its controls disabled, never in the accent, in high contrast too" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const Slot = enum {
+        const Self = @This();
+
+        button,
+        field,
+        segmentedSelection,
+        switchOn,
+        switchOff,
+        slider,
+    };
+    const Probe = struct {
+        const Self = @This();
+
+        /// The colors a control's painter draws in a theme and state: each
+        /// command's, then the label color it returns, if any.
+        ///
+        /// - `allocator`: where the display list and the colors grow.
+        /// - `theme`: the theme painted in.
+        /// - `slot`: the control painted.
+        /// - `state`: the control's state.
+        /// - Returns: the colors, in drawing order; propagates allocation failure.
+        fn colors(allocator: std.mem.Allocator, theme: renderer.Theme, slot: Slot, state: renderer.ControlState) ![]const renderer.Color {
+            var display_list = renderer.DisplayList.init(allocator);
+            const surface = renderer.Surface{ .display_list = &display_list, .palette = &theme.colors, .metrics = &theme.metrics, .scheme = theme.scheme };
+            const rect = renderer.Rect{ .x = 0, .y = 0, .width = 60, .height = 24 };
+            const knob = renderer.Rect{ .x = 40, .y = 3, .width = 18, .height = 18 };
+            const painter = theme.painter;
+            const label: ?renderer.Color = switch (slot) {
+                .button => try painter.button(surface, rect, .prominent, state),
+                .field => blk: {
+                    try painter.field(surface, rect, 4, state);
+                    break :blk null;
+                },
+                .segmentedSelection => try painter.segmented_selection(surface, rect, state),
+                .switchOn, .switchOff => blk: {
+                    try painter.switch_track(surface, rect, slot == .switchOn, state);
+                    try painter.switch_knob(surface, knob, slot == .switchOn, state);
+                    break :blk null;
+                },
+                .slider => blk: {
+                    try painter.slider(surface, .{ .x = 9, .y = 10, .width = 100, .height = 4 }, 0.5, knob, state);
+                    break :blk null;
+                },
+            };
+            var drawn: std.ArrayList(renderer.Color) = .empty;
+            for (display_list.commands.items) |command| switch (command) {
+                .fillRoundedRect => |fill| try drawn.append(allocator, fill.color),
+                .strokeRoundedRect => |stroke| try drawn.append(allocator, stroke.color),
+                .linearGradient => |gradient| try drawn.appendSlice(allocator, &.{ gradient.start_color, gradient.end_color }),
+                .line => |line| try drawn.append(allocator, line.color),
+                else => {},
+            };
+            if (label) |color| try drawn.append(allocator, color);
+            return drawn.items;
+        }
+
+        /// Whether a color list holds a color.
+        ///
+        /// - `list`: the colors.
+        /// - `wanted`: the color looked for.
+        /// - Returns: whether any color in `list` is `wanted`.
+        fn holds(list: []const renderer.Color, wanted: renderer.Color) bool {
+            for (list) |color| if (color.approxEql(wanted, 0.001)) return true;
+            return false;
+        }
+
+        /// Whether two color lists differ.
+        ///
+        /// - `first`: one list.
+        /// - `second`: the other.
+        /// - Returns: whether they differ in length or in any color.
+        fn differ(first: []const renderer.Color, second: []const renderer.Color) bool {
+            if (first.len != second.len) return true;
+            for (first, second) |one, other| if (!one.approxEql(other, 0.0001)) return true;
+            return false;
+        }
+    };
+    for (painter_families) |family| {
+        for ([_]renderer.Theme{ family, mod.AppearanceSettings.withHighContrast(family) }) |theme| {
+            for (std.enums.values(Slot)) |slot| {
+                const enabled = try Probe.colors(arena.allocator(), theme, slot, .{});
+                const disabled = try Probe.colors(arena.allocator(), theme, slot, .{ .disabled = true });
+                // Every family draws each of these differently once disabled ...
+                try std.testing.expect(Probe.differ(enabled, disabled));
+                // ... draws none of it in the full accent, and adds no ink (high
+                // contrast's `label`) its enabled look lacks, as a grey taken from
+                // `tertiary_label` would. A returned label may be `label`: the
+                // view layer fades it.
+                const chrome = if (slot == .button or slot == .segmentedSelection) disabled[0 .. disabled.len - 1] else disabled;
+                for (chrome) |color| {
+                    try std.testing.expect(!color.approxEql(theme.colors.accent, 0.001));
+                    try std.testing.expect(!color.approxEql(theme.colors.selection, 0.001));
+                    if (color.approxEql(theme.colors.label, 0.001)) try std.testing.expect(Probe.holds(enabled, color));
+                }
+            }
+        }
+    }
+}
+
+test "view: a disabled control's labels, glyphs and text fade in every family" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var on = renderer.State(bool).init(std.testing.allocator, true);
+    defer on.deinit();
+    var count = renderer.State(i64).init(std.testing.allocator, 3);
+    defer count.deinit();
+    // No segment selected: every label is the view layer's, none the theme's chip's.
+    var no_segment = renderer.State(i64).init(std.testing.allocator, -1);
+    defer no_segment.deinit();
+    var field = mod.TextFieldState.init(std.testing.allocator);
+    defer field.deinit();
+    try field.setText("Typed");
+    const options = [_][]const u8{ "One", "Two" };
+    const Glyphs = struct {
+        const Self = @This();
+
+        /// The colors of the glyphs a view paints, in drawing order.
+        ///
+        /// - `allocator`: where the display list and the colors grow.
+        /// - `context`: the context painted in.
+        /// - `view`: the view.
+        /// - Returns: the colors; propagates allocation failure.
+        fn colors(allocator: std.mem.Allocator, context: *mod.Context, view: mod.View) ![]const renderer.Color {
+            var display_list = renderer.DisplayList.init(allocator);
+            try mod.ViewRenderer.render(context, view, .{ .x = 0, .y = 0, .width = 320, .height = 40 }, &display_list);
+            var drawn: std.ArrayList(renderer.Color) = .empty;
+            for (display_list.commands.items) |command| switch (command) {
+                .glyph => |glyph| try drawn.append(allocator, glyph.color),
+                else => {},
+            };
+            return drawn.items;
+        }
+
+        /// How far a color stands out from a light ground: its opacity times its darkness.
+        ///
+        /// - `color`: the color.
+        /// - Returns: 0 (invisible) to 1 (opaque black).
+        fn contrast(color: renderer.Color) f32 {
+            return color.a * (1 - color.luminance());
+        }
+    };
+    for (painter_families) |theme| {
+        // Contrast is measured against a light ground.
+        if (theme.scheme == .dark) continue;
+        var context = environment.context();
+        context.theme = theme;
+        const views = [_]mod.View{
+            mod.Toggle("Wi-Fi", on.binding()),
+            mod.Stepper("Quantity", count.binding(), 0, 10, 1),
+            mod.Picker(no_segment.binding(), &options),
+            mod.TextField("", &field),
+        };
+        for (views) |view| {
+            environment.hits.clearRetainingCapacity();
+            const enabled = try Glyphs.colors(arena.allocator(), &context, view);
+            const disabled = try Glyphs.colors(arena.allocator(), &context, view.disabled(true));
+            try std.testing.expect(enabled.len > 0);
+            try std.testing.expectEqual(enabled.len, disabled.len);
+            for (enabled, disabled) |enabled_color, disabled_color| {
+                try std.testing.expect(Glyphs.contrast(disabled_color) < Glyphs.contrast(enabled_color));
+            }
+        }
+    }
+}
+
+test "view: a focused field or editor drawn disabled gives the keyboard up" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var field = mod.TextFieldState.init(std.testing.allocator);
+    defer field.deinit();
+    var scroll_state = mod.ScrollState{};
+    const focus = mod.Focus.shared();
+    defer focus.clear();
+    var context = environment.context();
+    const rect = renderer.Rect{ .x = 0, .y = 0, .width = 240, .height = 80 };
+    for ([_]mod.View{ mod.TextField("Name", &field), mod.TextEditor(&field, &scroll_state, false) }) |view| {
+        focus.set(&field);
+        var display_list = renderer.DisplayList.init(arena.allocator());
+        // Enabled, it keeps the keyboard ...
+        try mod.ViewRenderer.render(&context, view, rect, &display_list);
+        try std.testing.expectEqual(@as(?*mod.TextFieldState, &field), focus.focused());
+        // ... disabled, it lets go, so typed text cannot reach it.
+        try mod.ViewRenderer.render(&context, view.disabled(true), rect, &display_list);
+        try std.testing.expectEqual(@as(?*mod.TextFieldState, null), focus.focused());
+        try std.testing.expect(!field.focused);
     }
 }
 

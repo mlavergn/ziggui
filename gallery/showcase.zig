@@ -298,6 +298,8 @@ pub const Showcase = struct {
     name: ziggui.TextFieldState,
     /// The secure field card's password.
     password: ziggui.TextFieldState,
+    /// The text field card's disabled field, holding a name it shows but never edits.
+    disabled_name: ziggui.TextFieldState,
 
     // Layout and table
 
@@ -434,6 +436,7 @@ pub const Showcase = struct {
             .radio = ziggui.State(i64).init(allocator, 0),
             .name = ziggui.TextFieldState.init(allocator),
             .password = ziggui.TextFieldState.init(allocator),
+            .disabled_name = ziggui.TextFieldState.init(allocator),
             .tab = ziggui.State(i64).init(allocator, 0),
             .browser_tab = ziggui.State(i64).init(allocator, 0),
             .progress = ziggui.State(f32).init(allocator, 0.3),
@@ -448,9 +451,12 @@ pub const Showcase = struct {
             .ask_quit = ziggui.State(bool).init(allocator, false),
             .show_quit = ziggui.State(bool).init(allocator, false),
         };
+        // Armed before anything below allocates: `deinit` frees only what is
+        // there, `picture_pixels` starting empty (freeing an empty slice is a no-op).
         errdefer self.deinit();
         self.picture_pixels = try allocator.alloc(u8, picture_width * picture_height * 4);
         Self.paintPattern(self.picture_pixels, true);
+        try self.disabled_name.setText("Ada Lovelace");
         // The first row selected, and in the cell mode card a cell, shown as
         // the cursor while that table has the keyboard.
         self.table.select(0);
@@ -479,6 +485,7 @@ pub const Showcase = struct {
         self.progress.deinit();
         self.browser_tab.deinit();
         self.tab.deinit();
+        self.disabled_name.deinit();
         self.password.deinit();
         self.name.deinit();
         self.radio.deinit();
@@ -579,10 +586,10 @@ pub const Showcase = struct {
         }).spacing(10));
     }
 
-    /// The Toggles card: two switches in rows, then a row of checkboxes per
-    /// explicit `CheckboxStyle`, one off and one on, the square ones tinted
-    /// with their own `.foregroundStyle()` and the compact ones labeled, and a
-    /// labeled circular one.
+    /// The Toggles card: two switches in rows and the first again disabled,
+    /// then a row of checkboxes per explicit `CheckboxStyle`, one off and one
+    /// on, the square ones tinted with their own `.foregroundStyle()` and the
+    /// compact ones labeled, and a labeled circular one.
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
@@ -593,13 +600,16 @@ pub const Showcase = struct {
             ziggui.Divider(),
             Self.row("Notifications", ziggui.Toggle("", self.notifications.binding())),
             ziggui.Divider(),
+            Self.row("Wi‑Fi, disabled", ziggui.Toggle("", self.wifi.binding()).disabled(true)),
+            ziggui.Divider(),
             ziggui.VStack(.{ self.checkboxRow(0), self.checkboxRow(1), self.checkboxRow(2), self.checkboxRow(3) }).spacing(10),
             ziggui.Toggle("Remember this choice", self.remember.binding()).toggleStyle(.checkbox).checkboxStyle(.circular).frameMaxWidth().frameAlign(.leading),
         }).spacing(8));
     }
 
     /// The Slider card: a slider and the progress bar it drives, then a
-    /// slider landing on steps of 10 that says while a press changes it.
+    /// slider landing on steps of 10 that says while a press changes it, then
+    /// the first slider disabled.
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
@@ -614,6 +624,10 @@ pub const Showcase = struct {
             ziggui.HStack(.{
                 ziggui.Slider(self.stepped_slider.binding(), 0, 100).sliderStep(10).onEditingChanged(self.stepped_editing.binding()).frameMaxWidth(),
                 ziggui.Text(stepped).monospaced().foregroundStyle(theme.colors.secondary_label).frameWidth(110).frameAlign(.leading),
+            }).spacing(12),
+            ziggui.HStack(.{
+                ziggui.Slider(self.slider.binding(), 0, 1).disabled(true).frameMaxWidth(),
+                ziggui.Text("disabled").monospaced().foregroundStyle(theme.colors.secondary_label).frameWidth(110).frameAlign(.leading),
             }).spacing(12),
         }).spacing(12));
     }
@@ -656,13 +670,16 @@ pub const Showcase = struct {
         return gallery.Card.view(theme, "FlowStack: tags wrapping into rows as the card narrows", "ziggui.FlowStack", ziggui.FlowStack(tags).spacing(6).frameMaxWidth().frameAlign(.leading));
     }
 
-    /// The Stepper card: a stepper in a row.
+    /// The Stepper card: a stepper in a row, then the same one disabled.
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn stepperCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "Stepper", "ziggui.Stepper", Self.row("Quantity", ziggui.Stepper("", self.stepper.binding(), 0, 10, 1)));
+        return gallery.Card.view(theme, "Stepper", "ziggui.Stepper", ziggui.VStack(.{
+            Self.row("Quantity", ziggui.Stepper("", self.stepper.binding(), 0, 10, 1)),
+            Self.row("Quantity, disabled", ziggui.Stepper("", self.stepper.binding(), 0, 10, 1).disabled(true)),
+        }).spacing(8));
     }
 
     /// The Radio group card.
@@ -674,7 +691,7 @@ pub const Showcase = struct {
         return gallery.Card.view(theme, "Radio group", "ziggui.RadioGroup", ziggui.RadioGroup(self.radio.binding(), &radio_options));
     }
 
-    /// The Text field card: a field with its right-click menu.
+    /// The Text field card: a field with its right-click menu, then a disabled one.
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
@@ -684,6 +701,7 @@ pub const Showcase = struct {
             ziggui.TextField("Type your name…", &self.name).frameHeight(36).cornerRadius(8).frameMaxWidth(),
             ziggui.Text("Right-click for Cut / Copy / Paste / Select All.")
                 .font(.footnote).foregroundStyle(theme.colors.secondary_label),
+            ziggui.TextField("Name", &self.disabled_name).frameHeight(36).cornerRadius(8).frameMaxWidth().disabled(true),
         }).spacing(8));
     }
 
@@ -2175,6 +2193,22 @@ pub const Showcase = struct {
 test {
     std.testing.refAllDecls(@This());
     std.testing.refAllDecls(Showcase);
+}
+
+test "a showcase failing to make itself at any allocation frees exactly what it allocated" {
+    const Probe = struct {
+        const Self = @This();
+
+        /// Makes a showcase and releases it.
+        ///
+        /// - `allocator`: the allocator, failing at a chosen allocation.
+        /// - Returns: nothing; propagates allocation failure.
+        fn makeAndRelease(allocator: std.mem.Allocator) !void {
+            var showcase = try Showcase.init(allocator);
+            showcase.deinit();
+        }
+    };
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, Probe.makeAndRelease, .{});
 }
 
 test "every showcase panel and card builds and draws headless" {

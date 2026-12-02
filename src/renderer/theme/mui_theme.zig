@@ -147,8 +147,12 @@ pub const MuiTheme = struct {
     /// - Returns: nothing; propagates allocation failure.
     fn field(surface: mod.Surface, rect: mod.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
         // The Material "outlined" text field: a thin box that thickens and tints to
-        // the primary color on focus.
+        // the primary color on focus; disabled, its outline fades and takes no focus.
         try surface.fill(rect, radius, surface.palette.control_background);
+        if (state.disabled) {
+            try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(0.5));
+            return;
+        }
         const color = if (state.focused) surface.palette.accent else surface.palette.control_border;
         const width: f32 = if (state.focused) 2 else 1;
         try surface.stroke(rect, radius, width, color);
@@ -158,20 +162,28 @@ pub const MuiTheme = struct {
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the whole control's frame.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void {
-        // A toggle-button group: an outlined container.
+    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+        // A toggle-button group: an outlined container, its outline fainter while disabled.
         const radius = surface.metrics.control_corner_radius;
         try surface.fill(rect, radius, surface.palette.control_background);
-        try surface.stroke(rect, radius, 1, surface.palette.control_border);
+        try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
     }
 
     /// `Painter.segmented_selection`.
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `segment`: the selected segment's frame.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the selected segment's label is drawn in; propagates allocation failure.
-    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect) std.mem.Allocator.Error!mod.Color {
+    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+        if (state.disabled) {
+            // A disabled selected toggle button: the neutral selected wash
+            // (action.selected) and disabled text, no primary.
+            try surface.fill(segment.insetBy(1, 1), surface.metrics.control_corner_radius, surface.palette.label.withAlpha(0.08));
+            return surface.palette.disabledLabel();
+        }
         // The selected toggle button is a primary-tinted cell with primary text
         // (MUI's ToggleButton selected state).
         try surface.fill(segment.insetBy(1, 1), surface.metrics.control_corner_radius, surface.palette.accent.withAlpha(0.12));
@@ -183,13 +195,17 @@ pub const MuiTheme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the track's frame.
     /// - `on`: whether the switch is on.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool) std.mem.Allocator.Error!void {
+    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         // The Material switch is a thin track the thumb overhangs — not a full-
         // height iOS pill. On tints to a translucent primary; off is a grey wash.
+        // Disabled, the track drops to 12% opacity, as MUI's does.
         const track_height: f32 = 14;
         const track = mod.Rect{ .x = rect.x + 2, .y = rect.midY() - track_height / 2, .width = rect.width - 4, .height = track_height };
-        const color = if (on) surface.palette.accent.withAlpha(0.5) else surface.palette.control_track;
+        const color = if (state.disabled)
+            (if (on) surface.palette.accent.withAlpha(0.12) else surface.palette.control_track.multiplyAlpha(0.32))
+        else if (on) surface.palette.accent.withAlpha(0.5) else surface.palette.control_track;
         try surface.fill(track, track_height / 2, color);
     }
 
@@ -198,13 +214,20 @@ pub const MuiTheme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `knob`: the square bounding the knob.
     /// - `on`: whether the switch is on.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool) std.mem.Allocator.Error!void {
+    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         // The thumb is wider than the track. On: solid primary. Off: a pale disc
         // with a hairline border standing in for the spec's elevation shadow.
+        // Disabled, MUI's thumbs: the primary lightened (darkened in dark), the
+        // off disc grey 100 (grey 600 in dark).
         const radius = knob.width / 2;
-        const off_thumb = if (surface.scheme == .dark) mod.Color.fromRgb8(189, 189, 189) else mod.Color.white;
-        const color = if (on) surface.palette.accent else off_thumb;
+        const in_dark = surface.scheme == .dark;
+        const on_thumb = if (!state.disabled) surface.palette.accent else if (in_dark) surface.palette.accent.darken(0.55) else surface.palette.accent.lighten(0.62);
+        const off_thumb = if (state.disabled)
+            (if (in_dark) mod.Color.fromRgb8(117, 117, 117) else mod.Color.fromRgb8(245, 245, 245))
+        else if (in_dark) mod.Color.fromRgb8(189, 189, 189) else mod.Color.white;
+        const color = if (on) on_thumb else off_thumb;
         try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, radius, color);
         if (!on) try surface.stroke(knob, radius, 1, surface.palette.control_border);
     }
@@ -218,13 +241,16 @@ pub const MuiTheme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn slider(surface: mod.Surface, track: mod.Rect, fraction: f32, knob: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
-        _ = state;
         const track_radius = track.height / 2;
-        // An unfilled rail in a faded primary, a solid primary fill, a primary thumb.
-        try surface.fill(track, track_radius, surface.palette.accent.withAlpha(0.38));
+        // An unfilled rail in a faded primary, a solid primary fill, a primary
+        // thumb; disabled, Material greys all three, the thumb opaque.
+        const grey = surface.palette.disabledLabel();
+        const rail = if (state.disabled) grey.multiplyAlpha(0.38) else surface.palette.accent.withAlpha(0.38);
+        try surface.fill(track, track_radius, rail);
         const filled = mod.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
-        try surface.fill(filled, track_radius, surface.palette.accent);
-        try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, knob.width / 2, surface.palette.accent);
+        try surface.fill(filled, track_radius, if (state.disabled) grey else surface.palette.accent);
+        const thumb = if (state.disabled) grey.over(surface.palette.window_background) else surface.palette.accent;
+        try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, knob.width / 2, thumb);
     }
 
     /// `Painter.stepper_box`.
@@ -234,10 +260,9 @@ pub const MuiTheme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn stepperBox(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
-        _ = state;
         const radius = surface.metrics.control_corner_radius;
         try surface.fill(rect, radius, surface.palette.control_background);
-        try surface.stroke(rect, radius, 1, surface.palette.control_border);
+        try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
     }
 
     /// `Painter.progress`.

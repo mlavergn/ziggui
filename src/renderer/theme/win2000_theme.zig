@@ -152,7 +152,9 @@ pub const Win2000Theme = struct {
     fn button(surface: mod.Surface, rect: mod.Rect, role: mod.Role, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
         if (role == .plain) return surface.palette.accent;
         var body = rect;
-        if (role == .prominent) {
+        // A disabled button keeps its raised face, but never the default ring;
+        // its label greys over it.
+        if (role == .prominent and !state.disabled) {
             // The classic default-button treatment: a black ring around the bevel.
             try surface.fill(body, 0, mod.Color.black);
             body = body.insetBy(1, 1);
@@ -171,17 +173,21 @@ pub const Win2000Theme = struct {
     /// - Returns: nothing; propagates allocation failure.
     fn field(surface: mod.Surface, rect: mod.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
         _ = radius; // always square
-        _ = state;
-        try surface.fill(rect, 0, surface.palette.control_background);
-        try Self.bevel(surface, rect, false); // an input is a sunken well
+        // An input is a sunken well: white, or the button face while disabled.
+        const well = if (state.disabled) surface.palette.control_face else surface.palette.control_background;
+        try surface.fill(rect, 0, well);
+        try Self.bevel(surface, rect, false);
     }
 
     /// `Painter.segmented_track`.
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the whole control's frame.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void {
+    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+        // Classic Windows keeps a disabled control's bevels: its labels grey.
+        _ = state;
         try surface.fill(rect, 0, surface.palette.control_face);
         try Self.bevel(surface, rect, true);
     }
@@ -190,12 +196,14 @@ pub const Win2000Theme = struct {
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `segment`: the selected segment's frame.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the selected segment's label is drawn in; propagates allocation failure.
-    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect) std.mem.Allocator.Error!mod.Color {
-        // The selected tab/segment reads as a depressed button.
+    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+        // The selected tab/segment reads as a depressed button, its label grey
+        // while disabled.
         try surface.fill(segment, 0, surface.palette.control_face);
         try Self.bevel(surface, segment, false);
-        return surface.palette.on_control;
+        return if (state.disabled) surface.palette.disabledLabel() else surface.palette.on_control;
     }
 
     /// `Painter.switch_track`.
@@ -203,19 +211,23 @@ pub const Win2000Theme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the track's frame.
     /// - `on`: whether the switch is on.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool) std.mem.Allocator.Error!void {
+    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         // Classic Windows has no switches — a boolean control is a *checkbox*: a
-        // 13px sunken white well on the trailing edge with a black check when on.
+        // 13px sunken white well on the trailing edge with a black check when on;
+        // disabled, the well takes the button face and the check greys.
         const box: f32 = 13;
         const check_box = mod.Rect{ .x = rect.maxX() - box, .y = rect.midY() - box / 2, .width = box, .height = box };
-        try surface.fill(check_box, 0, surface.palette.control_background);
+        const well = if (state.disabled) surface.palette.control_face else surface.palette.control_background;
+        try surface.fill(check_box, 0, well);
         try Self.bevel(surface, check_box, false);
         if (on) {
             // The check: a short down-stroke meeting a longer up-stroke.
+            const check_color = if (state.disabled) surface.palette.control_shadow else surface.palette.on_control;
             const middle = mod.Point{ .x = check_box.x + 5.5, .y = check_box.y + 9 };
-            try surface.lineSegment(.{ .x = check_box.x + 3, .y = check_box.y + 6.5 }, middle, 1.8, surface.palette.on_control);
-            try surface.lineSegment(middle, .{ .x = check_box.x + 10, .y = check_box.y + 3.5 }, 1.8, surface.palette.on_control);
+            try surface.lineSegment(.{ .x = check_box.x + 3, .y = check_box.y + 6.5 }, middle, 1.8, check_color);
+            try surface.lineSegment(middle, .{ .x = check_box.x + 10, .y = check_box.y + 3.5 }, 1.8, check_color);
         }
     }
 
@@ -224,12 +236,14 @@ pub const Win2000Theme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `knob`: the square bounding the knob.
     /// - `on`: whether the switch is on.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool) std.mem.Allocator.Error!void {
+    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         // The checkbox is drawn entirely by `switchTrack`; there is no thumb.
         _ = surface;
         _ = knob;
         _ = on;
+        _ = state;
     }
 
     /// `Painter.slider`.
@@ -241,12 +255,13 @@ pub const Win2000Theme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn slider(surface: mod.Surface, track: mod.Rect, fraction: f32, knob: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
-        _ = state;
-        // A sunken groove with a navy fill, and a raised square handle.
+        // A sunken groove with a navy fill (grey while disabled), and a raised
+        // square handle.
         try surface.fill(track, 0, surface.palette.control_background);
         try Self.bevel(surface, track, false);
         const filled = mod.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
-        try surface.fill(filled, 0, surface.palette.accent);
+        const fill_color = if (state.disabled) surface.palette.disabledLabel() else surface.palette.accent;
+        try surface.fill(filled, 0, fill_color);
         try surface.fill(knob, 0, surface.palette.control_face);
         try Self.bevel(surface, knob, true);
     }
@@ -258,6 +273,7 @@ pub const Win2000Theme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn stepperBox(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+        // Classic Windows keeps a disabled stepper's raised box: its arrows grey.
         _ = state;
         try surface.fill(rect, 0, surface.palette.control_face);
         try Self.bevel(surface, rect, true); // a raised control box

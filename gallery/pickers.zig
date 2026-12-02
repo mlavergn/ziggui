@@ -113,8 +113,9 @@ pub const Pickers = struct {
                     ziggui.LabeledContent("Undo send delay:", ziggui.Picker(self.delay.binding(), &delay_options)),
                 }),
             })),
-            gallery.Card.view(theme, "Outside a Form: segmented, a menu asked for, and a menu's prompt while nothing is chosen", "ziggui.Picker · .pickerStyle(.segmented) · .pickerStyle(.menu) · .prompt", ziggui.VStack(.{
+            gallery.Card.view(theme, "Outside a Form: segmented (and disabled), a menu asked for, and a menu's prompt while nothing is chosen", "ziggui.Picker · .pickerStyle(.segmented) · .pickerStyle(.menu) · .prompt", ziggui.VStack(.{
                 ziggui.HStack(.{ ziggui.Picker(self.spelling.binding(), &spelling_options), ziggui.Spacer() }),
+                ziggui.HStack(.{ ziggui.Picker(self.spelling.binding(), &spelling_options).disabled(true), ziggui.Spacer() }),
                 ziggui.HStack(.{ ziggui.Picker(self.spelling.binding(), &spelling_options).pickerStyle(.menu), ziggui.Spacer() }),
                 ziggui.HStack(.{ ziggui.Picker(self.dictionary.binding(), &dictionary_options).pickerStyle(.menu).prompt("Choose a dictionary"), ziggui.Spacer() }),
             }).spacing(12).alignment(.leading)),

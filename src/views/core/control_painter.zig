@@ -46,7 +46,7 @@ pub const ControlPainter = struct {
     pub fn paintButton(context: *const mod.Context, button: mod.ButtonData, rect: renderer.Rect, display_list: *renderer.DisplayList) !void {
         const borderless = context.button_style == .borderless and button.role != .prominent and button.role != .destructive;
         // A borderless title is already the tertiary color while disabled: dimmed again, it would all but vanish.
-        const dim: f32 = if (context.disabled and !borderless) 0.4 else 1.0;
+        const dim: f32 = if (context.disabled and !borderless) mod.ControlMetrics.disabled_opacity else 1.0;
         // The theme's painter draws the button chrome and tells us the label color.
         const hovered = if (context.hover_point) |point| rect.contains(point) else false;
         const pressed = Self.isPressed(context, rect);
@@ -58,7 +58,7 @@ pub const ControlPainter = struct {
         } else if (borderless) {
             // Borderless: the title alone, in the accent (or its `.foregroundStyle()`), as macOS draws it.
             const tint = context.tint orelse context.theme.colors.accent;
-            label_color = if (context.disabled) (context.theme.colors.disabled_label orelse context.theme.colors.tertiary_label) else if (pressed) tint.multiplyAlpha(0.7) else tint;
+            label_color = if (context.disabled) context.theme.colors.disabledLabel() else if (pressed) tint.multiplyAlpha(0.7) else tint;
         } else if (button.icon != null and button.role == .normal and context.theme.metrics.pill_icon_buttons and context.theme.painter.glass_surface != null) {
             // Icon-label buttons are the macOS *toolbar pill* style: a freestanding
             // glass capsule rather than the gently-rounded in-content button.
@@ -68,13 +68,9 @@ pub const ControlPainter = struct {
             } else if (hovered and !context.disabled) {
                 try surface.fill(rect, rect.height / 2, context.theme.colors.hover);
             }
-            label_color = if (context.disabled) (context.theme.colors.disabled_label orelse context.theme.colors.tertiary_label) else context.theme.colors.label;
+            label_color = if (context.disabled) context.theme.colors.disabledLabel() else context.theme.colors.label;
         } else {
-            label_color = try context.theme.painter.button(surface, rect, button.role, .{
-                .disabled = context.disabled,
-                .hovered = hovered and !context.disabled,
-                .pressed = pressed,
-            });
+            label_color = try context.theme.painter.button(surface, rect, button.role, Self.controlState(context, rect));
             // A plain (text-only) button takes a color asked for with `.foregroundStyle()`.
             if (button.role == .plain and !context.disabled) {
                 if (context.tint) |tint| label_color = tint;
@@ -171,8 +167,9 @@ pub const ControlPainter = struct {
         key_context.drawText(display_list, key, mod.ControlMetrics.key_cap_text_size, colors.text, origin) catch |err| log.debug("text not drawn [{t}]", .{err});
     }
 
-    /// Paints a switch: its label on the leading edge, the track and knob on the
-    /// trailing edge.
+    /// Paints a switch: its label on the leading edge (faded while disabled, as
+    /// a checkbox's), the track and knob on the trailing edge in the theme's
+    /// look for its state.
     ///
     /// - `context`: the context.
     /// - `toggle`: the switch.
@@ -181,7 +178,8 @@ pub const ControlPainter = struct {
     /// - Returns: nothing; propagates allocation failure.
     pub fn paintToggle(context: *const mod.Context, toggle: mod.ToggleData, rect: renderer.Rect, display_list: *renderer.DisplayList) !void {
         if (context.resolvedToggleStyle() == .checkbox) return Self.paintCheckbox(context, toggle, rect, display_list);
-        const opacity = context.opacity;
+        const dim = context.disabledOpacity();
+        const opacity = context.opacity * dim;
         const pixel_size = context.theme.typography.body.size;
         // label on the leading edge
         if (toggle.label.len > 0) {
@@ -195,11 +193,12 @@ pub const ControlPainter = struct {
         // The view layer owns the knob *geometry*; the theme draws both the track
         // and the sliding thumb so the whole control matches the family.
         const surface = context.surface(display_list);
-        try context.theme.painter.switch_track(surface, track, on);
+        const state = Self.controlState(context, rect);
+        try context.theme.painter.switch_track(surface, track, on, state);
         const knob_radius = mod.ControlMetrics.switch_height / 2 - 1.5;
         const knob_center_x = if (on) track.maxX() - knob_radius - 1.5 else track.x + knob_radius + 1.5;
         const knob_rect = renderer.Rect{ .x = knob_center_x - knob_radius, .y = track.midY() - knob_radius, .width = 2 * knob_radius, .height = 2 * knob_radius };
-        try context.theme.painter.switch_knob(surface, knob_rect, on);
+        try context.theme.painter.switch_knob(surface, knob_rect, on, state);
         try context.hit_regions.append(context.arena, .{ .rect = rect, .action = .{ .toggle = toggle.value }, .disabled = context.disabled });
     }
 
@@ -220,14 +219,10 @@ pub const ControlPainter = struct {
         // the groove, fill, and handle in its own style.
         const knob_center_x = track.x + track.width * fraction;
         const knob_rect = renderer.Rect{ .x = knob_center_x - mod.ControlMetrics.slider_knob_radius, .y = rect.midY() - mod.ControlMetrics.slider_knob_radius, .width = 2 * mod.ControlMetrics.slider_knob_radius, .height = 2 * mod.ControlMetrics.slider_knob_radius };
-        const hovered = if (context.hover_point) |point| rect.contains(point) else false;
         if (context.tint) |tint| {
-            try Self.paintTintedSlider(context.surface(display_list), track, fraction, knob_rect, if (context.disabled) tint.multiplyAlpha(0.4) else tint);
+            try Self.paintTintedSlider(context.surface(display_list), track, fraction, knob_rect, tint.multiplyAlpha(context.disabledOpacity()));
         } else {
-            try context.theme.painter.slider(context.surface(display_list), track, fraction, knob_rect, .{
-                .disabled = context.disabled,
-                .hovered = hovered and !context.disabled,
-            });
+            try context.theme.painter.slider(context.surface(display_list), track, fraction, knob_rect, Self.controlState(context, rect));
         }
         try context.hit_regions.append(context.arena, .{
             .rect = rect,
@@ -236,7 +231,8 @@ pub const ControlPainter = struct {
         });
     }
 
-    /// Paints a stepper: its label, then the native single chevron column.
+    /// Paints a stepper: its label, then the native single chevron column
+    /// (faded while disabled, over the theme's disabled box).
     ///
     /// - `context`: the context.
     /// - `stepper`: the stepper.
@@ -244,7 +240,9 @@ pub const ControlPainter = struct {
     /// - `display_list`: where it is painted.
     /// - Returns: nothing; propagates allocation failure.
     pub fn paintStepper(context: *const mod.Context, stepper: mod.StepperData, rect: renderer.Rect, display_list: *renderer.DisplayList) !void {
-        const opacity = context.opacity;
+        // Disabled, the label, divider and chevrons fade over the theme's box.
+        const dim = context.disabledOpacity();
+        const opacity = context.opacity * dim;
         const metrics = context.theme.metrics;
         const pixel_size = context.theme.typography.body.size;
         if (stepper.label.len > 0) {
@@ -259,12 +257,8 @@ pub const ControlPainter = struct {
             .width = mod.ControlMetrics.stepper_width,
             .height = mod.ControlMetrics.stepper_box_height,
         };
-        const hovered = if (context.hover_point) |point| control.contains(point) else false;
         // The theme draws the box chrome; the divider and chevrons stay here.
-        try context.theme.painter.stepper_box(context.surface(display_list), control, .{
-            .disabled = context.disabled,
-            .hovered = hovered and !context.disabled,
-        });
+        try context.theme.painter.stepper_box(context.surface(display_list), control, Self.controlState(context, control));
         const half = control.height / 2;
         const up = renderer.Rect{ .x = control.x, .y = control.y, .width = control.width, .height = half };
         const down = renderer.Rect{ .x = control.x, .y = control.y + half, .width = control.width, .height = half };
@@ -348,15 +342,11 @@ pub const ControlPainter = struct {
         else if (glass_circle or flat_circle)
             try Self.roundGround(context, context.surface(display_list), rect, glass_circle, hovered, pressed)
         else if (round and context.theme.metrics.round_icon_buttons)
-            try Self.circleButton(context, context.surface(display_list), rect, hovered, pressed)
+            try Self.circleButton(context, context.surface(display_list), rect)
         else
-            try context.theme.painter.button(context.surface(display_list), rect, .normal, .{
-                .disabled = context.disabled,
-                .hovered = hovered and !context.disabled,
-                .pressed = pressed,
-            });
+            try context.theme.painter.button(context.surface(display_list), rect, .normal, Self.controlState(context, rect));
         // A borderless or bar glyph is already the tertiary color while disabled.
-        const dim: f32 = if (context.disabled and context.button_style == .automatic) 0.4 else 1;
+        const dim: f32 = if (context.disabled and context.button_style == .automatic) mod.ControlMetrics.disabled_opacity else 1;
         const color = label_color.multiplyAlpha(context.opacity * dim);
         // The glyph at its own size, centred: the button may be taller than it
         // and its padding (the theme's control height).
@@ -378,9 +368,8 @@ pub const ControlPainter = struct {
     pub fn paintMenuPicker(context: *const mod.Context, picker: mod.PickerData, rect: renderer.Rect, display_list: *renderer.DisplayList) !void {
         const look = context.theme.menu_picker;
         const surface = context.surface(display_list);
-        const hovered = if (context.hover_point) |point| rect.contains(point) else false;
-        const state: renderer.ControlState = .{ .disabled = context.disabled, .hovered = hovered and !context.disabled, .pressed = Self.isPressed(context, rect) };
-        const dim: f32 = if (context.disabled) 0.4 else 1;
+        const state = Self.controlState(context, rect);
+        const dim = context.disabledOpacity();
         var label_color = context.theme.colors.label;
         var mark_color = context.theme.colors.label;
         const mark_box = Self.menuPickerMark(look, rect);
@@ -465,7 +454,8 @@ pub const ControlPainter = struct {
 
     /// Paints a segmented picker, its segments in proportion to their labels
     /// (as macOS sizes them to their content): the theme's track, the selected
-    /// chip, and a tap region per segment.
+    /// chip, and a tap region per segment; disabled, the theme's disabled chip
+    /// and greyed labels.
     ///
     /// - `context`: the context.
     /// - `picker`: the picker.
@@ -477,8 +467,9 @@ pub const ControlPainter = struct {
         const count = picker.options.len;
         if (count == 0) return;
         const surface = context.surface(display_list);
+        const state = Self.controlState(context, rect);
         // The theme draws the segmented track and the selected-segment chip.
-        try context.theme.painter.segmented_track(surface, rect);
+        try context.theme.painter.segmented_track(surface, rect, state);
         const pixel_size = context.theme.typography.body.size;
         const shaper = renderer.TextShaper.init(context.cache.face);
         const line_height = shaper.lineHeight(pixel_size);
@@ -495,11 +486,13 @@ pub const ControlPainter = struct {
             const is_selected = @as(i64, @intCast(index)) == selected;
             // The theme draws the selection chip and dictates its label color (an
             // accent-filled chip needs `on_accent` text, a pale chip keeps `label`).
-            // Native unselected segment labels stay in the primary label color.
+            // Native unselected segment labels stay in the primary label color,
+            // greyed while disabled (the theme greys the selected one's).
+            const unselected_text = if (context.disabled) context.theme.colors.disabledLabel() else context.theme.colors.label;
             const segment_text = if (is_selected)
-                try context.theme.painter.segmented_selection(surface, segment)
+                try context.theme.painter.segmented_selection(surface, segment, state)
             else
-                context.theme.colors.label;
+                unselected_text;
             context.drawText(display_list, option, pixel_size, segment_text.multiplyAlpha(opacity), .{
                 .x = segment.x + (segment.width - text_width) / 2,
                 .y = Self.verticalCenter(segment, line_height),
@@ -544,19 +537,13 @@ pub const ControlPainter = struct {
     /// - `context`: the context.
     /// - `surface`: where it is painted.
     /// - `rect`: the button's square frame.
-    /// - `hovered`: whether the pointer is over it.
-    /// - `pressed`: whether it is held down.
     /// - Returns: the glyph's color; propagates allocation failure.
-    fn circleButton(context: *const mod.Context, surface: renderer.Surface, rect: renderer.Rect, hovered: bool, pressed: bool) !renderer.Color {
+    fn circleButton(context: *const mod.Context, surface: renderer.Surface, rect: renderer.Rect) !renderer.Color {
         var metrics = surface.metrics.*;
         metrics.control_corner_radius = @min(rect.width, rect.height) / 2;
         var round_surface = surface;
         round_surface.metrics = &metrics;
-        return context.theme.painter.button(round_surface, rect, .normal, .{
-            .disabled = context.disabled,
-            .hovered = hovered and !context.disabled,
-            .pressed = pressed,
-        });
+        return context.theme.painter.button(round_surface, rect, .normal, Self.controlState(context, rect));
     }
 
     /// A round icon button's ground: a glass circle in Liquid Glass (a macOS
@@ -578,7 +565,7 @@ pub const ControlPainter = struct {
         } else if (hovered and !context.disabled) {
             try surface.fill(rect, radius, context.theme.colors.hover);
         }
-        return if (context.disabled) (context.theme.colors.disabled_label orelse context.theme.colors.tertiary_label) else context.theme.colors.label;
+        return if (context.disabled) context.theme.colors.disabledLabel() else context.theme.colors.label;
     }
 
     /// An accessory-bar button's ground (`.buttonStyle(.accessoryBar)`): a
@@ -591,7 +578,7 @@ pub const ControlPainter = struct {
     /// - `pressed`: whether it is held down.
     /// - Returns: its glyph's or title's color; propagates allocation failure.
     fn accessoryBarGround(context: *const mod.Context, surface: renderer.Surface, rect: renderer.Rect, hovered: bool, pressed: bool) !renderer.Color {
-        if (context.disabled) return context.theme.colors.disabled_label orelse context.theme.colors.tertiary_label;
+        if (context.disabled) return context.theme.colors.disabledLabel();
         const radius = @min(rect.width, rect.height) / 2;
         if (pressed) {
             try surface.fill(rect, radius, pressed_shade);
@@ -610,7 +597,7 @@ pub const ControlPainter = struct {
     /// - `pressed`: it is held down.
     /// - Returns: the color.
     fn borderlessColor(context: *const mod.Context, hovered: bool, pressed: bool) renderer.Color {
-        if (context.disabled) return context.theme.colors.disabled_label orelse context.theme.colors.tertiary_label;
+        if (context.disabled) return context.theme.colors.disabledLabel();
         const rest = context.tint orelse context.theme.colors.secondary_label;
         if (pressed) return rest.multiplyAlpha(0.6);
         if (hovered) return context.tint orelse context.theme.colors.label;
@@ -662,7 +649,7 @@ pub const ControlPainter = struct {
     /// - Returns: nothing; propagates allocation failure.
     fn paintCheckbox(context: *const mod.Context, toggle: mod.ToggleData, rect: renderer.Rect, display_list: *renderer.DisplayList) !void {
         const colors = &context.theme.colors;
-        const dim: f32 = if (context.disabled) 0.4 else 1;
+        const dim = context.disabledOpacity();
         const opacity = context.opacity * dim;
         const on = toggle.value.get();
         const measures = mod.ControlMetrics.checkbox(context.checkbox_style, &context.theme.typography);
@@ -771,6 +758,17 @@ pub const ControlPainter = struct {
         const radius = knob.width / 2;
         try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() + 0.75 }, radius, renderer.Color.black.withAlpha(0.25 * color.a));
         try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, radius, color);
+    }
+
+    /// A control's state as a theme's painter reads it: disabled, and hovered
+    /// and pressed only while enabled.
+    ///
+    /// - `context`: the context, with its hover and press points.
+    /// - `rect`: the control's frame.
+    /// - Returns: the state.
+    fn controlState(context: *const mod.Context, rect: renderer.Rect) renderer.ControlState {
+        const hovered = if (context.hover_point) |point| rect.contains(point) else false;
+        return .{ .disabled = context.disabled, .hovered = hovered and !context.disabled, .pressed = Self.isPressed(context, rect) };
     }
 
     /// Whether a control draws pressed: enabled, with the primary button held

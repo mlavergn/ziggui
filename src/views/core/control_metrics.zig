@@ -24,6 +24,9 @@ pub const CheckboxMeasures = struct {
 pub const ControlMetrics = struct {
     const Self = @This();
 
+    /// The opacity what the view layer draws of a disabled control (its
+    /// label, glyphs, a field's text) fades to, over the theme's disabled chrome.
+    pub const disabled_opacity: f32 = 0.4;
     /// A button's horizontal padding on each side of its label.
     pub const control_horizontal_padding: f32 = 11;
     /// A switch's width.

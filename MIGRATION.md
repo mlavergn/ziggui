@@ -1,3 +1,18 @@
+# Disabled controls (the release after 4.2.0)
+
+A disabled control draws as its family draws one, as SwiftUI's `.disabled` does: switches, segmented pickers, steppers, sliders, text fields and editors, and Windows 10's and KDE's buttons now grey or fade (before, only buttons, checkboxes and menu pickers did). Apps need do nothing unless they implement a `Painter`.
+
+| Before | After |
+|---|---|
+| `segmented_track: fn (surface, rect)` | `segmented_track: fn (surface, rect, state: ControlState)` |
+| `segmented_selection: fn (surface, segment) Color` | `segmented_selection: fn (surface, segment, state: ControlState) Color` |
+| `switch_track: fn (surface, rect, on)` | `switch_track: fn (surface, rect, on, state: ControlState)` |
+| `switch_knob: fn (surface, knob, on)` | `switch_knob: fn (surface, knob, on, state: ControlState)` |
+
+A `Painter` of an app's own draws each control disabled when `state.disabled`: nothing in the full accent, its greys from `Palette.disabledLabel()`, a label color it returns greyed. Its `field` now receives `.disabled` from text fields and editors too. A text field or editor drawn disabled while focused gives the keyboard up.
+
+New: `Palette.disabledLabel()` (`disabled_label`, else `tertiary_label`), `ControlState.disabledOpacity(opacity)`, `Context.disabledOpacity()` and `ControlMetrics.disabled_opacity` (0.4, what the view layer fades a disabled control's label, glyphs and text to).
+
 # Drawers (4.1)
 
 A `NavigationSplitView`'s sidebar is a drawer that shows, hides, slides and drags, and a view can carry an inspector, after SwiftUI. Apps that built their own slide-out panes move onto these.

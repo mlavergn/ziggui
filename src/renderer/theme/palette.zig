@@ -78,6 +78,16 @@ pub const Palette = struct {
     control_dark_shadow: mod.Color = mod.Color.fromRgb8(64, 64, 64),
     /// Label color on a raised/grey control (vs. `on_accent` for tinted ones).
     on_control: mod.Color = mod.Color.black,
+
+    /// The grey a disabled control draws its title, glyph or accented part in:
+    /// `disabled_label`, else `tertiary_label` (never `tertiary_label` alone
+    /// where `disabled_label` is set: high contrast makes it ink).
+    ///
+    /// - `self`: the palette.
+    /// - Returns: the color.
+    pub fn disabledLabel(self: *const Self) mod.Color {
+        return self.disabled_label orelse self.tertiary_label;
+    }
 };
 
 // -----------------------------------------------------------------------------

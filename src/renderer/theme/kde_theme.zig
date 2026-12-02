@@ -120,6 +120,14 @@ pub const KdeTheme = struct {
     fn button(surface: mod.Surface, rect: mod.Rect, role: mod.Role, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
         const radius = surface.metrics.control_corner_radius;
         if (role == .plain) return surface.palette.accent;
+        if (state.disabled) {
+            // Disabled, every role draws as the plain Breeze button, unlit, its
+            // border faint; the label greys over it.
+            const ground = surface.palette.control_track;
+            try surface.verticalGradient(rect, radius, ground.lighten(0.05), ground.darken(0.04));
+            try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(0.5));
+            return surface.palette.label;
+        }
         if (role == .destructive) {
             try surface.verticalGradient(rect, radius, surface.palette.destructive.lighten(0.08), surface.palette.destructive.darken(0.06));
             try surface.stroke(rect, radius, 1, surface.palette.destructive.darken(0.15));
@@ -149,6 +157,12 @@ pub const KdeTheme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn field(surface: mod.Surface, rect: mod.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
+        // Disabled, the well takes the window's grey and a faint border, never the focus.
+        if (state.disabled) {
+            try surface.fill(rect, radius, surface.palette.control_track);
+            try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(0.5));
+            return;
+        }
         try surface.fill(rect, radius, surface.palette.control_background);
         const color = if (state.focused) surface.palette.accent else surface.palette.control_border;
         const width: f32 = if (state.focused) 2 else 1;
@@ -159,21 +173,29 @@ pub const KdeTheme = struct {
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the whole control's frame.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void {
+    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         const radius = surface.metrics.control_corner_radius;
         try surface.fill(rect, radius, surface.palette.control_track);
-        try surface.stroke(rect, radius, 1, surface.palette.control_border);
+        try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
     }
 
     /// `Painter.segmented_selection`.
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `segment`: the selected segment's frame.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the selected segment's label is drawn in; propagates allocation failure.
-    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect) std.mem.Allocator.Error!mod.Color {
+    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
         const inner = segment.insetBy(2, 2);
         const radius = surface.metrics.control_corner_radius - 1;
+        if (state.disabled) {
+            // Disabled, the chip loses the accent for a faint grey, its label greyed.
+            const grey = surface.palette.disabledLabel();
+            try surface.fill(inner, radius, grey.multiplyAlpha(0.35));
+            return grey;
+        }
         try surface.verticalGradient(inner, radius, surface.palette.accent.lighten(0.06), surface.palette.accent.darken(0.04));
         return surface.palette.on_accent;
     }
@@ -183,14 +205,17 @@ pub const KdeTheme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the track's frame.
     /// - `on`: whether the switch is on.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool) std.mem.Allocator.Error!void {
+    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         const radius = rect.height / 2;
         if (on) {
-            try surface.fill(rect, radius, surface.palette.accent);
+            // Disabled, an on track is grey rather than the accent.
+            const fill_color = if (state.disabled) surface.palette.disabledLabel() else surface.palette.accent;
+            try surface.fill(rect, radius, fill_color);
         } else {
             try surface.fill(rect, radius, surface.palette.control_track.darken(0.04));
-            try surface.stroke(rect, radius, 1, surface.palette.control_border);
+            try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
         }
     }
 
@@ -199,13 +224,14 @@ pub const KdeTheme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `knob`: the square bounding the knob.
     /// - `on`: whether the switch is on.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool) std.mem.Allocator.Error!void {
+    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         _ = on;
-        // A pale circular handle with a thin Breeze border.
+        // A pale circular handle with a thin Breeze border, fainter while disabled.
         const radius = knob.width / 2;
         try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, radius, surface.palette.control_background);
-        try surface.stroke(knob, radius, 1, surface.palette.control_border);
+        try surface.stroke(knob, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
     }
 
     /// `Painter.slider`.
@@ -217,12 +243,12 @@ pub const KdeTheme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn slider(surface: mod.Surface, track: mod.Rect, fraction: f32, knob: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
-        _ = state;
         const track_radius = track.height / 2;
         try surface.fill(track, track_radius, surface.palette.control_track.darken(0.04));
         try surface.stroke(track, track_radius, 1, surface.palette.control_border);
         const filled = mod.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
-        try surface.fill(filled, track_radius, surface.palette.accent);
+        const fill_color = if (state.disabled) surface.palette.disabledLabel() else surface.palette.accent;
+        try surface.fill(filled, track_radius, fill_color);
         const radius = knob.width / 2;
         try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, radius, surface.palette.control_background);
         try surface.stroke(knob, radius, 1, surface.palette.control_border);
@@ -235,10 +261,9 @@ pub const KdeTheme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn stepperBox(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
-        _ = state;
         const radius = surface.metrics.control_corner_radius;
         try surface.verticalGradient(rect, radius, surface.palette.control_track.lighten(0.05), surface.palette.control_track.darken(0.04));
-        try surface.stroke(rect, radius, 1, surface.palette.control_border);
+        try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
     }
 
     /// `Painter.progress`.

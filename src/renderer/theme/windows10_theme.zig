@@ -119,6 +119,13 @@ pub const Windows10Theme = struct {
     fn button(surface: mod.Surface, rect: mod.Rect, role: mod.Role, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
         const radius = surface.metrics.control_corner_radius;
         if (role == .plain) return surface.palette.accent;
+        if (state.disabled) {
+            // Disabled, every role draws as the neutral button with a faint
+            // border; the label greys over it.
+            try surface.fill(rect, radius, surface.palette.control_track);
+            try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(0.5));
+            return surface.palette.label;
+        }
         if (role == .destructive) {
             try surface.fill(rect, radius, surface.palette.destructive);
             return surface.palette.on_accent;
@@ -146,6 +153,12 @@ pub const Windows10Theme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn field(surface: mod.Surface, rect: mod.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
+        // Disabled, the box takes the control grey and a faint border, never the focus.
+        if (state.disabled) {
+            try surface.fill(rect, radius, surface.palette.control_track);
+            try surface.stroke(rect, radius, 1, surface.palette.separator.multiplyAlpha(0.5));
+            return;
+        }
         try surface.fill(rect, radius, surface.palette.control_background);
         const color = if (state.focused) surface.palette.accent else surface.palette.separator;
         const width: f32 = if (state.focused) 2 else 1;
@@ -156,19 +169,27 @@ pub const Windows10Theme = struct {
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the whole control's frame.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void {
+    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         const radius = surface.metrics.control_corner_radius;
         try surface.fill(rect, radius, surface.palette.control_track);
-        try surface.stroke(rect, radius, 1, surface.palette.control_border);
+        try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
     }
 
     /// `Painter.segmented_selection`.
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `segment`: the selected segment's frame.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the selected segment's label is drawn in; propagates allocation failure.
-    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect) std.mem.Allocator.Error!mod.Color {
+    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+        if (state.disabled) {
+            // Disabled, the block loses the accent for a faint grey, its label greyed.
+            const grey = surface.palette.disabledLabel();
+            try surface.fill(segment.insetBy(1, 1), surface.metrics.control_corner_radius, grey.multiplyAlpha(0.35));
+            return grey;
+        }
         // The selected segment is a solid accent block with accent-contrast text.
         try surface.fill(segment.insetBy(1, 1), surface.metrics.control_corner_radius, surface.palette.accent);
         return surface.palette.on_accent;
@@ -179,14 +200,17 @@ pub const Windows10Theme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the track's frame.
     /// - `on`: whether the switch is on.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool) std.mem.Allocator.Error!void {
+    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         const radius = rect.height / 2;
+        // Disabled, grey stands in for the accent (on) and for the outline (off).
+        const grey = surface.palette.disabledLabel();
         if (on) {
-            try surface.fill(rect, radius, surface.palette.accent);
+            try surface.fill(rect, radius, if (state.disabled) grey else surface.palette.accent);
         } else {
             try surface.fill(rect, radius, surface.palette.control_track);
-            try surface.stroke(rect, radius, 1, surface.palette.label);
+            try surface.stroke(rect, radius, 1, if (state.disabled) grey else surface.palette.label);
         }
     }
 
@@ -195,10 +219,13 @@ pub const Windows10Theme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `knob`: the square bounding the knob.
     /// - `on`: whether the switch is on.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool) std.mem.Allocator.Error!void {
-        // A flat circular thumb: bright on the accent track, neutral on the off track.
-        const color = if (on) surface.palette.on_accent else surface.palette.label;
+    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
+        // A flat circular thumb: bright on the accent track, neutral on the off
+        // track (grey there while disabled).
+        const off_color = if (state.disabled) surface.palette.disabledLabel() else surface.palette.label;
+        const color = if (on) surface.palette.on_accent else off_color;
         try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, knob.width / 2, color);
     }
 
@@ -211,13 +238,14 @@ pub const Windows10Theme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn slider(surface: mod.Surface, track: mod.Rect, fraction: f32, knob: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
-        _ = state;
         const track_radius = track.height / 2;
         try surface.fill(track, track_radius, surface.palette.control_track);
         const filled = mod.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
-        try surface.fill(filled, track_radius, surface.palette.accent);
-        // A solid accent thumb.
-        try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, knob.width / 2, surface.palette.accent);
+        // A solid accent fill and thumb; disabled, both a solid grey.
+        const grey = surface.palette.disabledLabel();
+        try surface.fill(filled, track_radius, if (state.disabled) grey else surface.palette.accent);
+        const thumb = if (state.disabled) grey.over(surface.palette.window_background) else surface.palette.accent;
+        try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, knob.width / 2, thumb);
     }
 
     /// `Painter.stepper_box`.
@@ -227,10 +255,9 @@ pub const Windows10Theme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn stepperBox(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
-        _ = state;
         const radius = surface.metrics.control_corner_radius;
         try surface.fill(rect, radius, surface.palette.control_background);
-        try surface.stroke(rect, radius, 1, surface.palette.control_border);
+        try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
     }
 
     /// `Painter.progress`.

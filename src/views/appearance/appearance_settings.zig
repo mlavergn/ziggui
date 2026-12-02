@@ -89,7 +89,7 @@ pub const AppearanceSettings = struct {
         if (contrasted.colors.sidebar_background != null) contrasted.colors.sidebar_background = ground;
         const ink = if (dark) renderer.Color.white else renderer.Color.black;
         contrasted.colors.placeholder = theme.colors.placeholder orelse theme.colors.secondary_label;
-        contrasted.colors.disabled_label = theme.colors.disabled_label orelse theme.colors.tertiary_label;
+        contrasted.colors.disabled_label = theme.colors.disabledLabel();
         contrasted.colors.label = ink;
         contrasted.colors.secondary_label = ink;
         contrasted.colors.tertiary_label = ink;

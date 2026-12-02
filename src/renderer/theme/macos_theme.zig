@@ -54,7 +54,8 @@ const FlatPainter = struct {
         }
     }
 
-    /// `Painter.field`: a filled field with no border; focused, the accent ring.
+    /// `Painter.field`: a filled field with no border; focused, the accent ring;
+    /// disabled, a fainter fill and no ring.
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the field's frame.
@@ -62,31 +63,43 @@ const FlatPainter = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn field(surface: mod.Surface, rect: mod.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
-        try surface.fill(rect, radius, surface.palette.control_background);
-        if (state.focused) {
+        const dim = state.disabledOpacity(0.5);
+        try surface.fill(rect, radius, surface.palette.control_background.multiplyAlpha(dim));
+        if (state.focused and !state.disabled) {
             // The focus color, as the Liquid Glass field's (`selection`, the accent's own once an app picks one).
             try surface.stroke(rect.insetBy(-1.5, -1.5), radius + 1.5, 3, surface.palette.selection.withAlpha(0.35));
         }
     }
 
-    /// `Painter.segmented_track`: a flat capsule.
+    /// `Painter.segmented_track`: a flat capsule, the same while disabled (the
+    /// pill and the labels show it).
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the whole control's frame.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void {
+    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+        _ = state;
         try surface.fill(rect, rect.height / 2, surface.palette.control_track);
     }
 
     /// `Painter.segmented_selection`: a grey pill inside the track, its label
-    /// in the ordinary label color (macOS 27 keeps the accent off it).
+    /// in the ordinary label color (macOS 27 keeps the accent off it);
+    /// disabled, the pill faded and unlifted, its label the disabled grey.
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `segment`: the selected segment's frame.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the selected segment's label is drawn in; propagates allocation failure.
-    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect) std.mem.Allocator.Error!mod.Color {
+    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
         const pill = segment.insetBy(2, 2);
         const lit = surface.scheme == .light;
+        if (state.disabled) {
+            // Light: a half-white pill, no shadow; dark: the enabled pill's white at 40%.
+            const pill_color = if (lit) mod.Color.white.withAlpha(0.5) else mod.Color.white.withAlpha(0.27 * 0.4);
+            try surface.fill(pill, pill.height / 2, pill_color);
+            return surface.palette.disabledLabel();
+        }
         if (lit) {
             // Light: a white pill, lifted by a faint shadow.
             try surface.fill(pill.offsetBy(0, 0.5), pill.height / 2, mod.Color.black.withAlpha(0.10));
@@ -479,7 +492,7 @@ pub const MacosTheme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the label is drawn in; propagates allocation failure.
     fn button(surface: mod.Surface, rect: mod.Rect, role: mod.Role, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
-        const dim: f32 = if (state.disabled) 0.4 else 1.0;
+        const dim = state.disabledOpacity(0.4);
         // In-content macOS 26 buttons are gently rounded rects (~5pt), not
         // capsules — capsules are the *toolbar pill* style (see `glassSurface`).
         const radius = @min(surface.metrics.control_corner_radius, rect.height / 2);
@@ -511,13 +524,15 @@ pub const MacosTheme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn field(surface: mod.Surface, rect: mod.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
-        try surface.fill(rect, radius, surface.palette.control_background);
-        if (state.focused) {
+        // Disabled, the well fades and takes no focus glow.
+        const dim = state.disabledOpacity(0.5);
+        try surface.fill(rect, radius, surface.palette.control_background.multiplyAlpha(dim));
+        if (state.focused and !state.disabled) {
             // The macOS focus glow: a soft accent halo outside the ring itself.
             try surface.stroke(rect.insetBy(-1.5, -1.5), radius + 1.5, 3, surface.palette.selection.withAlpha(0.25));
             try surface.stroke(rect, radius, 2, surface.palette.selection);
         } else {
-            try surface.stroke(rect, radius, surface.metrics.hairline, surface.palette.separator);
+            try surface.stroke(rect, radius, surface.metrics.hairline, surface.palette.separator.multiplyAlpha(dim));
         }
     }
 
@@ -525,8 +540,11 @@ pub const MacosTheme = struct {
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the whole control's frame.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void {
+    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+        // The trough stays as it is while disabled: the chip and labels show it.
+        _ = state;
         // A flat translucent trough, moderately rounded (native is ~7pt at a 24pt
         // height — not a capsule), with no border.
         try surface.fill(rect, 7, surface.palette.control_track);
@@ -536,8 +554,15 @@ pub const MacosTheme = struct {
     ///
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `segment`: the selected segment's frame.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the selected segment's label is drawn in; propagates allocation failure.
-    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect) std.mem.Allocator.Error!mod.Color {
+    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+        if (state.disabled) {
+            // Disabled, the chip loses the accent for a faint grey, its label greyed.
+            const grey = surface.palette.disabledLabel();
+            try surface.fill(segment, 5.5, grey.multiplyAlpha(0.35));
+            return grey;
+        }
         // The selected chip fills the full track height (no inset) as a flat
         // control-accent rounded rect with a faint top specular.
         try surface.fill(segment, 5.5, surface.palette.selection);
@@ -556,16 +581,19 @@ pub const MacosTheme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the track's frame.
     /// - `on`: whether the switch is on.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool) std.mem.Allocator.Error!void {
+    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         const radius = rect.height / 2;
+        // Disabled, the whole track fades, the accent with it.
+        const dim = state.disabledOpacity(0.5);
         if (on) {
-            try surface.fill(rect, radius, surface.palette.selection);
+            try surface.fill(rect, radius, surface.palette.selection.multiplyAlpha(dim));
         } else {
             const lit = surface.scheme == .light;
             const fill_color = if (lit) mod.Color.black.withAlpha(0.11) else mod.Color.white.withAlpha(0.09);
-            try surface.fill(rect, radius, fill_color);
-            try surface.stroke(rect, radius, surface.metrics.hairline, mod.Color.black.withAlpha(if (lit) 0.04 else 0.15));
+            try surface.fill(rect, radius, fill_color.multiplyAlpha(dim));
+            try surface.stroke(rect, radius, surface.metrics.hairline, mod.Color.black.withAlpha(if (lit) 0.04 else 0.15).multiplyAlpha(dim));
         }
     }
 
@@ -574,16 +602,18 @@ pub const MacosTheme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `knob`: the square bounding the knob.
     /// - `on`: whether the switch is on.
+    /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool) std.mem.Allocator.Error!void {
+    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         // macOS 26 and later draw the knob as a capsule (sampled: 22 by 13
         // points in a 36 by 16 track), not a disc: it keeps the square's end
         // at the track's edge and stretches toward the track's middle.
         const stretch = knob_aspect * knob.height - knob.width;
         const capsule = mod.Rect{ .x = if (on) knob.x - stretch else knob.x, .y = knob.y, .width = knob.width + stretch, .height = knob.height };
         const radius = capsule.height / 2;
-        // a soft shadow grounds the floating knob against the track
-        try surface.fill(.{ .x = capsule.x, .y = capsule.y + 0.75, .width = capsule.width, .height = capsule.height }, radius, mod.Color.black.withAlpha(0.20));
+        // a soft shadow grounds the floating knob against the track, fainter while disabled
+        const shadow_alpha: f32 = if (state.disabled) 0.10 else 0.20;
+        try surface.fill(.{ .x = capsule.x, .y = capsule.y + 0.75, .width = capsule.width, .height = capsule.height }, radius, mod.Color.black.withAlpha(shadow_alpha));
         // opaque white in light and dark alike (sampled from macOS 27)
         try surface.fill(capsule, radius, mod.Color.white);
     }
@@ -597,15 +627,16 @@ pub const MacosTheme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn slider(surface: mod.Surface, track: mod.Rect, fraction: f32, knob: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
-        _ = state;
         const lit = surface.scheme == .light;
         const track_radius = track.height / 2;
         const trough = if (lit) mod.Color.black.withAlpha(0.10) else mod.Color.white.withAlpha(0.09);
         try surface.fill(track, track_radius, trough);
         const filled = mod.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
-        try surface.fill(filled, track_radius, surface.palette.selection);
+        const fill_color = if (state.disabled) surface.palette.disabledLabel() else surface.palette.selection;
+        try surface.fill(filled, track_radius, fill_color);
         const radius = knob.width / 2;
-        try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() + 0.75 }, radius, mod.Color.black.withAlpha(0.20));
+        const shadow_alpha: f32 = if (state.disabled) 0.10 else 0.20;
+        try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() + 0.75 }, radius, mod.Color.black.withAlpha(shadow_alpha));
         const knob_color = if (lit) mod.Color.white else mod.Color.white.withAlpha(0.92);
         try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, radius, knob_color);
     }
@@ -617,10 +648,10 @@ pub const MacosTheme = struct {
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
     fn stepperBox(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
-        _ = state;
         // Native steppers are a flat grey chevron column — same fill as the
-        // segmented trough, no border.
-        try surface.fill(rect, 7, surface.palette.control_track);
+        // segmented trough, no border; disabled, a fainter one.
+        const dim = state.disabledOpacity(0.5);
+        try surface.fill(rect, 7, surface.palette.control_track.multiplyAlpha(dim));
     }
 
     /// `Painter.progress`.
@@ -780,7 +811,7 @@ test "macos flat: a segmented selection keeps the label color, not the accent's"
     defer display_list.deinit();
     for ([_]mod.Theme{ MacosTheme.flat_light, MacosTheme.flat_dark }) |theme| {
         const surface = mod.Surface{ .display_list = &display_list, .palette = &theme.colors, .metrics = &theme.metrics, .scheme = theme.scheme };
-        const color = try MacosTheme.flat_painter.segmented_selection(surface, .{ .x = 0, .y = 0, .width = 40, .height = 20 });
+        const color = try MacosTheme.flat_painter.segmented_selection(surface, .{ .x = 0, .y = 0, .width = 40, .height = 20 }, .{});
         try std.testing.expect(color.approxEql(theme.colors.label, 0.001));
     }
 }

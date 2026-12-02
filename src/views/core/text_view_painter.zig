@@ -154,7 +154,8 @@ pub const TextViewPainter = struct {
     }
 
     /// Paints a one-line text field: the theme's input surface, the selection,
-    /// the text or placeholder, the caret, and a click region.
+    /// the text or placeholder, the caret, and a click region; disabled, the
+    /// theme's inert surface and everything in it faded.
     ///
     /// - `context`: the context.
     /// - `view`: the field's view (its modifiers).
@@ -163,11 +164,13 @@ pub const TextViewPainter = struct {
     /// - `display_list`: where it is painted.
     /// - Returns: nothing; propagates allocation failure.
     pub fn paintTextField(context: *const mod.Context, view: mod.View, field: mod.TextFieldData, rect: renderer.Rect, display_list: *renderer.DisplayList) !void {
-        const opacity = context.opacity;
+        const dim = context.disabledOpacity();
+        const opacity = context.opacity * dim;
         const metrics = context.theme.metrics;
         // Honor an explicit `.cornerRadius(...)` so fields can be pill-shaped; fall
         // back to the theme's control radius.
         const radius = if (view.modifiers.corner_radius > 0) view.modifiers.corner_radius else metrics.control_corner_radius;
+        Self.resignWhenDisabled(context, field.state);
         const focused = field.state.focused;
         // Keep the focused field's submit callback current so `Focus.submit` (fired
         // from the event loop on Enter) can reach it without the view tree.
@@ -175,7 +178,7 @@ pub const TextViewPainter = struct {
         // A secure field's state refuses copy, cut and accessibility (`TextFieldState.secure`).
         field.state.secure = view.modifiers.secure;
         // The theme draws the input surface (background + border).
-        if (context.text_field_style != .plain) try context.theme.painter.field(context.surface(display_list), rect, radius, .{ .focused = focused });
+        if (context.text_field_style != .plain) try context.theme.painter.field(context.surface(display_list), rect, radius, .{ .focused = focused, .disabled = context.disabled });
 
         const pixel_size = context.theme.typography.body.size;
         const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(pixel_size);
@@ -261,7 +264,8 @@ pub const TextViewPainter = struct {
     /// `ScrollState`), and the caret. Auto-scrolls to keep the caret visible only
     /// when it moved (so the wheel can scroll freely otherwise), registers a
     /// `ScrollRegion` for the wheel, and a `textClick` hit region for click-to-
-    /// position-caret.
+    /// position-caret. Disabled, the theme's inert surface and everything in it
+    /// faded.
     ///
     /// - `context`: the context.
     /// - `view`: the editor's view (its modifiers).
@@ -272,11 +276,13 @@ pub const TextViewPainter = struct {
     pub fn paintTextEditor(context: *const mod.Context, view: mod.View, editor: mod.TextEditorData, rect: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
         const state = editor.state;
         state.multiline = true;
-        const opacity = context.opacity;
+        const dim = context.disabledOpacity();
+        const opacity = context.opacity * dim;
         const metrics = context.theme.metrics;
         const pixel_size = context.resolvedFontSize(view);
         const face = context.cache.face;
         const line_height = renderer.TextShaper.init(face).lineHeight(pixel_size);
+        Self.resignWhenDisabled(context, state);
         const focused = state.focused;
         const caret_on = mod.Focus.shared().caretVisible();
         const tab_width = mod.EditorMetrics.forField(face, pixel_size, state).tabMetrics().tab;
@@ -292,7 +298,7 @@ pub const TextViewPainter = struct {
             };
             var surface = context.surface(display_list);
             surface.palette = &palette;
-            try context.theme.painter.field(surface, rect, radius, .{ .focused = focused });
+            try context.theme.painter.field(surface, rect, radius, .{ .focused = focused, .disabled = context.disabled });
         }
         const colors = ResolvedEditorColors.resolve(context);
         const matches: []const mod.TextRange = if (editor.find) |find| find.matchList() else &.{};
@@ -527,6 +533,18 @@ pub const TextViewPainter = struct {
             try display_list.fillRoundedRect(box, 2, colors.find_match.multiplyAlpha(opacity));
             if (current == index) try display_list.strokeRoundedRect(box, 2, 1, colors.find_current.multiplyAlpha(opacity));
         }
+    }
+
+    /// Takes the keyboard from a field drawn disabled, as SwiftUI resigns a
+    /// field it disables: typed text and editing keys reach the focused field
+    /// whatever it looks like, so a disabled one must not hold the focus.
+    ///
+    /// - `context`: the context, disabled or not.
+    /// - `state`: the field's state.
+    fn resignWhenDisabled(context: *const mod.Context, state: *mod.TextFieldState) void {
+        if (!context.disabled or !state.focused) return;
+        const focus = mod.Focus.shared();
+        if (focus.focused() == state) focus.clear();
     }
 
     /// A one-line field's sideways scroll after the caret moved: unchanged

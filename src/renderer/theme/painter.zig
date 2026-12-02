@@ -7,11 +7,15 @@ const mod = @import("module.zig");
 /// A vtable of chrome-drawing functions — the heart of a theme's identity. Each
 /// draws only decoration (fills, borders, bevels, gradients); the view layer
 /// draws labels, lays things out, and registers hit regions around them.
+/// Every control's function takes its `ControlState` and draws it disabled as
+/// its family does, as SwiftUI's `.disabled` does natively: no part of it in
+/// the full accent, a label color it returns greyed.
 pub const Painter = struct {
     const Self = @This();
 
     /// Draw a push-button's background/border in `rect`, then return the color
-    /// its label should be drawn in (so a theme controls both at once).
+    /// its label should be drawn in (so a theme controls both at once; the view
+    /// layer fades a disabled button's label further).
     ///
     /// - `surface`: where it draws.
     /// - `rect`: the button's frame.
@@ -20,7 +24,8 @@ pub const Painter = struct {
     /// - Returns: the label's color; propagates allocation failure.
     button: *const fn (surface: mod.Surface, rect: mod.Rect, role: mod.Role, state: mod.ControlState) std.mem.Allocator.Error!mod.Color,
     /// Draw a text-input surface (background + border) with the given corner
-    /// `radius`; `state.focused` selects the focused appearance.
+    /// `radius`; `state.focused` selects the focused appearance, `state.disabled`
+    /// an inert well (the view layer fades the text in it).
     ///
     /// - `surface`: where it draws.
     /// - `rect`: the field's frame.
@@ -32,16 +37,19 @@ pub const Painter = struct {
     ///
     /// - `surface`: where it draws.
     /// - `rect`: the whole control's frame.
+    /// - `state`: hover, press, focus, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    segmented_track: *const fn (surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void,
+    segmented_track: *const fn (surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void,
     /// Draw the highlight chip behind the selected segment (`segment`), then
     /// return the color its label should be drawn in (an accent-filled chip
-    /// needs `on_accent` text; a pale chip keeps `label`).
+    /// needs `on_accent` text; a pale chip keeps `label`). Disabled, the chip
+    /// loses the accent and its label greys, as the unselected labels do.
     ///
     /// - `surface`: where it draws.
     /// - `segment`: the selected segment's frame.
+    /// - `state`: hover, press, focus, disabled.
     /// - Returns: the selected label's color; propagates allocation failure.
-    segmented_selection: *const fn (surface: mod.Surface, segment: mod.Rect) std.mem.Allocator.Error!mod.Color,
+    segmented_selection: *const fn (surface: mod.Surface, segment: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!mod.Color,
     /// Draw an on/off switch track. The sliding knob is drawn separately by
     /// `switch_knob` (the view layer owns the knob *geometry* and calls both in
     /// sequence).
@@ -49,18 +57,22 @@ pub const Painter = struct {
     /// - `surface`: where it draws.
     /// - `rect`: the track's frame.
     /// - `on`: whether the switch is on.
+    /// - `state`: hover, press, focus, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    switch_track: *const fn (surface: mod.Surface, rect: mod.Rect, on: bool) std.mem.Allocator.Error!void,
+    switch_track: *const fn (surface: mod.Surface, rect: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void,
     /// Draw the toggle's sliding thumb within `knob` (a square bounding the
     /// circular knob); `on` lets a theme tint it differently per state.
     ///
     /// - `surface`: where it draws.
     /// - `knob`: the square bounding the knob.
     /// - `on`: whether the switch is on.
+    /// - `state`: hover, press, focus, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    switch_knob: *const fn (surface: mod.Surface, knob: mod.Rect, on: bool) std.mem.Allocator.Error!void,
+    switch_knob: *const fn (surface: mod.Surface, knob: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void,
     /// Draw a slider: the unfilled `track`, the filled portion (`track` scaled by
-    /// `fraction` in 0..1), and the handle within `knob`.
+    /// `fraction` in 0..1), and the handle within `knob`. Disabled, it draws
+    /// none of itself in the accent: what is accented draws in
+    /// `Palette.disabled_label` (else `tertiary_label`, which high contrast makes ink).
     ///
     /// - `surface`: where it draws.
     /// - `track`: the track's frame.
@@ -70,7 +82,7 @@ pub const Painter = struct {
     /// - Returns: nothing; propagates allocation failure.
     slider: *const fn (surface: mod.Surface, track: mod.Rect, fraction: f32, knob: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void,
     /// Draw the +/- control box chrome (fill + border/bevel); the divider and
-    /// glyph lines are drawn by the view layer.
+    /// glyph lines are drawn by the view layer, faded while disabled.
     ///
     /// - `surface`: where it draws.
     /// - `rect`: the stepper's frame.

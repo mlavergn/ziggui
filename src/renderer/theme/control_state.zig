@@ -16,6 +16,16 @@ pub const ControlState = struct {
     focused: bool = false,
     /// The control is inert.
     disabled: bool = false,
+
+    /// The opacity a part of the control draws at: `opacity` while disabled,
+    /// else fully opaque.
+    ///
+    /// - `self`: the state.
+    /// - `opacity`: the part's opacity while disabled, 0 to 1.
+    /// - Returns: the opacity.
+    pub fn disabledOpacity(self: *const Self, opacity: f32) f32 {
+        return if (self.disabled) opacity else 1;
+    }
 };
 
 // -----------------------------------------------------------------------------

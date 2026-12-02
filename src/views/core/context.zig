@@ -255,6 +255,15 @@ pub const Context = struct {
         return self;
     }
 
+    /// The opacity what the view layer draws of a control fades to:
+    /// `ControlMetrics.disabled_opacity` while disabled, else fully opaque.
+    ///
+    /// - `self`: the context.
+    /// - Returns: the opacity.
+    pub fn disabledOpacity(self: *const Self) f32 {
+        return if (self.disabled) mod.ControlMetrics.disabled_opacity else 1;
+    }
+
     /// A `Surface` for the theme's painter to draw chrome into — bundling the
     /// display list with the active palette/metrics/scheme and the inherited
     /// opacity. The palette/metrics are borrowed from `self.theme`, valid for
