@@ -143,6 +143,39 @@ pub const DisplayText = struct {
         return length;
     }
 
+    /// Cleans text into a fixed buffer, as `clean` does, cut on a character
+    /// when it does not fit: what a fixed field handed to the system (a
+    /// notification's title) can hold, always valid UTF-8.
+    ///
+    /// - `buffer`: where the cleaned text goes.
+    /// - `text`: the text.
+    /// - Returns: the cleaned text, a prefix of `buffer`.
+    pub fn cleanInto(buffer: []u8, text: []const u8) []u8 {
+        var used: usize = 0;
+        var index: usize = 0;
+        while (index < text.len) {
+            const valid = Self.sequenceAt(text, index);
+            const character = valid orelse replacement;
+            if (used + character.len > buffer.len) break;
+            @memcpy(buffer[used..][0..character.len], character);
+            used += character.len;
+            index += if (valid) |sequence| sequence.len else 1;
+        }
+        return buffer[0..used];
+    }
+
+    /// The valid UTF-8 sequence starting at `index`, if one does.
+    ///
+    /// - `text`: the text.
+    /// - `index`: where the sequence starts; below `text.len`.
+    /// - Returns: the sequence, or null for a byte that starts none.
+    fn sequenceAt(text: []const u8, index: usize) ?[]const u8 {
+        const length = std.unicode.utf8ByteSequenceLength(text[index]) catch return null;
+        if (index + length > text.len) return null;
+        const sequence = text[index..][0..length];
+        return if (std.unicode.utf8ValidateSlice(sequence)) sequence else null;
+    }
+
     /// Copies `text`, each byte that does not start a valid sequence replaced.
     ///
     /// - `allocator`: owns the copy.
@@ -153,10 +186,9 @@ pub const DisplayText = struct {
         errdefer out.deinit(allocator);
         var index: usize = 0;
         while (index < text.len) {
-            const length = std.unicode.utf8ByteSequenceLength(text[index]) catch 0;
-            if (length > 0 and index + length <= text.len and std.unicode.utf8ValidateSlice(text[index..][0..length])) {
-                try out.appendSlice(allocator, text[index..][0..length]);
-                index += length;
+            if (Self.sequenceAt(text, index)) |sequence| {
+                try out.appendSlice(allocator, sequence);
+                index += sequence.len;
             } else {
                 try out.appendSlice(allocator, replacement);
                 index += 1;
@@ -198,6 +230,18 @@ test "display text fits a fixed buffer on a character" {
     try std.testing.expectEqual(@as(usize, 4), DisplayText.fitLength("abé", 4));
     try std.testing.expectEqual(@as(usize, 4), DisplayText.fitLength("abé", 10));
     try std.testing.expectEqual(@as(usize, 0), DisplayText.fitLength("é", 1));
+}
+
+test "display text cleans into a fixed buffer, cut on a character" {
+    var buffer: [6]u8 = undefined;
+    try std.testing.expectEqualStrings("ab", DisplayText.cleanInto(&buffer, "ab"));
+    // A bad byte becomes U+FFFD (three bytes); the next one no longer fits.
+    try std.testing.expectEqualStrings("a\u{FFFD}b", DisplayText.cleanInto(&buffer, "a\xffb\xff"));
+    // "é" is two bytes: six bytes of room keep "abcé" (five) and not half of the next one.
+    try std.testing.expectEqualStrings("abcé", DisplayText.cleanInto(&buffer, "abcéé"));
+    // A sequence cut short at the end is one bad byte per byte.
+    try std.testing.expectEqualStrings("\u{FFFD}\u{FFFD}", DisplayText.cleanInto(&buffer, "\xe2\x82"));
+    try std.testing.expect(std.unicode.utf8ValidateSlice(DisplayText.cleanInto(&buffer, "\xf0\x9f\x98\x80\xf0\x9f")));
 }
 
 test "a name shows its hidden characters as escapes, and a plain one comes back as it is" {

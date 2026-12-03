@@ -9,6 +9,8 @@ const log = std.log.scoped(.ziggui_menus_module);
 pub const CommandItem = @import("command_menu.zig").CommandItem;
 /// One native (macOS) menu-bar menu.
 pub const CommandMenu = @import("command_menu.zig").CommandMenu;
+/// Whether a menu entry can be chosen now, asked as its menu opens.
+pub const EnabledCallback = @import("enabled_callback.zig").EnabledCallback;
 /// Which systems a menu entry shows on.
 pub const MenuOnly = @import("menu_table.zig").MenuOnly;
 /// One entry a listing menu entry lists (File → Open Recent's repositories).
@@ -124,6 +126,7 @@ test {
     // Nothing here does I/O to trace.
     _ = log;
     _ = @import("command_menu.zig");
+    _ = @import("enabled_callback.zig");
     _ = @import("menu.zig");
     _ = @import("menu_bar.zig");
     _ = @import("menu_bar_menu.zig");

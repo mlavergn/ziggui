@@ -56,8 +56,8 @@ const FileRows = struct {
     /// Whether the list has the keyboard focus (the selection's fill).
     focused: bool,
 
-    /// The published tokens.
-    tokens: mod.BuildTokens,
+    /// The published tokens (the build scope's, borrowed for the frame).
+    tokens: *const mod.BuildTokens,
 
     /// How many rows the list has: "..", then the shown entries, or a line
     /// saying the folder is empty.
@@ -187,7 +187,7 @@ const FilePathBar = struct {
     /// - `state`: the browser's state.
     /// - `tokens`: the frame's colors.
     /// - Returns: the label or the field.
-    fn view(state: *mod.FileBrowserState, tokens: mod.BuildTokens) mod.View {
+    fn view(state: *mod.FileBrowserState, tokens: *const mod.BuildTokens) mod.View {
         if (state.editing_path) {
             return mod.TextField("Type a folder's path", &state.path_field)
                 .textFieldStyle(.plain)

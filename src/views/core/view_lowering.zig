@@ -252,7 +252,11 @@ pub const ViewLowering = struct {
                 .ideal = .{ .width = 10, .height = 10 },
                 .max = .{ .width = infinity, .height = infinity },
             } },
-            .button => |button| return .{ .leaf = Self.shrinkingLabel(context, Self.buttonSize(context, button), button.label, context.theme.typography.body.size) },
+            .button => |button| {
+                // A link's title is in the font around it, a push button's in the body's.
+                const label_size = if (mod.ControlPainter.isLink(context, button)) context.font_size else context.theme.typography.body.size;
+                return .{ .leaf = Self.shrinkingLabel(context, Self.buttonSize(context, button), button.label, label_size) };
+            },
             .toggle => |toggle| {
                 const checkbox = context.resolvedToggleStyle() == .checkbox;
                 const measures = mod.ControlMetrics.checkbox(context.checkbox_style, &context.theme.typography);
@@ -362,11 +366,17 @@ pub const ViewLowering = struct {
                 .ideal = .{ .width = 200, .height = 200 },
                 .max = .{ .width = infinity, .height = infinity },
             } },
-            .textField => return .{ .leaf = .{
-                .min = .{ .width = 80, .height = context.theme.metrics.control_height },
-                .ideal = .{ .width = 180, .height = context.theme.metrics.control_height },
-                .max = .{ .width = infinity, .height = context.theme.metrics.control_height },
-            } },
+            .textField => {
+                // As tall as a control, or as its line in the font it paints in
+                // (`TextViewPainter.paintTextField`) and the padding, when taller.
+                const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(context.resolvedFontSize(view));
+                const height = @max(context.theme.metrics.control_height, line_height + 2 * mod.ControlMetrics.text_field_vertical_padding);
+                return .{ .leaf = .{
+                    .min = .{ .width = 80, .height = height },
+                    .ideal = .{ .width = 180, .height = height },
+                    .max = .{ .width = infinity, .height = height },
+                } };
+            },
             // The editor fills the space it is offered (the gutter/scroll live inside).
             // At least one line plus its padding, so a frame can make a
             // single-line editor (a composer) exactly as tall as it asks.
@@ -440,7 +450,8 @@ pub const ViewLowering = struct {
 
     /// A menu-style picker's size: wide enough for its widest option (or its
     /// prompt, when wider) and the theme family's trailing mark, as tall as a
-    /// control.
+    /// control. A borderless one (a find bar's menus, as Xcode's) is as wide as
+    /// its chosen title and its mark alone, so the cell around it places them.
     ///
     /// - `context`: the context.
     /// - `picker`: the picker.
@@ -455,6 +466,10 @@ pub const ViewLowering = struct {
         const height = @max(shaper.lineHeight(pixel_size), if (bare) mod.ControlMetrics.popup_bare_height else context.theme.metrics.control_height);
         // The mark's box measured from the trailing edge of a zero-width frame.
         const mark = mod.ControlPainter.menuPickerMark(context.theme.menu_picker, .{ .width = 0, .height = height });
+        if (context.button_style == .borderless) {
+            // No disc around its mark, so a chevron's gap whatever the family.
+            return .{ .width = shaper.measureLineWidth(picker.chosenTitle() orelse picker.prompt, pixel_size) + mod.ControlMetrics.popup_chevron_gap - mark.x, .height = height };
+        }
         if (bare) return .{ .width = widest + mod.ControlMetrics.popup_disc_gap - mark.x, .height = height };
         return .{ .width = mod.ControlMetrics.control_horizontal_padding + widest + mod.ControlMetrics.popup_chevron_gap - mark.x, .height = height };
     }
@@ -479,7 +494,8 @@ pub const ViewLowering = struct {
     }
 
     /// A menu-style picker's sizing: `menuPickerSize` when there is room,
-    /// down to its chrome and the widest title's "…" when there is not.
+    /// down to its chrome and the widest title's "…" (a borderless one's
+    /// chosen title's) when there is not.
     ///
     /// - `context`: the context.
     /// - `picker`: the picker.
@@ -488,7 +504,9 @@ pub const ViewLowering = struct {
         const pixel_size = context.theme.typography.body.size;
         const shaper = renderer.TextShaper.init(context.cache.face);
         var widest: []const u8 = picker.prompt;
-        for (picker.options) |option| {
+        if (context.button_style == .borderless) {
+            widest = picker.chosenTitle() orelse picker.prompt;
+        } else for (picker.options) |option| {
             if (shaper.measureLineWidth(option, pixel_size) > shaper.measureLineWidth(widest, pixel_size)) widest = option;
         }
         return Self.shrinkingLabel(context, Self.menuPickerSize(context, picker), widest, pixel_size);
@@ -501,6 +519,14 @@ pub const ViewLowering = struct {
     /// - `button`: the button.
     /// - Returns: the size.
     pub fn buttonSize(context: *const mod.Context, button: mod.ButtonData) renderer.Size {
+        // A link is its title, in the font around it, after its glyph when it
+        // has one, as SwiftUI's link `Label`; no chrome and no key cap.
+        if (mod.ControlPainter.isLink(context, button)) {
+            const shaper = renderer.TextShaper.init(context.cache.face);
+            const glyph_width: f32 = if (button.icon != null) mod.ControlMetrics.button_icon_size + mod.ControlMetrics.button_icon_gap else 0;
+            const glyph_height: f32 = if (button.icon != null) mod.ControlMetrics.button_icon_size else 0;
+            return .{ .width = glyph_width + shaper.measureLineWidth(button.label, context.font_size), .height = @max(shaper.lineHeight(context.font_size), glyph_height) };
+        }
         const pixel_size = context.theme.typography.body.size;
         const label_width = renderer.TextShaper.init(context.cache.face).measureLineWidth(button.label, pixel_size);
         const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(pixel_size);

@@ -87,6 +87,10 @@ pub const ControlMetrics = struct {
     pub const picker_segment_padding: f32 = 20;
     /// An icon segmented control's segment width.
     pub const icon_segment_width: f32 = 32;
+    /// The room above and below a text field's line: a field set in a
+    /// larger font (`.font(.title)`) grows past the theme's control height
+    /// by its line and this, so its text is never cut.
+    pub const text_field_vertical_padding: f32 = 4;
     /// The space inside an in-place field (`EditableText`'s, the file
     /// browser's path field) around its text.
     pub const inline_field_inset: f32 = 2;

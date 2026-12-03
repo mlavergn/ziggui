@@ -143,7 +143,8 @@ pub const DrawerLayout = struct {
             return Self.covered(self.edge, padded.frame(full, height), full, taken, height).accessibilityLabel(self.name);
         }
         var drawer = self.drawer.frameWidth(width).frameMaxHeight();
-        if (self.fill) |fill| drawer = drawer.background(fill);
+        // The fill under the drawer's content, never in place of a background the content set itself.
+        if (self.fill) |fill| drawer = mod.StackBuilder.make(.vertical, 0, .leading, .{drawer}).frameWidth(width).frameMaxHeight().background(fill);
         const shown = Self.covered(self.edge, drawer, width, @max(0, taken - self.chrome()), height);
         if (!self.divider) return shown.frame(taken, height).accessibilityLabel(self.name);
         const parts = if (self.edge == .leading)

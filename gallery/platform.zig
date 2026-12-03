@@ -24,6 +24,9 @@ pub const FileDialogOutcome = union(enum) {
 pub const Platform = struct {
     const Self = @This();
 
+    /// The most displays the displays card lists.
+    pub const max_displays = 8;
+
     /// Minimizes the window.
     minimize_fn: ?*const fn () void = null,
 
@@ -71,6 +74,20 @@ pub const Platform = struct {
     ///
     /// - Returns: the count.
     open_windows_fn: ?*const fn () usize = null,
+
+    /// Each display's usable area, primary first (`App.displayUsableBounds`).
+    ///
+    /// - `buffer`: where the areas go.
+    /// - Returns: the areas, a prefix of `buffer`.
+    displays_fn: ?*const fn (buffer: []ziggui.WindowPlace) []ziggui.WindowPlace = null,
+
+    /// How many display changes the app heard (`App.setDisplayHandler`).
+    ///
+    /// - Returns: the count.
+    display_changes_fn: ?*const fn () u32 = null,
+
+    /// Centers the window on the primary display, keeping its size (`App.setWindowFrameOf`).
+    center_window_fn: ?*const fn () void = null,
 
     /// Minimizes the window, if there is one.
     ///
@@ -163,6 +180,32 @@ pub const Platform = struct {
         const hook = self.open_windows_fn orelse return 0;
         return hook();
     }
+
+    /// Each display's usable area, primary first.
+    ///
+    /// - `self`: the platform.
+    /// - `buffer`: where the areas go.
+    /// - Returns: the areas, a prefix of `buffer`; empty headless.
+    pub fn displays(self: *const Self, buffer: []ziggui.WindowPlace) []ziggui.WindowPlace {
+        const hook = self.displays_fn orelse return buffer[0..0];
+        return hook(buffer);
+    }
+
+    /// How many display changes the app heard.
+    ///
+    /// - `self`: the platform.
+    /// - Returns: the count; 0 headless.
+    pub fn displayChanges(self: *const Self) u32 {
+        const hook = self.display_changes_fn orelse return 0;
+        return hook();
+    }
+
+    /// Centers the window on the primary display; nothing headless.
+    ///
+    /// - `self`: the platform.
+    pub fn centerWindow(self: *const Self) void {
+        if (self.center_window_fn) |hook| hook();
+    }
 };
 
 // -----------------------------------------------------------------------------
@@ -186,6 +229,10 @@ test "an empty platform does what a missing window would" {
     try std.testing.expect(!platform.openFile("/"));
     try std.testing.expect(!platform.saveFile("/Untitled.txt"));
     try std.testing.expect(platform.takeFile(std.testing.allocator) == .none);
+    var buffer: [Platform.max_displays]ziggui.WindowPlace = undefined;
+    try std.testing.expectEqual(@as(usize, 0), platform.displays(&buffer).len);
+    try std.testing.expectEqual(@as(u32, 0), platform.displayChanges());
+    platform.centerWindow();
 }
 
 test "a filled platform calls its hooks" {

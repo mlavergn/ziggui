@@ -36,6 +36,46 @@ pub const ControlPainter = struct {
         return rect.y + (rect.height - height) / 2;
     }
 
+    /// Whether a button draws as a link: `.buttonStyle(.link)` on a button that is neither prominent nor destructive.
+    ///
+    /// - `context`: the context.
+    /// - `button`: the button.
+    /// - Returns: true for a link.
+    pub fn isLink(context: *const mod.Context, button: mod.ButtonData) bool {
+        return context.button_style == .link and button.role != .prominent and button.role != .destructive;
+    }
+
+    /// Paints a link: its glyph, when it has one, and its title, in the
+    /// accent (or its tint) and the font around it, as SwiftUI's link `Label`.
+    ///
+    /// - `context`: the context.
+    /// - `button`: the button.
+    /// - `rect`: its frame.
+    /// - `display_list`: where it is painted.
+    /// - Returns: nothing; propagates allocation failure.
+    fn paintLink(context: *const mod.Context, button: mod.ButtonData, rect: renderer.Rect, display_list: *renderer.DisplayList) !void {
+        const tint = context.tint orelse context.theme.colors.accent;
+        const color = (if (context.disabled) context.theme.colors.disabledLabel() else if (Self.isPressed(context, rect)) tint.multiplyAlpha(0.7) else tint).multiplyAlpha(context.opacity);
+        const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(context.font_size);
+        var text_x = rect.x;
+        if (button.icon) |icon| {
+            if (context.icon_cache) |cache| {
+                const icon_box = renderer.Rect{
+                    .x = rect.x,
+                    .y = Self.verticalCenter(rect, mod.ControlMetrics.button_icon_size),
+                    .width = mod.ControlMetrics.button_icon_size,
+                    .height = mod.ControlMetrics.button_icon_size,
+                };
+                renderer.TextPainter.shared().drawIcon(display_list, cache, icon.codepoint(), icon_box, context.scale, color) catch |err| log.debug("icon not drawn [{t}]", .{err});
+            }
+            text_x += mod.ControlMetrics.button_icon_size + mod.ControlMetrics.button_icon_gap;
+        }
+        const label = try context.truncateToWidth(button.label, context.font_size, rect.x + rect.width - text_x);
+        const origin = renderer.Point{ .x = text_x, .y = rect.y + (rect.height - line_height) / 2 };
+        context.drawText(display_list, label, context.font_size, color, origin) catch |err| log.debug("text not drawn [{t}]", .{err});
+        try context.hit_regions.append(context.arena, .{ .rect = rect, .action = .{ .callback = button.action }, .disabled = context.disabled });
+    }
+
     /// Paints a push button: theme chrome, an optional glyph and the label.
     ///
     /// - `context`: the context.
@@ -44,6 +84,7 @@ pub const ControlPainter = struct {
     /// - `display_list`: where it is painted.
     /// - Returns: nothing; propagates allocation failure.
     pub fn paintButton(context: *const mod.Context, button: mod.ButtonData, rect: renderer.Rect, display_list: *renderer.DisplayList) !void {
+        if (Self.isLink(context, button)) return Self.paintLink(context, button, rect, display_list);
         const borderless = context.button_style == .borderless and button.role != .prominent and button.role != .destructive;
         // A borderless title is already the tertiary color while disabled: dimmed again, it would all but vanish.
         const dim: f32 = if (context.disabled and !borderless) mod.ControlMetrics.disabled_opacity else 1.0;
@@ -373,7 +414,9 @@ pub const ControlPainter = struct {
         var label_color = context.theme.colors.label;
         var mark_color = context.theme.colors.label;
         const mark_box = Self.menuPickerMark(look, rect);
-        switch (look.chrome) {
+        // `.buttonStyle(.borderless)`: no ground, the title and the mark alone, lit under the pointer (a find bar's menus).
+        const chrome: renderer.MenuPickerChrome = if (context.button_style == .borderless) .bare else look.chrome;
+        switch (chrome) {
             .button => {
                 label_color = try context.theme.painter.button(surface, rect, .normal, state);
                 mark_color = label_color;
@@ -383,11 +426,15 @@ pub const ControlPainter = struct {
                 try context.theme.painter.field(surface, rect, context.theme.metrics.control_corner_radius, .{ .disabled = context.disabled });
                 mark_color = try context.theme.painter.button(surface, mark_box, .normal, state);
             },
-            .bare => {
+            .bare => if (look.chrome == .bare and context.button_style != .borderless) {
                 // The disc, a control's ground, lit under the pointer.
                 var disc = context.theme.colors.control_background;
                 if (state.pressed) disc = disc.multiplyAlpha(2.2) else if (state.hovered) disc = disc.multiplyAlpha(1.6);
                 try surface.fill(mark_box, mark_box.height / 2, disc.multiplyAlpha(context.opacity * dim));
+            } else if (state.pressed or state.hovered) {
+                // Borderless: nothing until the pointer is over it.
+                const lit = context.theme.colors.control_background.multiplyAlpha(if (state.pressed) 2.2 else 1.6);
+                try surface.fill(rect, context.theme.metrics.control_corner_radius, lit.multiplyAlpha(context.opacity * dim));
             },
         }
         const pixel_size = context.theme.typography.body.size;
@@ -432,14 +479,17 @@ pub const ControlPainter = struct {
     /// - Returns: the title as shown, in the frame's arena; propagates allocation failure.
     pub fn menuPickerShownTitle(context: *const mod.Context, look: renderer.MenuPickerLook, rect: renderer.Rect, title: []const u8) std.mem.Allocator.Error![]const u8 {
         const bare = look.chrome == .bare;
-        const lead = if (bare) rect.x else rect.x + mod.ControlMetrics.control_horizontal_padding;
-        const gap = if (bare) mod.ControlMetrics.popup_disc_gap else mod.ControlMetrics.popup_chevron_gap;
+        const lead = if (bare or context.button_style == .borderless) rect.x else rect.x + mod.ControlMetrics.control_horizontal_padding;
+        // A borderless pop-up draws no disc, so a chevron's gap whatever the family.
+        const gap = if (bare and context.button_style != .borderless) mod.ControlMetrics.popup_disc_gap else mod.ControlMetrics.popup_chevron_gap;
         return context.truncateToWidth(title, context.theme.typography.body.size, Self.menuPickerMark(look, rect).x - gap - lead);
     }
 
     /// Where a menu-style picker draws its title's leading edge: inset from
     /// the frame, or, for a bare pop-up, against its disc whatever the widest
-    /// option. Its menu opens with the chosen row's title over it.
+    /// option; a borderless one (as wide as its title, `ViewLowering.menuPickerSize`)
+    /// from the frame's own edge, its mark right after. Its menu opens with
+    /// the chosen row's title over it.
     ///
     /// - `context`: the paint context.
     /// - `look`: the theme's menu-picker look.
@@ -447,6 +497,7 @@ pub const ControlPainter = struct {
     /// - `shown`: the title as shown (`menuPickerShownTitle`).
     /// - Returns: the x of the title's leading edge.
     pub fn menuPickerTitleX(context: *const mod.Context, look: renderer.MenuPickerLook, rect: renderer.Rect, shown: []const u8) f32 {
+        if (context.button_style == .borderless) return rect.x;
         if (look.chrome != .bare) return rect.x + mod.ControlMetrics.control_horizontal_padding;
         const width = renderer.TextShaper.init(context.cache.face).measureLineWidth(shown, context.theme.typography.body.size);
         return @max(rect.x, Self.menuPickerMark(look, rect).x - mod.ControlMetrics.popup_disc_gap - width);

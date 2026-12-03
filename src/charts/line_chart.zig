@@ -54,7 +54,7 @@ const LineChartFrame = struct {
     /// - `options`: the scales, baseline and labels.
     /// - `tokens`: the theme's colors.
     /// - Returns: the frame.
-    fn init(series: []const mod.ChartSeries, options: mod.LineChartOptions, tokens: views.BuildTokens) Self {
+    fn init(series: []const mod.ChartSeries, options: mod.LineChartOptions, tokens: *const views.BuildTokens) Self {
         const nan = std.math.nan(f64);
         var x_lower = nan;
         var x_upper = nan;

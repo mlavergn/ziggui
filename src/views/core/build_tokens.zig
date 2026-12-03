@@ -5,6 +5,94 @@ const log = std.log.scoped(.ziggui_build_tokens);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 
+/// SwiftUI's standard colors in one scheme (macOS AppKit's `system*Color` values).
+pub const SystemColors = struct {
+    const Self = @This();
+
+    /// `Color.red`.
+    red: renderer.Color,
+    /// `Color.orange`.
+    orange: renderer.Color,
+    /// `Color.yellow`.
+    yellow: renderer.Color,
+    /// `Color.green`.
+    green: renderer.Color,
+    /// `Color.mint`.
+    mint: renderer.Color,
+    /// `Color.teal`.
+    teal: renderer.Color,
+    /// `Color.cyan`.
+    cyan: renderer.Color,
+    /// `Color.blue`.
+    blue: renderer.Color,
+    /// `Color.indigo`.
+    indigo: renderer.Color,
+    /// `Color.purple`.
+    purple: renderer.Color,
+    /// `Color.pink`.
+    pink: renderer.Color,
+    /// `Color.brown`.
+    brown: renderer.Color,
+    /// `Color.gray`.
+    gray: renderer.Color,
+    /// The `.fill` shape style (`systemFill`), over whatever is behind it.
+    fill: renderer.Color,
+    /// `.fill.secondary`.
+    secondary_fill: renderer.Color,
+    /// `.fill.tertiary`.
+    tertiary_fill: renderer.Color,
+    /// `.fill.quaternary`.
+    quaternary_fill: renderer.Color,
+    /// `.fill.quinary`.
+    quinary_fill: renderer.Color,
+
+    /// The light scheme's.
+    pub const light: SystemColors = .{
+        .red = renderer.Color.fromRgb8(255, 56, 60),
+        .orange = renderer.Color.fromRgb8(255, 141, 40),
+        .yellow = renderer.Color.fromRgb8(255, 204, 0),
+        .green = renderer.Color.fromRgb8(52, 199, 89),
+        .mint = renderer.Color.fromRgb8(0, 200, 179),
+        .teal = renderer.Color.fromRgb8(0, 195, 208),
+        .cyan = renderer.Color.fromRgb8(0, 192, 232),
+        .blue = renderer.Color.fromRgb8(0, 136, 255),
+        .indigo = renderer.Color.fromRgb8(97, 85, 245),
+        .purple = renderer.Color.fromRgb8(203, 48, 224),
+        .pink = renderer.Color.fromRgb8(255, 45, 85),
+        .brown = renderer.Color.fromRgb8(172, 127, 94),
+        .gray = renderer.Color.fromRgb8(142, 142, 147),
+        // Measured as SwiftUI draws them over white: 230, 235, 243, 248, 253.
+        .fill = renderer.Color.black.withAlpha(0.098),
+        .secondary_fill = renderer.Color.black.withAlpha(0.078),
+        .tertiary_fill = renderer.Color.black.withAlpha(0.047),
+        .quaternary_fill = renderer.Color.black.withAlpha(0.027),
+        .quinary_fill = renderer.Color.black.withAlpha(0.008),
+    };
+
+    /// The dark scheme's.
+    pub const dark: SystemColors = .{
+        .red = renderer.Color.fromRgb8(255, 66, 69),
+        .orange = renderer.Color.fromRgb8(255, 146, 48),
+        .yellow = renderer.Color.fromRgb8(255, 214, 0),
+        .green = renderer.Color.fromRgb8(48, 209, 88),
+        .mint = renderer.Color.fromRgb8(0, 218, 195),
+        .teal = renderer.Color.fromRgb8(0, 210, 224),
+        .cyan = renderer.Color.fromRgb8(60, 211, 254),
+        .blue = renderer.Color.fromRgb8(0, 145, 255),
+        .indigo = renderer.Color.fromRgb8(109, 124, 255),
+        .purple = renderer.Color.fromRgb8(219, 52, 242),
+        .pink = renderer.Color.fromRgb8(255, 55, 95),
+        .brown = renderer.Color.fromRgb8(183, 138, 102),
+        .gray = renderer.Color.fromRgb8(152, 152, 157),
+        // Measured as SwiftUI draws them over black: 25, 20, 12, 7, 2.
+        .fill = renderer.Color.white.withAlpha(0.098),
+        .secondary_fill = renderer.Color.white.withAlpha(0.078),
+        .tertiary_fill = renderer.Color.white.withAlpha(0.047),
+        .quaternary_fill = renderer.Color.white.withAlpha(0.027),
+        .quinary_fill = renderer.Color.white.withAlpha(0.008),
+    };
+};
+
 /// The handful of theme colors that *composed* (theme-less) constructors need at
 /// build time — selection tints for `Sidebar`/`Table`/`RadioGroup`, and the
 /// text, hairline and diff colors ziggui's widgets tint with. Constructors have
@@ -97,6 +185,10 @@ pub const BuildTokens = struct {
     /// theme's sidebar background, else its window background.
     bar_background: renderer.Color = renderer.MacosTheme.light.colors.sidebar_background orelse renderer.MacosTheme.light.colors.window_background,
 
+    /// SwiftUI's standard colors (`Color.red`, `.orange`, …, AppKit's `system*Color`), for the scheme: a port
+    /// that draws `.orange.opacity(0.12)` or `.green` matches it exactly with these.
+    system: SystemColors = SystemColors.light,
+
     /// A disabled entry's title (a menu bar's), when the theme sets one
     /// (`Palette.disabled_label`, high contrast's grey); null for the widget's own dimmed color.
     disabled_label: ?renderer.Color = null,
@@ -174,6 +266,7 @@ pub const BuildTokens = struct {
             .focus_ring = theme.colors.accent,
             .bar_background = theme.colors.sidebar_background orelse theme.colors.window_background,
             .disabled_label = theme.colors.disabled_label,
+            .system = if (dark) SystemColors.dark else SystemColors.light,
         };
         return self;
     }
@@ -216,4 +309,17 @@ test "the design roles follow the scheme, and the defaults are the macOS light t
     try std.testing.expectEqual(BuildTokens.dark_added.withAlpha(BuildTokens.dark_soft_alpha), dark.success_soft);
     try std.testing.expectEqual(renderer.MacosTheme.dark.colors.control_background, dark.raised);
     try std.testing.expectEqual(renderer.MacosTheme.dark.colors.sidebar_background.?, dark.bar_background);
+}
+
+test "SwiftUI's standard colors follow the scheme, as AppKit's system colors do" {
+    const scope = mod.BuildScope.shared();
+    scope.setTheme(renderer.MacosTheme.dark);
+    defer scope.setTheme(renderer.MacosTheme.light);
+    try std.testing.expectEqual(SystemColors.dark.orange, scope.tokens().system.orange);
+    scope.setTheme(renderer.MacosTheme.light);
+    try std.testing.expectEqual(renderer.Color.fromRgb8(0, 136, 255), scope.tokens().system.blue);
+    // The fills darken in light and lighten in dark, each level fainter than the last.
+    try std.testing.expectEqual(renderer.Color.black.withAlpha(0.047), scope.tokens().system.tertiary_fill);
+    try std.testing.expect(SystemColors.light.fill.a > SystemColors.light.secondary_fill.a);
+    try std.testing.expect(SystemColors.dark.quaternary_fill.a > SystemColors.dark.quinary_fill.a);
 }

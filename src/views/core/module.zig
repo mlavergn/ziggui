@@ -120,6 +120,8 @@ pub const WindowWidthRequest = @import("window_width_request.zig").WindowWidthRe
 pub const BuildScope = @import("build_scope.zig").BuildScope;
 /// The theme colors composed constructors read at build time.
 pub const BuildTokens = @import("build_tokens.zig").BuildTokens;
+/// SwiftUI's standard colors in one scheme.
+pub const SystemColors = @import("build_tokens.zig").SystemColors;
 /// A cache of wrapped-text and rich-text layouts.
 pub const WrapCache = @import("wrap_cache.zig").WrapCache;
 /// Builds stack views from tuples or slices of children.
@@ -148,6 +150,8 @@ pub const FrameClock = @import("frame_clock.zig").FrameClock;
 // -----------------------------------------------------------------------------
 // From the views module
 
+/// Whether this is a debug build (from the views module).
+pub const is_debug = @import("../module.zig").is_debug;
 /// A text field's buffer, caret and selection (from the views module).
 pub const TextFieldState = @import("../module.zig").TextFieldState;
 /// An app's fonts: the interface's family and size, the monospaced family and size (from the views module).

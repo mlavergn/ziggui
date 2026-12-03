@@ -649,7 +649,8 @@ pub const WebView2Backend = struct {
         const folder = Self.userDataFolder(&folder_buffer);
         if (LoadLibraryW(std.unicode.utf8ToUtf16LeStringLiteral("WebView2Loader.dll"))) |loader| {
             if (GetProcAddress(loader, "CreateCoreWebView2EnvironmentWithOptions")) |address| {
-                const function: CreateEnvironment = @ptrCast(address);
+                // A function pointer is aligned on Arm64, unlike what `GetProcAddress` returns; an export is.
+                const function: CreateEnvironment = @ptrCast(@alignCast(address));
                 const result = function(null, folder, null, handler);
                 if (result < 0) Self.environmentRefused("WebView2 could not start.");
                 return;
@@ -659,7 +660,8 @@ pub const WebView2Backend = struct {
         const path = Self.runtimeLibrary(&path_buffer) orelse return Self.environmentRefused("Web pages need the Microsoft Edge WebView2 Runtime, which is not installed.");
         const runtime = LoadLibraryW(path) orelse return Self.environmentRefused("The WebView2 runtime could not be loaded.");
         const address = GetProcAddress(runtime, "CreateWebViewEnvironmentWithOptionsInternal") orelse return Self.environmentRefused("The WebView2 runtime is too old.");
-        const function: CreateEnvironmentInternal = @ptrCast(address);
+        // Aligned on Arm64, as above.
+        const function: CreateEnvironmentInternal = @ptrCast(@alignCast(address));
         const result = function(true, 0, folder, null, handler);
         if (result < 0) Self.environmentRefused("WebView2 could not start.");
     }

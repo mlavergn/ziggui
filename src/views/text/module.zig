@@ -49,8 +49,10 @@ pub const IndentationStyle = @import("text_indentation.zig").IndentationStyle;
 pub const LineEnding = @import("line_ending.zig").LineEnding;
 /// Plain-text search over a buffer.
 pub const TextSearch = @import("text_search.zig").TextSearch;
-/// How a text search matches: case, whole words.
+/// How a text search matches: case, and where against the words around it.
 pub const TextSearchOptions = @import("text_search.zig").TextSearchOptions;
+/// Where a search's match must stand against the words around it.
+pub const TextMatch = @import("text_match.zig").TextMatch;
 
 /// A type-erased tap handler (from the views module).
 pub const Callback = @import("../module.zig").Callback;
@@ -85,5 +87,6 @@ test {
     _ = @import("text_indentation.zig");
     _ = @import("line_ending.zig");
     _ = @import("text_search.zig");
+    _ = @import("text_match.zig");
     _ = @import("text_range.zig");
 }

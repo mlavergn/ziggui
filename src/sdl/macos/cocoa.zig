@@ -9,6 +9,30 @@ const mod = @import("module.zig");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
+/// What a menu item the bridge built does and when it can: kept by the
+/// item's tag.
+const MenuAction = struct {
+    const Self = @This();
+
+    /// Runs when the item is chosen; null for an item that opens a submenu.
+    callback: ?views.Callback = null,
+    /// Whether it can be chosen at all, as built (`CommandItem.enabled`).
+    enabled: bool = true,
+    /// Asked as AppKit validates the item, as its menu opens or a key
+    /// equivalent matches it, and before `callback` runs
+    /// (`CommandItem.enabled_when`); null leaves `enabled` standing.
+    enabled_when: ?views.EnabledCallback = null,
+
+    /// Whether the item can be chosen now.
+    ///
+    /// - `self`: the action.
+    /// - Returns: false when built disabled, else `enabled_when`'s answer, or true.
+    fn allowed(self: *const Self) bool {
+        if (!self.enabled) return false;
+        return if (self.enabled_when) |query| query.call() else true;
+    }
+};
+
 /// A menu-bar submenu whose entries the app swaps while it runs
 /// (`CommandItem.replaceable`), with the actions of the entries it holds now.
 const ReplaceableMenu = struct {
@@ -19,7 +43,7 @@ const ReplaceableMenu = struct {
     /// The `NSMenu`.
     menu: mod.Id,
     /// Its entries' actions, by the low part of each one's tag (`Cocoa.replaceable_tag`).
-    actions: std.ArrayList(views.Callback) = .empty,
+    actions: std.ArrayList(MenuAction) = .empty,
 };
 
 /// The Objective-C bridge and the AppKit objects it keeps: menu actions and
@@ -30,9 +54,14 @@ pub const Cocoa = struct {
     /// Tags at or above this belong to a replaceable submenu's entry:
     /// `replaceable_tag * (menu + 1) + entry`.
     const replaceable_tag: i64 = 1 << 32;
+    /// The Settings entry's tag, apart from every other's.
+    const settings_tag: i64 = -2;
 
-    /// Menu actions, indexed by each item's tag (they live for the process).
-    actions: std.ArrayList(views.Callback) = .empty,
+    /// Menu actions, indexed by each item's tag (until the menus are replaced).
+    actions: std.ArrayList(MenuAction) = .empty,
+
+    /// The Settings entry's action, kept apart so replacing it adds nothing.
+    settings_action: ?MenuAction = null,
 
     /// The submenus the app can swap the entries of, in the order built.
     replaceables: std.ArrayList(ReplaceableMenu) = .empty,
@@ -245,7 +274,13 @@ pub const Cocoa = struct {
     /// Keeps SDL's application menu (About / Hide / Quit) and, when `menus` is
     /// non-empty, replaces the rest (SDL's Window menu stays otherwise);
     /// `settings` turns SDL's placeholder "Preferences… ⌘," into a working
-    /// "Settings… ⌘,".
+    /// "Settings… ⌘,". Every menu enables its items as AppKit does
+    /// (`autoenablesItems`), so its standard entries (Minimize, Zoom) follow
+    /// the key window; an entry of the app's is asked for its state
+    /// (`validateMenuItem:`, from `CommandItem.enabled` and `enabled_when`)
+    /// as its menu opens or a key equivalent matches it: nothing is asked
+    /// otherwise. Called again, it replaces the menus and their actions, and
+    /// the Settings action in place.
     ///
     /// - `self`: the bridge.
     /// - `menus`: the menus after the application menu.
@@ -255,6 +290,8 @@ pub const Cocoa = struct {
         const bar = mod.ObjectiveC.send(mod.Id, ns_app, "mainMenu", .{}) orelse return;
         if (menus.len > 0) {
             while (mod.ObjectiveC.send(i64, bar, "numberOfItems", .{}) > 1) mod.ObjectiveC.send(void, bar, "removeItemAtIndex:", .{@as(i64, 1)});
+            // Their items went with the menus: none of their actions is asked for again.
+            self.actions.clearRetainingCapacity();
             // Their submenus went with the menus: none is left to swap.
             for (self.replaceables.items) |*replaceable| {
                 std.heap.page_allocator.free(replaceable.title);
@@ -266,11 +303,11 @@ pub const Cocoa = struct {
         if (settings) |callback| settings: {
             const app_item = mod.ObjectiveC.send(mod.Id, bar, "itemAtIndex:", .{@as(i64, 0)}) orelse break :settings;
             const app_menu = mod.ObjectiveC.send(mod.Id, app_item, "submenu", .{}) orelse break :settings;
-            self.actions.append(std.heap.page_allocator, callback) catch break :settings;
-            const tag: i64 = @intCast(self.actions.items.len - 1);
+            self.settings_action = .{ .callback = callback };
             // SDL's app menu has a disabled "Preferences… ⌘," (no action):
             // take it over, so there is one item and one ⌘, in its place.
             // Found by its key, not its title: macOS 13+ retitles it "Settings…".
+            // Called again, the key finds the item taken over (or added) before.
             const preferences = Self.indexOfKey(app_menu, ",");
             const item = if (preferences >= 0)
                 mod.ObjectiveC.send(mod.Id, app_menu, "itemAtIndex:", .{preferences}) orelse break :settings
@@ -278,13 +315,15 @@ pub const Cocoa = struct {
                 mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenuItem"), "alloc", .{}), "initWithTitle:action:keyEquivalent:", .{ mod.ObjectiveC.string("Settings…"), mod.ObjectiveC.selectorNamed("fire:"), mod.ObjectiveC.string(",") });
             mod.ObjectiveC.send(void, item, "setTitle:", .{mod.ObjectiveC.string("Settings…")});
             mod.ObjectiveC.send(void, item, "setAction:", .{mod.ObjectiveC.selectorNamed("fire:")});
-            mod.ObjectiveC.send(void, item, "setTag:", .{tag});
+            mod.ObjectiveC.send(void, item, "setTag:", .{settings_tag});
             mod.ObjectiveC.send(void, item, "setTarget:", .{target});
             if (preferences < 0) {
                 // No placeholder: after "About <app>" and a separator, as macOS apps place it.
                 const at: i64 = @min(1, mod.ObjectiveC.send(i64, app_menu, "numberOfItems", .{}));
                 mod.ObjectiveC.send(void, app_menu, "insertItem:atIndex:", .{ mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenuItem"), "separatorItem", .{}), at });
                 mod.ObjectiveC.send(void, app_menu, "insertItem:atIndex:", .{ item, at + 1 });
+                // The menu holds the item it was given: the one made here is let go.
+                mod.ObjectiveC.release(item);
             }
         }
         for (menus) |menu| {
@@ -347,14 +386,21 @@ pub const Cocoa = struct {
         mod.ObjectiveC.send(void, menu, "addItem:", .{mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenuItem"), "separatorItem", .{})});
     }
 
-    /// Adds `items` to `menu`, each entry with a submenu opening one of its own.
+    /// Adds `items` to `menu`, each entry with a submenu opening one of its
+    /// own. The menu enables its items as AppKit does (`autoenablesItems`):
+    /// an entry that runs an action, or that opens a submenu only at times,
+    /// is the bridge's, asked for its state (`validateMenuItem:`); one with
+    /// nothing to do has no action, so it shows disabled; a standard action
+    /// (`selector`) is enabled by whoever answers it down the responder
+    /// chain, and has no action while `enabled` is false (its `enabled_when`
+    /// is not asked: AppKit's validation decides).
     ///
     /// - `self`: the bridge.
     /// - `menu`: the `NSMenu`.
     /// - `items`: the entries.
-    /// - `target`: the object the entries' actions go to.
+    /// - `target`: the object the bridge's entries' actions go to.
     /// - `owner`: the replaceable submenu `menu` is, whose list keeps the
-    ///   actions; null keeps them for the process.
+    ///   actions; null keeps them with the menus.
     fn addItems(self: *Self, menu: mod.Id, items: []const mod.CommandItem, target: mod.Id, owner: ?usize) void {
         for (items) |entry| {
             if (entry.title.len == 0) {
@@ -363,7 +409,14 @@ pub const Cocoa = struct {
             }
             const opens = entry.submenu.len > 0 or entry.replaceable;
             // An entry that opens a submenu sends nothing itself.
-            const selector: mod.Id = if (opens) null else mod.ObjectiveC.selectorNamed(if (entry.selector) |name| name else "fire:");
+            const selector: mod.Id = if (opens)
+                null
+            else if (entry.selector) |name|
+                (if (entry.enabled) mod.ObjectiveC.selectorNamed(name) else null)
+            else if (entry.action != null)
+                mod.ObjectiveC.selectorNamed("fire:")
+            else
+                null;
             const item = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenuItem"), "alloc", .{}), "initWithTitle:action:keyEquivalent:", .{ Self.menuString(entry.title), selector, Self.menuString(entry.key) });
             if (entry.key.len > 0) {
                 var mask: u64 = 1 << 20; // Command
@@ -382,21 +435,58 @@ pub const Cocoa = struct {
                 mod.ObjectiveC.send(void, item, "setSubmenu:", .{submenu});
                 // The item holds the submenu now (`replaceables` keeps a weak pointer).
                 mod.ObjectiveC.release(submenu);
-            } else if (entry.action) |callback| keep: {
-                const list = if (owner) |at| &self.replaceables.items[at].actions else &self.actions;
-                list.append(std.heap.page_allocator, callback) catch |err| {
-                    log.warn("cannot keep the action of {s} [{t}]", .{ entry.title, err });
-                    break :keep;
-                };
-                const index: i64 = @intCast(list.items.len - 1);
-                const tag = if (owner) |at| replaceable_tag * @as(i64, @intCast(at + 1)) + index else index;
-                mod.ObjectiveC.send(void, item, "setTag:", .{tag});
-                mod.ObjectiveC.send(void, item, "setTarget:", .{target});
             }
+            // The bridge's entries are tagged: `fire:` and `validateMenuItem:` find them by it.
+            const acts = !opens and entry.selector == null and entry.action != null;
+            const gated = opens and (!entry.enabled or entry.enabled_when != null);
+            if (acts or gated) self.keepAction(item, .{ .callback = if (acts) entry.action else null, .enabled = entry.enabled, .enabled_when = entry.enabled_when }, target, owner, entry.title);
+            // AppKit enables an entry holding a submenu without asking anyone
+            // while its action is the one `setSubmenu:` gives it: given the
+            // bridge's, it is asked too (and still opens its submenu; `fire:`
+            // runs nothing for it).
+            if (gated) mod.ObjectiveC.send(void, item, "setAction:", .{mod.ObjectiveC.selectorNamed("fire:")});
             mod.ObjectiveC.send(void, menu, "addItem:", .{item});
             // The menu holds the item now: a swapped submenu's old entries go with `removeAllItems`.
             mod.ObjectiveC.release(item);
         }
+    }
+
+    /// Keeps what an item does, tagging it to be found again.
+    ///
+    /// - `self`: the bridge.
+    /// - `item`: the `NSMenuItem`.
+    /// - `action`: what it does and when it can.
+    /// - `target`: the object its action goes to.
+    /// - `owner`: the replaceable submenu it is in, whose list keeps the
+    ///   action; null keeps it for the process.
+    /// - `title`: its title, for the log.
+    fn keepAction(self: *Self, item: mod.Id, action: MenuAction, target: mod.Id, owner: ?usize, title: []const u8) void {
+        const list = if (owner) |at| &self.replaceables.items[at].actions else &self.actions;
+        list.append(std.heap.page_allocator, action) catch |err| {
+            log.warn("cannot keep the action of {s} [{t}]", .{ title, err });
+            return;
+        };
+        const index: i64 = @intCast(list.items.len - 1);
+        const tag = if (owner) |at| replaceable_tag * @as(i64, @intCast(at + 1)) + index else index;
+        mod.ObjectiveC.send(void, item, "setTag:", .{tag});
+        mod.ObjectiveC.send(void, item, "setTarget:", .{target});
+    }
+
+    /// The action an item's tag names.
+    ///
+    /// - `self`: the bridge.
+    /// - `tag`: the item's tag.
+    /// - Returns: a copy of the action, or null for a tag no action has.
+    fn actionFor(self: *const Self, tag: i64) ?MenuAction {
+        if (tag == settings_tag) return self.settings_action;
+        if (tag >= replaceable_tag) {
+            const owner: usize = @intCast(@divTrunc(tag, replaceable_tag) - 1);
+            const index: usize = @intCast(@mod(tag, replaceable_tag));
+            if (owner >= self.replaceables.items.len) return null;
+            const actions = self.replaceables.items[owner].actions.items;
+            return if (index < actions.len) actions[index] else null;
+        }
+        return if (tag >= 0 and tag < self.actions.items.len) self.actions.items[@intCast(tag)] else null;
     }
 
     /// An `NSString` for a menu's title or key, never nil: AppKit raises on a
@@ -458,33 +548,44 @@ pub const Cocoa = struct {
         for (0..count) |index| Self.templateIn(mod.ObjectiveC.send(mod.Id, subviews, "objectAtIndex:", .{@as(u64, index)}), button_class);
     }
 
-    /// `fire:` on the one target object: runs the tagged action, then wakes the
-    /// loop (a menu click produces no SDL event of its own).
+    /// `fire:` on the one target object: runs the tagged action, unless it
+    /// says it cannot be chosen now (AppKit validates an item before it
+    /// sends its action, so this is the last word, not the only one), then
+    /// wakes the loop (a menu click produces no SDL event of its own).
     ///
     /// - `sender`: the menu item chosen.
     fn fire(_: mod.Id, _: mod.Id, sender: mod.Id) callconv(.c) void {
         const self = Self.shared();
-        const tag = mod.ObjectiveC.send(i64, sender, "tag", .{});
         // Copied out first: the action may replace the submenu that holds it.
-        const found: ?views.Callback = if (tag >= replaceable_tag) replaceable: {
-            const owner: usize = @intCast(@divTrunc(tag, replaceable_tag) - 1);
-            const index: usize = @intCast(@mod(tag, replaceable_tag));
-            if (owner >= self.replaceables.items.len) break :replaceable null;
-            const actions = self.replaceables.items[owner].actions.items;
-            break :replaceable if (index < actions.len) actions[index] else null;
-        } else if (tag >= 0 and tag < self.actions.items.len) self.actions.items[@intCast(tag)] else null;
-        if (found) |callback| callback.function(callback.context);
+        const found = self.actionFor(mod.ObjectiveC.send(i64, sender, "tag", .{}));
+        if (found) |action| if (action.allowed()) if (action.callback) |callback| callback.function(callback.context);
         mod.App.shared().wake();
     }
 
+    /// `validateMenuItem:` on the one target object, which AppKit asks for
+    /// each of the bridge's items as its menu opens and as a key equivalent
+    /// matches it (the menus enable their items themselves): the item's
+    /// `CommandItem.enabled` and `enabled_when`.
+    ///
+    /// - `item`: the item AppKit validates.
+    /// - Returns: whether it is enabled (Objective-C `BOOL`); an item the bridge does not know is.
+    fn validateMenuItem(_: mod.Id, _: mod.Id, item: mod.Id) callconv(.c) u8 {
+        const action = Self.shared().actionFor(mod.ObjectiveC.send(i64, item, "tag", .{})) orelse return 1;
+        return @intFromBool(action.allowed());
+    }
+
     /// The object every menu item targets, of a class registered with
-    /// `fire:`: made on first use and kept, so a swapped submenu makes none.
+    /// `fire:` and `validateMenuItem:`: made on first use and kept, so a
+    /// swapped submenu makes none.
     ///
     /// - `self`: the bridge.
     /// - Returns: the target, or nil when the class could not be registered.
     fn menuTarget(self: *Self) mod.Id {
         if (self.menu_target == null) {
-            const class = mod.ObjectiveC.defineClass("ZigguiMenuTarget", "NSObject", &.{.{ .selector = "fire:", .implementation = @ptrCast(&Self.fire), .types = "v@:@" }});
+            const class = mod.ObjectiveC.defineClass("ZigguiMenuTarget", "NSObject", &.{
+                .{ .selector = "fire:", .implementation = @ptrCast(&Self.fire), .types = "v@:@" },
+                .{ .selector = "validateMenuItem:", .implementation = @ptrCast(&Self.validateMenuItem), .types = "B@:@" },
+            });
             self.menu_target = mod.ObjectiveC.send(mod.Id, class, "new", .{});
         }
         return self.menu_target;
@@ -638,4 +739,183 @@ test "a replaceable submenu inside another stays plain, so swaps keep one record
     try std.testing.expectEqualStrings("Outer", cocoa.replaceables.items[0].title);
     // The inner one is not a swap target: nothing happens, nothing dangles.
     cocoa.replaceSubmenu("Inner", &.{});
+}
+
+/// Answers for the menu-state tests.
+const EnabledProbe = struct {
+    const Self = @This();
+
+    /// What `ask` answers.
+    var answer = false;
+
+    /// An action that does nothing.
+    fn pick(_: ?*anyopaque) void {}
+
+    /// Answers.
+    ///
+    /// - Returns: `answer`.
+    fn ask(_: ?*anyopaque) bool {
+        return answer;
+    }
+};
+
+/// Takes the shared bridge's actions for a test (`validateMenuItem:` asks the
+/// shared bridge), handing them back after.
+const SharedActions = struct {
+    const Self = @This();
+
+    /// The actions the bridge had.
+    saved: std.ArrayList(MenuAction),
+    /// The replaceable submenus it had.
+    saved_replaceables: std.ArrayList(ReplaceableMenu),
+    /// The Settings action it had.
+    saved_settings: ?MenuAction,
+
+    /// Empties the shared bridge's actions, keeping what it had.
+    ///
+    /// - Returns: what to hand back.
+    fn take() Self {
+        const cocoa = Cocoa.shared();
+        const self: Self = .{ .saved = cocoa.actions, .saved_replaceables = cocoa.replaceables, .saved_settings = cocoa.settings_action };
+        cocoa.actions = .empty;
+        cocoa.replaceables = .empty;
+        cocoa.settings_action = null;
+        return self;
+    }
+
+    /// Frees what the test kept and hands the bridge back what it had.
+    ///
+    /// - `self`: what was taken.
+    fn restore(self: *Self) void {
+        const cocoa = Cocoa.shared();
+        for (cocoa.replaceables.items) |*replaceable| {
+            std.heap.page_allocator.free(replaceable.title);
+            replaceable.actions.deinit(std.heap.page_allocator);
+        }
+        cocoa.replaceables.deinit(std.heap.page_allocator);
+        cocoa.actions.deinit(std.heap.page_allocator);
+        cocoa.actions = self.saved;
+        cocoa.replaceables = self.saved_replaceables;
+        cocoa.settings_action = self.saved_settings;
+    }
+};
+
+test "the menus enable their items as AppKit does, the app's entries by their answer" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const pool = mod.ObjectiveC.pushPool();
+    defer mod.ObjectiveC.popPool(pool);
+    var taken = SharedActions.take();
+    defer taken.restore();
+    const cocoa = Cocoa.shared();
+    const target = cocoa.menuTarget();
+    const action: views.Callback = .{ .function = EnabledProbe.pick };
+    const asks: views.EnabledCallback = .{ .function = EnabledProbe.ask };
+    EnabledProbe.answer = false;
+    const inner = [_]mod.CommandItem{.{ .title = "Inner", .action = action }};
+    const items = [_]mod.CommandItem{
+        .{ .title = "Close", .key = "w", .action = action, .enabled_when = asks },
+        .{ .title = "Open", .key = "o", .action = action },
+        .{ .title = "Off", .action = action, .enabled = false },
+        .{ .title = "Nothing" },
+        .{ .title = "Recent", .submenu = &inner, .enabled_when = asks },
+        .{ .title = "Minimize", .key = "m", .selector = "performMiniaturize:" },
+    };
+    const menu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("File")});
+    defer mod.ObjectiveC.release(menu);
+    cocoa.addItems(menu, &items, target, null);
+    // AppKit validates menu items only with an application.
+    _ = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSApplication"), "sharedApplication", .{});
+    // AppKit enables the items, asking the bridge for its own: no delegate.
+    try std.testing.expectEqual(@as(u8, 1), mod.ObjectiveC.send(u8, menu, "autoenablesItems", .{}));
+    try std.testing.expect(mod.ObjectiveC.send(mod.Id, menu, "delegate", .{}) == null);
+    mod.ObjectiveC.send(void, menu, "update", .{});
+    const MenuItems = struct {
+        const Self = @This();
+
+        /// Whether the menu's item at `index` is enabled now.
+        ///
+        /// - `of`: the menu.
+        /// - `index`: the item's index.
+        /// - Returns: its `isEnabled`.
+        fn enabledAt(of: mod.Id, index: i64) u8 {
+            return mod.ObjectiveC.send(u8, mod.ObjectiveC.send(mod.Id, of, "itemAtIndex:", .{index}), "isEnabled", .{});
+        }
+    };
+    // Close says no; Open can; Off is built disabled; Nothing has nothing to
+    // do; Recent opens only when asked; no window takes Minimize here.
+    for ([_]u8{ 0, 1, 0, 0, 0, 0 }, 0..) |expected, index| try std.testing.expectEqual(expected, MenuItems.enabledAt(menu, @intCast(index)));
+    // What `fire:` would run is held back while it says no.
+    const close = mod.ObjectiveC.send(mod.Id, menu, "itemAtIndex:", .{@as(i64, 0)});
+    const kept = cocoa.actionFor(mod.ObjectiveC.send(i64, close, "tag", .{})).?;
+    try std.testing.expect(!kept.allowed());
+    EnabledProbe.answer = true;
+    mod.ObjectiveC.send(void, menu, "update", .{});
+    for ([_]u8{ 1, 1, 0, 0, 1, 0 }, 0..) |expected, index| try std.testing.expectEqual(expected, MenuItems.enabledAt(menu, @intCast(index)));
+    try std.testing.expect(kept.allowed());
+}
+
+test "a swapped submenu's entries are enabled as each says" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const pool = mod.ObjectiveC.pushPool();
+    defer mod.ObjectiveC.popPool(pool);
+    var taken = SharedActions.take();
+    defer taken.restore();
+    const cocoa = Cocoa.shared();
+    const action: views.Callback = .{ .function = EnabledProbe.pick };
+    const items = [_]mod.CommandItem{.{ .title = "Recent", .replaceable = true }};
+    const menu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("File")});
+    defer mod.ObjectiveC.release(menu);
+    cocoa.addItems(menu, &items, cocoa.menuTarget(), null);
+    // AppKit validates menu items only with an application.
+    _ = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSApplication"), "sharedApplication", .{});
+    cocoa.replaceSubmenu("Recent", &.{
+        .{ .title = "app", .action = action },
+        .{ .title = "lib", .action = action, .enabled = false },
+        .{ .title = "No Recent Workspaces" },
+    });
+    const submenu = cocoa.replaceables.items[0].menu;
+    try std.testing.expectEqual(@as(u8, 1), mod.ObjectiveC.send(u8, submenu, "autoenablesItems", .{}));
+    mod.ObjectiveC.send(void, submenu, "update", .{});
+    for ([_]u8{ 1, 0, 0 }, 0..) |expected, index| {
+        const item = mod.ObjectiveC.send(mod.Id, submenu, "itemAtIndex:", .{@as(i64, @intCast(index))});
+        try std.testing.expectEqual(expected, mod.ObjectiveC.send(u8, item, "isEnabled", .{}));
+    }
+}
+
+test "setting the menu bar again keeps one Settings entry and no stale actions" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const pool = mod.ObjectiveC.pushPool();
+    defer mod.ObjectiveC.popPool(pool);
+    var taken = SharedActions.take();
+    defer taken.restore();
+    const ns_app = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSApplication"), "sharedApplication", .{});
+    const previous = mod.ObjectiveC.send(mod.Id, ns_app, "mainMenu", .{});
+    if (previous != null) _ = mod.ObjectiveC.send(mod.Id, previous, "retain", .{});
+    defer {
+        mod.ObjectiveC.send(void, ns_app, "setMainMenu:", .{previous});
+        if (previous != null) mod.ObjectiveC.release(previous);
+    }
+    // A bar of the application menu alone, with no "Preferences…" to take over.
+    const bar = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("Main")});
+    defer mod.ObjectiveC.release(bar);
+    const app_menu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("App")});
+    defer mod.ObjectiveC.release(app_menu);
+    const app_item = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenuItem"), "new", .{});
+    defer mod.ObjectiveC.release(app_item);
+    mod.ObjectiveC.send(void, app_item, "setSubmenu:", .{app_menu});
+    mod.ObjectiveC.send(void, bar, "addItem:", .{app_item});
+    mod.ObjectiveC.send(void, ns_app, "setMainMenu:", .{bar});
+    const cocoa = Cocoa.shared();
+    const action: views.Callback = .{ .function = EnabledProbe.pick };
+    const menus = [_]mod.CommandMenu{.{ .title = "File", .items = &.{ .{ .title = "Open", .action = action }, .{ .title = "Save", .action = action } } }};
+    cocoa.setMenuBar(&menus, action);
+    cocoa.setMenuBar(&menus, action);
+    // One separator and one Settings… in the application menu, found by its tag.
+    try std.testing.expectEqual(@as(i64, 2), mod.ObjectiveC.send(i64, app_menu, "numberOfItems", .{}));
+    const settings = mod.ObjectiveC.send(mod.Id, app_menu, "itemAtIndex:", .{@as(i64, 1)});
+    try std.testing.expectEqual(Cocoa.settings_tag, mod.ObjectiveC.send(i64, settings, "tag", .{}));
+    try std.testing.expect(cocoa.actionFor(Cocoa.settings_tag) != null);
+    // The bar holds the application menu and one File menu, whose two actions alone are kept.
+    try std.testing.expectEqual(@as(i64, 2), mod.ObjectiveC.send(i64, bar, "numberOfItems", .{}));
+    try std.testing.expectEqual(@as(usize, 2), cocoa.actions.items.len);
 }

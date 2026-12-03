@@ -1,5 +1,5 @@
 //! Plain-text search over a buffer: every match of a query, optionally
-//! ignoring case and only whole words, as byte ranges a find highlights.
+//! ignoring case and held to word edges, as byte ranges a find highlights.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_search);
@@ -13,9 +13,8 @@ pub const TextSearchOptions = struct {
     /// Whether letters must match in case ("Aa").
     case_sensitive: bool = false,
 
-    /// Whether a match must be a whole word: no letter, digit, `_` or
-    /// non-ASCII character just before or after it.
-    whole_word: bool = false,
+    /// Where a match must stand against the words around it.
+    match: mod.TextMatch = .contains,
 };
 
 /// Finds a query in a text. Case folding covers ASCII, Latin-1, Latin
@@ -117,16 +116,20 @@ pub const TextSearch = struct {
         };
     }
 
-    /// Whether a match stands as the options want (whole words only, when asked).
+    /// Whether a match stands where the options want it against the words around it.
     ///
     /// - `self`: the search.
     /// - `range`: the match.
     /// - Returns: true when it counts.
     fn accepts(self: *const Self, range: mod.TextRange) bool {
-        if (!self.options.whole_word) return true;
-        if (range.start > 0 and Self.isWordByte(self.text[range.start - 1]) and Self.isWordByte(self.text[range.start])) return false;
-        if (range.end < self.text.len and Self.isWordByte(self.text[range.end]) and Self.isWordByte(self.text[range.end - 1])) return false;
-        return true;
+        const starts_word = range.start == 0 or !Self.isWordByte(self.text[range.start - 1]) or !Self.isWordByte(self.text[range.start]);
+        const ends_word = range.end == self.text.len or !Self.isWordByte(self.text[range.end]) or !Self.isWordByte(self.text[range.end - 1]);
+        return switch (self.options.match) {
+            .contains => true,
+            .matchesWord => starts_word and ends_word,
+            .startsWith => starts_word,
+            .endsWith => ends_word,
+        };
     }
 
     /// Whether the query matches at a byte, case folded, codepoint by codepoint.
@@ -184,13 +187,32 @@ test "search: case folds unless asked, and whole words skip parts of words" {
     const cased = try TextSearch.init(text, "find", .{ .case_sensitive = true }).allAlloc(allocator, 100);
     defer allocator.free(cased);
     try std.testing.expectEqual(@as(usize, 2), cased.len);
-    const words = try TextSearch.init(text, "find", .{ .whole_word = true }).allAlloc(allocator, 100);
+    const words = try TextSearch.init(text, "find", .{ .match = .matchesWord }).allAlloc(allocator, 100);
     defer allocator.free(words);
     try std.testing.expectEqual(@as(usize, 3), words.len);
     try std.testing.expectEqualStrings("FIND", text[words[2].start..words[2].end]);
     const umlauts = try TextSearch.init(text, "ÄRGER", .{}).allAlloc(allocator, 100);
     defer allocator.free(umlauts);
     try std.testing.expectEqual(@as(usize, 2), umlauts.len);
+}
+
+test "search: starts with and ends with hold one end of the match to a word edge" {
+    const allocator = std.testing.allocator;
+    const text = "host hostlink localhost hosts";
+    const starts = try TextSearch.init(text, "host", .{ .match = .startsWith }).allAlloc(allocator, 100);
+    defer allocator.free(starts);
+    try std.testing.expectEqual(@as(usize, 3), starts.len); // host, hostlink, hosts
+    try std.testing.expectEqual(@as(usize, 5), starts[1].start);
+    const ends = try TextSearch.init(text, "host", .{ .match = .endsWith }).allAlloc(allocator, 100);
+    defer allocator.free(ends);
+    try std.testing.expectEqual(@as(usize, 2), ends.len); // host, localhost
+    try std.testing.expectEqual(@as(usize, 19), ends[1].start);
+    const words = try TextSearch.init(text, "host", .{ .match = .matchesWord }).allAlloc(allocator, 100);
+    defer allocator.free(words);
+    try std.testing.expectEqual(@as(usize, 1), words.len);
+    const anywhere = try TextSearch.init(text, "host", .{}).allAlloc(allocator, 100);
+    defer allocator.free(anywhere);
+    try std.testing.expectEqual(@as(usize, 4), anywhere.len);
 }
 
 test "search: a bad byte matches only itself, and an empty query finds nothing" {

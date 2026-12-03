@@ -9,7 +9,9 @@ const log = std.log.scoped(.ziggui_picker);
 const mod = @import("module.zig");
 
 /// A picker bound to a selected index, as SwiftUI's `Picker`: segmented, or
-/// a pop-up menu in a `Form` or with `.pickerStyle(.menu)`.
+/// a pop-up menu in a `Form` or with `.pickerStyle(.menu)`; a pop-up under
+/// `.buttonStyle(.borderless)` draws no ground, its title and mark alone,
+/// as wide as its chosen title (Xcode's find bar menus): its row places it.
 ///
 /// - `selection`: the chosen option's index.
 /// - `options`: the options' titles.

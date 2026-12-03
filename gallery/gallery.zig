@@ -202,9 +202,9 @@ pub const Section = enum {
     /// - Returns: its lines, each names separated by ` · `.
     pub fn names(self: *const Self) []const []const u8 {
         return switch (self.*) {
-            .text => &.{ "ziggui.Text", "ziggui.Text · .fontWeight · .italic · .monospaced", "ziggui.WrappedText", "ziggui.RichText · ziggui.RichTextSpaced · ziggui.RichTextPreformatted", "ziggui.HighlightedText · ziggui.TextRange", "ziggui.Label", "ziggui.TextField", "ziggui.SearchField", "ziggui.SecureField", ".textFieldStyle(.plain) · .textEditorStyle(.plain) · .contentMargins · .placeholder · .softWrap · .textEditorColors" },
+            .text => &.{ "ziggui.Text", "ziggui.Text · .fontWeight · .italic · .monospaced", "ziggui.WrappedText", ".truncated · .truncationMode(.middle) · .truncationMode(.head)", "ziggui.RichText · ziggui.RichTextSpaced · ziggui.RichTextPreformatted", "ziggui.HighlightedText · ziggui.TextRange", "ziggui.Label", "ziggui.TextField · .font(.title)", "ziggui.SearchField", "ziggui.SecureField", ".textFieldStyle(.plain) · .textEditorStyle(.plain) · .contentMargins · .placeholder · .softWrap · .textEditorColors" },
             .textEditor => &.{ "ziggui.TextEditor · ziggui.TextEditorSettings · ziggui.TextEditorColors · .font(.custom)", "ziggui.TextEditor · .findNavigator · ziggui.TextFindState · ziggui.FindBar · ziggui.FindActions" },
-            .controls => &.{ "ziggui.Button · ziggui.ButtonRoled · ziggui.IconButton · ziggui.ButtonIcon · ziggui.ButtonIconRoled", "ziggui.ButtonKeyed", "ziggui.Toggle · .toggleStyle(.checkbox) · .checkboxStyle(.rounded) · .square · .circular · .compact", "ziggui.Slider · .sliderStep · .onEditingChanged · ziggui.ProgressView", "ziggui.Spinner · ziggui.LoadingDots", "ziggui.Stepper", "ziggui.Badge", "ziggui.KeyCap", ".accessibilityIdentifier · .accessibilityHidden · ziggui.A11yNode" },
+            .controls => &.{ "ziggui.Button · ziggui.ButtonRoled · ziggui.IconButton · ziggui.ButtonIcon · ziggui.ButtonIconRoled · .buttonStyle(.link)", "ziggui.ButtonKeyed", "ziggui.Toggle · .toggleStyle(.checkbox) · .checkboxStyle(.rounded) · .square · .circular · .compact", "ziggui.Slider · .sliderStep · .onEditingChanged · ziggui.ProgressView", "ziggui.Spinner · ziggui.LoadingDots", "ziggui.Stepper", "ziggui.Badge", "ziggui.KeyCap", ".accessibilityIdentifier · .accessibilityHidden · ziggui.A11yNode" },
             .pickers => &.{ "ziggui.Picker · ziggui.Form · .pickerStyle(.automatic)", "ziggui.Picker · .pickerStyle(.segmented) · .pickerStyle(.menu) · .prompt", "ziggui.RadioGroup", "ziggui.SegmentedControl", "ziggui.IconSegmentedControl", "ziggui.ColorPicker" },
             .images => &.{ "ziggui.Image · .scaledToFit()", "ziggui.Canvas · GraphicsContext.verticalGradient · .line · .fill · .text", "CanvasMarkers.crosshair · .ring · .halo · .reticle · .pill · .chip · .callout · .nearest", "ziggui.ZoomableImage · ZoomState (invert_scroll_y, invert_scroll_x) · AnnotationState · CanvasMarkers", "ziggui.Rectangle · ziggui.RoundedRectangle · ziggui.Circle · ziggui.Capsule · ziggui.Ellipse", "ziggui.LinearGradient", "ziggui.Icon · ziggui.LazyVGrid" },
             .layout => &.{ "ziggui.HStack · ziggui.VStack · ziggui.ZStack · ziggui.Spacer · ziggui.MinSpacer · ziggui.ForEach · ziggui.Empty", "ziggui.FlowStack", "ziggui.LazyVGrid", "ziggui.LazyHGrid", "ziggui.Divider · ziggui.VDivider", ".frameMinWidth · .frameCap · .fixedSize", "ziggui.GeometryReader", "ziggui.ScrollView · ziggui.ScrollViewState · ziggui.ScrollViewStateBoth · ziggui.ScrollViewOffset", ".scrollIndicators · ziggui.ScrollIndicatorVisibility" },
@@ -212,9 +212,9 @@ pub const Section = enum {
             .table => &.{ "ziggui.Table · ziggui.TableColumn", "ziggui.TableState · ziggui.TableOptions · ziggui.SortColumn", "TableOptions.header_accessory · .empty", "TableOptions.highlighted · .row_height", "ziggui.TableRows · ziggui.TableLayout", "ziggui.Visibility · TableOptions.column_headers", "ziggui.TableSelectionMode · ziggui.TableCell" },
             .navigation => &.{ "ziggui.TabView", "ziggui.TabBar · ziggui.TabBarItem · ziggui.TabBarState", "ziggui.HSplitView · ziggui.VSplitView", "ziggui.NavigationLinkIcon · ziggui.NavigationPath", "ziggui.NavigationLink · ziggui.NavigationBackButton", "ziggui.NavigationSplitView · ziggui.Sidebar", gallery.Showcase.drawers_names, "ziggui.NavigationSplitViewStyle · ziggui.SidebarStyled" },
             .presentations => &.{ ".sheet · .alert", "ziggui.ConfirmAlert · ziggui.Confirm", ".popover", ".popover · .popoverPassthrough", ".onHover", "ziggui.HoverPopover" },
-            .menus => &.{ "ziggui.MenuBar", "ziggui.MenuTable · Entry.listing · ziggui.ListedMenuItem · App.replaceSubmenu", "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem", "ziggui.App.setKeyUpHandler · ziggui.Toggle", gallery.ModifiersDemo.focus_names },
-            .windows => &.{ "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", "ziggui.WindowChrome.topBar", "ziggui.WindowChrome.topBarLeading · ziggui.IconSegmentedControl", "ziggui.WindowChrome.topBarLeading", "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine", "ziggui.KeyHintBar", "ziggui.NoticeBar", "ziggui.App.openWindow · ziggui.WindowSpecification · ziggui.WindowId · App.focusedWindow · App.dismissWindow" },
-            .effects => &.{ "ziggui.Animator · ziggui.ProgressView", ".glassEffect", ".opacity · .border · .cornerRadius", ".backgroundMaterial(.regular)", ".backgroundFill · ziggui.Fill · ziggui.GradientFill" },
+            .menus => &.{ "ziggui.MenuBar", "ziggui.MenuTable · Entry.listing · Entry.enabled · ziggui.ListedMenuItem · App.replaceSubmenu", "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem · .disabled", "ziggui.App.setKeyUpHandler · ziggui.Toggle", gallery.ModifiersDemo.focus_names },
+            .windows => &.{ "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", "ziggui.WindowChrome.topBar", "ziggui.WindowChrome.topBarLeading · ziggui.IconSegmentedControl", "ziggui.WindowChrome.topBarLeading", "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine", "ziggui.KeyHintBar", "ziggui.NoticeBar", "ziggui.App.openWindow · ziggui.WindowSpecification · ziggui.WindowId · App.focusedWindow · App.dismissWindow", "App.displayUsableBounds · App.setDisplayHandler · App.setWindowFrameOf", "ziggui.UserNotifications · ziggui.UserNotification · ziggui.UserNotificationAction · ziggui.UserNotificationResponse" },
+            .effects => &.{ "ziggui.Animator · ziggui.ProgressView", ".glassEffect", ".opacity · .border · .borderDashed · .replacingBackground · .cornerRadius", "BuildTokens.system · ziggui.SystemColors", ".backgroundMaterial(.regular)", ".backgroundFill · ziggui.Fill · ziggui.GradientFill" },
             .forms => &.{ "ziggui.SettingRow", "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor", "ziggui.TokenField", "ziggui.ThemeFamilyPicker", "ziggui.ThemeFamilyChoices · ziggui.ThemeFamilyChoicesWithContrast · ziggui.AccentPicker", "ziggui.FontControls · ziggui.FontSettings · .appFonts · BuildScope.setFonts · ziggui.DiffMetrics", "ziggui.Settings · ziggui.Form · ziggui.Section · ziggui.LabeledContent · ziggui.Toggle · ziggui.AppearancePicker · ziggui.ThemePicker", "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType" },
             .files => &.{ "ziggui.FileBrowser · FileBrowserState.shows_file", "ziggui.FileDialog.open · .saveFile · .takeResult" },
             .mediaAudio => &.{ "ziggui.AudioPlayerControls · ziggui.AudioPlayerControlsState · ziggui.Player", "ziggui.AudioRecorder · ziggui.AudioClipPlayer · ziggui.AudioClip · ziggui.AudioDevices", "ziggui.AudioInfoView · ziggui.AudioOutputs" },
@@ -498,6 +498,8 @@ pub const Gallery = struct {
     charts_demo: gallery.ChartsDemo,
     /// The Forms & Settings section's Touch ID card and its prompt.
     authentication_demo: gallery.AuthenticationDemo,
+    /// The Windows section's notifications card and the last click.
+    notifications_demo: gallery.NotificationsDemo = .{},
 
     /// The Media Video panel and its player.
     media: gallery.Media,
@@ -711,6 +713,8 @@ pub const Gallery = struct {
         self.media.memos.update();
         // And the Touch ID card's prompt answers whatever section shows.
         self.authentication_demo.update();
+        // A notification's click comes back whatever section shows.
+        self.notifications_demo.update();
         // The sky card's frame-rate cap holds only while the Scenes section shows.
         self.sky_demo.applyFrameRate(Section.at(self.section.get()) == .scenes);
         if (self.media.expanded) return self.showcase.presentations(self.media.expandedView(), active_theme);
@@ -931,7 +935,7 @@ pub const Gallery = struct {
     /// - `active_theme`: the theme this frame draws with.
     /// - Returns: the band.
     fn topBar(self: *Self, active_theme: ziggui.Theme) ziggui.View {
-        const title = ziggui.Text("Zig Gallery").font(.headline).foregroundStyle(active_theme.colors.label).truncated();
+        const title = ziggui.Text(gallery.product_name).font(.headline).foregroundStyle(active_theme.colors.label).truncated();
         return ziggui.WindowChrome.topBarWith(.{
             .sidebar = self.sidebar_drawer.binding(),
             .leading = ziggui.IconSegmentedControl(self.listingBinding(), &listing_segments),
@@ -1073,7 +1077,7 @@ pub const Gallery = struct {
     /// - Returns: the panel's view.
     fn panel(self: *Self, section: Section, active_theme: ziggui.Theme) ziggui.View {
         return switch (section) {
-            .text => Self.cards(.{ self.showcase.typeScaleCard(active_theme), self.modifiers_demo.textStyleCard(active_theme), self.showcase.wrappedTextCard(active_theme), self.showcase.richTextCard(active_theme), self.showcase.highlightedTextCard(active_theme), self.showcase.labelCard(active_theme), self.showcase.textFieldCard(active_theme), self.kit.searchFieldCard(active_theme), self.showcase.secureFieldCard(active_theme), self.modifiers_demo.plainFieldsCard(active_theme) }),
+            .text => Self.cards(.{ self.showcase.typeScaleCard(active_theme), self.modifiers_demo.textStyleCard(active_theme), self.showcase.wrappedTextCard(active_theme), self.showcase.truncationCard(active_theme), self.showcase.richTextCard(active_theme), self.showcase.highlightedTextCard(active_theme), self.showcase.labelCard(active_theme), self.showcase.textFieldCard(active_theme), self.kit.searchFieldCard(active_theme), self.showcase.secureFieldCard(active_theme), self.modifiers_demo.plainFieldsCard(active_theme) }),
             .textEditor => self.editor.body(active_theme),
             .controls => Self.cards(.{ self.showcase.buttonsCard(active_theme), self.kit.buttonKeyedCard(active_theme), self.showcase.togglesCard(active_theme), self.showcase.sliderCard(active_theme), self.showcase.progressCard(active_theme), self.showcase.stepperCard(active_theme), self.kit.badgeCard(active_theme), self.kit.keyCapCard(active_theme), self.modifiers_demo.accessibilityCard(active_theme) }),
             .pickers => Self.cards(.{ self.pickers.panel(active_theme), self.showcase.radioGroupCard(active_theme), self.kit.segmentedControlCard(active_theme), self.kit.iconSegmentedControlCard(active_theme), self.pickers.colorCard(active_theme) }),
@@ -1084,9 +1088,9 @@ pub const Gallery = struct {
             .navigation => self.showcase.navigationPanel(active_theme, section.label(), Self.cards(.{ self.showcase.tabViewCard(active_theme), self.showcase.tabBarCard(active_theme), self.splitPanel(active_theme) })),
             .presentations => Self.cards(.{ self.showcase.modalCard(active_theme), self.showcase.confirmAlertCard(active_theme), self.showcase.popoverCard(active_theme), self.showcase.passthroughCard(active_theme), self.showcase.onHoverCard(active_theme), self.hoverPanel(active_theme) }),
             .menus => Self.cards(.{ self.menuBarPanel(active_theme), self.recents.card(active_theme), self.showcase.menuCard(active_theme), self.showcase.contextMenuCard(active_theme), self.showcase.menuListCard(active_theme), self.showcase.keyUpsCard(active_theme), self.modifiers_demo.focusCard(active_theme) }),
-            .windows => Self.cards(.{ self.titleBarPanel(active_theme), self.topBarPanel(active_theme), self.showcase.customTitleBarCard(active_theme), Self.statusLinePanel(active_theme), self.kit.keyHintBarCard(active_theme), self.noticeBarCard(active_theme), self.windowsCard(active_theme) }),
+            .windows => Self.cards(.{ self.titleBarPanel(active_theme), self.topBarPanel(active_theme), self.showcase.customTitleBarCard(active_theme), Self.statusLinePanel(active_theme), self.kit.keyHintBarCard(active_theme), self.noticeBarCard(active_theme), self.windowsCard(active_theme), self.displaysCard(active_theme), self.notifications_demo.card(active_theme) }),
             .terminal => Self.cards(.{self.terminal_demo.card(active_theme)}),
-            .effects => Self.cards(.{ self.showcase.effectsPanel(active_theme), self.showcase.materialCard(active_theme), self.modifiers_demo.fillCard(active_theme) }),
+            .effects => Self.cards(.{ self.showcase.effectsPanel(active_theme), self.showcase.systemColorsCard(active_theme), self.showcase.materialCard(active_theme), self.modifiers_demo.fillCard(active_theme) }),
             .forms => Self.cards(.{ self.kit.settingRowCard(active_theme), self.kit.groupedFormCard(active_theme), self.kit.labeledFieldCard(active_theme), self.kit.keyValueEditorCard(active_theme), self.kit.tokenFieldCard(active_theme), self.themeFamilyCard(active_theme), self.themeAccentCard(active_theme), self.fontsCard(active_theme), self.settings.panel(active_theme, self.theme_family.binding(), self.accent.binding(), self.macos_look.binding()), self.authentication_demo.card(active_theme) }),
             .files => self.kit.filesPanel(active_theme),
             .mediaAudio => self.media.audioPanel(active_theme),
@@ -1298,6 +1302,44 @@ pub const Gallery = struct {
             ziggui.Button("Open a Window", ziggui.Callback.init(Self, self, Self.openWindowTapped)),
             ziggui.Text(said).foregroundStyle(active_theme.colors.secondary_label),
         }).spacing(12));
+    }
+
+    /// The Windows section's displays card: each display's usable area,
+    /// primary first (`App.displayUsableBounds`), how many display changes
+    /// the app heard (`App.setDisplayHandler`), and a button that centers the
+    /// window on the primary display (`App.setWindowFrameOf`); all through
+    /// the platform, so headless it says there are none.
+    ///
+    /// - `self`: the gallery.
+    /// - `active_theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    fn displaysCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
+        const scope = ziggui.BuildScope.shared();
+        const platform = &self.showcase.platform;
+        var buffer: [gallery.Platform.max_displays]ziggui.WindowPlace = undefined;
+        const displays = platform.displays(&buffer);
+        const rows = scope.allocator().alloc(ziggui.View, @max(displays.len, 1)) catch @panic("oom");
+        if (displays.len == 0) rows[0] = ziggui.Text("No displays: the gallery runs headless.").foregroundStyle(active_theme.colors.secondary_label);
+        for (displays, 0..) |display, index| {
+            const said = scope.print("Display {d}{s}: at {d}, {d}, {d} × {d} usable", .{ index + 1, if (index == 0) " (primary)" else "", display.x, display.y, display.width, display.height });
+            rows[index] = ziggui.HStack(.{ ziggui.Icon(.monitor, 16, active_theme.colors.secondary_label), ziggui.Text(said) }).spacing(8);
+        }
+        const heard = scope.print("Display changes heard: {d}. Plug in a display, move the Dock or change a resolution.", .{platform.displayChanges()});
+        return gallery.Card.view(active_theme, "Displays and the window's frame", "App.displayUsableBounds · App.setDisplayHandler · App.setWindowFrameOf", ziggui.VStack(.{
+            ziggui.VStack(rows).spacing(6).alignment(.leading),
+            ziggui.Text(heard).font(.callout).foregroundStyle(active_theme.colors.secondary_label),
+            ziggui.HStack(.{
+                ziggui.Button("Center on the Primary Display", ziggui.Callback.init(Self, self, Self.centerWindowTapped)).disabled(displays.len == 0),
+                ziggui.Spacer(),
+            }),
+        }).spacing(10).alignment(.leading).frameMaxWidth());
+    }
+
+    /// The displays card's button: centers the window on the primary display.
+    ///
+    /// - `self`: the gallery.
+    fn centerWindowTapped(self: *Self) void {
+        self.showcase.platform.centerWindow();
     }
 
     /// The windows card's button: opens a window, in a window.

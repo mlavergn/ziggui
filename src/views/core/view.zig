@@ -23,6 +23,16 @@ const infinity = std.math.inf(f32);
 pub const View = struct {
     const Self = @This();
 
+    /// In Debug builds, how many `.background`s replaced one already set on the same view. A modifier is a slot,
+    /// not a layer as in SwiftUI: the second background wins and the first is lost. Wrap the view in a stack to
+    /// layer two, or say `replacingBackground` when replacing is meant. Tests read it to find such views.
+    pub var replaced_backgrounds: std.atomic.Value(u32) = .init(0);
+    /// In Debug builds, also print where each replaced background was set (for finding them).
+    pub var trace_replaced_backgrounds: bool = false;
+    /// Whether the warning about a replaced background was logged: once a
+    /// process, since a view tree is built every frame.
+    var warned_replaced_background: std.atomic.Value(bool) = .init(false);
+
     /// What the view is.
     kind: mod.Kind,
 
@@ -205,7 +215,7 @@ pub const View = struct {
 
     /// Where a `Text` too long for its width loses characters for the
     /// ellipsis (SwiftUI `.truncationMode()`): `.middle` keeps both ends, as
-    /// a path shows ("/Users/…/settings.json").
+    /// a path shows ("/Users/…/settings.json"); `.head` keeps the end ("…/settings.json:12").
     ///
     /// - `self`: the view.
     /// - `mode`: where to cut.
@@ -275,6 +285,15 @@ pub const View = struct {
     /// - `color`: the background color.
     /// - Returns: the view with a background.
     pub fn background(self: *const Self, color: renderer.Color) Self {
+        return self.settingBackground(.{ .color = color });
+    }
+
+    /// Paints a color behind the view in place of the background it has, on purpose: no Debug-build warning.
+    ///
+    /// - `self`: the view.
+    /// - `color`: the background color.
+    /// - Returns: the view with that background alone.
+    pub fn replacingBackground(self: *const Self, color: renderer.Color) Self {
         var view = self.*;
         view.modifiers.background = .{ .color = color };
         return view;
@@ -286,7 +305,23 @@ pub const View = struct {
     /// - `fill`: the background fill.
     /// - Returns: the view with a background.
     pub fn backgroundFill(self: *const Self, fill: mod.Fill) Self {
+        return self.settingBackground(fill);
+    }
+
+    /// Sets the background slot; in Debug builds, notes a background it replaces.
+    ///
+    /// - `self`: the view.
+    /// - `fill`: the background fill.
+    /// - Returns: the view with a background.
+    fn settingBackground(self: *const Self, fill: mod.Fill) Self {
         var view = self.*;
+        if (mod.is_debug and view.modifiers.background != null) {
+            _ = replaced_backgrounds.fetchAdd(1, .monotonic);
+            // Once, not every frame: `trace_replaced_backgrounds` shows where each one is.
+            if (!warned_replaced_background.swap(true, .monotonic))
+                log.warn("a second .background replaced the first; wrap the view in a stack to layer them, or say replacingBackground (View.trace_replaced_backgrounds shows where)", .{});
+            if (trace_replaced_backgrounds) std.debug.dumpCurrentStackTrace(.{ .first_address = @returnAddress() });
+        }
         view.modifiers.background = fill;
         return view;
     }
@@ -298,9 +333,7 @@ pub const View = struct {
     /// - `material`: the frost level.
     /// - Returns: the view with a material background.
     pub fn backgroundMaterial(self: *const Self, material: mod.Material) Self {
-        var view = self.*;
-        view.modifiers.background = .{ .material = material };
-        return view;
+        return self.settingBackground(.{ .material = material });
     }
 
     /// Sets the text and glyph color the subtree inherits (SwiftUI's
@@ -417,7 +450,8 @@ pub const View = struct {
         return view;
     }
 
-    /// Draws a border in front of the view.
+    /// Draws a solid border in front of the view, replacing a dashed one
+    /// (`borderDashed`) as a modifier replaces its slot.
     ///
     /// - `self`: the view.
     /// - `color`: the border color.
@@ -427,6 +461,24 @@ pub const View = struct {
         var view = self.*;
         view.modifiers.border_color = color;
         view.modifiers.border_width = width;
+        view.modifiers.border_dash = null;
+        return view;
+    }
+
+    /// Draws a dashed border in front of the content, following its corner
+    /// radius (SwiftUI's `strokeBorder(_:style: StrokeStyle(lineWidth:dash:))`).
+    ///
+    /// - `self`: the view.
+    /// - `color`: the border's color.
+    /// - `width`: its width.
+    /// - `dash`: each dash's length, in points.
+    /// - `gap`: each gap's length, in points.
+    /// - Returns: the bordered view.
+    pub fn borderDashed(self: *const Self, color: renderer.Color, width: f32, dash: f32, gap: f32) Self {
+        var view = self.*;
+        view.modifiers.border_color = color;
+        view.modifiers.border_width = width;
+        view.modifiers.border_dash = .{ @max(dash, 0.5), @max(gap, 0.5) };
         return view;
     }
 
@@ -460,8 +512,9 @@ pub const View = struct {
     /// lit under the pointer, or a `Button`'s title alone in the accent.
     ///
     /// - `self`: the view.
-    /// - `style`: `.automatic` (the theme's button), `.borderless`, or
-    ///   `.accessoryBar` (no chrome until the pointer is over it).
+    /// - `style`: `.automatic` (the theme's button), `.borderless`,
+    ///   `.accessoryBar` (no chrome until the pointer is over it), or `.link`
+    ///   (the title alone, unpadded, in the font around it).
     /// - Returns: the styled view.
     pub fn buttonStyle(self: *const Self, style: mod.ButtonStyle) Self {
         var view = self.*;

@@ -28,7 +28,7 @@ pub const BadgeTone = enum {
     /// - `self`: the tone.
     /// - `tokens`: the published tokens.
     /// - Returns: the ground color.
-    pub fn ground(self: *const Self, tokens: mod.BuildTokens) renderer.Color {
+    pub fn ground(self: *const Self, tokens: *const mod.BuildTokens) renderer.Color {
         return switch (self.*) {
             .neutral => tokens.neutral_soft,
             .success => tokens.success_soft,
@@ -44,7 +44,7 @@ pub const BadgeTone = enum {
     /// - `self`: the tone.
     /// - `tokens`: the published tokens.
     /// - Returns: the text color.
-    pub fn text(self: *const Self, tokens: mod.BuildTokens) renderer.Color {
+    pub fn text(self: *const Self, tokens: *const mod.BuildTokens) renderer.Color {
         return switch (self.*) {
             .neutral => tokens.secondary_label,
             .success => tokens.added,

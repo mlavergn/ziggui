@@ -13,6 +13,9 @@ pub const TruncationMode = enum {
 
     /// The middle goes, keeping both ends: "/Users/…/settings.json", as a path shows.
     middle,
+
+    /// The start goes, keeping the end: "…/Settings/settings.json:12", as a file's place shows.
+    head,
 };
 
 // -----------------------------------------------------------------------------

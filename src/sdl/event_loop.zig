@@ -293,6 +293,8 @@ const EventRouter = struct {
             // The flags are read as the event is handled, after a maximize's
             // own resize has set them, so only a restored frame is kept.
             sdl_c.SDL_EVENT_WINDOW_MOVED, sdl_c.SDL_EVENT_WINDOW_RESIZED => if (event.window.windowID != popover_window.id) if (app.window) |window| app.noteWindowFrame(window),
+            // A display added, removed, moved or rearranged: the app refits its windows.
+            sdl_c.SDL_EVENT_DISPLAY_FIRST...sdl_c.SDL_EVENT_DISPLAY_LAST => app.noteDisplaysChanged(),
             // The close button: hide-to-tray when configured, else quit. (⌘Q still
             // sends SDL_EVENT_QUIT.)
             // With windows `App.openWindow` opened still open, it only hides.
@@ -943,6 +945,9 @@ pub fn EventLoop(comptime AppState: type) type {
             // `Keychain`s keep their items in its keychain; left installed as
             // the loop ends, so an app's shutdown can still write one.
             mod.SystemKeychainBackend.install();
+            // `UserNotifications` shows its banners through the system's;
+            // left installed too, so a shutdown can take one back.
+            mod.SystemNotificationBackend.install();
             // `Clipboard` and `FileDialog` go through SDL's clipboard and panels.
             mod.SdlClipboard.install();
             mod.SdlFileDialog.install();
@@ -1040,6 +1045,8 @@ pub fn EventLoop(comptime AppState: type) type {
             mod.SdlAudioDevices.uninstall();
             mod.WebBackend.uninstall();
             mod.LocalAuthenticationBackend.uninstall();
+            // Notifications stay installed; only the Windows balloon's icon goes.
+            mod.SystemNotificationBackend.withdraw();
             mod.SdlClipboard.uninstall();
             mod.SdlFileDialog.uninstall();
             // And the app's platform views leave it; the app still owns them.
@@ -1270,55 +1277,23 @@ pub fn EventLoop(comptime AppState: type) type {
             const custom_titlebar = self.customTitlebar();
             if (config.min_width > 0 and config.min_height > 0)
                 _ = sdl_c.SDL_SetWindowMinimumSize(window, @intCast(config.min_width), @intCast(config.min_height));
-            // A remembered place, kept only while some display still shows the window.
-            if (config.x) |x| if (config.y) |y| {
-                const frame: mod.WindowFrame = .{ .x = x, .y = y, .width = config.width, .height = config.height };
-                if (Self.onSomeDisplay(frame)) _ = sdl_c.SDL_SetWindowPosition(window, x, y);
-            };
+            // A remembered place, kept only while some display still shows the
+            // window: after the unified title bar, then its size again, as
+            // every window `App.openWindow` opens is placed.
+            const remembered: ?mod.WindowFrame = if (config.x) |x| if (config.y) |y| .{ .x = x, .y = y, .width = config.width, .height = config.height } else null else null;
+            mod.WindowPlacement.place(window, config.unified_titlebar, remembered);
             // Before maximizing: the frame the window returns to when restored.
             mod.App.shared().noteWindowFrame(window);
             if (config.maximized) _ = sdl_c.SDL_MaximizeWindow(window);
-            if (config.unified_titlebar and mod.os_tag == .macos) mod.Cocoa.unifyTitlebar(window);
             if ((config.menus.len > 0 or config.settings != null) and mod.os_tag == .macos) mod.Cocoa.shared().setMenuBar(config.menus, config.settings);
             if (config.drag_band > 0 or custom_titlebar) mod.WindowHitTest.shared().install(window, config.drag_band, custom_titlebar);
-
-            // Window/taskbar icon (SDL copies the surface, so we free it immediately).
-            if (config.icon) |icon| {
-                if (icon.surface()) |surface| {
-                    _ = sdl_c.SDL_SetWindowIcon(window, surface);
-                    sdl_c.SDL_DestroySurface(surface);
-                }
-            } else if (config.icon_png) |bytes| {
-                if (!mod.Win32.hasIconResource()) {
-                    const io = sdl_c.SDL_IOFromConstMem(bytes.ptr, bytes.len);
-                    if (sdl_c.SDL_LoadPNG_IO(io, true)) |surface| {
-                        _ = sdl_c.SDL_SetWindowIcon(window, surface);
-                        sdl_c.SDL_DestroySurface(surface);
-                    } else std.log.info("ziggui: icon_png not loaded ({s})", .{sdl_c.SDL_GetError()});
-                }
-            }
+            // Window/taskbar icon.
+            mod.WindowPlacement.setIcon(window, config);
         }
 
         /// `FrameClock.wake`'s handler: wakes the loop from any thread.
         fn wakeApp() void {
             mod.App.shared().wake();
-        }
-
-        /// Whether enough of `frame` falls inside some display's usable area to grab.
-        ///
-        /// - `frame`: the window's frame, in points.
-        /// - Returns: true when a display shows it.
-        fn onSomeDisplay(frame: mod.WindowFrame) bool {
-            var count: c_int = 0;
-            const displays = sdl_c.SDL_GetDisplays(&count) orelse return false;
-            defer sdl_c.SDL_free(displays);
-            for (displays[0..@intCast(count)]) |display| {
-                var bounds: sdl_c.SDL_Rect = undefined;
-                if (!sdl_c.SDL_GetDisplayUsableBounds(display, &bounds)) continue;
-                const usable: mod.WindowFrame = .{ .x = bounds.x, .y = bounds.y, .width = @intCast(@max(bounds.w, 0)), .height = @intCast(@max(bounds.h, 0)) };
-                if (frame.overlaps(usable, 100)) return true;
-            }
-            return false;
         }
 
         /// Creates the hidden popover window and its renderer, when there is a
@@ -1855,6 +1830,89 @@ test "windows open as the loop ends are each told once and freed, and none opens
     try std.testing.expectEqual(@as(u32, 1), second.closes);
     try std.testing.expect(first.refused and second.refused);
     try std.testing.expectEqual(@as(usize, 0), app.openWindowCount());
+}
+
+test "displays report their usable areas, a display event reaches the app, and a window refits" {
+    // SDL's dummy video: one display, real windows, none shown.
+    if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
+    defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
+    if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
+    defer sdl_c.SDL_Quit();
+    const allocator = std.testing.allocator;
+    var font = renderer.FontFile.default();
+    var cache = renderer.GlyphCache.init(allocator, &font.face);
+    defer cache.deinit();
+    var icon_font = renderer.FontFile.icons();
+    var icon_cache = renderer.GlyphCache.init(allocator, &icon_font.face);
+    defer icon_cache.deinit();
+    var statistics: mod.FrameStatistics = .{};
+    var resources: mod.WindowResources = .{
+        .allocator = allocator,
+        .cache = &cache,
+        .icon_cache = &icon_cache,
+        .config = .{ .gpu = false },
+        .raster_pool = null,
+        .perf_frequency = sdl_c.SDL_GetPerformanceFrequency(),
+        .statistics = &statistics,
+        .gpu = false,
+    };
+    const app = mod.App.shared();
+    app.window_resources = &resources;
+    defer {
+        app.closeAllWindows(allocator);
+        app.window_resources = null;
+    }
+
+    var buffer: [4]mod.WindowFrame = undefined;
+    const displays = app.displayUsableBounds(&buffer);
+    try std.testing.expect(displays.len >= 1);
+    try std.testing.expect(displays[0].width > 0 and displays[0].height > 0);
+    // Nothing fits in no room.
+    try std.testing.expectEqual(@as(usize, 0), app.displayUsableBounds(buffer[0..0]).len);
+
+    // Each of SDL's display events tells the app's handler.
+    const Watcher = struct {
+        const Self = @This();
+
+        /// How many display changes the handler heard.
+        var changes: u32 = 0;
+
+        /// Counts a display change.
+        fn changed() void {
+            Self.changes += 1;
+        }
+    };
+    app.setDisplayHandler(Watcher.changed);
+    defer app.setDisplayHandler(null);
+    var running = true;
+    var pressed = false;
+    const router: EventRouter = .{ .running = &running, .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
+    var event = std.mem.zeroes(sdl_c.SDL_Event);
+    for ([_]u32{ sdl_c.SDL_EVENT_DISPLAY_ADDED, sdl_c.SDL_EVENT_DISPLAY_REMOVED, sdl_c.SDL_EVENT_DISPLAY_USABLE_BOUNDS_CHANGED }) |kind| {
+        event.type = kind;
+        router.handle(&event);
+    }
+    try std.testing.expectEqual(@as(u32, 3), Watcher.changes);
+
+    // A window moved and resized in one step.
+    const Note = struct {
+        const Self = @This();
+
+        /// A line of text.
+        ///
+        /// - `self`: the note.
+        /// - Returns: the window's view.
+        fn body(self: *Self) views.View {
+            _ = self;
+            return views.Text("Note");
+        }
+    };
+    var note: Note = .{};
+    const id = try app.openWindow(Note, &note, .{ .title = "Note", .width = 240, .height = 120 }, Note.body);
+    app.setWindowFrameOf(id, .{ .x = displays[0].x + 10, .y = displays[0].y + 20, .width = 300, .height = 200 });
+    const place = app.windowPlaceOf(id).?;
+    try std.testing.expectEqual(@as(u32, 300), place.width);
+    try std.testing.expectEqual(@as(u32, 200), place.height);
 }
 
 test "a window dismissed mid-drag ends the drag, and a refused quit shows the main window again" {

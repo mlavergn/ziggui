@@ -120,7 +120,8 @@ pub const Com = struct {
     /// - Returns: the method.
     pub fn method(comptime Function: type, object: *anyopaque, comptime slot: usize) Function {
         const table: *const [*]const ?*const anyopaque = @ptrCast(@alignCast(object));
-        return @ptrCast(table.*[slot].?);
+        // A function pointer is aligned on Arm64, unlike `anyopaque`; a vtable's entries are.
+        return @ptrCast(@alignCast(table.*[slot].?));
     }
 
     /// Asks an object for another of its interfaces.

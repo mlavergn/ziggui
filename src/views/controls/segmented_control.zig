@@ -36,7 +36,7 @@ const Segments = struct {
     /// - `chosen`: it is the selected one.
     /// - `tokens`: the frame's colors.
     /// - Returns: the segment.
-    fn chrome(content: mod.View, selection: mod.Binding(i64), index: usize, chosen: bool, tokens: mod.BuildTokens) mod.View {
+    fn chrome(content: mod.View, selection: mod.Binding(i64), index: usize, chosen: bool, tokens: *const mod.BuildTokens) mod.View {
         const framed = content
             .frameHeight(segment_height)
             .frameMaxWidth()
@@ -50,7 +50,7 @@ const Segments = struct {
     /// - `segments`: the segments, in the build arena.
     /// - `tokens`: the frame's colors.
     /// - Returns: the control.
-    fn track(segments: []const mod.View, tokens: mod.BuildTokens) mod.View {
+    fn track(segments: []const mod.View, tokens: *const mod.BuildTokens) mod.View {
         return mod.StackBuilder.fromSlice(.horizontal, mod.ControlMetrics.segment_track_inset, .center, segments)
             .padding(mod.ControlMetrics.segment_track_inset)
             .background(tokens.quaternary_fill)

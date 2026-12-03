@@ -37,7 +37,10 @@ pub const ListedMenuItem = struct {
 /// that the table builds the window's drawn menu bar (`barMenus`), macOS's
 /// menu bar (`commandMenus`), and finds the ⌘ / Ctrl shortcut a key is
 /// (`chooseShortcut`); every choice calls `perform(context, action)`, where
-/// the app decides what runs (and what a modal holds back). Keep the table a
+/// the app decides what runs (and what a modal holds back). An entry's
+/// `enabled` (SwiftUI's `.disabled`, inverted) is asked as its menu opens:
+/// macOS greys it in `validateMenuItem:`, the drawn bar as it draws, and its
+/// shortcut and its choice do nothing while it says no. Keep the table a
 /// `const` the app declares once: the menus' callbacks point back at it.
 ///
 /// - `Context`: what `perform` acts on (the app).
@@ -80,6 +83,24 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
             /// - `allocator`: the menus' allocator, which owns what it returns.
             /// - Returns: the entries listed now; propagates allocation failure.
             listing: ?*const fn (context: *Context, allocator: std.mem.Allocator) std.mem.Allocator.Error![]const ListedMenuItem = null,
+            /// Whether it can be chosen now, asked as its menu opens and
+            /// before its shortcut or its choice acts (SwiftUI's `.disabled`,
+            /// inverted); null is always. A listing's greys its submenu (on
+            /// macOS) or its entries (in the drawn bar).
+            ///
+            /// - `context`: what the question reads (the app).
+            /// - Returns: true when it can be chosen.
+            enabled: ?*const fn (context: *Context) bool = null,
+
+            /// Whether the entry can be chosen now: its `enabled`, or always.
+            ///
+            /// - `self`: the entry.
+            /// - `context`: what the question reads.
+            /// - Returns: true when it can be chosen.
+            pub fn isEnabled(self: *const Entry, context: *Context) bool {
+                const enabled = self.enabled orelse return true;
+                return enabled(context);
+            }
 
             /// Whether the entry shows on this system.
             ///
@@ -135,6 +156,24 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
             fn fire(self: *Choice) void {
                 self.table.choose(self.context, self.entry);
             }
+
+            /// Whether the entry can be chosen now.
+            ///
+            /// - `self`: the choice.
+            /// - Returns: the entry's `enabled` answer.
+            fn allowed(self: *Choice) bool {
+                return self.entry.isEnabled(self.context);
+            }
+
+            /// What a built entry asks as its menu opens: null for an entry
+            /// that is always enabled.
+            ///
+            /// - `self`: the choice.
+            /// - Returns: the callback, or null.
+            fn enabledWhen(self: *Choice) ?mod.EnabledCallback {
+                if (self.entry.enabled == null) return null;
+                return mod.EnabledCallback.init(Choice, self, Choice.allowed);
+            }
         };
 
         /// Every entry, menu by menu, in order.
@@ -160,7 +199,8 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
             return if (mac) self.mac_titles else self.other_titles;
         }
 
-        /// Does what an entry says; a separator does nothing.
+        /// Does what an entry says; a separator, or an entry disabled now,
+        /// does nothing.
         ///
         /// - `self`: the table.
         /// - `context`: what the action acts on.
@@ -169,6 +209,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
             log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
 
             const action = entry.does orelse return;
+            if (!entry.isEnabled(context)) return;
             self.perform(context, action);
         }
 
@@ -176,7 +217,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
         /// A capital letter is the letter with Shift, as `Key` reads one, so
         /// Ctrl+Shift+Z is never Ctrl+Z's entry. It hears no Alt, so
         /// Ctrl+Alt+O reaches Ctrl+O's entry: `chooseKey`, given the whole
-        /// key, tells them apart.
+        /// key, tells them apart. A disabled entry's shortcut is no shortcut.
         ///
         /// - `self`: the table.
         /// - `context`: what the action acts on.
@@ -192,7 +233,9 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
         /// Shift must match; a key that is not a letter also takes the entry
         /// without Shift when no entry has Shift with it, so Ctrl++ (Shift and
         /// =, on most keyboards) is still its shortcut. AltGr typing a
-        /// layout's character (`Key.alt_graph`) is no shortcut.
+        /// layout's character (`Key.alt_graph`) is no shortcut, nor is a
+        /// disabled entry's: the key goes on, as macOS passes a disabled
+        /// item's key equivalent to the window.
         ///
         /// - `self`: the table.
         /// - `context`: what the action acts on.
@@ -209,6 +252,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                 if (!entry.hasShortcut(mac) or !entry.shows(mac) or std.ascii.toLower(entry.shortcut[0]) != char) continue;
                 if (entry.option != key.alt or entry.control != key.control) continue;
                 if (entry.shift != key.shift and (exact or entry.shift or letter)) continue;
+                if (!entry.isEnabled(context)) continue;
                 self.choose(context, entry);
                 return true;
             };
@@ -243,16 +287,17 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                         try items.append(allocator, .{});
                         continue;
                     }
-                    if (entry.listing) |listing| {
-                        try items.append(allocator, .{ .title = entry.title, .heading = true });
-                        for (try listing(context, allocator)) |listed| try items.append(allocator, .{ .title = listed.title, .enabled = listed.action != null, .action = listed.action });
-                        continue;
-                    }
                     const choice = try allocator.create(Choice);
                     choice.* = .{ .table = self, .context = context, .entry = entry };
+                    if (entry.listing) |listing| {
+                        try items.append(allocator, .{ .title = entry.title, .heading = true });
+                        for (try listing(context, allocator)) |listed| try items.append(allocator, .{ .title = listed.title, .enabled = listed.action != null, .enabled_when = choice.enabledWhen(), .action = listed.action });
+                        continue;
+                    }
                     try items.append(allocator, .{
                         .title = entry.title,
                         .key_text = try entry.keyText(allocator),
+                        .enabled_when = choice.enabledWhen(),
                         .action = mod.Callback.init(Choice, choice, Choice.fire),
                     });
                 }
@@ -279,19 +324,20 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                         try items.append(allocator, .{});
                         continue;
                     }
+                    const choice = try allocator.create(Choice);
+                    choice.* = .{ .table = self, .context = context, .entry = entry };
                     if (entry.listing != null) {
-                        try items.append(allocator, .{ .title = try allocator.dupeSentinel(u8, entry.title, 0), .submenu = try Self.listedCommands(entry, allocator, context), .replaceable = true });
+                        try items.append(allocator, .{ .title = try allocator.dupeSentinel(u8, entry.title, 0), .submenu = try Self.listedCommands(entry, allocator, context), .replaceable = true, .enabled_when = choice.enabledWhen() });
                         continue;
                     }
                     const shown = if (entry.hint.len > 0 and entry.shortcut.len == 0) try allocator.print("{s}    {s}", .{ entry.title, entry.hint }) else entry.title;
-                    const choice = try allocator.create(Choice);
-                    choice.* = .{ .table = self, .context = context, .entry = entry };
                     try items.append(allocator, .{
                         .title = try allocator.dupeSentinel(u8, shown, 0),
                         .key = entry.shortcut,
                         .shift = entry.shift,
                         .control = entry.control,
                         .option = entry.option,
+                        .enabled_when = choice.enabledWhen(),
                         .action = mod.Callback.init(Choice, choice, Choice.fire),
                     });
                 }
@@ -308,8 +354,8 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
         ///   until the submenu is swapped again.
         /// - `context`: what the listing reads.
         /// - Returns: the entries, none for an entry that lists nothing, each
-        ///   title's invalid UTF-8 replaced (AppKit refuses such a title);
-        ///   propagates allocation failure.
+        ///   title's invalid UTF-8 replaced (AppKit refuses such a title) and
+        ///   one with no action disabled; propagates allocation failure.
         pub fn listedCommands(entry: *const Entry, allocator: std.mem.Allocator, context: *Context) std.mem.Allocator.Error![]const mod.CommandItem {
             const listing = entry.listing orelse return &.{};
             const listed = try listing(context, allocator);
@@ -317,7 +363,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
             for (items, listed) |*item, listed_item| {
                 const cleaned = try mod.DisplayText.cleanAlloc(allocator, listed_item.title);
                 defer if (cleaned.ptr != listed_item.title.ptr) allocator.free(cleaned);
-                item.* = .{ .title = try allocator.dupeSentinel(u8, cleaned, 0), .action = listed_item.action };
+                item.* = .{ .title = try allocator.dupeSentinel(u8, cleaned, 0), .enabled = listed_item.action != null, .action = listed_item.action };
             }
             return items;
         }
@@ -585,4 +631,109 @@ test "a listing entry is a replaceable submenu on macOS and a heading over its e
     try std.testing.expectEqual(@as(usize, 2), swapped.len);
     try std.testing.expectEqualStrings("other", swapped[0].title);
     try std.testing.expectEqualStrings("bad\u{FFFD}", swapped[1].title);
+}
+
+test "a disabled entry greys in both menu bars, and its shortcut and its choice do nothing" {
+    const Probe = struct {
+        const Self = @This();
+
+        /// What the entries ask: whether there is something to act on.
+        open: bool = false,
+        /// The action last done.
+        last: ?u8 = null,
+
+        /// Records an action.
+        ///
+        /// - `self`: the probe.
+        /// - `action`: what was done.
+        fn perform(self: *Self, action: u8) void {
+            self.last = action;
+        }
+
+        /// Whether the entries that need something open can be chosen.
+        ///
+        /// - `self`: the probe.
+        /// - Returns: `open`.
+        fn isOpen(self: *Self) bool {
+            return self.open;
+        }
+
+        /// The listing: one entry.
+        ///
+        /// - `self`: the probe.
+        /// - `allocator`: the menus' allocator.
+        /// - Returns: the entries; propagates allocation failure.
+        fn listed(_: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]const ListedMenuItem {
+            const Pick = struct {
+                const Self = @This();
+
+                /// Does nothing.
+                fn pick(_: ?*anyopaque) void {}
+            };
+            return allocator.dupe(ListedMenuItem, &.{.{ .title = "One", .action = .{ .function = Pick.pick } }});
+        }
+    };
+    const table: MenuTable(Probe, u8) = .{
+        .entries = &.{
+            .{ .menu = "File", .title = "Always", .shortcut = "a", .does = 1 },
+            .{ .menu = "File", .title = "Close", .shortcut = "w", .does = 2, .enabled = Probe.isOpen },
+            .{ .menu = "File", .title = "Recent", .listing = Probe.listed, .enabled = Probe.isOpen },
+        },
+        .mac_titles = &.{"File"},
+        .other_titles = &.{"File"},
+        .width = 200,
+        .perform = Probe.perform,
+    };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var probe: Probe = .{};
+
+    // The drawn bar asks as it draws: built once, it follows the answer.
+    const drawn = try table.barMenus(allocator, &probe, false);
+    const items = drawn[0].items;
+    try std.testing.expect(items[0].isEnabled() and items[0].enabled_when == null);
+    try std.testing.expect(!items[1].isEnabled() and !items[1].selectable());
+    // The listing's heading, then its entry, greyed with it.
+    try std.testing.expect(!items[3].selectable());
+    try std.testing.expectEqual(@as(?usize, 0), drawn[0].nextSelectable(1, 1));
+    probe.open = true;
+    try std.testing.expect(items[1].selectable() and items[3].selectable());
+    probe.open = false;
+
+    // macOS's entries carry the question; the always-enabled one asks none.
+    const native = try table.commandMenus(allocator, &probe);
+    const commands = native[0].items;
+    try std.testing.expect(commands[0].enabled_when == null and commands[0].isEnabled());
+    try std.testing.expect(!commands[1].isEnabled());
+    try std.testing.expect(commands[2].replaceable and !commands[2].isEnabled());
+    probe.open = true;
+    try std.testing.expect(commands[1].isEnabled() and commands[2].isEnabled());
+    probe.open = false;
+
+    // The shortcut of a disabled entry is refused, and the key goes on.
+    try std.testing.expect(!table.chooseShortcut(&probe, 'w', false));
+    try std.testing.expect(!table.chooseKey(&probe, .{ .char = 'w', .command = true }, true));
+    try std.testing.expectEqual(@as(?u8, null), probe.last);
+    // A choice that slipped past a stale menu does nothing either.
+    commands[1].action.?.call();
+    items[1].action.?.call();
+    try std.testing.expectEqual(@as(?u8, null), probe.last);
+    // Enabled, it acts.
+    probe.open = true;
+    try std.testing.expect(table.chooseShortcut(&probe, 'w', false));
+    try std.testing.expectEqual(@as(?u8, 2), probe.last);
+}
+
+test "a listed entry with no action is disabled in what a swap hands macOS, and an enabled one stays enabled" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var app: TestMenus.App = .{};
+    const recent = TestMenus.table.find("Recent").?;
+    const none = try TestMenus.Table.listedCommands(recent, allocator, &app);
+    try std.testing.expect(!none[0].enabled and !none[0].isEnabled());
+    app.recents = &.{"app"};
+    const some = try TestMenus.Table.listedCommands(recent, allocator, &app);
+    try std.testing.expect(some[0].enabled and some[0].isEnabled());
 }

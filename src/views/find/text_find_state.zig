@@ -81,7 +81,7 @@ const Navigators = struct {
 /// and the event loop offers it the keys first while the editor or its
 /// fields hold the keyboard (`keyDown`): ⌘F opens it, ⌥⌘F (Ctrl+H off
 /// macOS) opens it with the replace row, ⌘E finds the selection, and while
-/// it shows ⌘G, ⌘⇧G, Shift-Enter, ⌘⌥Enter (replace all) and Esc. Once
+/// it shows ⌘G, ⌘⇧G, Shift-Enter, ⌘⌥Enter (replace all, in replace mode only) and Esc. Once
 /// attached it must stay at one address until `deinit` (the event loop keeps
 /// a pointer to it), as must its editor's `TextFieldState`.
 pub const TextFindState = struct {
@@ -102,7 +102,7 @@ pub const TextFindState = struct {
     /// How the query matches.
     options: mod.TextSearchOptions = .{},
 
-    /// Whether the bar shows the replace row.
+    /// Whether the bar is in replace mode, its With row showing; the bar's Find/Replace menu sets it.
     shows_replace: bool = false,
 
     /// The editor's text, as the last frame attached it.
@@ -168,8 +168,11 @@ pub const TextFindState = struct {
         self.attached_in = mod.BuildScope.shared().stamp();
         Navigators.shared_navigators.note(self);
         if (!is_presented.get()) return view;
+        // Find mode chosen from the bar's menu while the With field had the keyboard:
+        // the field is no longer drawn, so the query takes the keys typed next.
+        if (!self.shows_replace and mod.Focus.shared().focused() == &self.replacement) mod.Focus.shared().set(&self.query);
         self.follow();
-        const bar = mod.FindBar("Find", &self.query, self.count(), self.actions());
+        const bar = mod.FindBar("Text", &self.query, self.count(), self.actions());
         return mod.StackBuilder.make(.vertical, 0, .leading, .{ bar, view });
     }
 
@@ -177,9 +180,9 @@ pub const TextFindState = struct {
     /// selected, the keyboard in the query.
     ///
     /// - `self`: the find.
-    /// - `with_replace`: whether the replace row shows too.
+    /// - `with_replace`: replace mode (⌥⌘F, Ctrl+H), else find mode (⌘F), as Xcode opens it.
     pub fn open(self: *Self, with_replace: bool) void {
-        if (with_replace) self.shows_replace = true;
+        self.shows_replace = with_replace;
         if (self.document) |document| {
             self.origin = if (document.selectionRange()) |range| range.start else document.caret;
             const selected = document.selectedText();
@@ -334,11 +337,12 @@ pub const TextFindState = struct {
             .on_previous = mod.Callback.init(Self, self, Self.findPrevious),
             .on_done = mod.Callback.init(Self, self, Self.close),
             .search_options = &self.options,
-            .replace = if (self.shows_replace) .{
+            .replace = .{
+                .shown = &self.shows_replace,
                 .field = &self.replacement,
                 .on_replace = mod.Callback.init(Self, self, Self.replaceCurrent),
                 .on_replace_all = mod.Callback.init(Self, self, Self.replaceEvery),
-            } else null,
+            },
         };
     }
 
@@ -388,8 +392,10 @@ pub const TextFindState = struct {
             self.close();
             return true;
         }
-        if (key.isNamed(.enter) and key.command and key.alt) {
-            _ = self.replaceAll();
+        // `isNamed` refuses ⌘ and ⌥, so the name is read itself.
+        if (key.name == .enter and key.command and key.alt) {
+            // Replace All only while its row shows: in find mode the replacement is out of sight.
+            if (self.shows_replace) _ = self.replaceAll();
             return true;
         }
         return self.actions().handleKey(key, &self.query);
@@ -540,6 +546,22 @@ test "find: replace takes the current match then selects the next; replace all i
     try std.testing.expectEqualStrings("bird cat dog cat", fixture.document.text());
 }
 
+test "find: ⌘⌥Enter replaces all in replace mode only, never with the replacement out of sight" {
+    var fixture: FindFixture = undefined;
+    try fixture.setUp("cat cat dog");
+    defer fixture.tearDown();
+    const find = &fixture.find;
+    try find.replacement.setText("bird");
+    try std.testing.expect(find.handleKey(.{ .char = 'f', .command = true }, true));
+    try find.query.setText("cat");
+    // Find mode: taken, and nothing replaced.
+    try std.testing.expect(find.handleKey(.{ .name = .enter, .command = true, .alt = true }, true));
+    try std.testing.expectEqualStrings("cat cat dog", fixture.document.text());
+    try std.testing.expect(find.handleKey(.{ .char = 'f', .command = true, .alt = true }, true));
+    try std.testing.expect(find.handleKey(.{ .name = .enter, .command = true, .alt = true }, true));
+    try std.testing.expectEqualStrings("bird bird dog", fixture.document.text());
+}
+
 test "find: the keys open it from the editor, Esc closes it, and the selection seeds it" {
     var fixture: FindFixture = undefined;
     try fixture.setUp("alpha beta alpha");
@@ -554,6 +576,10 @@ test "find: the keys open it from the editor, Esc closes it, and the selection s
     try std.testing.expect(!find.shows_replace);
     try std.testing.expect(find.handleKey(.{ .char = 'f', .command = true, .alt = true }, true));
     try std.testing.expect(find.shows_replace);
+    // ⌘F goes back to find mode, as Xcode does; ⌥⌘F to replace mode again.
+    try std.testing.expect(find.handleKey(.{ .char = 'f', .command = true }, true));
+    try std.testing.expect(!find.shows_replace);
+    try std.testing.expect(find.handleKey(.{ .char = 'f', .command = true, .alt = true }, true));
     try std.testing.expect(find.handleKey(.{ .char = 'g', .command = true }, true));
     try std.testing.expectEqual(@as(?usize, 1), find.currentIndex());
     try std.testing.expect(find.handleKey(.{ .name = .escape }, true));
@@ -566,6 +592,24 @@ test "find: the keys open it from the editor, Esc closes it, and the selection s
     find.close();
     try std.testing.expect(!find.handleKey(.{ .char = 'g', .command = true }, true));
     try std.testing.expect(!find.handleKey(.{ .char = 0x00E9, .command = true }, true));
+}
+
+test "find: leaving replace mode from the bar's menu takes the keyboard out of the hidden With field" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var fixture: FindFixture = undefined;
+    try fixture.setUp("cat dog");
+    defer fixture.tearDown();
+    var scroll: mod.ScrollState = .{};
+    fixture.presented.set(true);
+    fixture.find.shows_replace = true;
+    mod.Focus.shared().set(&fixture.find.replacement);
+    // The menu's Find: the row goes, and the next frame hands the keyboard to the query.
+    fixture.find.shows_replace = false;
+    window.begin(renderer.MacosTheme.light);
+    _ = mod.TextEditor(&fixture.document, &scroll, false).findNavigator(fixture.presented.binding(), &fixture.find);
+    window.end();
+    try std.testing.expect(mod.Focus.shared().focused() == &fixture.find.query);
 }
 
 test "find: an editor with a navigator shows the bar while presented, and its keys reach it" {

@@ -2,7 +2,9 @@
 //! File menu lists the projects opened last (`Entry.listing`, File → Open
 //! Recent), drawn as a `MenuBar` here and, on macOS, installed as the menu
 //! bar's File menu by `main.zig`, which swaps its Open Recent submenu
-//! through `App.replaceSubmenu` as the list changes. A macOS-only Window
+//! through `App.replaceSubmenu` as the list changes. Close Project is
+//! enabled only while a project is open (`Entry.enabled`), greyed in the
+//! drawn bar and, on macOS, in the menu bar. A macOS-only Window
 //! menu adds Close Window below the Minimize and Zoom every installed Window
 //! menu opens with, since installing menus replaces SDL's own.
 
@@ -20,6 +22,8 @@ pub const RecentMenuAction = enum {
 
     /// Opens the next sample project, putting it first among the recents.
     openSample,
+    /// Closes the project opened last; enabled only while one is open.
+    closeProject,
     /// Asks to close the window (macOS's Window menu).
     closeWindow,
 };
@@ -63,6 +67,7 @@ pub const RecentMenus = struct {
         .entries = &.{
             .{ .menu = "File", .title = "Open Sample Project", .does = .openSample },
             .{ .menu = "File", .title = open_recent, .listing = Self.recentItems },
+            .{ .menu = "File", .title = "Close Project", .does = .closeProject, .enabled = Self.hasProject },
             .{ .menu = "Window", .title = "Close Window", .shortcut = "w", .does = .closeWindow, .only = .mac },
         },
         .mac_titles = &.{ "File", "Window" },
@@ -104,7 +109,7 @@ pub const RecentMenus = struct {
             scope.allocator().print("Opened {s}; it leads File → Open Recent now.", .{projects[project]}) catch @panic("oom")
         else
             "Nothing opened yet: open a sample project, then find it under File → Open Recent.";
-        return gallery.Card.view(theme, "MenuTable with a list the app refills (File → Open Recent)", "ziggui.MenuTable · Entry.listing · ziggui.ListedMenuItem · App.replaceSubmenu", ziggui.VStack(.{
+        return gallery.Card.view(theme, "MenuTable with a list the app refills (File → Open Recent)", "ziggui.MenuTable · Entry.listing · Entry.enabled · ziggui.ListedMenuItem · App.replaceSubmenu", ziggui.VStack(.{
             ziggui.MenuBar(&self.bar, menus, .{}),
             ziggui.Divider(),
             ziggui.VStack(.{
@@ -114,7 +119,7 @@ pub const RecentMenus = struct {
                     ziggui.Button("Clear Recents", ziggui.Callback.init(Self, self, Self.clear)),
                     ziggui.Spacer(),
                 }).spacing(8),
-                ziggui.WrappedText("On macOS the same table is the menu bar's File menu, its Open Recent submenu swapped through App.replaceSubmenu as the list changes.")
+                ziggui.WrappedText("File → Close Project stays greyed until a project is open (Entry.enabled). On macOS the same table is the menu bar's File menu, its Open Recent submenu swapped through App.replaceSubmenu as the list changes.")
                     .foregroundStyle(theme.colors.secondary_label).frameMaxWidth().frameAlign(.leading),
                 ziggui.Spacer(),
             }).spacing(10).alignment(.leading).padding(12).frameHeight(200),
@@ -156,6 +161,21 @@ pub const RecentMenus = struct {
         self.changed = true;
     }
 
+    /// Closes the project opened last (Close Project); the recents keep it.
+    ///
+    /// - `self`: the card's state.
+    pub fn closeProject(self: *Self) void {
+        self.opened = null;
+    }
+
+    /// Reports whether a project is open: Close Project's `Entry.enabled`.
+    ///
+    /// - `self`: the card's state.
+    /// - Returns: true while one is open.
+    fn hasProject(self: *Self) bool {
+        return self.opened != null;
+    }
+
     /// Reports whether the recents changed since the last call, and forgets
     /// it: `main.zig` swaps macOS's Open Recent when it says so.
     ///
@@ -192,6 +212,7 @@ pub const RecentMenus = struct {
     fn perform(self: *Self, action: RecentMenuAction) void {
         switch (action) {
             .openSample => self.openSample(),
+            .closeProject => self.closeProject(),
             .closeWindow => self.platform.requestClose(),
         }
     }
@@ -238,9 +259,9 @@ test "Open Recent lists the recents, chosen from either bar, or a disabled line 
 
     menus.openSample();
     menus.openSample();
-    // The drawn bar: Open Sample Project, the heading, borealis, aurora, a separator, Clear Menu.
+    // The drawn bar: Open Sample Project, the heading, borealis, aurora, a separator, Clear Menu, Close Project.
     const drawn = try RecentMenus.table.barMenus(allocator, &menus, false);
-    try std.testing.expectEqual(6, drawn[0].items.len);
+    try std.testing.expectEqual(7, drawn[0].items.len);
     try std.testing.expectEqualStrings("aurora", drawn[0].items[3].title);
     drawn[0].items[3].action.?.call();
     try std.testing.expectEqualSlices(usize, &.{ 0, 1 }, menus.order[0..menus.count]);
@@ -256,4 +277,26 @@ test "Open Recent lists the recents, chosen from either bar, or a disabled line 
     swapped[3].action.?.call();
     try std.testing.expectEqual(0, menus.count);
     try std.testing.expect(RecentMenus.table.wellFormed());
+}
+
+test "Close Project is greyed until a project is open, in either bar" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var menus: RecentMenus = .{};
+
+    const closed = try RecentMenus.table.barMenus(allocator, &menus, false);
+    const drawn_item = closed[0].items[closed[0].items.len - 1];
+    try std.testing.expectEqualStrings("Close Project", drawn_item.title);
+    try std.testing.expect(!drawn_item.isEnabled());
+    const native = try RecentMenus.table.commandMenus(allocator, &menus);
+    const native_item = native[0].items[native[0].items.len - 1];
+    try std.testing.expect(!native_item.isEnabled());
+
+    // The same items ask again as they draw: open, both say yes.
+    menus.openSample();
+    try std.testing.expect(drawn_item.isEnabled());
+    try std.testing.expect(native_item.isEnabled());
+    native_item.action.?.call();
+    try std.testing.expectEqual(@as(?usize, null), menus.opened);
 }

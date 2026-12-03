@@ -1108,6 +1108,9 @@ const Window = struct {
     /// (`syncRecentMenu`); null before the first.
     var recents_arena: ?std.heap.ArenaAllocator = null;
 
+    /// How many display changes the app heard (the displays card).
+    var display_changes: u32 = 0;
+
     /// Runs the window until it closes.
     ///
     /// - `allocator`: allocator for the loop.
@@ -1133,6 +1136,9 @@ const Window = struct {
             .take_file_fn = Self.takeFile,
             .open_window_fn = ExtraWindow.open,
             .open_windows_fn = ExtraWindow.openCount,
+            .displays_fn = Self.displays,
+            .display_changes_fn = Self.displayChanges,
+            .center_window_fn = Self.centerWindow,
         };
         target.showcase.platform = platform;
         defer target.showcase.platform = .{};
@@ -1169,6 +1175,9 @@ const Window = struct {
         app.setQuitHandler(Self.onQuit);
         app.setMouseHandler(Self.onMouse);
         app.setBusyInterval(Self.wakeInterval);
+        // The Windows section's displays card counts the display changes.
+        app.setDisplayHandler(Self.onDisplaysChanged);
+        defer app.setDisplayHandler(null);
         // The window reopens where and as large as it was left, and the
         // Text Editor with the settings it was left with.
         app.setFrameHook(Self.frameHook);
@@ -1190,7 +1199,7 @@ const Window = struct {
         const menus: []const ziggui.CommandMenu = if (comptime gallery.is_macos) try gallery.RecentMenus.table.commandMenus(menu_arena.allocator(), &target.recents) else &.{};
         _ = target.recents.takeChange();
         const config: ziggui.AppConfig = .{
-            .title = "Zig Gallery",
+            .title = gallery.product_name,
             .width = 980,
             .height = 660,
             .min_width = 640,
@@ -1308,6 +1317,49 @@ const Window = struct {
     /// - Returns: true when it is.
     fn isMaximized() bool {
         return ziggui.App.shared().isMaximized();
+    }
+
+    /// Each display's usable area, primary first (the displays card).
+    ///
+    /// - `buffer`: where the areas go.
+    /// - Returns: the areas, a prefix of `buffer`.
+    fn displays(buffer: []ziggui.WindowPlace) []ziggui.WindowPlace {
+        var frames: [gallery.Platform.max_displays]ziggui.WindowFrame = undefined;
+        const found = ziggui.App.shared().displayUsableBounds(frames[0..@min(buffer.len, frames.len)]);
+        for (found, buffer[0..found.len]) |frame, *place| place.* = .{ .x = frame.x, .y = frame.y, .width = frame.width, .height = frame.height };
+        return buffer[0..found.len];
+    }
+
+    /// How many display changes the app heard.
+    ///
+    /// - Returns: the count.
+    fn displayChanges() u32 {
+        return Self.display_changes;
+    }
+
+    /// Counts a display change and draws the card again (`App.setDisplayHandler`).
+    fn onDisplaysChanged() void {
+        Self.display_changes +%= 1;
+        ziggui.FrameClock.shared().wake();
+    }
+
+    /// Centers the window on the primary display's usable area, keeping its
+    /// size, as far as it fits (the displays card's button).
+    fn centerWindow() void {
+        const app = ziggui.App.shared();
+        const place = app.windowPlaceOf(.main) orelse return;
+        var frames: [1]ziggui.WindowFrame = undefined;
+        const found = app.displayUsableBounds(&frames);
+        if (found.len == 0) return;
+        const display = found[0];
+        const width = @min(place.width, display.width);
+        const height = @min(place.height, display.height);
+        app.setWindowFrameOf(.main, .{
+            .x = display.x + @as(i32, @intCast((display.width - width) / 2)),
+            .y = display.y + @as(i32, @intCast((display.height - height) / 2)),
+            .width = width,
+            .height = height,
+        });
     }
 
     /// Asks to close the window, as its own close button does.

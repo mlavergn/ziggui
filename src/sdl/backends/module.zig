@@ -20,6 +20,8 @@ pub const NativeHostStub = @import("native_host_stub.zig").NativeHostStub;
 pub const LocalAuthenticationBackend = @import("local_authentication_backend.zig").LocalAuthenticationBackend;
 /// This OS's keychain for `Keychain`, installed as the loop starts (and by an app before `App.run`, to read a key sooner).
 pub const SystemKeychainBackend = @import("system_keychain_backend.zig").SystemKeychainBackend;
+/// This OS's notifications for `UserNotifications`, installed as the loop starts.
+pub const SystemNotificationBackend = @import("system_notification_backend.zig").SystemNotificationBackend;
 /// SDL's clipboard and URL handler for `Clipboard`, installed as the loop starts.
 pub const SdlClipboard = @import("sdl_clipboard.zig").SdlClipboard;
 /// SDL's open and save panels for `FileDialog` (and AppKit's for content types), installed as the loop starts.
@@ -64,6 +66,12 @@ pub const MmDeviceAudioOutputs = @import("../module.zig").MmDeviceAudioOutputs;
 pub const NsOpenPanel = @import("../module.zig").NsOpenPanel;
 /// The macOS keychain: the login keychain's generic-password items through the Security framework, from the sdl module.
 pub const SecItemKeychainBackend = @import("../module.zig").SecItemKeychainBackend;
+/// The macOS notifications: UserNotifications' `UNUserNotificationCenter`, from the sdl module.
+pub const UnUserNotificationBackend = @import("../module.zig").UnUserNotificationBackend;
+/// The Linux notifications: the freedesktop notification service over D-Bus, from the sdl module.
+pub const FreedesktopNotificationBackend = @import("../module.zig").FreedesktopNotificationBackend;
+/// The Windows notifications: the notification area's balloons, from the sdl module.
+pub const ShellNotificationBackend = @import("../module.zig").ShellNotificationBackend;
 /// The Linux web view: a WebKitGTK `WebKitWebView` per `WebPage`, placed by the native-view host, from the sdl module.
 pub const WebKitGtkBackend = @import("../module.zig").WebKitGtkBackend;
 /// The Windows web view: a WebView2 controller per `WebPage`, placed by the native-view host, from the sdl module.

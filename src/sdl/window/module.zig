@@ -23,6 +23,8 @@ pub const WindowSpecification = @import("window_specification.zig").WindowSpecif
 pub const WindowFrame = @import("window_frame.zig").WindowFrame;
 /// The window manager's hit test: the drag band and the resize edges.
 pub const WindowHitTest = @import("window_hit_test.zig").WindowHitTest;
+/// Where a window opens (its remembered place, the unified title bar) and its icon.
+pub const WindowPlacement = @import("window_placement.zig").WindowPlacement;
 /// A window or tray icon as RGBA8 pixels.
 pub const WindowIcon = @import("window_icon.zig").WindowIcon;
 /// The popover window a status-item click opens.

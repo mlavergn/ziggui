@@ -58,6 +58,8 @@ pub const Modifiers = struct {
     border_color: ?renderer.Color = null,
     /// The border's width.
     border_width: f32 = 1,
+    /// The border's dash and gap lengths, in points, for a dashed border (SwiftUI's `StrokeStyle(dash:)`); null for solid.
+    border_dash: ?[2]f32 = null,
     /// The subtree's opacity.
     opacity: f32 = 1,
     /// Called on a primary tap.

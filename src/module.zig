@@ -463,6 +463,8 @@ pub const BuildScope = views.BuildScope;
 /// The build-time theme colors, `label`, `separator`, `added` and `removed`
 /// included: `BuildScope.shared().tokens()`.
 pub const BuildTokens = views.BuildTokens;
+/// SwiftUI's standard colors in one scheme.
+pub const SystemColors = views.SystemColors;
 /// A cache of wrapped-text and rich-text layouts.
 pub const WrapCache = views.WrapCache;
 /// Builds stack views from tuples or slices (`StackBuilder.fromSlice` keeps its slice).
@@ -868,6 +870,8 @@ pub const SdlKeyEvent = views.SdlKeyEvent;
 pub const CommandItem = views.CommandItem;
 /// One native (macOS) menu-bar menu.
 pub const CommandMenu = views.CommandMenu;
+/// Whether a menu entry can be chosen now, asked as its menu opens.
+pub const EnabledCallback = views.EnabledCallback;
 /// Which systems a menu entry shows on.
 pub const MenuOnly = views.MenuOnly;
 /// One entry a listing menu entry lists (File → Open Recent's repositories).
@@ -998,8 +1002,10 @@ pub const IndentationStyle = views.IndentationStyle;
 pub const LineEnding = views.LineEnding;
 /// Plain-text search over a buffer.
 pub const TextSearch = views.TextSearch;
-/// How a text search matches: case, whole words.
+/// How a text search matches: case, and where against the words around it.
 pub const TextSearchOptions = views.TextSearchOptions;
+/// Where a search's match must stand against the words around it.
+pub const TextMatch = views.TextMatch;
 
 // -----------------------------------------------------------------------------
 // Window
@@ -1390,6 +1396,20 @@ pub const KeychainBackend = views.KeychainBackend;
 pub const Keychain = views.Keychain;
 /// A fake keychain backend for tests, held in memory, never the system's.
 pub const TestKeychain = views.TestKeychain;
+/// Whether the app may show notifications.
+pub const UserNotificationAuthorization = views.UserNotificationAuthorization;
+/// One button on a notification.
+pub const UserNotificationAction = views.UserNotificationAction;
+/// A notification to show.
+pub const UserNotification = views.UserNotification;
+/// The platform's notification banners, installed by the SDL runtime.
+pub const UserNotificationBackend = views.UserNotificationBackend;
+/// A click on a notification or one of its buttons.
+pub const UserNotificationResponse = views.UserNotificationResponse;
+/// The system's notification banners (UserNotifications, freedesktop, the notification area), and the clicks on them (none shown headless).
+pub const UserNotifications = views.UserNotifications;
+/// A fake notifications backend for tests, never the system's.
+pub const TestUserNotifications = views.TestUserNotifications;
 
 // -----------------------------------------------------------------------------
 // Terminal (`void` unless the build asks for it: `has_terminal`)

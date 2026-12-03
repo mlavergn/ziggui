@@ -109,6 +109,24 @@ test {
     _ = log;
 }
 
+test "view: a second background replaces the first and is counted in Debug; replacingBackground is not" {
+    const before = mod.View.replaced_backgrounds.load(.monotonic);
+    const twice = mod.Text("x").background(renderer.Color.white).padding(4).background(renderer.Color.black);
+    try std.testing.expectEqual(renderer.Color.black, twice.modifiers.background.?.color);
+    const counted: u32 = if (mod.is_debug) 1 else 0;
+    try std.testing.expectEqual(before + counted, mod.View.replaced_backgrounds.load(.monotonic));
+    // Meant: not counted.
+    _ = mod.Text("x").background(renderer.Color.white).replacingBackground(renderer.Color.black);
+    try std.testing.expectEqual(before + counted, mod.View.replaced_backgrounds.load(.monotonic));
+    // Layered in a stack: nothing replaced.
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    mod.BuildScope.shared().begin(arena.allocator());
+    defer mod.BuildScope.shared().end();
+    _ = mod.VStack(.{mod.Text("x").background(renderer.Color.white)}).background(renderer.Color.black);
+    try std.testing.expectEqual(before + counted, mod.View.replaced_backgrounds.load(.monotonic));
+}
+
 test "view: modifiers chain and set fields" {
     var environment = mod.TestEnvironment.init();
     environment.setup();
@@ -281,6 +299,8 @@ test "view: a tap handler can arm a drag from its own press; the end hook fires 
     DragProbe.travel = 0;
     DragProbe.ended = 0;
     const tree = mod.Rectangle(renderer.Color.red).frame(20, 20).onTapGesture(mod.Callback.action(struct {
+        const Self = @This();
+
         /// Arms a drag from the tap.
         fn arm() void {
             mod.PointerInput.shared().armDrag(.{ .function = DragProbe.move });
@@ -2662,6 +2682,51 @@ test "view: a focused field or editor drawn disabled gives the keyboard up" {
     }
 }
 
+test "view: a text field types in the font set on it, as SwiftUI's does" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var field = mod.TextFieldState.init(std.testing.allocator);
+    defer field.deinit();
+    try field.setText("Filter");
+    var context = environment.context();
+    const rect = renderer.Rect{ .x = 0, .y = 0, .width = 240, .height = 24 };
+    const sizes = [_]struct { mod.View, f32 }{
+        .{ mod.TextField("Name", &field), context.theme.typography.body.size },
+        .{ mod.TextField("Name", &field).textFieldStyle(.plain).font(.caption), @as(mod.FontToken, .caption).style(context.theme).size },
+    };
+    for (sizes) |pair| {
+        context.hit_regions.clearRetainingCapacity();
+        var display_list = renderer.DisplayList.init(arena.allocator());
+        try mod.ViewRenderer.render(&context, pair[0], rect, &display_list);
+        var seen: ?f32 = null;
+        for (context.hit_regions.items) |region| switch (region.action) {
+            .textClick => |click| seen = click.pixel_size,
+            else => {},
+        };
+        try std.testing.expectEqual(@as(?f32, pair[1]), seen);
+    }
+}
+
+test "view: a text field in a larger font grows to hold its line, and one in the body font stays a control tall" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var field = mod.TextFieldState.init(std.testing.allocator);
+    defer field.deinit();
+    const context = environment.context();
+    const control_height = context.theme.metrics.control_height;
+    const body = renderer.LayoutEngine.shared().measure(try mod.ViewLowering.buildNode(&context, mod.TextField("Name", &field)), .unspecified);
+    try std.testing.expectEqual(control_height, body.height);
+    const title = renderer.LayoutEngine.shared().measure(try mod.ViewLowering.buildNode(&context, mod.TextField("Name", &field).font(.title)), .unspecified);
+    const title_size = @as(mod.FontToken, .title).style(context.theme).size;
+    const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(title_size);
+    try std.testing.expect(title.height > control_height);
+    try std.testing.expectApproxEqAbs(line_height + 2 * mod.ControlMetrics.text_field_vertical_padding, title.height, 0.01);
+}
+
 test "view: GeometryReader builds its content for the size it is laid out at" {
     var environment = mod.TestEnvironment.init();
     environment.setup();
@@ -3199,7 +3264,47 @@ const PickerProbe = struct {
         var frame = try window.render(view, 400, 300);
         frame.deinit();
     }
+
+    /// Draws the picker as `draw` does, borderless (a find bar's menus) or
+    /// not, and returns its tap region.
+    ///
+    /// - `window`: the window.
+    /// - `theme`: the theme.
+    /// - `selection`: the picker's selection.
+    /// - `borderless`: whether it draws `.buttonStyle(.borderless)`.
+    /// - Returns: the picker's frame; propagates a failed draw.
+    fn frameOf(window: *mod.TestWindow, theme: renderer.Theme, selection: *renderer.State(i64), borderless: bool) !renderer.Rect {
+        window.begin(theme);
+        const picker = mod.Picker(selection.binding(), &options).pickerStyle(.menu).buttonStyle(if (borderless) .borderless else .automatic);
+        const view = mod.VStack(.{ mod.HStack(.{ picker, mod.Spacer() }), mod.Spacer() }).padding(80);
+        window.end();
+        var frame = try window.render(view, 400, 300);
+        frame.deinit();
+        try std.testing.expectEqual(@as(usize, 1), window.hits.items.len);
+        return window.hits.items[0].rect;
+    }
 };
+
+test "a borderless menu picker is as wide as its chosen title and mark, from its leading edge, in either macOS look" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var selection = renderer.State(i64).init(std.testing.allocator, 1);
+    defer selection.deinit();
+    defer mod.PickerMenu.shared().close();
+
+    for ([_]renderer.Theme{ renderer.MacosTheme.light, renderer.MacosTheme.flat_dark }) |theme| {
+        selection.set(1);
+        const framed = try PickerProbe.frameOf(window, theme, &selection, false);
+        const short = try PickerProbe.frameOf(window, theme, &selection, true);
+        // Narrower than one sized to its widest option, and where its row starts.
+        try std.testing.expect(short.width < framed.width);
+        try std.testing.expectApproxEqAbs(@as(f32, 80), short.x, 0.5);
+        // "Plain Text" is wider than "Rich Text": the picker follows the choice.
+        selection.set(0);
+        const long = try PickerProbe.frameOf(window, theme, &selection, true);
+        try std.testing.expect(long.width > short.width);
+    }
+}
 
 test "a menu picker's tap opens its menu over it, and a row's tap chooses and closes" {
     const window = try mod.TestWindow.create(std.testing.allocator);
@@ -3717,6 +3822,74 @@ test "painter: a disabled borderless button's title is the tertiary label color,
     try std.testing.expect(glyphs > 0);
 }
 
+test "painter: a link button is its title alone, unpadded, in the accent and the font around it" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    context.button_style = .link;
+    context.font_size = 11;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var display_list = renderer.DisplayList.init(arena.allocator());
+    const Idle = struct {
+        const Self = @This();
+        /// Does nothing: the button is only painted.
+        fn nothing() void {}
+    };
+    const button = mod.Button("Start fresh", mod.Callback.action(Idle.nothing));
+    const size = mod.ViewLowering.buttonSize(&context, button.kind.button);
+    const shaper = renderer.TextShaper.init(context.cache.face);
+    try std.testing.expectApproxEqAbs(shaper.measureLineWidth("Start fresh", 11), size.width, 0.01);
+    try std.testing.expectApproxEqAbs(shaper.lineHeight(11), size.height, 0.01);
+    try mod.ControlPainter.paintButton(&context, button.kind.button, .{ .x = 0, .y = 0, .width = size.width, .height = size.height }, &display_list);
+    var glyphs: usize = 0;
+    for (display_list.commands.items) |command| switch (command) {
+        .glyph => |glyph| {
+            glyphs += 1;
+            try std.testing.expect(glyph.color.approxEql(context.theme.colors.accent, 0.001));
+        },
+        .fillRoundedRect, .strokeRoundedRect, .linearGradient => return error.TestUnexpectedResult,
+        else => {},
+    };
+    try std.testing.expect(glyphs > 0);
+}
+
+test "painter: a link button with a glyph draws it before its title, as SwiftUI's link Label" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    context.button_style = .link;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var display_list = renderer.DisplayList.init(arena.allocator());
+    const Idle = struct {
+        const Self = @This();
+        /// Does nothing: the button is only painted.
+        fn nothing() void {}
+    };
+    const button = mod.ButtonIcon("Open", .mail, mod.Callback.action(Idle.nothing));
+    const size = mod.ViewLowering.buttonSize(&context, button.kind.button);
+    const shaper = renderer.TextShaper.init(context.cache.face);
+    const lead = mod.ControlMetrics.button_icon_size + mod.ControlMetrics.button_icon_gap;
+    try std.testing.expectApproxEqAbs(lead + shaper.measureLineWidth("Open", context.font_size), size.width, 0.01);
+    try mod.ControlPainter.paintButton(&context, button.kind.button, .{ .x = 0, .y = 0, .width = size.width, .height = size.height }, &display_list);
+    // The glyph in the lead, the title's letters after it, all in the accent.
+    var in_lead: usize = 0;
+    var after: usize = 0;
+    for (display_list.commands.items) |command| switch (command) {
+        .glyph => |glyph| {
+            try std.testing.expect(glyph.color.approxEql(context.theme.colors.accent, 0.001));
+            if (glyph.rect.x + glyph.rect.width <= lead) in_lead += 1 else after += 1;
+        },
+        .fillRoundedRect, .strokeRoundedRect, .linearGradient => return error.TestUnexpectedResult,
+        else => {},
+    };
+    try std.testing.expectEqual(@as(usize, 1), in_lead);
+    try std.testing.expect(after >= 4);
+}
+
 test "painter: in high contrast a disabled borderless button's title stays grey, never the ink of enabled text" {
     var environment = mod.TestEnvironment.init();
     environment.setup();
@@ -3745,4 +3918,60 @@ test "painter: in high contrast a disabled borderless button's title stays grey,
         else => {},
     };
     try std.testing.expect(glyphs > 0);
+}
+
+test "view: a disabled MenuItem draws greyed, lights nothing under the pointer and takes no tap" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    var display_list = renderer.DisplayList.init(std.testing.allocator);
+    defer display_list.deinit();
+    const Drawn = struct {
+        const Self = @This();
+
+        /// The color of the first glyph a display list holds.
+        ///
+        /// - `list`: the commands.
+        /// - Returns: the color, or null without a glyph.
+        fn glyphColor(list: *const renderer.DisplayList) ?renderer.Color {
+            for (list.commands.items) |command| if (command == .glyph) return command.glyph.color;
+            return null;
+        }
+
+        /// The fills a display list holds.
+        ///
+        /// - `list`: the commands.
+        /// - Returns: their count.
+        fn fills(list: *const renderer.DisplayList) usize {
+            var count: usize = 0;
+            for (list.commands.items) |command| switch (command) {
+                .fillRoundedRect => count += 1,
+                else => {},
+            };
+            return count;
+        }
+    };
+    const rect: renderer.Rect = .{ .x = 0, .y = 0, .width = 160, .height = 24 };
+    context.hover_point = .{ .x = 40, .y = 12 };
+    Counter.value = 0;
+
+    // Enabled: lit under the pointer, in the label color, and a tap chooses it.
+    const item = mod.MenuItem("Open", mod.Callback.action(Counter.increment));
+    try mod.ViewRenderer.render(&context, mod.MenuList(&.{item}, 160), rect, &display_list);
+    const enabled_color = Drawn.glyphColor(&display_list).?;
+    try std.testing.expect(Drawn.fills(&display_list) > 0);
+    try std.testing.expect(mod.PointerInput.shared().tap(environment.hits.items, .{ .x = 40, .y = 12 }));
+    try std.testing.expectEqual(@as(u32, 1), Counter.value);
+
+    // Disabled: greyed, unlit, and the tap does nothing.
+    environment.hits.clearRetainingCapacity();
+    display_list.clearCommands();
+    try mod.ViewRenderer.render(&context, mod.MenuList(&.{item.disabled(true)}, 160), rect, &display_list);
+    const disabled_color = Drawn.glyphColor(&display_list).?;
+    try std.testing.expectEqual(context.theme.colors.disabledLabel(), disabled_color);
+    try std.testing.expect(!std.meta.eql(enabled_color, disabled_color));
+    try std.testing.expectEqual(@as(usize, 0), Drawn.fills(&display_list));
+    try std.testing.expect(!mod.PointerInput.shared().tap(environment.hits.items, .{ .x = 40, .y = 12 }));
+    try std.testing.expectEqual(@as(u32, 1), Counter.value);
 }

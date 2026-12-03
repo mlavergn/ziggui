@@ -52,6 +52,8 @@ pub fn ContextMenu(trigger: mod.View, open: *renderer.State(bool), items: anytyp
 
 /// One entry of a pop-up menu: its title across the menu's width, filled
 /// under the pointer; a tap calls `on_tap`. The app closes the menu in it.
+/// `.disabled(true)` on it greys its title, lights nothing under the pointer
+/// and takes no tap, as a menu's disabled entry.
 ///
 /// - `title`: the entry's title; cleaned for drawing.
 /// - `on_tap`: what choosing it does.

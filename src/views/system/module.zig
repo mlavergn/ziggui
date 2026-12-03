@@ -65,6 +65,20 @@ pub const KeychainBackend = @import("keychain_backend.zig").KeychainBackend;
 pub const Keychain = @import("keychain.zig").Keychain;
 /// A fake keychain backend for tests, held in memory.
 pub const TestKeychain = @import("test_keychain.zig").TestKeychain;
+/// Whether the app may show notifications.
+pub const UserNotificationAuthorization = @import("user_notification_backend.zig").UserNotificationAuthorization;
+/// One button on a notification.
+pub const UserNotificationAction = @import("user_notification_backend.zig").UserNotificationAction;
+/// A notification to show.
+pub const UserNotification = @import("user_notification_backend.zig").UserNotification;
+/// The platform's notification banners, installed by the runtime.
+pub const UserNotificationBackend = @import("user_notification_backend.zig").UserNotificationBackend;
+/// A click on a notification or one of its buttons.
+pub const UserNotificationResponse = @import("user_notifications.zig").UserNotificationResponse;
+/// The system's notification banners, and the clicks on them, polled with `takeResponse`.
+pub const UserNotifications = @import("user_notifications.zig").UserNotifications;
+/// A fake notifications backend for tests.
+pub const TestUserNotifications = @import("test_user_notifications.zig").TestUserNotifications;
 
 // -----------------------------------------------------------------------------
 // From the views module
@@ -118,4 +132,7 @@ test {
     _ = @import("keychain_backend.zig");
     _ = @import("keychain.zig");
     _ = @import("test_keychain.zig");
+    _ = @import("user_notification_backend.zig");
+    _ = @import("user_notifications.zig");
+    _ = @import("test_user_notifications.zig");
 }

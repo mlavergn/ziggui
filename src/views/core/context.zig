@@ -523,6 +523,36 @@ pub const Context = struct {
         return self.arena.print("{s}{s}{s}", .{ string[0..head], ellipsis, string[tail..] });
     }
 
+    /// Cuts `string` to fit `max_width` at `pixel_size` by its start, keeping
+    /// as much of its end as fits after an ellipsis (`.truncationMode(.head)`);
+    /// returned as is when it fits.
+    ///
+    /// - `self`: the context (its face and frame arena).
+    /// - `string`: the text.
+    /// - `pixel_size`: its size.
+    /// - `max_width`: the room.
+    /// - Returns: the text, cut when needed; propagates allocation failure.
+    pub fn truncateHeadToWidth(self: *const Self, string: []const u8, pixel_size: f32, max_width: f32) std.mem.Allocator.Error![]const u8 {
+        const shaper = renderer.TextShaper.init(self.cache.face);
+        if (shaper.measureLineWidth(string, pixel_size) <= max_width + 0.01) return string;
+        const ellipsis = "…";
+        const ellipsis_width = shaper.measureLineWidth(ellipsis, pixel_size);
+        if (max_width + 0.01 < ellipsis_width) return "";
+        const budget = max_width - ellipsis_width;
+        // The end, walking back a codepoint (its lead byte) at a time.
+        var tail = string.len;
+        var tail_width: f32 = 0;
+        while (tail > 0) {
+            var start = tail - 1;
+            while (start > 0 and (string[start] & 0xC0) == 0x80) start -= 1;
+            const step = shaper.measureLineWidth(string[start..tail], pixel_size);
+            if (tail_width + step > budget) break;
+            tail_width += step;
+            tail = start;
+        }
+        return self.arena.print("{s}{s}", .{ ellipsis, string[tail..] });
+    }
+
     /// Where the input sinks stand now, before some clipped content paints.
     ///
     /// - `self`: the context.
@@ -617,6 +647,25 @@ test "truncateMiddleToWidth keeps both ends around the ellipsis, and fits" {
     }
     // Multi-byte code points are never split.
     const cut = try context.truncateMiddleToWidth("naïve café — señor Øresund ✓ 漢字", 13, 80);
+    try std.testing.expect(std.unicode.utf8ValidateSlice(cut));
+}
+
+test "truncateHeadToWidth keeps the end after the ellipsis, and fits" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    const context = environment.context();
+    const shaper = renderer.TextShaper.init(context.cache.face);
+    const place = "/Users/someone/Library/Application Support/ClaudeCode/settings.json:12";
+    try std.testing.expectEqualStrings(place, try context.truncateHeadToWidth(place, 13, 2000));
+    var max_width: f32 = 30;
+    while (max_width < shaper.measureLineWidth(place, 13)) : (max_width += 7.3) {
+        const out = try context.truncateHeadToWidth(place, 13, max_width);
+        try std.testing.expect(shaper.measureLineWidth(out, 13) <= max_width + 0.01);
+        try std.testing.expect(std.mem.startsWith(u8, out, "…"));
+        try std.testing.expect(std.mem.endsWith(u8, out, ":12"));
+    }
+    const cut = try context.truncateHeadToWidth("naïve café — señor Øresund ✓ 漢字", 13, 80);
     try std.testing.expect(std.unicode.utf8ValidateSlice(cut));
 }
 

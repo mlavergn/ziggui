@@ -99,6 +99,9 @@ pub const App = struct {
     /// - `gained`: true when the window gained focus, false when it lost it.
     focus_handler: ?*const fn (gained: bool) void = null,
 
+    /// An optional display handler (see `setDisplayHandler`).
+    display_handler: ?*const fn () void = null,
+
     /// An optional typed-text handler (see `setTextHandler`).
     ///
     /// - `typed`: the UTF-8 text typed.
@@ -584,6 +587,53 @@ pub const App = struct {
         return (sdl_c.SDL_GetWindowFlags(sdl_window) & sdl_c.SDL_WINDOW_MAXIMIZED) != 0;
     }
 
+    /// Moves and resizes a window (a refit after the displays changed): moved
+    /// first, then sized, so the system fits the new size to the display the
+    /// window lands on rather than the one it leaves. Two requests, not one:
+    /// a window manager may apply them a frame apart, and this does not wait
+    /// for it (a Wayland compositor never applies the move). A maximized,
+    /// minimized or full-screen window is left as it is.
+    ///
+    /// - `self`: the app.
+    /// - `window`: the window; an unknown or closed one is ignored.
+    /// - `frame`: where it goes and how big, in points (desktop coordinates).
+    pub fn setWindowFrameOf(self: *const Self, window: views.WindowId, frame: mod.WindowFrame) void {
+        const sdl_window = self.sdlWindowOf(window) orelse return;
+        const flags = sdl_c.SDL_GetWindowFlags(sdl_window);
+        if ((flags & (sdl_c.SDL_WINDOW_MAXIMIZED | sdl_c.SDL_WINDOW_MINIMIZED | sdl_c.SDL_WINDOW_FULLSCREEN)) != 0) return;
+        _ = sdl_c.SDL_SetWindowPosition(sdl_window, frame.x, frame.y);
+        _ = sdl_c.SDL_SetWindowSize(sdl_window, @intCast(@min(frame.width, std.math.maxInt(c_int))), @intCast(@min(frame.height, std.math.maxInt(c_int))));
+    }
+
+    /// Every display's usable area (its bounds less the menu bar, Dock or
+    /// taskbar), in points, in the desktop coordinates windows are placed
+    /// in: the primary display first, then the others in SDL's order.
+    ///
+    /// - `self`: the app.
+    /// - `buffer`: where the areas go.
+    /// - Returns: the areas, a prefix of `buffer` (as many as fit); empty
+    ///   before SDL's video starts or with no display.
+    pub fn displayUsableBounds(self: *const Self, buffer: []mod.WindowFrame) []mod.WindowFrame {
+        _ = self;
+        var count: c_int = 0;
+        const displays = sdl_c.SDL_GetDisplays(&count) orelse return buffer[0..0];
+        defer sdl_c.SDL_free(displays);
+        const primary = sdl_c.SDL_GetPrimaryDisplay();
+        var filled: usize = 0;
+        // Two passes: the primary display, then the rest.
+        for ([_]bool{ true, false }) |primary_pass| {
+            for (displays[0..@intCast(@max(count, 0))]) |display| {
+                if ((display == primary) != primary_pass or filled == buffer.len) continue;
+                var bounds: sdl_c.SDL_Rect = undefined;
+                if (!sdl_c.SDL_GetDisplayUsableBounds(display, &bounds)) continue;
+                if (bounds.w <= 0 or bounds.h <= 0) continue;
+                buffer[filled] = .{ .x = bounds.x, .y = bounds.y, .width = @intCast(bounds.w), .height = @intCast(bounds.h) };
+                filled += 1;
+            }
+        }
+        return buffer[0..filled];
+    }
+
     /// The window `openWindow` opened with an identifier, closing or not.
     ///
     /// - `self`: the app.
@@ -806,6 +856,25 @@ pub const App = struct {
         self.focus_handler = handler;
     }
 
+    /// Sets an optional handler told when the displays change: one added,
+    /// removed, moved, its mode, scale or orientation changed, or its usable
+    /// area (a Dock or taskbar moved). The app re-reads
+    /// `displayUsableBounds` and refits its windows.
+    ///
+    /// - `self`: the app.
+    /// - `handler`: the handler, or null for none.
+    pub fn setDisplayHandler(self: *Self, handler: ?*const fn () void) void {
+        self.display_handler = handler;
+    }
+
+    /// Tells the display handler the displays changed. The event loop calls
+    /// it for each of SDL's display events.
+    ///
+    /// - `self`: the app.
+    pub fn noteDisplaysChanged(self: *const Self) void {
+        if (self.display_handler) |handler| handler();
+    }
+
     /// Sets an optional handler for typed text (after IME composition), called
     /// before the focused field gets it. Returning true consumes it: a terminal
     /// view takes typing this way while it has the keyboard.
@@ -873,7 +942,9 @@ pub const App = struct {
     /// quit (see `setQuitHandler`); on macOS a Ctrl-click is a right click, as
     /// everywhere on the Mac, so it opens context menus (`onSecondaryTap`) and
     /// never reaches a tap with Ctrl held; the Mac's own look, which the macOS
-    /// theme family's automatic look follows (`MacosSystemLook`); and a UTF-8
+    /// theme family's automatic look follows (`MacosSystemLook`); the
+    /// notification center's delegate, which must be set before SDL finishes
+    /// launching the app (`SystemNotificationBackend.prepare`); and a UTF-8
     /// locale (see `useUtf8Locale`).
     ///
     /// - `self`: the app.
@@ -882,6 +953,7 @@ pub const App = struct {
         if (mod.os_tag == .macos) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "1");
         // The macOS family's automatic look follows this Mac's (flat from macOS 27).
         if (mod.os_tag == .macos) if (mod.MacosVersion.major()) |major| renderer.MacosSystemLook.shared().set(renderer.MacosSystemLook.forVersion(major));
+        mod.SystemNotificationBackend.prepare();
         Self.useUtf8Locale();
     }
 
@@ -1073,4 +1145,5 @@ test "a window opened outside the loop is refused, and an unknown window answers
     app.setWindowTitle(unknown, "nothing");
     var buffer: [4]views.WindowId = undefined;
     try std.testing.expectEqual(@as(usize, 0), app.openWindows(&buffer).len);
+    app.setWindowFrameOf(unknown, .{ .x = 0, .y = 0, .width = 100, .height = 100 });
 }

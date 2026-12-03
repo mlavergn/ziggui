@@ -258,7 +258,10 @@ pub const AppKitNativeHost = struct {
     ///
     /// - `keycode`: the key's `SDL_Keycode`.
     /// - `modifiers`: its `SDL_Keymod` mask.
-    /// - Returns: true when an enabled menu item took it.
+    /// - Returns: true when an enabled menu item took it. Each item with the
+    ///   key is validated first, as AppKit does when it matches a key
+    ///   equivalent, and a disabled one passed over for the next with the
+    ///   same key (as `MenuTable.chooseKey` does).
     pub fn performMenuKey(keycode: u32, modifiers: u16) bool {
         if ((modifiers & sdl_c.SDL_KMOD_GUI) == 0 or keycode == 0 or keycode >= 0x80) return false;
         const character: u8 = @intCast(keycode);
@@ -270,7 +273,7 @@ pub const AppKitNativeHost = struct {
         const menu = mod.ObjectiveC.send(mod.Id, application, "mainMenu", .{});
         if (menu == null) return false;
         const item = Self.menuItemFor(menu, character, Self.menuModifiers(modifiers));
-        if (item == null or mod.ObjectiveC.send(u8, item, "isEnabled", .{}) == 0) return false;
+        if (item == null) return false;
         const action = mod.ObjectiveC.send(mod.Id, item, "action", .{});
         if (action == null) return false;
         const target = mod.ObjectiveC.send(mod.Id, item, "target", .{});
@@ -471,9 +474,11 @@ pub const AppKitNativeHost = struct {
         }
     }
 
-    /// The menu item, in `menu` or its submenus, whose key equivalent is
-    /// `character` with exactly `wanted` modifiers (an uppercase equivalent
-    /// carrying Shift).
+    /// The first enabled menu item, in `menu` or its submenus, whose key
+    /// equivalent is `character` with exactly `wanted` modifiers (an
+    /// uppercase equivalent carrying Shift). Each candidate's menu is
+    /// validated as it is reached (`update`: its items' targets asked, as
+    /// AppKit does as it opens), and a disabled one passed over.
     ///
     /// - `menu`: the menu.
     /// - `character`: the key, lowercase as SDL names it.
@@ -495,7 +500,10 @@ pub const AppKitNativeHost = struct {
             if (equivalent.len != 1 or std.ascii.toLower(equivalent[0]) != std.ascii.toLower(character)) continue;
             var mask = mod.ObjectiveC.send(u64, item, "keyEquivalentModifierMask", .{}) & menu_modifier_mask;
             if (std.ascii.isUpper(equivalent[0])) mask |= modifier_shift;
-            if (mask == wanted) return item;
+            if (mask != wanted) continue;
+            // Validated now, as the menu would be as it opens; a disabled one leaves the key to the next.
+            if (mod.ObjectiveC.send(u8, menu, "autoenablesItems", .{}) != 0) mod.ObjectiveC.send(void, menu, "update", .{});
+            if (mod.ObjectiveC.send(u8, item, "isEnabled", .{}) != 0) return item;
         }
         return null;
     }
@@ -660,10 +668,36 @@ test "a menu key goes to the item with that key equivalent and modifiers, in a s
     mod.ObjectiveC.send(void, holder, "setSubmenu:", .{app_menu});
     mod.ObjectiveC.send(void, main_menu, "addItem:", .{holder});
 
+    // AppKit validates menu items (Quit's `terminate:` goes to the application) only with an application.
+    _ = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSApplication"), "sharedApplication", .{});
+
     const command = AppKitNativeHost.menuModifiers(sdl_c.SDL_KMOD_GUI);
     try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'q', command) == quit);
     // ⌘⌥H is Hide Others; ⌘H alone and ⇧⌘Q are not these items.
     try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'h', AppKitNativeHost.menuModifiers(sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_ALT)) == hide_others);
     try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'h', command) == null);
     try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'q', AppKitNativeHost.menuModifiers(sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_SHIFT)) == null);
+}
+
+test "a menu key passes over a disabled item to the next with the same key" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const pool = mod.ObjectiveC.pushPool();
+    defer mod.ObjectiveC.popPool(pool);
+    _ = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSApplication"), "sharedApplication", .{});
+    const menu_class = mod.ObjectiveC.class("NSMenu");
+    const item_class = mod.ObjectiveC.class("NSMenuItem");
+    const menu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, menu_class, "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("File")});
+    defer mod.ObjectiveC.release(menu);
+    // No action: AppKit draws it disabled. The application answers `terminate:`.
+    const idle = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, item_class, "alloc", .{}), "initWithTitle:action:keyEquivalent:", .{ mod.ObjectiveC.string("Idle"), @as(mod.Id, null), mod.ObjectiveC.string("e") });
+    defer mod.ObjectiveC.release(idle);
+    const live = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, item_class, "alloc", .{}), "initWithTitle:action:keyEquivalent:", .{ mod.ObjectiveC.string("Live"), mod.ObjectiveC.selectorNamed("terminate:"), mod.ObjectiveC.string("e") });
+    defer mod.ObjectiveC.release(live);
+    mod.ObjectiveC.send(void, menu, "addItem:", .{idle});
+    mod.ObjectiveC.send(void, menu, "addItem:", .{live});
+    const command = AppKitNativeHost.menuModifiers(sdl_c.SDL_KMOD_GUI);
+    try std.testing.expect(AppKitNativeHost.menuItemFor(menu, 'e', command) == live);
+    // With only the disabled one, the key goes nowhere.
+    mod.ObjectiveC.send(void, menu, "removeItem:", .{live});
+    try std.testing.expect(AppKitNativeHost.menuItemFor(menu, 'e', command) == null);
 }

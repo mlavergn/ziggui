@@ -166,8 +166,8 @@ const DiffModel = struct {
     /// following the text.
     pin: ?f32 = null,
 
-    /// The colors, read once per frame.
-    tokens: mod.BuildTokens,
+    /// The colors, read once per frame (the build scope's, borrowed).
+    tokens: *const mod.BuildTokens,
     /// The rows' measures in the app's monospaced face and size (`DiffMetrics.current`), taken once per frame.
     metrics: mod.DiffMetrics = mod.DiffMetrics.default,
 
@@ -254,7 +254,8 @@ const DiffModel = struct {
             row_view = row_view.onTapGesture(callback.bind(hunk_index));
         };
         const selection = self.selection orelse return row_view;
-        if (selection.contains(index)) row_view = row_view.background(tokens.selection.withAlpha(0.28));
+        // The selection's ground stands in for the kind's, as a selected row's does in a list.
+        if (selection.contains(index)) row_view = row_view.replacingBackground(tokens.selection.withAlpha(0.28));
         // Beneath the row's own tap, so a press both picks the hunk and starts the selection.
         return mod.HStack(.{row_view}).spacing(0).frameMaxWidth().onDrag(selection.dragCallback(index));
     }
@@ -331,7 +332,7 @@ const DiffModel = struct {
     /// - `tokens`: the frame's colors.
     /// - `metrics`: the rows' measures.
     /// - Returns: the link.
-    fn actionLink(action: mod.HunkAction, hunk: usize, tokens: mod.BuildTokens, metrics: mod.DiffMetrics) mod.View {
+    fn actionLink(action: mod.HunkAction, hunk: usize, tokens: *const mod.BuildTokens, metrics: mod.DiffMetrics) mod.View {
         const label = mod.Text(action.label).monospaced().font(.custom(metrics.family, metrics.font_size))
             .foregroundStyle(if (action.disabled) tokens.disabled_label orelse tokens.secondary_label else tokens.accent)
             .paddingInsets(.{ .leading = mod.HunkAction.padding, .trailing = mod.HunkAction.padding })
@@ -357,7 +358,7 @@ const DiffModel = struct {
     /// - `kind`: what the line is.
     /// - `tokens`: the frame's colors.
     /// - Returns: the color.
-    fn lineColor(kind: mod.DiffLineKind, tokens: mod.BuildTokens) renderer.Color {
+    fn lineColor(kind: mod.DiffLineKind, tokens: *const mod.BuildTokens) renderer.Color {
         return switch (kind) {
             .added => tokens.added,
             .removed => tokens.removed,
@@ -478,7 +479,7 @@ pub fn FindableDiffView(lines: []const mod.DiffLine, selected: ?usize, scroll: *
     selection.track(lines);
     const diff = DiffList.findable(lines, selected, scroll, on_hunk, selection, actions, .{ .state = find, .is_presented = is_presented });
     if (!is_presented.get()) return diff;
-    const bar = mod.FindBar("Find", &find.query, find.count(), find.actions());
+    const bar = mod.FindBar("Text", &find.query, find.count(), find.actions());
     return mod.StackBuilder.make(.vertical, 0, .leading, .{ bar, diff });
 }
 
@@ -695,6 +696,14 @@ test "a SelectableDiffView's press picks the hunk and selects the line; a drag a
     try std.testing.expect(window.tap(.{ .x = 150, .y = 3.5 * mod.diff_row_height }));
     pointer.endDrag();
     try std.testing.expectEqualStrings("one\ntwo\nthree\n", mod.TextSelection.shared().selectedText().?);
+    // A selected row's ground stands in for its kind's on purpose: no background counted as lost.
+    const replaced = mod.View.replaced_backgrounds.load(.monotonic);
+    window.begin(renderer.MacosTheme.light);
+    const selected_view = SelectableDiffView(&lines, 0, &scroll, null, &selection);
+    window.end();
+    var selected_frame = try window.render(selected_view, 300, @intFromFloat(4 * mod.diff_row_height));
+    selected_frame.deinit();
+    try std.testing.expectEqual(replaced, mod.View.replaced_backgrounds.load(.monotonic));
     // A plain DiffView selects nothing.
     selection.clear();
     window.begin(renderer.MacosTheme.light);
@@ -1024,7 +1033,7 @@ test "a DiffView finds each row's hunk as a pass over the whole diff does" {
         }
         hunk.* = current;
     }
-    var model: DiffModel = .{ .lines = &lines, .selected = null, .on_hunk = null, .tokens = .{} };
+    var model: DiffModel = .{ .lines = &lines, .selected = null, .on_hunk = null, .tokens = &.{} };
     var start: usize = 0;
     while (start <= lines.len) : (start += 13) {
         const range: mod.RowRange = .{ .start = start, .end = @min(lines.len, start + 40) };
@@ -1043,7 +1052,7 @@ test "a DiffView reads a diff whole once, until the diff changes" {
     var lines: [11]mod.DiffLine = undefined;
     for (&lines, 0..) |*line, index| line.* = .{ .kind = .context, .text = "a", .old = @intCast(index), .new = @intCast(index) };
     lines[0] = .{ .kind = .hunkHeader, .text = "@@ -1,9 +1,9 @@" };
-    var model: DiffModel = .{ .lines = &lines, .selected = null, .on_hunk = null, .tokens = .{} };
+    var model: DiffModel = .{ .lines = &lines, .selected = null, .on_hunk = null, .tokens = &.{} };
     model.indexHunks(.{ .start = 0, .end = lines.len });
     try std.testing.expectEqual(@as(usize, 0), model.widest);
 
@@ -1191,9 +1200,9 @@ test "a disabled hunk action takes the theme's disabled color when it sets one, 
     window.begin(renderer.MacosTheme.light);
     defer window.end();
     const grey = renderer.Color.fromRgb8(128, 128, 128);
-    var tokens = mod.BuildScope.shared().tokens();
+    var tokens = mod.BuildScope.shared().tokens().*;
     const action: mod.HunkAction = .{ .label = "Stage", .callback = mod.IndexCallback.init(Idle, &idle, Idle.nothing), .disabled = true };
-    try std.testing.expectEqual(@as(?renderer.Color, tokens.secondary_label), DiffModel.actionLink(action, 0, tokens, mod.DiffMetrics.default).modifiers.foreground);
+    try std.testing.expectEqual(@as(?renderer.Color, tokens.secondary_label), DiffModel.actionLink(action, 0, &tokens, mod.DiffMetrics.default).modifiers.foreground);
     tokens.disabled_label = grey;
-    try std.testing.expectEqual(@as(?renderer.Color, grey), DiffModel.actionLink(action, 0, tokens, mod.DiffMetrics.default).modifiers.foreground);
+    try std.testing.expectEqual(@as(?renderer.Color, grey), DiffModel.actionLink(action, 0, &tokens, mod.DiffMetrics.default).modifiers.foreground);
 }

@@ -10,6 +10,24 @@ const log = std.log.scoped(.ziggui_linux_module);
 
 /// The Linux status item: a StatusNotifierItem over D-Bus.
 pub const StatusNotifier = @import("status_notifier.zig").StatusNotifier;
+/// The Linux notifications: the freedesktop notification service over D-Bus.
+pub const FreedesktopNotificationBackend = @import("freedesktop_notification_backend.zig").FreedesktopNotificationBackend;
+/// The D-Bus constants the status item and the notifications send.
+pub const Dbus = @import("dbus.zig").Dbus;
+/// A libdbus connection.
+pub const DbusConnection = @import("dbus.zig").DbusConnection;
+/// A libdbus message.
+pub const DbusMessage = @import("dbus.zig").DbusMessage;
+/// libdbus's `dbus_bool_t`.
+pub const DbusBool = @import("dbus.zig").DbusBool;
+/// libdbus's `DBusError`.
+pub const DbusError = @import("dbus.zig").DbusError;
+/// libdbus's `DBusMessageIter`, with room for its 72 bytes on 64-bit.
+pub const DbusMessageIter = @import("dbus.zig").DbusMessageIter;
+/// What a libdbus message handler did with a message.
+pub const DbusHandlerResult = @import("dbus.zig").DbusHandlerResult;
+/// A libdbus message handler.
+pub const DbusMessageFn = @import("dbus.zig").DbusMessageFn;
 /// Linux desktop integration: the running executable's freedesktop entry and icon.
 pub const DesktopInstall = @import("desktop_install.zig").DesktopInstall;
 /// The Linux media player: GStreamer's `playbin`, its frames drawn by ziggui.
@@ -75,4 +93,5 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
+    _ = @import("dbus.zig");
 }

@@ -305,9 +305,11 @@ pub const BuildScope = struct {
     /// The active build-time theme tokens, for composed (theme-less) constructors.
     ///
     /// - `self`: the scope.
-    /// - Returns: the tokens.
-    pub fn tokens(self: *const Self) mod.BuildTokens {
-        return self.build_tokens;
+    /// - Returns: the tokens, borrowed from the scope (no copy per row); the
+    ///   next `setTheme` changes them, so a caller that keeps them past the
+    ///   frame copies them (`.*`).
+    pub fn tokens(self: *const Self) *const mod.BuildTokens {
+        return &self.build_tokens;
     }
 
     /// The whole theme `setTheme` last published, for composed constructors

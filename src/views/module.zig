@@ -14,6 +14,10 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_views_module);
+const builtin = @import("builtin");
+
+/// Whether this is a debug build.
+pub const is_debug = builtin.mode == .debug;
 
 // -----------------------------------------------------------------------------
 // The view engine (core/)
@@ -106,6 +110,8 @@ pub const WindowWidthRequest = @import("core/module.zig").WindowWidthRequest;
 pub const BuildScope = @import("core/module.zig").BuildScope;
 /// The build-time theme colors, `label`, `separator`, `added` and `removed` included.
 pub const BuildTokens = @import("core/module.zig").BuildTokens;
+/// SwiftUI's standard colors in one scheme.
+pub const SystemColors = @import("core/module.zig").SystemColors;
 /// A cache of wrapped-text and rich-text layouts.
 pub const WrapCache = @import("core/module.zig").WrapCache;
 /// Builds stack views from tuples or slices (`fromSlice` keeps its slice).
@@ -322,8 +328,10 @@ pub const IndentationStyle = @import("text/module.zig").IndentationStyle;
 pub const LineEnding = @import("text/module.zig").LineEnding;
 /// Plain-text search over a buffer.
 pub const TextSearch = @import("text/module.zig").TextSearch;
-/// How a text search matches: case, whole words.
+/// How a text search matches: case, and where against the words around it.
 pub const TextSearchOptions = @import("text/module.zig").TextSearchOptions;
+/// Where a search's match must stand against the words around it.
+pub const TextMatch = @import("text/module.zig").TextMatch;
 /// The last thing an action said, kept for the notice strip.
 pub const NoticeText = @import("text/module.zig").NoticeText;
 /// How a highlighted line's plain text, marked ranges and current range are drawn.
@@ -844,6 +852,8 @@ pub const MenuList = @import("menus/module.zig").MenuList;
 pub const CommandItem = @import("menus/module.zig").CommandItem;
 /// One native (macOS) menu-bar menu.
 pub const CommandMenu = @import("menus/module.zig").CommandMenu;
+/// Whether a menu entry can be chosen now, asked as its menu opens.
+pub const EnabledCallback = @import("menus/module.zig").EnabledCallback;
 /// Which systems a menu entry shows on.
 pub const MenuOnly = @import("menus/module.zig").MenuOnly;
 /// One entry a listing menu entry lists (File → Open Recent's repositories).
@@ -1036,6 +1046,20 @@ pub const KeychainBackend = @import("system/module.zig").KeychainBackend;
 pub const Keychain = @import("system/module.zig").Keychain;
 /// A fake keychain backend for tests, held in memory.
 pub const TestKeychain = @import("system/module.zig").TestKeychain;
+/// Whether the app may show notifications.
+pub const UserNotificationAuthorization = @import("system/module.zig").UserNotificationAuthorization;
+/// One button on a notification.
+pub const UserNotificationAction = @import("system/module.zig").UserNotificationAction;
+/// A notification to show.
+pub const UserNotification = @import("system/module.zig").UserNotification;
+/// The platform's notification banners, installed by the runtime.
+pub const UserNotificationBackend = @import("system/module.zig").UserNotificationBackend;
+/// A click on a notification or one of its buttons.
+pub const UserNotificationResponse = @import("system/module.zig").UserNotificationResponse;
+/// The system's notification banners, and the clicks on them.
+pub const UserNotifications = @import("system/module.zig").UserNotifications;
+/// A fake notifications backend for tests.
+pub const TestUserNotifications = @import("system/module.zig").TestUserNotifications;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

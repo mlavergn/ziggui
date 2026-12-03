@@ -427,7 +427,7 @@ test "diff find: the matches by row, next and previous wrap, and the count names
     try std.testing.expectEqual(@as(?usize, 4), find.current);
     find.findNext();
     try std.testing.expectEqual(@as(?usize, 0), find.current);
-    find.options.whole_word = true;
+    find.options.match = .matchesWord;
     // Whole words: "a" alone, in rows 1 to 3; the current match (row 0's) moves to the first from its row on.
     try std.testing.expectEqual(@as(usize, 4), find.matchList().len);
     try std.testing.expectEqual(@as(?usize, 0), find.current);

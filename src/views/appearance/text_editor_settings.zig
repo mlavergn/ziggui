@@ -112,7 +112,8 @@ pub const TextEditorSettings = struct {
         if (self.mono) view = view.monospaced();
         if (self.soft_wrap) view = view.softWrap();
         if (self.foreground) |color| view = view.foregroundStyle(color);
-        if (self.background) |color| view = view.background(color);
+        // The settings' ground stands in for any the editor was given.
+        if (self.background) |color| view = view.replacingBackground(color);
         if (!std.meta.eql(self.colors, mod.TextEditorColors{})) view = view.textEditorColors(self.colors);
         return view;
     }
@@ -180,6 +181,22 @@ test "editor settings apply their face, gutter and colors, and keep sizes in ran
     settings.applyTo(&field);
     try std.testing.expectEqual(mod.IndentationStyle.tabs, field.indentation.style);
     try std.testing.expectEqual(mod.LineEnding.crlf, field.line_ending);
+}
+
+test "editor settings' background stands in for the editor's, on purpose" {
+    const settings: TextEditorSettings = .{ .background = renderer.Color.black };
+    var field = mod.TextFieldState.init(std.testing.allocator);
+    defer field.deinit();
+    var scroll: mod.ScrollState = .{};
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    window.begin(renderer.MacosTheme.light);
+    const before = mod.View.replaced_backgrounds.load(.monotonic);
+    const view = settings.apply(mod.TextEditor(&field, &scroll, true).background(renderer.Color.white));
+    window.end();
+    try std.testing.expectEqual(renderer.Color.black, view.modifiers.background.?.color);
+    // Not counted as a background lost by mistake.
+    try std.testing.expectEqual(before, mod.View.replaced_backgrounds.load(.monotonic));
 }
 
 test "editor settings read from a file are made safe to draw" {

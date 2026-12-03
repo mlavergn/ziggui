@@ -461,8 +461,8 @@ pub const AppWindow = struct {
         };
     }
 
-    /// Applies the minimum size, the remembered place (while a display shows
-    /// it), maximized, the macOS unified title bar, the drag strip and
+    /// Applies the minimum size, the macOS unified title bar, the remembered
+    /// place (while a display shows it), maximized, the drag strip and
     /// resize edges, and the app's icon.
     ///
     /// - `self`: the window.
@@ -471,32 +471,18 @@ pub const AppWindow = struct {
     fn decorate(self: *Self, shape: AppWindowShape, config: mod.AppConfig) void {
         const window = self.window;
         if (shape.min_width > 0 and shape.min_height > 0) _ = sdl_c.SDL_SetWindowMinimumSize(window, @intCast(@min(shape.min_width, std.math.maxInt(c_int))), @intCast(@min(shape.min_height, std.math.maxInt(c_int))));
-        if (shape.place) |saved| {
+        const remembered: ?mod.WindowFrame = if (shape.place) |saved| frame: {
             const size = Self.openingSize(shape);
-            const frame: mod.WindowFrame = .{ .x = saved.x, .y = saved.y, .width = size[0], .height = size[1] };
-            if (Self.onSomeDisplay(frame)) _ = sdl_c.SDL_SetWindowPosition(window, saved.x, saved.y);
-        }
+            break :frame .{ .x = saved.x, .y = saved.y, .width = size[0], .height = size[1] };
+        } else null;
+        mod.WindowPlacement.place(window, shape.unified_titlebar, remembered);
         // Before maximizing: the frame it returns to when restored.
         self.noteFrame();
         if (shape.place) |saved| if (saved.maximized) {
             _ = sdl_c.SDL_MaximizeWindow(window);
         };
-        if (shape.unified_titlebar and mod.os_tag == .macos) mod.Cocoa.unifyTitlebar(window);
         if (self.drag_band > 0 or self.resize_edge > 0) _ = sdl_c.SDL_SetWindowHitTest(window, Self.hitTest, self);
-        if (config.icon) |icon| {
-            if (icon.surface()) |surface| {
-                _ = sdl_c.SDL_SetWindowIcon(window, surface);
-                sdl_c.SDL_DestroySurface(surface);
-            }
-        } else if (config.icon_png) |bytes| {
-            if (!mod.Win32.hasIconResource()) {
-                const io = sdl_c.SDL_IOFromConstMem(bytes.ptr, bytes.len);
-                if (sdl_c.SDL_LoadPNG_IO(io, true)) |surface| {
-                    _ = sdl_c.SDL_SetWindowIcon(window, surface);
-                    sdl_c.SDL_DestroySurface(surface);
-                } else log.info("icon_png not loaded ({s})", .{sdl_c.SDL_GetError()});
-            }
-        }
+        mod.WindowPlacement.setIcon(window, config);
     }
 
     /// The window's SDL hit test: its drag strip and, with a drawn title
@@ -550,23 +536,6 @@ pub const AppWindow = struct {
         if (!sdl_c.SDL_GetWindowPosition(window, &x, &y)) return null;
         if (!sdl_c.SDL_GetWindowSize(window, &width, &height)) return null;
         return .{ .x = x, .y = y, .width = @intCast(@max(width, 0)), .height = @intCast(@max(height, 0)) };
-    }
-
-    /// Whether enough of `frame` falls inside some display's usable area to grab.
-    ///
-    /// - `frame`: the window's frame, in points.
-    /// - Returns: true when a display shows it.
-    fn onSomeDisplay(frame: mod.WindowFrame) bool {
-        var count: c_int = 0;
-        const displays = sdl_c.SDL_GetDisplays(&count) orelse return false;
-        defer sdl_c.SDL_free(displays);
-        for (displays[0..@intCast(count)]) |display| {
-            var bounds: sdl_c.SDL_Rect = undefined;
-            if (!sdl_c.SDL_GetDisplayUsableBounds(display, &bounds)) continue;
-            const usable: mod.WindowFrame = .{ .x = bounds.x, .y = bounds.y, .width = @intCast(@max(bounds.w, 0)), .height = @intCast(@max(bounds.h, 0)) };
-            if (frame.overlaps(usable, 100)) return true;
-        }
-        return false;
     }
 };
 

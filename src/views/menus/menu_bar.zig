@@ -130,18 +130,19 @@ const Entries = struct {
             }
             const spot = allocator.create(Spot) catch @panic("oom");
             spot.* = .{ .state = state, .menus = menus, .menu = index, .item = at };
-            const color = if (item.enabled) tokens.label else tokens.disabled_label orelse tokens.secondary_label;
+            const enabled = item.isEnabled();
+            const color = if (enabled) tokens.label else tokens.disabled_label orelse tokens.secondary_label;
             const line = mod.HStack(.{
                 mod.Text(item.title).font(.callout).foregroundStyle(color),
                 mod.Spacer(),
                 mod.Text(item.key_text).font(.footnote).monospaced().foregroundStyle(tokens.secondary_label),
             }).spacing(12).paddingInsets(.{ .top = 4, .leading = 10, .bottom = 4, .trailing = 10 }).frameMaxWidth();
-            const lit = item.enabled and state.item == at;
-            const styled = if (lit) line.background(tokens.hover) else if (item.enabled) line.hoverFill(tokens.hover) else line;
+            const lit = enabled and state.item == at;
+            const styled = if (lit) line.background(tokens.hover) else if (enabled) line.hoverFill(tokens.hover) else line;
             row.* = styled
                 .onTapGesture(mod.Callback.init(Spot, spot, Spot.choose))
                 .onHover(.{ .context = spot, .function = Spot.hoverItem })
-                .disabled(!item.enabled);
+                .disabled(!enabled);
         }
         return mod.StackBuilder.fromSlice(.vertical, 0, .leading, rows)
             .frameWidth(menu.width)

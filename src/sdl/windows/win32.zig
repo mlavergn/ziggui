@@ -32,8 +32,9 @@ pub const RECT = extern struct {
     bottom: i32 = 0,
 };
 
-/// Win32's `NOTIFYICONDATAW`.
-const NOTIFYICONDATAW = extern struct {
+/// Win32's `NOTIFYICONDATAW`: the status item's icon (`uID` 1) and the
+/// notification balloons' (`ShellNotificationBackend`, from 2).
+pub const NOTIFYICONDATAW = extern struct {
     const Self = @This();
 
     /// `cbSize`.
@@ -167,20 +168,44 @@ pub const Win32 = struct {
     pub extern "user32" fn RemovePropW(window: HWND, name: [*:0]const u16) callconv(.winapi) ?*anyopaque;
     /// `DeleteObject`, shared by the Windows files.
     pub extern "gdi32" fn DeleteObject(object: ?*anyopaque) callconv(.winapi) i32;
+    /// `GetLastError`, shared by the Windows files.
+    pub extern "kernel32" fn GetLastError() callconv(.winapi) u32;
 
-    const NIM_ADD = 0;
-    const NIM_DELETE = 2;
-    const NIM_SETVERSION = 4;
-    const NIF_MESSAGE = 0x1;
-    const NIF_ICON = 0x2;
-    const NIF_TIP = 0x4;
+    /// `ERROR_CLASS_ALREADY_EXISTS`: a class this process registered before.
+    const ERROR_CLASS_ALREADY_EXISTS: u32 = 1410;
+
+    /// Registers a window class, or finds it registered already: a window
+    /// made again after its first one went (or failed to be made) reuses
+    /// the class, which a process registers only once.
+    ///
+    /// - `window_class`: the class.
+    /// - Returns: true when the class can be used.
+    pub fn registerClass(window_class: *const WNDCLASSEXW) bool {
+        if (RegisterClassExW(window_class) != 0) return true;
+        return GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
+    }
+
+    /// `NIM_ADD`.
+    pub const NIM_ADD = 0;
+    /// `NIM_DELETE`.
+    pub const NIM_DELETE = 2;
+    /// `NIM_SETVERSION`.
+    pub const NIM_SETVERSION = 4;
+    /// `NIF_MESSAGE`.
+    pub const NIF_MESSAGE = 0x1;
+    /// `NIF_ICON`.
+    pub const NIF_ICON = 0x2;
+    /// `NIF_TIP`.
+    pub const NIF_TIP = 0x4;
     const NIF_SHOWTIP = 0x80;
-    const NOTIFYICON_VERSION_4 = 4;
+    /// `NOTIFYICON_VERSION_4`.
+    pub const NOTIFYICON_VERSION_4 = 4;
     const NIN_SELECT = 0x400;
     const NIN_KEYSELECT = 0x401;
     const WM_CONTEXTMENU = 0x7B;
     const WM_TRAYICON = 0x8000 + 1; // WM_APP + 1
-    const HWND_MESSAGE: HWND = @ptrFromInt(@as(usize, @bitCast(@as(isize, -3))));
+    /// `HWND_MESSAGE`: the parent of a message-only window.
+    pub const HWND_MESSAGE: HWND = @ptrFromInt(@as(usize, @bitCast(@as(isize, -3))));
     /// `RT_GROUP_ICON`, passed as a MAKEINTRESOURCE integer.
     const RT_GROUP_ICON: usize = 14;
 
@@ -210,7 +235,7 @@ pub const Win32 = struct {
     /// `CreateBitmap`.
     extern "gdi32" fn CreateBitmap(width: i32, height: i32, planes: u32, bits_per_pixel: u32, bits: ?*const anyopaque) callconv(.winapi) ?*anyopaque;
     /// `Shell_NotifyIconW`.
-    extern "shell32" fn Shell_NotifyIconW(message: u32, data: *NOTIFYICONDATAW) callconv(.winapi) i32;
+    pub extern "shell32" fn Shell_NotifyIconW(message: u32, data: *NOTIFYICONDATAW) callconv(.winapi) i32;
 
     /// The process's Win32 state.
     ///
@@ -243,7 +268,7 @@ pub const Win32 = struct {
     pub fn createStatusItem(self: *Self, rgba: []const u8, width: c_int, height: c_int, tooltip: [:0]const u8, on_click: views.Callback) bool {
         const class = std.unicode.utf8ToUtf16LeStringLiteral("ZigguiStatusItem");
         const instance = GetModuleHandleW(null);
-        if (RegisterClassExW(&.{ .lpfnWndProc = Self.windowProcedure, .hInstance = instance, .lpszClassName = class }) == 0) return false;
+        if (!Self.registerClass(&.{ .lpfnWndProc = Self.windowProcedure, .hInstance = instance, .lpszClassName = class })) return false;
         const hwnd = CreateWindowExW(0, class, class, 0, 0, 0, 0, 0, Self.HWND_MESSAGE, null, instance, null) orelse return false;
         const icon = Self.makeIcon(rgba, width, height) orelse {
             _ = DestroyWindow(hwnd);

@@ -43,6 +43,8 @@ pub const RowKeys = @import("row_keys.zig").RowKeys;
 pub const ChartsDemo = @import("charts_demo.zig").ChartsDemo;
 /// The Forms & Settings section's Touch ID card: an `AuthenticationContext` and its prompt.
 pub const AuthenticationDemo = @import("authentication_demo.zig").AuthenticationDemo;
+/// The Windows section's notifications card: `UserNotifications`, its prompt, a post and the last click.
+pub const NotificationsDemo = @import("notifications_demo.zig").NotificationsDemo;
 /// The Menus & Commands section's recent-projects card: a `MenuTable` with File → Open Recent.
 pub const RecentMenus = @import("recent_menus.zig").RecentMenus;
 /// What an entry of the recent-projects card's table does.
@@ -93,6 +95,10 @@ pub const fixtures_path: []const u8 = @import("gallery_config").fixtures_path;
 /// `fixtures/fonts` (Noto Serif), so the Text Editor's font menus offer a
 /// third family on every run.
 pub const fonts_path: []const u8 = @import("gallery_config").fonts_path;
+
+/// The name the gallery shows itself by: package.zon's `product_name`, as
+/// its app bundle is named (`ziggui` when the file names none).
+pub const product_name: [:0]const u8 = @import("gallery_config").product_name;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

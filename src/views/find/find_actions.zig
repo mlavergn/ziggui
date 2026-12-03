@@ -4,9 +4,13 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_find_actions);
 const mod = @import("module.zig");
 
-/// A `FindBar`'s replace row: its field and its two buttons.
+/// A `FindBar`'s replace mode: whether its replace row shows, the row's
+/// field and its two buttons.
 pub const FindReplace = struct {
     const Self = @This();
+
+    /// Whether the replace row shows; app-owned. The bar's Find/Replace menu sets it.
+    shown: *bool,
 
     /// The replacement's text; app-owned. Enter in it replaces.
     field: *mod.TextFieldState,
@@ -33,11 +37,13 @@ pub const FindActions = struct {
     /// Closes the bar.
     on_done: mod.Callback,
 
-    /// The search's options, which the bar's Aa (match case) and ab| (whole
-    /// word) toggles flip; null for a bar without them.
+    /// The search's options, which the bar's Aa toggle (match case) and
+    /// match menu (Contains, Matches Word, Starts With, Ends With) set; null
+    /// for a bar without them.
     search_options: ?*mod.TextSearchOptions = null,
 
-    /// The replace row under the find row; null for none.
+    /// The replace mode: the bar's Find/Replace menu, and the replace row
+    /// under the find row while it is chosen; null for a find alone.
     replace: ?FindReplace = null,
 
     /// The letter a ⌘ (Ctrl off macOS) shortcut names, lowercased: only an

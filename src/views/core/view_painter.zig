@@ -6,6 +6,60 @@ const log = std.log.scoped(.ziggui_view_painter);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 
+/// Where a dashed stroke is along its dash pattern: in a dash or a gap, and
+/// how much of it is left.
+const DashPhase = struct {
+    const Self = @This();
+
+    /// In a dash (drawn), else in a gap.
+    drawing: bool = true,
+    /// What is left of the dash or gap, in points.
+    left: f32,
+
+    /// Moves along a stretch drawn in pieces: what is left shrinks, and the
+    /// next dash or gap starts when it runs out.
+    ///
+    /// - `self`: the phase.
+    /// - `step`: how far, no further than `left`.
+    /// - `lengths`: the dash and gap lengths.
+    fn consume(self: *Self, step: f32, lengths: [2]f32) void {
+        self.left -= step;
+        if (self.left <= 0.0001) self.flip(lengths);
+    }
+
+    /// Moves along a stretch at once, drawing nothing (out of sight): whole
+    /// periods are skipped, not walked.
+    ///
+    /// - `self`: the phase.
+    /// - `distance`: how far.
+    /// - `lengths`: the dash and gap lengths.
+    fn advance(self: *Self, distance: f32, lengths: [2]f32) void {
+        if (!(distance > 0)) return;
+        if (distance < self.left) {
+            self.left -= distance;
+            return;
+        }
+        var rest = distance - self.left;
+        self.flip(lengths);
+        rest = @mod(rest, lengths[0] + lengths[1]);
+        // Less than a period is left: at most a dash and a gap to pass.
+        while (rest >= self.left) {
+            rest -= self.left;
+            self.flip(lengths);
+        }
+        self.left -= rest;
+    }
+
+    /// Starts the next dash or gap.
+    ///
+    /// - `self`: the phase.
+    /// - `lengths`: the dash and gap lengths.
+    fn flip(self: *Self, lengths: [2]f32) void {
+        self.drawing = !self.drawing;
+        self.left = if (self.drawing) lengths[0] else lengths[1];
+    }
+};
+
 /// Paints views into a display list, registering their input regions, overlay
 /// requests and accessibility nodes in the context's sinks.
 pub const ViewPainter = struct {
@@ -41,6 +95,9 @@ pub const ViewPainter = struct {
         // The tint is this view's own `.foregroundStyle()`, never an ancestor's, so
         // a color set on a pane or a row leaves its plain buttons as they are.
         child_context.tint = view.modifiers.foreground;
+        // A row lit under the pointer (a `MenuItem`) disabled itself draws its
+        // text in the disabled label color, as a menu greys a disabled entry.
+        if (view.modifiers.disabled and view.modifiers.hover_fill != null and view.modifiers.foreground == null) child_context.foreground = child_context.theme.colors.disabledLabel();
         child_context.applyFontModifiers(view);
         child_context.applyEnvironment(view);
         // A form's label column, for content laid out again as it paints (a
@@ -131,7 +188,9 @@ pub const ViewPainter = struct {
 
         // Border (in front of content).
         if (view.modifiers.border_color) |border_color| {
-            if (child_context.theme.metrics.chiseled) {
+            if (view.modifiers.border_dash) |dash| {
+                try Self.strokeDashed(display_list, outer, view.modifiers.corner_radius, view.modifiers.border_width, border_color.multiplyAlpha(opacity), dash, context.visible);
+            } else if (child_context.theme.metrics.chiseled) {
                 try child_context.surface(display_list).bevel(outer, false);
             } else try display_list.strokeRoundedRect(outer, view.modifiers.corner_radius, view.modifiers.border_width, border_color.multiplyAlpha(opacity));
         }
@@ -173,6 +232,7 @@ pub const ViewPainter = struct {
                 const string = switch (view.modifiers.truncation_mode) {
                     .tail => try context.truncateToWidth(text.string, pixel_size, rect.width),
                     .middle => try context.truncateMiddleToWidth(text.string, pixel_size, rect.width),
+                    .head => try context.truncateHeadToWidth(text.string, pixel_size, rect.width),
                 };
                 context.drawText(display_list, string, pixel_size, context.foreground.multiplyAlpha(opacity), rect.origin()) catch |err| log.debug("text not drawn [{t}]", .{err});
                 // Accessibility always exposes the full, untruncated string.
@@ -372,6 +432,123 @@ pub const ViewPainter = struct {
         hasher.update(std.mem.asBytes(&ordinal));
         hasher.update(std.mem.asBytes(&window));
         return hasher.final();
+    }
+
+    /// Strokes a rounded rect's outline, inset by half the width so it stays inside, in dashes: the outline is
+    /// walked as a polyline (each corner in eight steps) and drawn while in a dash, skipped while in a gap. Only
+    /// the dashes that reach `visible` are drawn, and the stretches outside it are stepped over at once, so a long
+    /// outline mostly out of sight costs only what shows. A rect, radius, width or dash that is not finite, or a
+    /// dash that is not positive, draws nothing.
+    ///
+    /// - `display_list`: what it draws into.
+    /// - `rect`: the rect.
+    /// - `radius`: its corner radius.
+    /// - `width`: the stroke's width.
+    /// - `color`: the stroke's color.
+    /// - `dash`: the dash and gap lengths.
+    /// - `visible`: the part of the canvas in sight (`Context.visible`); null for all of it.
+    /// - Returns: nothing; propagates allocation failure.
+    fn strokeDashed(display_list: *renderer.DisplayList, rect: renderer.Rect, radius: f32, width: f32, color: renderer.Color, dash: [2]f32, visible: ?renderer.Rect) std.mem.Allocator.Error!void {
+        const values = [_]f32{ rect.x, rect.y, rect.width, rect.height, radius, width, dash[0], dash[1] };
+        for (values) |value| if (!std.math.isFinite(value)) return;
+        // At least half a point each: a dash or gap of nothing would never move along the outline.
+        if (dash[0] <= 0 or width <= 0) return;
+        const lengths = [2]f32{ @max(dash[0], 0.5), @max(dash[1], 0.5) };
+        // A dash reaches the canvas within half a stroke of its line.
+        const sight: ?renderer.Rect = if (visible) |shown| shown.insetBy(-width, -width) else null;
+        if (sight) |shown| if (!shown.intersects(rect.insetBy(-width, -width))) return;
+        const points = Self.outline(rect, radius, width);
+        var phase: DashPhase = .{ .left = lengths[0] };
+        for (points[0 .. points.len - 1], points[1..]) |from, to| {
+            const length = std.math.hypot(to.x - from.x, to.y - from.y);
+            if (!(length > 0)) continue;
+            // The part of the segment in sight, as fractions of it; the rest is only walked past.
+            const span = if (sight) |shown| Self.clipSegment(from, to, shown) orelse {
+                phase.advance(length, lengths);
+                continue;
+            } else [2]f32{ 0, 1 };
+            phase.advance(span[0] * length, lengths);
+            var start = if (span[0] == 0) from else Self.along(from, to, span[0]);
+            const target = if (span[1] == 1) to else Self.along(from, to, span[1]);
+            var remaining = (span[1] - span[0]) * length;
+            while (remaining > 0) {
+                const step = @min(phase.left, remaining);
+                const end = Self.along(start, target, step / remaining);
+                if (phase.drawing) try display_list.line(start, end, width, color);
+                start = end;
+                remaining -= step;
+                phase.consume(step, lengths);
+            }
+            phase.advance((1 - span[1]) * length, lengths);
+        }
+    }
+
+    /// The point a fraction of the way from one point to another.
+    ///
+    /// - `from`: where it starts.
+    /// - `to`: where it ends.
+    /// - `fraction`: how far along, 0 at `from`, 1 at `to`.
+    /// - Returns: the point.
+    fn along(from: renderer.Point, to: renderer.Point, fraction: f32) renderer.Point {
+        return .{ .x = from.x + (to.x - from.x) * fraction, .y = from.y + (to.y - from.y) * fraction };
+    }
+
+    /// The part of the segment from `from` to `to` inside `bounds`, as the
+    /// fractions of it where it enters and leaves (Liang-Barsky).
+    ///
+    /// - `from`: the segment's start.
+    /// - `to`: its end.
+    /// - `bounds`: the rect.
+    /// - Returns: the entering and leaving fractions, or null when no part is inside.
+    fn clipSegment(from: renderer.Point, to: renderer.Point, bounds: renderer.Rect) ?[2]f32 {
+        const delta_x = to.x - from.x;
+        const delta_y = to.y - from.y;
+        var enter: f32 = 0;
+        var leave: f32 = 1;
+        const edges = [4][2]f32{
+            .{ -delta_x, from.x - bounds.minX() },
+            .{ delta_x, bounds.maxX() - from.x },
+            .{ -delta_y, from.y - bounds.minY() },
+            .{ delta_y, bounds.maxY() - from.y },
+        };
+        for (edges) |edge| {
+            if (edge[0] == 0) {
+                if (edge[1] < 0) return null;
+                continue;
+            }
+            const crossing = edge[1] / edge[0];
+            if (edge[0] < 0) enter = @max(enter, crossing) else leave = @min(leave, crossing);
+            if (enter > leave) return null;
+        }
+        return .{ enter, leave };
+    }
+
+    /// A rounded rect's outline as a closed polyline, inset by half a stroke's width: each corner in eight steps.
+    ///
+    /// - `rect`: the rect.
+    /// - `radius`: its corner radius.
+    /// - `width`: the stroke's width.
+    /// - Returns: the points, the first repeated at the end.
+    fn outline(rect: renderer.Rect, radius: f32, width: f32) [37]renderer.Point {
+        const inset = width / 2;
+        const left = rect.x + inset;
+        const top = rect.y + inset;
+        const right = rect.x + rect.width - inset;
+        const bottom = rect.y + rect.height - inset;
+        const corner_radius = @max(0, @min(radius - inset, @min(right - left, bottom - top) / 2));
+        const centers = [4]renderer.Point{ .{ .x = right - corner_radius, .y = top + corner_radius }, .{ .x = right - corner_radius, .y = bottom - corner_radius }, .{ .x = left + corner_radius, .y = bottom - corner_radius }, .{ .x = left + corner_radius, .y = top + corner_radius } };
+        var points: [37]renderer.Point = undefined;
+        var at: usize = 0;
+        // Clockwise from the top edge's end: each corner sweeps a quarter turn, from -90° on.
+        for (centers, 0..) |center, corner| {
+            for (0..9) |step| {
+                const angle = (@as(f32, @floatFromInt(corner)) - 1 + @as(f32, @floatFromInt(step)) / 8) * std.math.pi / 2;
+                points[at] = .{ .x = center.x + corner_radius * @cos(angle), .y = center.y + corner_radius * @sin(angle) };
+                at += 1;
+            }
+        }
+        points[at] = points[0];
+        return points;
     }
 
     /// Paints a filled shape.
@@ -724,4 +901,57 @@ pub const ViewPainter = struct {
 
 test {
     std.testing.refAllDecls(@This());
+}
+
+test "a dashed border walks the rounded outline in dashes and gaps" {
+    const points = ViewPainter.outline(.{ .x = 0, .y = 0, .width = 40, .height = 20 }, 6, 2);
+    try std.testing.expectEqual(points[0].x, points[points.len - 1].x);
+    try std.testing.expectEqual(points[0].y, points[points.len - 1].y);
+    for (points) |point| try std.testing.expect(point.x >= 1 - 0.001 and point.x <= 39 + 0.001 and point.y >= 1 - 0.001 and point.y <= 19 + 0.001);
+    var list = renderer.DisplayList.init(std.testing.allocator);
+    defer list.deinit();
+    try ViewPainter.strokeDashed(&list, .{ .x = 0, .y = 0, .width = 40, .height = 20 }, 6, 1, renderer.Color.rgb(0, 0, 0), .{ 4, 3 }, null);
+    // About 110 points of outline in 7-point periods: some fifteen dashes, each one or more segments.
+    try std.testing.expect(list.commands.items.len >= 12);
+}
+
+test "a dashed border draws only the dashes in sight, and nothing for a rect that is not finite" {
+    var list = renderer.DisplayList.init(std.testing.allocator);
+    defer list.deinit();
+    const black = renderer.Color.rgb(0, 0, 0);
+    // A view a million points tall, a screenful of it in sight: a screenful of dashes, not a million points' worth.
+    const tall: renderer.Rect = .{ .x = 0, .y = 0, .width = 200, .height = 1_000_000 };
+    const shown: renderer.Rect = .{ .x = 0, .y = 500_000, .width = 200, .height = 700 };
+    try ViewPainter.strokeDashed(&list, tall, 6, 1, black, .{ 4, 3 }, shown);
+    try std.testing.expect(list.commands.items.len > 100 and list.commands.items.len < 1000);
+    for (list.commands.items) |command| switch (command) {
+        .line => |line| try std.testing.expect(@max(line.start.y, line.end.y) >= shown.y - 2 and @min(line.start.y, line.end.y) <= shown.maxY() + 2),
+        else => {},
+    };
+    // Out of sight altogether: nothing.
+    list.clearCommands();
+    try ViewPainter.strokeDashed(&list, .{ .x = 0, .y = 0, .width = 40, .height = 20 }, 6, 1, black, .{ 4, 3 }, .{ .x = 100, .y = 100, .width = 10, .height = 10 });
+    try std.testing.expectEqual(@as(usize, 0), list.commands.items.len);
+    // Not finite, or no dash: nothing, and it returns.
+    try ViewPainter.strokeDashed(&list, .{ .x = 0, .y = 0, .width = std.math.inf(f32), .height = 20 }, 6, 1, black, .{ 4, 3 }, null);
+    try ViewPainter.strokeDashed(&list, .{ .x = std.math.nan(f32), .y = 0, .width = 40, .height = 20 }, 6, 1, black, .{ 4, 3 }, null);
+    try ViewPainter.strokeDashed(&list, .{ .x = 0, .y = 0, .width = 40, .height = 20 }, 6, 1, black, .{ 0, 0 }, null);
+    try std.testing.expectEqual(@as(usize, 0), list.commands.items.len);
+    // In sight whole, it draws as it does with nothing culled.
+    try ViewPainter.strokeDashed(&list, .{ .x = 0, .y = 0, .width = 40, .height = 20 }, 6, 1, black, .{ 4, 3 }, null);
+    const unculled = list.commands.items.len;
+    list.clearCommands();
+    try ViewPainter.strokeDashed(&list, .{ .x = 0, .y = 0, .width = 40, .height = 20 }, 6, 1, black, .{ 4, 3 }, .{ .x = -10, .y = -10, .width = 100, .height = 100 });
+    try std.testing.expectEqual(unculled, list.commands.items.len);
+}
+
+test "a dash phase stepped over at once lands where walking it would" {
+    const lengths = [2]f32{ 4, 3 };
+    var walked: DashPhase = .{ .left = 4 };
+    var jumped: DashPhase = .{ .left = 4 };
+    var distance: f32 = 0;
+    while (distance < 25) : (distance += 0.5) walked.consume(0.5, lengths);
+    jumped.advance(25, lengths);
+    try std.testing.expectEqual(walked.drawing, jumped.drawing);
+    try std.testing.expectApproxEqAbs(walked.left, jumped.left, 0.001);
 }

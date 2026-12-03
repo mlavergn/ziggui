@@ -57,7 +57,7 @@ const BarChartFrame = struct {
     /// - `options`: the scale, grid, line and caption.
     /// - `tokens`: the theme's colors.
     /// - Returns: the frame.
-    fn init(marks: []const mod.BarMark, options: mod.BarChartOptions, tokens: views.BuildTokens) Self {
+    fn init(marks: []const mod.BarMark, options: mod.BarChartOptions, tokens: *const views.BuildTokens) Self {
         // Every bar grows from zero, so zero is always on the scale.
         var lower: f64 = 0;
         var upper: f64 = 0;

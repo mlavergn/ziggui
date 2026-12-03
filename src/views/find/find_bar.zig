@@ -1,6 +1,6 @@
-//! A find bar: a search field, where the find stands, and Previous, Next
-//! and Done, as an editor or a table shows under ⌘F; optionally match-case
-//! and whole-word toggles and a replace row.
+//! A find bar, laid out as Xcode's: one field holding the Find/Replace menu,
+//! the query with its count and clear button, the Aa toggle and the match
+//! menu; then ‹ | › and Done; and in replace mode a With row and Replace | All.
 
 // View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
 // zlint-disable case-convention
@@ -10,14 +10,71 @@ const log = std.log.scoped(.ziggui_find_bar);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 
-/// The search and replace fields' width when the bar has room for it.
-const field_width: f32 = 300;
+/// The leading cell's width, the same in both rows: the Find/Replace menu, and With.
+const mode_width: f32 = 132;
 
-/// The least the fields shrink to in a bar too narrow for `field_width`.
-const min_field_width: f32 = 120;
+/// The match menu's width, the same whichever match is chosen.
+const match_width: f32 = 132;
 
-/// A toggle of the bar's search options, made in the build arena.
-const FindOptionToggle = struct {
+/// A row's height inside its field.
+const row_height: f32 = 24;
+
+/// The least the find field shrinks to in a bar too narrow for it and the buttons.
+const min_field_width: f32 = 240;
+
+/// The height of a pair of joined buttons (‹ | ›, Replace | All).
+const pair_height: f32 = 22;
+
+/// The glyphs' size in the leading cells and the pairs.
+const glyph_size: f32 = 14;
+
+/// The Find/Replace menu's titles, in index order: Find (0), Replace (1).
+const mode_titles = [_][]const u8{ "Find", "Replace" };
+
+/// A picker's selected index over an app-owned value: a flag (0 false, 1
+/// true: the replace mode) or an enum (its tags in order: a `TextMatch`).
+///
+/// - `T`: `bool` or an enum.
+/// - Returns: the binding's namespace.
+fn IndexBinding(comptime T: type) type {
+    return struct {
+        const Self = @This();
+
+        /// The binding over a value; its address keeps the picker's menu open across frames.
+        ///
+        /// - `value`: the value.
+        /// - Returns: the binding.
+        fn of(value: *T) mod.Binding(i64) {
+            return .{ .context = value, .get_fn = Self.get, .set_fn = Self.set };
+        }
+
+        /// The chosen index.
+        ///
+        /// - `context`: the value.
+        /// - Returns: 1 for true, 0 for false, or the enum tag's index.
+        fn get(context: *anyopaque) i64 {
+            const value: *T = @ptrCast(@alignCast(context));
+            return if (T == bool) @intFromBool(value.*) else @backingInt(value.*);
+        }
+
+        /// Chooses an index; for an enum, one naming no tag is ignored.
+        ///
+        /// - `context`: the value.
+        /// - `index`: 1 for true (anything else false), or the enum tag's index.
+        fn set(context: *anyopaque, index: i64) void {
+            const value: *T = @ptrCast(@alignCast(context));
+            if (T == bool) {
+                value.* = index == 1;
+                return;
+            }
+            if (index < 0 or index >= std.enums.values(T).len) return;
+            value.* = @fromBackingInt(@intCast(index));
+        }
+    };
+}
+
+/// The Aa toggle's tap, made in the build arena.
+const CaseToggle = struct {
     const Self = @This();
 
     /// The option flipped.
@@ -29,76 +86,224 @@ const FindOptionToggle = struct {
     fn flip(self: *Self) void {
         self.flag.* = !self.flag.*;
     }
+};
 
-    /// A toggle button: its label in a plain button while off, a prominent one while on.
+/// The find bar's cells, each a part of one of its fields.
+const FindCells = struct {
+    const Self = @This();
+
+    /// The leading cell: the magnifying glass and the Find/Replace menu (a
+    /// borderless pop-up, its title where With's is, its chevrons after it),
+    /// or "Find" alone for a bar with no replace mode.
     ///
-    /// - `label`: the button's label ("Aa").
-    /// - `help`: its hover hint.
+    /// - `replace`: the replace mode, or null.
+    /// - `tokens`: the frame's colors.
+    /// - Returns: the cell, `mode_width` wide.
+    fn mode(replace: ?mod.FindReplace, tokens: *const mod.BuildTokens) mod.View {
+        const title: mod.View = if (replace) |chosen|
+            mod.StackBuilder.make(.horizontal, 0, .center, .{
+                mod.Picker(IndexBinding(bool).of(chosen.shown), &mode_titles)
+                    .pickerStyle(.menu)
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Find Mode"),
+                mod.Spacer(),
+            })
+        else
+            mod.Text("Find").frameMaxWidth().frameAlign(.leading);
+        return Self.leading(.search, title, tokens);
+    }
+
+    /// The replace row's leading cell: a pencil and "With".
+    ///
+    /// - `tokens`: the frame's colors.
+    /// - Returns: the cell, `mode_width` wide.
+    fn with(tokens: *const mod.BuildTokens) mod.View {
+        return Self.leading(.pencil, mod.Text("With").frameMaxWidth().frameAlign(.leading), tokens);
+    }
+
+    /// A leading cell: its glyph, then its title.
+    ///
+    /// - `icon`: the glyph.
+    /// - `title`: the title, stretched to the cell.
+    /// - `tokens`: the frame's colors.
+    /// - Returns: the cell.
+    fn leading(icon: renderer.Icon, title: mod.View, tokens: *const mod.BuildTokens) mod.View {
+        return mod.StackBuilder.make(.horizontal, 6, .center, .{ mod.Icon(icon, glyph_size, tokens.secondary_label), title })
+            .paddingInsets(.{ .leading = 8, .trailing = 2 })
+            .frameWidth(mode_width);
+    }
+
+    /// The query: its field, the count, and a × that empties it.
+    ///
+    /// - `placeholder`: the field's hint while it is empty.
+    /// - `field`: the query.
+    /// - `status`: the count in words, or empty before a find has run.
+    /// - `on_submit`: what Enter calls.
+    /// - `tokens`: the frame's colors.
+    /// - Returns: the cell, stretched.
+    fn query(placeholder: []const u8, field: *mod.TextFieldState, status: []const u8, on_submit: mod.Callback, tokens: *const mod.BuildTokens) mod.View {
+        const input = mod.TextField(placeholder, field).textFieldStyle(.plain).onSubmit(on_submit).frameMaxWidth();
+        const count: mod.View = if (status.len == 0) mod.Empty() else mod.Text(status).font(.footnote).foregroundStyle(tokens.secondary_label);
+        return mod.StackBuilder.make(.horizontal, 6, .center, .{ input, count, mod.FieldClear.button(field, null) })
+            .paddingInsets(.{ .leading = 8, .trailing = 4 })
+            .frameMaxWidth();
+    }
+
+    /// The replacement's field; Enter in it replaces.
+    ///
+    /// - `replace`: the replace mode.
+    /// - Returns: the cell, stretched.
+    fn replacement(replace: mod.FindReplace) mod.View {
+        return mod.TextField("Text", replace.field)
+            .textFieldStyle(.plain)
+            .onSubmit(replace.on_replace)
+            .paddingInsets(.{ .leading = 8, .trailing = 8 })
+            .frameMaxWidth();
+    }
+
+    /// The Aa toggle: match case, its title in the accent while on.
+    ///
     /// - `flag`: the option it flips.
-    /// - Returns: the button.
-    fn button(label: []const u8, help: []const u8, flag: *bool) mod.View {
-        const toggle = mod.BuildScope.shared().allocator().create(Self) catch @panic("oom");
+    /// - `tokens`: the frame's colors.
+    /// - Returns: the cell.
+    fn matchCase(flag: *bool, tokens: *const mod.BuildTokens) mod.View {
+        const toggle = mod.BuildScope.shared().allocator().create(CaseToggle) catch @panic("oom");
         toggle.* = .{ .flag = flag };
-        const role: mod.ButtonRole = if (flag.*) .prominent else .plain;
-        return mod.ButtonRoled(label, role, mod.Callback.init(Self, toggle, Self.flip))
-            .help(help)
+        return mod.Text("Aa")
+            .foregroundStyle(if (flag.*) tokens.accent else tokens.label)
+            .paddingInsets(.{ .leading = 10, .trailing = 10 })
+            .frameHeight(row_height)
+            .hoverFill(tokens.hover)
+            .onTapGesture(mod.Callback.init(CaseToggle, toggle, CaseToggle.flip))
+            .help("Match Case")
+            .accessibilityLabel("Match Case")
             .accessibilityAddTraits(.{ .is_button = true, .is_selected = flag.* });
+    }
+
+    /// The match menu: Contains, Matches Word, Starts With, Ends With, as a
+    /// borderless pop-up at the cell's trailing edge, as Xcode's.
+    ///
+    /// - `match_choice`: the options' match.
+    /// - Returns: the cell, `match_width` wide.
+    fn match(match_choice: *mod.TextMatch) mod.View {
+        const picker = mod.Picker(IndexBinding(mod.TextMatch).of(match_choice), &mod.TextMatch.titles)
+            .pickerStyle(.menu)
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Match");
+        return mod.StackBuilder.make(.horizontal, 0, .center, .{ mod.Spacer(), picker })
+            .paddingInsets(.{ .leading = 6, .trailing = 4 })
+            .frameWidth(match_width);
+    }
+
+    /// Cells joined as one field: hairlines between them, `row_height` tall.
+    ///
+    /// - `cells`: the cells, in the build arena.
+    /// - Returns: the field, stretched.
+    fn joined(cells: []const mod.View) mod.View {
+        const allocator = mod.BuildScope.shared().allocator();
+        const parts = allocator.alloc(mod.View, cells.len * 2 - 1) catch @panic("oom");
+        for (cells, 0..) |cell, index| {
+            parts[index * 2] = cell;
+            if (index + 1 < cells.len) parts[index * 2 + 1] = mod.VDivider();
+        }
+        return mod.FieldChrome(mod.StackBuilder.fromSlice(.horizontal, 0, .center, parts).frameHeight(row_height).frameMaxWidth())
+            .frameMaxWidth()
+            .frameMinWidth(min_field_width);
+    }
+
+    /// One half of a pair of joined buttons.
+    ///
+    /// - `content`: its glyph or title.
+    /// - `on_tap`: what a tap calls.
+    /// - `title`: its hover hint and accessibility label.
+    /// - `tokens`: the frame's colors.
+    /// - Returns: the half.
+    fn half(content: mod.View, on_tap: mod.Callback, title: []const u8, tokens: *const mod.BuildTokens) mod.View {
+        return content
+            .paddingInsets(.{ .leading = 10, .trailing = 10 })
+            .frameHeight(pair_height)
+            .hoverFill(tokens.hover)
+            .onTapGesture(on_tap)
+            .help(title)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(.{ .is_button = true });
+    }
+
+    /// Two buttons joined as one control, as Xcode's ‹ | › and Replace | All:
+    /// on a `quaternary_fill` track, radius 6, a hairline between them; faded
+    /// and taking no tap while disabled.
+    ///
+    /// - `first`: the leading half.
+    /// - `second`: the trailing half.
+    /// - `disabled`: whether neither can be pressed.
+    /// - `tokens`: the frame's colors.
+    /// - Returns: the pair, at its ideal width.
+    fn pair(first: mod.View, second: mod.View, disabled: bool, tokens: *const mod.BuildTokens) mod.View {
+        const both = mod.StackBuilder.make(.horizontal, 0, .center, .{ first, mod.VDivider().frameHeight(pair_height - 8), second })
+            .background(tokens.quaternary_fill)
+            .cornerRadius(6)
+            .fixedSize()
+            .disabled(disabled);
+        return if (disabled) both.opacity(mod.ControlMetrics.disabled_opacity) else both;
     }
 };
 
-/// A find bar: a `SearchField` 300pt wide (narrower, down to 120pt, when the
-/// bar is too narrow for it and the buttons: a find over a narrow pane), the
-/// count ("3 of 40"), then Previous, Next and Done at the trailing edge, on
-/// the bar ground. Pass the app's keys through `actions.handleKey(key, field)`
-/// while it shows.
+/// A find bar, laid out as Xcode's. The find row is one field: the
+/// magnifying glass and a Find/Replace menu (with `actions.replace`; "Find"
+/// alone without), the query with the count ("3 of 40", "0 matches") and a
+/// clear button, then with `actions.search_options` the Aa toggle (match
+/// case, in the accent while on) and the match menu (Contains, Matches Word,
+/// Starts With, Ends With), each part a hairline from the next; then ‹ | ›
+/// (Previous, Next; faded while nothing matches) and Done. In replace mode
+/// (`actions.replace.shown`) a second row holds a pencil and "With", the
+/// replacement (Enter replaces), and Replace | All. On the bar ground. Pass
+/// the app's keys through `actions.handleKey(key, field)` while it shows.
 ///
-/// - `placeholder`: the field's hint while it is empty.
-/// - `field`: the field's text; app-owned.
+/// - `placeholder`: the query's hint while it is empty.
+/// - `field`: the query; app-owned.
 /// - `count`: where the find stands, or null before one has run.
-/// - `actions`: what Enter, the buttons and the keys do; with
-///   `search_options`, Aa and ab| toggles follow the field, and with
-///   `replace`, a second row holds the replacement field (Enter replaces),
-///   Replace and Replace All.
-/// - Returns: the bar, as wide as it is given; narrower than its buttons
-///   need, it keeps its leading edge and cuts what does not fit.
+/// - `actions`: what Enter, the buttons, the menus and the keys do.
+/// - Returns: the bar, as wide as it is given; narrower than its fields
+///   (240pt at least) and buttons need, it keeps its leading edge and cuts
+///   what does not fit.
 pub fn FindBar(placeholder: []const u8, field: *mod.TextFieldState, count: ?mod.FindCount, actions: mod.FindActions) mod.View {
     const scope = mod.BuildScope.shared();
     const tokens = scope.tokens();
-    const status: []const u8 = if (count) |found| found.textAlloc(scope.allocator()) catch @panic("oom") else "";
-    const search = mod.SearchField(placeholder, field, actions.on_submit, null).frameMaxWidth().frameCap(field_width).frameMinWidth(min_field_width);
-    const words = mod.Text(status).font(.footnote).foregroundStyle(tokens.secondary_label);
-    const find_row = if (actions.search_options) |options| mod.StackBuilder.make(.horizontal, 8, .center, .{
-        search,
-        mod.StackBuilder.make(.horizontal, 2, .center, .{
-            FindOptionToggle.button("Aa", "Match Case", &options.case_sensitive),
-            FindOptionToggle.button("ab|", "Whole Words", &options.whole_word),
-        }),
-        words,
-        mod.Spacer(),
-        mod.ButtonRoled("Previous", .normal, actions.on_previous),
-        mod.ButtonRoled("Next", .normal, actions.on_next),
-        mod.ButtonRoled("Done", .normal, actions.on_done),
-    }) else mod.StackBuilder.make(.horizontal, 8, .center, .{
-        search,
-        words,
-        mod.Spacer(),
-        mod.ButtonRoled("Previous", .normal, actions.on_previous),
-        mod.ButtonRoled("Next", .normal, actions.on_next),
+    const allocator = scope.allocator();
+    const status: []const u8 = if (count) |found| found.textAlloc(allocator) catch @panic("oom") else "";
+    const nothing_found = if (count) |found| found.total == 0 else true;
+
+    var cells: std.ArrayList(mod.View) = .empty;
+    cells.append(allocator, FindCells.mode(actions.replace, tokens)) catch @panic("oom");
+    cells.append(allocator, FindCells.query(placeholder, field, status, actions.on_submit, tokens)) catch @panic("oom");
+    if (actions.search_options) |options| {
+        cells.append(allocator, FindCells.matchCase(&options.case_sensitive, tokens)) catch @panic("oom");
+        cells.append(allocator, FindCells.match(&options.match)) catch @panic("oom");
+    }
+    const steps = FindCells.pair(
+        FindCells.half(mod.Icon(.chevronLeft, glyph_size, tokens.label), actions.on_previous, "Previous", tokens),
+        FindCells.half(mod.Icon(.chevronRight, glyph_size, tokens.label), actions.on_next, "Next", tokens),
+        nothing_found,
+        tokens,
+    );
+    const find_row = mod.StackBuilder.make(.horizontal, 8, .center, .{
+        FindCells.joined(cells.items),
+        steps,
         mod.ButtonRoled("Done", .normal, actions.on_done),
     });
-    const rows: mod.View = if (actions.replace) |replace| mod.StackBuilder.make(.vertical, 6, .leading, .{
+
+    const rows: mod.View = if (actions.replace) |replace| if (replace.shown.*) mod.StackBuilder.make(.vertical, 6, .leading, .{
         find_row,
         mod.StackBuilder.make(.horizontal, 8, .center, .{
-            mod.FieldChrome(mod.TextField("Replace", replace.field)
-                .textFieldStyle(.plain)
-                .onSubmit(replace.on_replace)
-                .frameMaxWidth()
-                .paddingInsets(.{ .top = 2, .leading = 8, .bottom = 2, .trailing = 8 })).frameMaxWidth().frameCap(field_width).frameMinWidth(min_field_width),
-            mod.Spacer(),
-            mod.ButtonRoled("Replace", .normal, replace.on_replace),
-            mod.ButtonRoled("Replace All", .normal, replace.on_replace_all),
+            FindCells.joined(allocator.dupe(mod.View, &.{ FindCells.with(tokens), FindCells.replacement(replace) }) catch @panic("oom")),
+            FindCells.pair(
+                FindCells.half(mod.Text("Replace"), replace.on_replace, "Replace", tokens),
+                FindCells.half(mod.Text("All"), replace.on_replace_all, "Replace All", tokens),
+                nothing_found,
+                tokens,
+            ),
         }),
-    }) else find_row;
+    }) else find_row else find_row;
     // Too narrow for even the shrunk fields, it keeps its leading edge and cuts the trailing buttons (their keys still work).
     return rows.paddingInsets(.{ .top = 6, .leading = 10, .bottom = 6, .trailing = 10 }).frameMaxWidth().frameAlign(.leading).clipped().background(tokens.bar_background);
 }
@@ -112,43 +317,171 @@ test {
     _ = log;
 }
 
-test "a find bar shows the count and its Done button closes it" {
+/// Counts what a `FindBar`'s actions did, for the tests.
+const BarProbe = struct {
+    const Self = @This();
+
+    /// How many times the bar was closed.
+    done: usize = 0,
+    /// How many times it stepped to the previous match.
+    previous: usize = 0,
+    /// How many times it stepped to the next match.
+    next: usize = 0,
+    /// How many times Replace All ran.
+    replaced_all: usize = 0,
+
+    /// Ignores an action.
+    ///
+    /// - `self`: the probe.
+    fn ignore(self: *Self) void {
+        _ = self;
+    }
+
+    /// Counts a close.
+    ///
+    /// - `self`: the probe.
+    fn close(self: *Self) void {
+        self.done += 1;
+    }
+
+    /// Counts a step back.
+    ///
+    /// - `self`: the probe.
+    fn back(self: *Self) void {
+        self.previous += 1;
+    }
+
+    /// Counts a step on.
+    ///
+    /// - `self`: the probe.
+    fn forward(self: *Self) void {
+        self.next += 1;
+    }
+
+    /// Counts a Replace All.
+    ///
+    /// - `self`: the probe.
+    fn all(self: *Self) void {
+        self.replaced_all += 1;
+    }
+
+    /// The actions, each counted in the probe.
+    ///
+    /// - `self`: the probe.
+    /// - Returns: the actions.
+    fn actions(self: *Self) mod.FindActions {
+        return .{
+            .on_submit = mod.Callback.init(Self, self, Self.ignore),
+            .on_next = mod.Callback.init(Self, self, Self.forward),
+            .on_previous = mod.Callback.init(Self, self, Self.back),
+            .on_done = mod.Callback.init(Self, self, Self.close),
+        };
+    }
+
+    /// Taps along a row from the trailing edge leftwards until `counter` moves.
+    ///
+    /// - `window`: the window the bar was rendered in.
+    /// - `y`: the row's middle.
+    /// - `counter`: what the tap should move.
+    /// - Returns: whether a tap moved it.
+    fn sweep(window: *mod.TestWindow, y: f32, counter: *const usize) bool {
+        const before = counter.*;
+        var x: f32 = 796;
+        while (x > 300 and counter.* == before) : (x -= 2) _ = window.tap(.{ .x = x, .y = y });
+        return counter.* != before;
+    }
+};
+
+test "a find bar's Done closes it, and ‹ | › step only while something matches" {
     const window = try mod.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var field = mod.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
     defer mod.Focus.shared().clear();
-    const Probe = struct {
-        const Self = @This();
+    var probe: BarProbe = .{};
 
-        /// How many times the bar was closed.
-        done: usize = 0,
+    {
+        window.begin(renderer.MacosTheme.light);
+        const bar = FindBar("Text", &field, .{ .current = 2, .total = 40 }, probe.actions());
+        window.end();
+        var frame = try window.render(bar, 800, 40);
+        defer frame.deinit();
+        // Done is the trailing button; the pair before it steps.
+        try std.testing.expect(BarProbe.sweep(window, 20, &probe.done));
+        try std.testing.expect(BarProbe.sweep(window, 20, &probe.next));
+        try std.testing.expect(BarProbe.sweep(window, 20, &probe.previous));
+    }
 
-        /// Ignores a find.
-        ///
-        /// - `self`: the probe.
-        fn ignore(self: *Self) void {
-            _ = self;
-        }
-
-        /// Counts a close.
-        ///
-        /// - `self`: the probe.
-        fn close(self: *Self) void {
-            self.done += 1;
-        }
-    };
-    var probe: Probe = .{};
-    const ignore = mod.Callback.init(Probe, &probe, Probe.ignore);
-    const actions = mod.FindActions{ .on_submit = ignore, .on_next = ignore, .on_previous = ignore, .on_done = mod.Callback.init(Probe, &probe, Probe.close) };
-
+    // Nothing matches: the pair takes no tap, Done still does.
+    probe = .{};
     window.begin(renderer.MacosTheme.light);
-    const bar = FindBar("Find", &field, .{ .current = 2, .total = 40 }, actions);
+    const bar = FindBar("Text", &field, .{ .total = 0 }, probe.actions());
     window.end();
     var frame = try window.render(bar, 800, 40);
     defer frame.deinit();
-    // Done is the trailing button.
-    var x: f32 = 796;
-    while (x > 600 and probe.done == 0) : (x -= 2) _ = window.tap(.{ .x = x, .y = 20 });
-    try std.testing.expectEqual(@as(usize, 1), probe.done);
+    try std.testing.expect(BarProbe.sweep(window, 20, &probe.done));
+    try std.testing.expect(!BarProbe.sweep(window, 20, &probe.next));
+    try std.testing.expect(!BarProbe.sweep(window, 20, &probe.previous));
+}
+
+test "a find bar shows its With row only in replace mode, and Replace | All runs there" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var field = mod.TextFieldState.init(std.testing.allocator);
+    defer field.deinit();
+    var replacement = mod.TextFieldState.init(std.testing.allocator);
+    defer replacement.deinit();
+    defer mod.Focus.shared().clear();
+    var probe: BarProbe = .{};
+    var options: mod.TextSearchOptions = .{};
+    var shown = false;
+    var actions = probe.actions();
+    actions.search_options = &options;
+    actions.replace = .{
+        .shown = &shown,
+        .field = &replacement,
+        .on_replace = mod.Callback.init(BarProbe, &probe, BarProbe.ignore),
+        .on_replace_all = mod.Callback.init(BarProbe, &probe, BarProbe.all),
+    };
+
+    {
+        window.begin(renderer.MacosTheme.light);
+        const find_only = FindBar("Text", &field, .{ .total = 3 }, actions);
+        window.end();
+        var frame = try window.render(find_only, 800, 80);
+        defer frame.deinit();
+        // Where the With field would be, nothing takes the tap.
+        _ = window.tap(.{ .x = 300, .y = 54 });
+        try std.testing.expect(mod.Focus.shared().focused() != &replacement);
+        try std.testing.expect(!BarProbe.sweep(window, 54, &probe.replaced_all));
+    }
+
+    // The Find/Replace menu's binding is the flag: choosing Replace shows the row.
+    IndexBinding(bool).of(&shown).set(1);
+    try std.testing.expect(shown);
+    try std.testing.expectEqual(@as(i64, 1), IndexBinding(bool).of(&shown).get());
+    window.begin(renderer.MacosTheme.light);
+    const with_replace = FindBar("Text", &field, .{ .total = 3 }, actions);
+    window.end();
+    var frame = try window.render(with_replace, 800, 80);
+    defer frame.deinit();
+    // The With field is there now: a tap gives it the keyboard.
+    _ = window.tap(.{ .x = 300, .y = 54 });
+    try std.testing.expect(mod.Focus.shared().focused() == &replacement);
+    try std.testing.expect(BarProbe.sweep(window, 54, &probe.replaced_all));
+}
+
+test "a find bar's match menu and Aa set the search's options" {
+    var options: mod.TextSearchOptions = .{};
+    const match = IndexBinding(mod.TextMatch).of(&options.match);
+    match.set(2);
+    try std.testing.expectEqual(mod.TextMatch.startsWith, options.match);
+    try std.testing.expectEqual(@as(i64, 2), match.get());
+    // An index naming no match is ignored.
+    match.set(9);
+    match.set(-1);
+    try std.testing.expectEqual(mod.TextMatch.startsWith, options.match);
+    var toggle: CaseToggle = .{ .flag = &options.case_sensitive };
+    toggle.flip();
+    try std.testing.expect(options.case_sensitive);
 }

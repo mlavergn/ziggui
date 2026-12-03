@@ -1,3 +1,29 @@
+# Xcode's find bar (the release after 4.3.0)
+
+`FindBar` is laid out as Xcode's: one field holding a Find/Replace menu, the query with its count and clear button, Aa (match case) and a match menu (Contains, Matches Word, Starts With, Ends With); then ‹ | › and Done; in replace mode a With row and Replace | All. ‹ | › and Replace | All fade and take no tap while nothing matches. `TextFindState` and `DiffFindState` need nothing from apps; an app that builds its own `FindActions` follows the table.
+
+| Before | After |
+|---|---|
+| `TextSearchOptions.whole_word = true` | `TextSearchOptions.match = .matchesWord` (`TextMatch`: `.contains`, `.matchesWord`, `.startsWith`, `.endsWith`) |
+| `FindActions.replace` set only while the replace row shows | `FindActions.replace` set whenever the find can replace, with `.shown = &flag`: the bar's Find/Replace menu sets the flag, and the row shows while it is true |
+| The ab\| (whole word) toggle | the match menu's Matches Word |
+| `FindCount.textAlloc` "No matches" | "0 matches" |
+| `TextFindState.open(false)` kept the replace row up | `open(false)` is find mode, `open(true)` replace mode, as Xcode's ⌘F and ⌥⌘F |
+
+New: `TextMatch` (with `TextMatch.titles`). A `.pickerStyle(.menu)` `Picker` under `.buttonStyle(.borderless)` draws no ground: its title and its family's mark alone, lit under the pointer (macOS's flat look included, which drew its disc), and is as wide as its chosen title and mark, its title from its leading edge, so the row around it places it.
+
+# Build tokens by reference (the release after 4.2.0)
+
+`BuildScope.tokens()` hands back the scope's tokens instead of a copy of them (about 0.8 KB, once per row per frame). `const t = BuildScope.shared().tokens();` then `t.accent` reads as before; a function that took the tokens by value takes a pointer.
+
+| Before | After |
+|---|---|
+| `BuildScope.tokens() BuildTokens` | `BuildScope.tokens() *const BuildTokens`; copy with `.*` to keep or change them (`var mine = scope.tokens().*;`) |
+| `BadgeTone.ground(tokens: BuildTokens)`, `BadgeTone.text(tokens: BuildTokens)` | `BadgeTone.ground(tokens: *const BuildTokens)`, `BadgeTone.text(tokens: *const BuildTokens)` |
+| An app's `fn tint(t: ziggui.BuildTokens)` | `fn tint(t: *const ziggui.BuildTokens)` |
+
+New: `DisplayText.cleanInto(buffer, text)` (text cleaned into a fixed buffer, cut on a character), `ControlMetrics.text_field_vertical_padding` (a text field set in a larger font grows past the control height to hold its line). A `TextField` draws in the font around it, as SwiftUI's takes the environment's: its own `.font`, else the one inherited (a row's `.font(.footnote)`, `.appFonts()`), where it drew at the body size before; give the field `.font(.body)` to keep the old size. A `.buttonStyle(.link)` button draws its glyph (`ButtonIcon`) before its title.
+
 # Disabled controls (the release after 4.2.0)
 
 A disabled control draws as its family draws one, as SwiftUI's `.disabled` does: switches, segmented pickers, steppers, sliders, text fields and editors, and Windows 10's and KDE's buttons now grey or fade (before, only buttons, checkboxes and menu pickers did). Apps need do nothing unless they implement a `Painter`.

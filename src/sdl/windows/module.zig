@@ -10,6 +10,8 @@ const log = std.log.scoped(.ziggui_windows_module);
 
 /// The Win32 calls SDL does not make: the notification-area icon and the icon resource.
 pub const Win32 = @import("win32.zig").Win32;
+/// The Windows notifications: the notification area's balloons.
+pub const ShellNotificationBackend = @import("shell_notification_backend.zig").ShellNotificationBackend;
 /// The bits of COM the web view and the player share.
 pub const Com = @import("com.zig").Com;
 /// SDL's Direct3D 12 backend put on WARP, the CPU renderer Windows ships.
@@ -22,6 +24,8 @@ pub const PROPVARIANT = @import("com.zig").PROPVARIANT;
 pub const HWND = @import("win32.zig").HWND;
 /// A message's word parameter, shared by the Windows files.
 pub const WPARAM = @import("win32.zig").WPARAM;
+/// Win32's `NOTIFYICONDATAW`, shared by the status item and the notification balloons.
+pub const NOTIFYICONDATAW = @import("win32.zig").NOTIFYICONDATAW;
 /// A message's long parameter, shared by the Windows files.
 pub const LPARAM = @import("win32.zig").LPARAM;
 /// A window procedure's result, shared by the Windows files.

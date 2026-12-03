@@ -24,6 +24,12 @@ pub const ButtonStyle = enum {
     /// and darker pressed, as macOS draws a toolbar's items and SwiftUI's
     /// `.accessoryBar` buttons. Disabled, the tertiary label color.
     accessoryBar,
+
+    /// A link (SwiftUI's `.link`): a `Button`'s title alone, in the accent (or
+    /// its `.foregroundStyle()`) and the font around it, with no ground and no
+    /// padding, so it sits in a line of text as a word does. Disabled, the
+    /// disabled label color; a prominent or destructive button keeps its chrome.
+    link,
 };
 
 // -----------------------------------------------------------------------------

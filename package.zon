@@ -1,0 +1,18 @@
+// What `zig build package` (zigbuildx's Package) says of the gallery's
+// .deb, .rpm and .dmg; the version is build.zig.zon's. The glibc floor is
+// the Makefile's LINUX_GLIBC, which `make linux-deb` links against, so the
+// packaged gallery needs no newer symbol; change both together. The other
+// libraries (X11 or Wayland, GL or Vulkan, GTK, WebKitGTK, GStreamer) SDL and
+// ziggui load at run time when installed, so none is a dependency.
+.{
+    .name = "ziggui-gallery",
+    .summary = "Ziggui component gallery, in every theme",
+    .description = "The Ziggui component gallery, the SwiftUI-style GUI library for Zig:\nevery view, control and widget, in each theme family, light and dark.",
+    .maintainer = "Marc Lavergne <mlavergn@gmail.com>",
+    .license = "MIT",
+    .homepage = "https://github.com/mlavergn/ziggui",
+    .product_name = "ZigUI Gallery",
+    .product_bundle_identifier = "com.marclavergne.ziggui",
+    .deb_depends = .{"libc6 (>= 2.30)"},
+    .rpm_requires = .{"glibc >= 2.30"},
+}

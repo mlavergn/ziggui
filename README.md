@@ -14,22 +14,22 @@ Three things set it apart:
 
 ### Features
 
-- **Views:** text and rich text, buttons, toggles and checkboxes, sliders, steppers, pickers (segmented, or a pop-up menu drawn as each platform draws one), text fields, secure fields, a text editor (any registered TrueType family, undo and redo, find and replace, indentation, LF or CRLF), a color picker, images, Lucide icons, shapes, gradients, and a `Canvas` that draws through a `GraphicsContext`.
+- **Views:** text and rich text, buttons, toggles and checkboxes, sliders, steppers, pickers (segmented, or a pop-up menu drawn as each platform draws one), text fields, secure fields, a text editor (any registered TrueType family, undo and redo, find and replace in an Xcode-style bar (match case; contains, whole word, starts or ends with), indentation, LF or CRLF), a color picker, images, Lucide icons, shapes, gradients, and a `Canvas` that draws through a `GraphicsContext`.
 - **Layout and navigation:** stacks, flow stacks, grids, scroll views, lists that select one row or several (⇧ and ⌘ as on a Mac) with disclosure groups and outlines, tabs, navigation stacks and split views, menus and context menus, sheets, alerts and popovers.
-- **Widgets for real apps:** a virtual list, a table that scales from a few fitted rows to millions built only while in view (sortable, resizable, selection by row ID), a diff view with selection, hunk actions and find, split views, hover popovers and hints, chat pieces, reorderable and renamable rows, a token field, a find bar, and an in-window file-or-folder picker.
-- **Drawers:** a `NavigationSplitView` sidebar and an `.inspector` at the trailing edge that slide in and out under the content, drag to a width the app saves, widen the window when one opens in too little room, draw a hairline or none, and come with round toggle buttons (`DrawerToggle`) that the top bar places after the traffic lights and at its right edge.
-- **Keyboard:** SwiftUI's focus model: a press or Tab gives the keyboard to a list, table, outline, sidebar or control, which then takes its own keys (↑↓ Home End Page Up/Down, ⇧ with them extending a selection of several rows or diff lines, Return, Space, the arrows on sliders and pickers) and keeps the row it moved to in sight, and `.focusable`, `.focused`, `.onKeyPress`, `.onMoveCommand` and `.onExitCommand` give any view the same.
+- **Widgets for real apps:** a virtual list, a table that scales from a few fitted rows to millions built only while in view (sortable, resizable, selection by row ID), a diff view with selection, hunk actions and find, split views, a browser's or editor's tab bar (reorderable, with unsaved-changes dots), hover popovers and hints, chat pieces, reorderable and renamable rows, a token field, a find bar, and an in-window file-or-folder picker.
+- **Drawers:** a sidebar and an inspector that slide in and out beside the content, resize by dragging their edge, widen the window when it is too narrow for them, and come with toggle buttons for the title bar.
+- **Keyboard:** SwiftUI's focus model: a click or Tab gives the keyboard to a list, table, outline, sidebar or control, which then takes its own keys (arrows, Home, End, Page Up and Down, Return, Space; ⇧ extends a selection of rows or diff lines) and keeps the row it moved to in sight; `.focusable`, `.focused`, `.onKeyPress`, `.onMoveCommand` and `.onExitCommand` give any view the same.
 - **Settings:** `Settings`, `Form`, `Section` and `LabeledContent` lay out a settings window as macOS does (or as grouped cards, `GroupedForm`), with ready-made Appearance and Fonts pages (light or dark, high contrast, theme family, accent, the interface's and the monospaced families and sizes) and plain values to save the look and fonts in.
 - **Charts:** `LineChart` and `BarChart`, after Swift Charts.
 - **3D scenes:** `SceneView` draws an app-owned scene graph after SceneKit (meshes, textured materials, lights, shadows, translucency, shader modifiers, an orbiting camera), ray traced on Metal (Apple silicon) and on Vulkan GPUs with ray queries.
 - **Themes:** five native-looking families (macOS, Windows 10, Windows 2000, KDE Plasma, Material), macOS in the look of the Mac it runs on by default (macOS 26's Liquid Glass, or macOS 27's flat controls) or in either one chosen, each light and dark with an accent color; an app with its own design system can recolor every widget.
 - **Rendering:** SDL_GPU on Metal, Vulkan or Direct3D 12, falling back automatically to a multi-core software rasterizer.
-- **The app's frame:** the macOS top band, or a drawn title bar and in-window menu bar elsewhere, all built from one menu table; a notice strip, confirm alerts, empty states (`ContentUnavailableView`), a key-hint status line, and a window that reopens where it was left.
-- **Several windows:** `App.openWindow` opens windows at run time beside the main one (one per document or project, a settings or usage window), each drawn from its own state with its own sheets, alerts, popovers, focus, hover and scroll; a close guard per window (an unsaved-changes question), a handler as each closes, `focusedWindow` for the menu commands to act on, `windowPlaceOf` to save and reopen each where it was. The app runs while any window is open.
-- **Terminal:** `TerminalView` draws a zigtty `VtScreen` (256-colour and 24-bit colour, bold, italic, underline, inverse, the cursor's shapes, scrollback on the wheel, selection and copy, pastes bracketed when asked, keys encoded as xterm sends them, Option or AltGr typing a layout's characters, mouse reporting); the app owns the process and its pseudo-terminal, and writes its output through `TerminalState.feed`, which answers the program's queries even while the terminal is not drawn. Built only with `-Dterminal` (`.terminal = true`), over the lazy `zigtty` dependency.
-- **Desktop integration:** native menus, a status item or tray icon with a popover window, clipboard, file dialogs, revealing files in Finder or Explorer, Linux desktop entries, and keeping an app to one running copy.
+- **The app's frame:** the macOS top band, or a drawn title bar and in-window menu bar elsewhere, both built from one menu table whose entries grey out when the app says so; a notice strip, confirm alerts, empty states, a key-hint status line, and a window that reopens where it was left.
+- **Several windows:** windows opened at run time beside the main one (one per document or project, a settings or usage window), each drawn from its own state with its own sheets, alerts, popovers, focus and scroll, its own close question, and a place to save and reopen it at. Windows can be moved, and the app hears when displays come and go. The app runs while any window is open.
+- **Terminal:** `TerminalView` draws a zigtty `VtScreen`: 256-colour and 24-bit colour, bold, italic, underline, inverse, the cursor's shapes, scrollback, selection and copy, bracketed paste, keys encoded as xterm sends them, Option or AltGr typing a layout's characters, and mouse reporting. The app owns the process and its pseudo-terminal and feeds the terminal its output. Built only with the `terminal` option (see Configuration).
+- **Desktop integration:** native menus, a status item or tray icon with a popover window, system notifications with buttons (macOS, Linux and Windows; on macOS from an app bundle), clipboard, file dialogs, revealing files in Finder or Explorer, Linux desktop entries, and keeping an app to one running copy.
 - **Media:** a video player after `AVPlayer` with standard controls, an audio player bar, per-player audio output, microphone recording and clip playback, and a system-info view for bug reports.
-- **Native and web views:** platform views placed by layout, and `WebPage`/`WebView` after SwiftUI's (WebKit, WebKitGTK, WebView2) with message bridges, new-window requests, downloads (to `~/Downloads`) and Safari's Web Inspector (the context menu's Download Linked File and in-app developer tools need `webkit_private_api`); `TabBar` draws a browser's reorderable tabs, or an editor's, a dot standing for a tab's close button while its document has unsaved changes.
+- **Native and web views:** platform views placed by layout, and `WebPage`/`WebView` after SwiftUI's (WebKit, WebKitGTK, WebView2) with message bridges, and on macOS new-window requests, downloads to the Downloads folder, private browsing and Safari's Web Inspector. A few macOS extras need WebKit's private API (see Configuration).
 - **Security:** Touch ID through `AuthenticationContext` and secrets in the login keychain through `Keychain` (macOS).
 
 A component gallery shows every view in every theme, grouped as SwiftUI's documentation groups them, with a searchable sidebar.
@@ -73,10 +73,14 @@ ziggui includes what used to be the separate zigui library (since 1.0.0) and zig
 ```sh
 git clone git@github.com:mlavergn/ziggui.git
 cd ziggui
-make build
+make               # build, format, test, then this platform's gallery app
 make test          # headless: never builds SDL or opens a window
 make validate      # clean, format, lint, build, test
 ```
+
+`make macos`, `make linux` and `make windows` build the gallery as that platform's app: the macOS bundle in `zig-out/`, named for `package.zon`'s `product_name` (on a Mac only), or `bin/` (and, on Linux, a desktop entry and icon) under `zig-out/<cpu>-linux-gnu` or `zig-out/<cpu>-windows`, for both x86_64 and ARM64. Linux and Windows cross-build from any host; `LINUX_ARCHS=aarch64` or `WINDOWS_ARCHS=x86_64` builds one CPU. `make` runs the host's.
+
+`make linux-deb` packages the Linux gallery as a `.deb` (and an `.rpm`) for each CPU, under `zig-out/x86_64-linux-gnu/package` and `zig-out/aarch64-linux-gnu/package`, from any host. It installs under `/usr` with its desktop entry, icon and sample files, needs only glibc 2.30 or later, and is unsigned. `package.zon` holds what the package says about itself, and the gallery app's name and bundle identifier, which the macOS bundle and the Linux app use too.
 
 ## Configuration
 
@@ -86,6 +90,7 @@ Build options, beyond Zig's standard target and optimize:
 - `-Dterminal` (or `b.dependency("ziggui", .{ ..., .terminal = true })`): build `TerminalView` over the lazy `zigtty` dependency (`../zigtty`, cloned from `git@github.com:mlavergn/zigtty.git`). On by default only when ziggui is the root build; an app that never asks never fetches zigtty. Without it `ziggui.TerminalView` and its types are `void` and `ziggui.has_terminal` is false.
 - `-Dsdl3-prefix=<dir>`: link a prebuilt SDL3 (`include/`, `lib/`) instead of building the release. 3D scenes are then never ray traced.
 - `-Dwindows-console`: keep a console window for the Windows gallery.
+- `-Dgallery-data=<dir>`: where the gallery reads its sample files (`file_browser/`, `fonts/`); by default this checkout's `fixtures/`. `make linux-deb` sets `/usr/share/ziggui-gallery`, where the package installs them.
 - `-Dwebkit-private-api` (or `linkApp(…, .{ .webkit_private_api = true })`): enable, on macOS, `WebPage.setMediaVolume`, the context menu's Download Linked File and in-app developer tools (`WebPage.setDeveloperTools`, `showInspector`). **It uses WebKit's private API: unsupported, liable to break in any macOS release, and grounds for Mac App Store rejection.** Off by default, and then absent from the binary.
 
 Environment variables the runtime reads:
@@ -104,7 +109,7 @@ ziggui keeps no settings of its own; apps save their window place, splits and ap
 Run the component gallery in a window, or render it headless:
 
 ```sh
-make app           # the gallery in a window (Zig Gallery.app on macOS)
+make app           # the gallery in a window (its .app bundle on macOS)
 make app-install   # macOS: the same bundle copied to ~/Applications
 
 zig build gallery -Doptimize=ReleaseFast
@@ -230,9 +235,9 @@ src/views/      the views: the engine, controls, drawing, layout, lists, text, m
 src/charts/     line and bar charts, after Swift Charts, composed on the views
 src/sdl/        the SDL3 runtime: window, event loop, menus, tray, clipboard, dialogs, media, GPU
   gpu/          SDL_GPU drawing: the UI, 3D scenes, Vulkan ray tracing
-  macos/        AppKit, AVFoundation, WebKit, Metal ray tracing
-  windows/      Win32, WebView2, Media Foundation
-  linux/        D-Bus tray icon, desktop entries, GTK, WebKitGTK, GStreamer
+  macos/        AppKit, AVFoundation, WebKit, UserNotifications, Metal ray tracing
+  windows/      Win32, WebView2, Media Foundation, notification-area balloons
+  linux/        D-Bus tray icon and notifications, desktop entries, GTK, WebKitGTK, GStreamer
 src/module.zig  the ziggui barrel, the one module apps import
 build/          the SDL3 C build
 gallery/        the component gallery
@@ -240,7 +245,14 @@ fixtures/       fixed files the gallery shows
 tools/icon/     icon generation for app icons
 ```
 
-Views are built each frame into a layout tree, painted into a renderer-agnostic display list, and drawn by either the GPU or the software rasterizer. [`CLAUDE.md`](CLAUDE.md) documents the implementation.
+How it works, in brief:
+
+- **Views are values, rebuilt each frame** from the app's state: built into a layout tree, painted into a renderer-agnostic display list, and drawn by the GPU or the software rasterizer. What a frame builds lives in that frame's arena, so a view constructor never fails and never needs freeing.
+- **The app owns its state.** Players, selections, scroll positions, drawers and prompts are values the app keeps; ziggui reads and polls them as it builds, so nothing calls into the app from another thread.
+- **Platform services are pluggable.** Clipboard, file dialogs, keychain, notifications, Touch ID, audio, video and web pages go through backends the runtime installs. Headless and in tests they do nothing, or a test fake stands in, so no test touches the real system.
+- **Layered modules.** The renderer knows nothing of views; the views know nothing of SDL; only the runtime links C.
+
+[`CLAUDE.md`](CLAUDE.md) documents the implementation: the module map, the conventions every change follows, and how a change is verified.
 
 ## License
 

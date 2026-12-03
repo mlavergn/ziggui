@@ -18,6 +18,11 @@ pub const MenuBarItem = struct {
     /// Whether it can be chosen; a disabled entry is drawn dimmed and skipped by the keys.
     enabled: bool = true,
 
+    /// Asked each time the entry is drawn or the keys reach it, when it may
+    /// be chosen only at times (a `MenuTable` entry's `enabled`); null
+    /// leaves `enabled` standing.
+    enabled_when: ?mod.EnabledCallback = null,
+
     /// What choosing it does, after the menu closes; null does nothing.
     action: ?mod.Callback = null,
 
@@ -30,7 +35,16 @@ pub const MenuBarItem = struct {
     /// - `self`: the entry.
     /// - Returns: true for an enabled entry that is neither a separator nor a heading.
     pub fn selectable(self: *const Self) bool {
-        return self.enabled and self.title.len > 0 and !self.heading;
+        return self.title.len > 0 and !self.heading and self.isEnabled();
+    }
+
+    /// Reports whether the entry can be chosen now: `enabled`, then `enabled_when`'s answer.
+    ///
+    /// - `self`: the entry.
+    /// - Returns: true when it can be chosen.
+    pub fn isEnabled(self: *const Self) bool {
+        if (!self.enabled) return false;
+        return if (self.enabled_when) |query| query.call() else true;
     }
 };
 

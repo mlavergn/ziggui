@@ -300,6 +300,8 @@ pub const Showcase = struct {
     password: ziggui.TextFieldState,
     /// The text field card's disabled field, holding a name it shows but never edits.
     disabled_name: ziggui.TextFieldState,
+    /// The text field card's field set in the title font, which grows to hold its line.
+    title_name: ziggui.TextFieldState,
 
     // Layout and table
 
@@ -437,6 +439,7 @@ pub const Showcase = struct {
             .name = ziggui.TextFieldState.init(allocator),
             .password = ziggui.TextFieldState.init(allocator),
             .disabled_name = ziggui.TextFieldState.init(allocator),
+            .title_name = ziggui.TextFieldState.init(allocator),
             .tab = ziggui.State(i64).init(allocator, 0),
             .browser_tab = ziggui.State(i64).init(allocator, 0),
             .progress = ziggui.State(f32).init(allocator, 0.3),
@@ -485,6 +488,7 @@ pub const Showcase = struct {
         self.progress.deinit();
         self.browser_tab.deinit();
         self.tab.deinit();
+        self.title_name.deinit();
         self.disabled_name.deinit();
         self.password.deinit();
         self.name.deinit();
@@ -556,14 +560,15 @@ pub const Showcase = struct {
             .alert(self.show_quit.binding(), quit);
     }
 
-    /// The Buttons card: every role, disabled, and icon buttons.
+    /// The Buttons card: every role, disabled, icon buttons, and a link in a
+    /// line of text (`.buttonStyle(.link)`).
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn buttonsCard(self: *Self, theme: ziggui.Theme) ziggui.View {
         const ignore = ziggui.Callback.init(Self, self, Self.noop);
-        return gallery.Card.view(theme, "Buttons", "ziggui.Button · ziggui.ButtonRoled · ziggui.IconButton · ziggui.ButtonIcon · ziggui.ButtonIconRoled", ziggui.VStack(.{
+        return gallery.Card.view(theme, "Buttons", "ziggui.Button · ziggui.ButtonRoled · ziggui.IconButton · ziggui.ButtonIcon · ziggui.ButtonIconRoled · .buttonStyle(.link)", ziggui.VStack(.{
             ziggui.HStack(.{
                 ziggui.ButtonRoled("Primary", .prominent, ziggui.Callback.init(Self, self, Self.animate)),
                 ziggui.Button("Glass", ignore),
@@ -583,6 +588,12 @@ pub const Showcase = struct {
                 ziggui.ButtonIconRoled("Remove", .trash, .destructive, ignore),
                 ziggui.Spacer(),
             }).spacing(10),
+            ziggui.HStack(.{
+                ziggui.Text("Read the guide, or"),
+                ziggui.Button("learn more", ignore).buttonStyle(.link),
+                ziggui.ButtonIcon("Open Docs", .externalLink, ignore).buttonStyle(.link),
+                ziggui.Spacer(),
+            }).spacing(4),
         }).spacing(10));
     }
 
@@ -691,16 +702,19 @@ pub const Showcase = struct {
         return gallery.Card.view(theme, "Radio group", "ziggui.RadioGroup", ziggui.RadioGroup(self.radio.binding(), &radio_options));
     }
 
-    /// The Text field card: a field with its right-click menu, then a disabled one.
+    /// The Text field card: a field with its right-click menu, one in the
+    /// title font (taller than the control height, to hold its line), then a
+    /// disabled one.
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn textFieldCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "Text field", "ziggui.TextField", ziggui.VStack(.{
+        return gallery.Card.view(theme, "Text field", "ziggui.TextField · .font(.title)", ziggui.VStack(.{
             ziggui.TextField("Type your name…", &self.name).frameHeight(36).cornerRadius(8).frameMaxWidth(),
             ziggui.Text("Right-click for Cut / Copy / Paste / Select All.")
                 .font(.footnote).foregroundStyle(theme.colors.secondary_label),
+            ziggui.TextField("A title", &self.title_name).font(.title).cornerRadius(8).frameMaxWidth(),
             ziggui.TextField("Name", &self.disabled_name).frameHeight(36).cornerRadius(8).frameMaxWidth().disabled(true),
         }).spacing(8));
     }
@@ -890,6 +904,61 @@ pub const Showcase = struct {
                 ziggui.Text("right"),
                 ziggui.Spacer(),
             }).spacing(12),
+        }).spacing(8));
+    }
+
+    /// The System colors card: SwiftUI's standard colors in the theme's
+    /// scheme (`BuildTokens.system`), each as a swatch and as the tinted
+    /// ground SwiftUI ports draw (`.opacity(0.12)`), then the fill levels.
+    ///
+    /// - `self`: the showcase.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    pub fn systemColorsCard(self: *const Self, theme: ziggui.Theme) ziggui.View {
+        _ = self;
+        const system = ziggui.BuildScope.shared().tokens().system;
+        const named = [_]struct { []const u8, ziggui.Color }{
+            .{ "red", system.red },       .{ "orange", system.orange }, .{ "yellow", system.yellow }, .{ "green", system.green },
+            .{ "mint", system.mint },     .{ "teal", system.teal },     .{ "cyan", system.cyan },     .{ "blue", system.blue },
+            .{ "indigo", system.indigo }, .{ "purple", system.purple }, .{ "pink", system.pink },     .{ "brown", system.brown },
+            .{ "gray", system.gray },
+        };
+        const allocator = ziggui.BuildScope.shared().allocator();
+        const chips = allocator.alloc(ziggui.View, named.len) catch @panic("oom");
+        for (chips, named) |*chip, entry| {
+            chip.* = ziggui.HStack(.{
+                ziggui.Circle(entry[1]).frame(10, 10),
+                ziggui.Text(entry[0]).font(.caption),
+            }).spacing(6).padding(6).background(entry[1].withAlpha(0.12)).cornerRadius(6);
+        }
+        const fills = [_]ziggui.Color{ system.fill, system.secondary_fill, system.tertiary_fill, system.quaternary_fill, system.quinary_fill };
+        return gallery.Card.view(theme, "System colors (SwiftUI's .red … .gray and the fill levels)", "BuildTokens.system · ziggui.SystemColors", ziggui.VStack(.{
+            ziggui.FlowStack(chips).spacing(6),
+            ziggui.HStack(.{ ziggui.ForEach(&fills, Self.fillLevel), ziggui.Spacer() }).spacing(8),
+        }).spacing(12).alignment(.leading));
+    }
+
+    /// One fill level of the system colors card.
+    ///
+    /// - `fill`: the level's color.
+    /// - Returns: its swatch.
+    fn fillLevel(fill: ziggui.Color) ziggui.View {
+        return ziggui.RoundedRectangle(fill, 6).frame(44, 28).border(ziggui.BuildScope.shared().tokens().separator, 1).cornerRadius(6);
+    }
+
+    /// The Truncation card: one long line cut at its tail, middle and head
+    /// in the width it is given (`.truncationMode`).
+    ///
+    /// - `self`: the showcase.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    pub fn truncationCard(self: *const Self, theme: ziggui.Theme) ziggui.View {
+        _ = self;
+        const place = "/Users/ada/Projects/engine/Sources/Analytical/settings.json:12";
+        return gallery.Card.view(theme, "Truncation: the tail, the middle or the head goes", ".truncated · .truncationMode(.middle) · .truncationMode(.head)", ziggui.VStack(.{
+            Self.row("Tail", ziggui.Text(place).truncated().frameWidth(240)),
+            Self.row("Middle", ziggui.Text(place).truncationMode(.middle).frameWidth(240)),
+            Self.row("Head", ziggui.Text(place).truncationMode(.head).frameWidth(240)),
         }).spacing(8));
     }
 
@@ -1088,7 +1157,7 @@ pub const Showcase = struct {
     }
 
     /// The menu panel card: a right-click menu's entries and panel, drawn
-    /// as an app shows one in its own `.popover`.
+    /// as an app shows one in its own `.popover`, one entry disabled.
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
@@ -1098,9 +1167,10 @@ pub const Showcase = struct {
         const items = ziggui.BuildScope.shared().allocator().dupe(ziggui.View, &.{
             ziggui.MenuItem("Open", ignore),
             ziggui.MenuItem("Rename…", ignore),
+            ziggui.MenuItem("Paste Item", ignore).disabled(true),
             ziggui.MenuItem("Move to Trash", ignore),
         }) catch @panic("oom");
-        return gallery.Card.view(theme, "A menu's entries and panel", "ziggui.MenuList · ziggui.MenuItem", ziggui.HStack(.{ ziggui.MenuList(items, 200), ziggui.Spacer() }));
+        return gallery.Card.view(theme, "A menu's entries and panel", "ziggui.MenuList · ziggui.MenuItem · .disabled", ziggui.HStack(.{ ziggui.MenuList(items, 200), ziggui.Spacer() }));
     }
 
     /// The question card: the panel an app's yes-or-no question shows, the
@@ -1243,7 +1313,8 @@ pub const Showcase = struct {
     }
 
     /// The Effects panel: an animated value, a liquid glass toolbar over a
-    /// gradient, and opacity, border and corner radius.
+    /// gradient, and opacity, borders solid and dashed, a replaced
+    /// background and corner radius.
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
@@ -1266,9 +1337,12 @@ pub const Showcase = struct {
                 ).frameMaxWidth().frameHeight(110).cornerRadius(12),
                 self.glassToolbar(),
             }).frameMaxWidth()),
-            gallery.Card.view(theme, "Opacity · border · corner radius", ".opacity · .border · .cornerRadius", ziggui.HStack(.{
+            gallery.Card.view(theme, "Opacity · border · corner radius", ".opacity · .border · .borderDashed · .replacingBackground · .cornerRadius", ziggui.HStack(.{
                 ziggui.RoundedRectangle(swatches[0], 10).frame(64, 64).opacity(0.4),
                 ziggui.RoundedRectangle(swatches[2], 10).frame(64, 64).border(theme.colors.label, 2),
+                ziggui.Empty().frame(64, 64).borderDashed(theme.colors.label, 2, 6, 4).cornerRadius(10),
+                // Replaced on purpose: a second `.background` would warn in Debug builds.
+                ziggui.Empty().frame(64, 64).background(swatches[0]).replacingBackground(swatches[1]).cornerRadius(10),
                 ziggui.RoundedRectangle(swatches[3], 24).frame(64, 64),
                 ziggui.Spacer(),
             }).spacing(12)),

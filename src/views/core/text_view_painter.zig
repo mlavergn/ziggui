@@ -180,7 +180,8 @@ pub const TextViewPainter = struct {
         // The theme draws the input surface (background + border).
         if (context.text_field_style != .plain) try context.theme.painter.field(context.surface(display_list), rect, radius, .{ .focused = focused, .disabled = context.disabled });
 
-        const pixel_size = context.theme.typography.body.size;
+        // The font around it, as SwiftUI's field takes the environment's `.font(...)`: its own, else the one inherited (the body size when none is set).
+        const pixel_size = context.resolvedFontSize(view);
         const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(pixel_size);
         // Inset text past the corner curve (more for pills).
         const inset: f32 = @max(8, @min(radius, 14));

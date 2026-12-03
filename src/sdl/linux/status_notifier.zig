@@ -12,52 +12,6 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_status_notifier);
 const mod = @import("module.zig");
 
-/// A libdbus connection.
-const DbusConnection = opaque {};
-
-/// A libdbus message.
-const DbusMessage = opaque {};
-
-/// libdbus's `dbus_bool_t`.
-const DbusBool = u32;
-
-/// libdbus's `DBusError`.
-const DbusError = extern struct {
-    const Self = @This();
-
-    /// The error's name.
-    name: ?[*:0]const u8 = null,
-    /// The error's message.
-    message: ?[*:0]const u8 = null,
-    /// libdbus's private bit fields.
-    bits: c_uint = 0,
-    /// libdbus's private padding.
-    padding: ?*anyopaque = null,
-};
-
-/// DBusMessageIter is a public struct of opaque fields: 72 bytes on 64-bit.
-const MessageIter = extern struct {
-    const Self = @This();
-
-    /// libdbus's private fields.
-    opaque_fields: [10]u64 = @splat(0),
-};
-
-/// What a libdbus message handler did with a message.
-const HandlerResult = enum(c_int) {
-    const Self = @This();
-
-    /// The message was handled.
-    handled = 0,
-    /// Another handler should look at it.
-    notYetHandled = 1,
-    /// Out of memory; libdbus retries.
-    needMemory = 2,
-};
-
-/// A libdbus message handler.
-const MessageFn = *const fn (*DbusConnection, *DbusMessage, ?*anyopaque) callconv(.c) HandlerResult;
-
 /// libdbus's `DBusObjectPathVTable`.
 const VTable = extern struct {
     const Self = @This();
@@ -65,7 +19,7 @@ const VTable = extern struct {
     /// Called when the path is unregistered.
     unregister: ?*const anyopaque = null,
     /// Called for each message to the path.
-    message: MessageFn,
+    message: mod.DbusMessageFn,
     /// libdbus's reserved slots.
     pad: [4]?*const anyopaque = @splat(null),
 };
@@ -75,55 +29,55 @@ const DbusApi = struct {
     const Self = @This();
 
     /// `dbus_error_init`, resolved from libdbus.
-    error_init: *const fn (*DbusError) callconv(.c) void,
+    error_init: *const fn (*mod.DbusError) callconv(.c) void,
     /// `dbus_error_free`, resolved from libdbus.
-    error_free: *const fn (*DbusError) callconv(.c) void,
+    error_free: *const fn (*mod.DbusError) callconv(.c) void,
     /// `dbus_bus_get_private`, resolved from libdbus.
-    bus_get_private: *const fn (c_int, *DbusError) callconv(.c) ?*DbusConnection,
+    bus_get_private: *const fn (c_int, *mod.DbusError) callconv(.c) ?*mod.DbusConnection,
     /// `dbus_connection_set_exit_on_disconnect`, resolved from libdbus.
-    set_exit_on_disconnect: *const fn (*DbusConnection, DbusBool) callconv(.c) void,
+    set_exit_on_disconnect: *const fn (*mod.DbusConnection, mod.DbusBool) callconv(.c) void,
     /// `dbus_bus_request_name`, resolved from libdbus.
-    request_name: *const fn (*DbusConnection, [*:0]const u8, c_uint, *DbusError) callconv(.c) c_int,
+    request_name: *const fn (*mod.DbusConnection, [*:0]const u8, c_uint, *mod.DbusError) callconv(.c) c_int,
     /// `dbus_bus_add_match`, resolved from libdbus.
-    add_match: *const fn (*DbusConnection, [*:0]const u8, ?*DbusError) callconv(.c) void,
+    add_match: *const fn (*mod.DbusConnection, [*:0]const u8, ?*mod.DbusError) callconv(.c) void,
     /// `dbus_connection_add_filter`, resolved from libdbus.
-    add_filter: *const fn (*DbusConnection, MessageFn, ?*anyopaque, ?*const anyopaque) callconv(.c) DbusBool,
+    add_filter: *const fn (*mod.DbusConnection, mod.DbusMessageFn, ?*anyopaque, ?*const anyopaque) callconv(.c) mod.DbusBool,
     /// `dbus_connection_try_register_object_path`, resolved from libdbus.
-    register_object_path: *const fn (*DbusConnection, [*:0]const u8, *const VTable, ?*anyopaque, *DbusError) callconv(.c) DbusBool,
+    register_object_path: *const fn (*mod.DbusConnection, [*:0]const u8, *const VTable, ?*anyopaque, *mod.DbusError) callconv(.c) mod.DbusBool,
     /// `dbus_connection_read_write_dispatch`, resolved from libdbus.
-    read_write_dispatch: *const fn (*DbusConnection, c_int) callconv(.c) DbusBool,
+    read_write_dispatch: *const fn (*mod.DbusConnection, c_int) callconv(.c) mod.DbusBool,
     /// `dbus_connection_send`, resolved from libdbus.
-    send: *const fn (*DbusConnection, *DbusMessage, ?*u32) callconv(.c) DbusBool,
+    send: *const fn (*mod.DbusConnection, *mod.DbusMessage, ?*u32) callconv(.c) mod.DbusBool,
     /// `dbus_connection_send_with_reply_and_block`, resolved from libdbus.
-    send_with_reply_and_block: *const fn (*DbusConnection, *DbusMessage, c_int, *DbusError) callconv(.c) ?*DbusMessage,
+    send_with_reply_and_block: *const fn (*mod.DbusConnection, *mod.DbusMessage, c_int, *mod.DbusError) callconv(.c) ?*mod.DbusMessage,
     /// `dbus_message_new_method_call`, resolved from libdbus.
-    new_method_call: *const fn ([*:0]const u8, [*:0]const u8, [*:0]const u8, [*:0]const u8) callconv(.c) ?*DbusMessage,
+    new_method_call: *const fn ([*:0]const u8, [*:0]const u8, [*:0]const u8, [*:0]const u8) callconv(.c) ?*mod.DbusMessage,
     /// `dbus_message_new_method_return`, resolved from libdbus.
-    new_method_return: *const fn (*DbusMessage) callconv(.c) ?*DbusMessage,
+    new_method_return: *const fn (*mod.DbusMessage) callconv(.c) ?*mod.DbusMessage,
     /// `dbus_message_unref`, resolved from libdbus.
-    unref: *const fn (*DbusMessage) callconv(.c) void,
+    unref: *const fn (*mod.DbusMessage) callconv(.c) void,
     /// `dbus_message_is_method_call`, resolved from libdbus.
-    is_method_call: *const fn (*DbusMessage, [*:0]const u8, [*:0]const u8) callconv(.c) DbusBool,
+    is_method_call: *const fn (*mod.DbusMessage, [*:0]const u8, [*:0]const u8) callconv(.c) mod.DbusBool,
     /// `dbus_message_is_signal`, resolved from libdbus.
-    is_signal: *const fn (*DbusMessage, [*:0]const u8, [*:0]const u8) callconv(.c) DbusBool,
+    is_signal: *const fn (*mod.DbusMessage, [*:0]const u8, [*:0]const u8) callconv(.c) mod.DbusBool,
     /// `dbus_message_iter_init`, resolved from libdbus.
-    iter_init: *const fn (*DbusMessage, *MessageIter) callconv(.c) DbusBool,
+    iter_init: *const fn (*mod.DbusMessage, *mod.DbusMessageIter) callconv(.c) mod.DbusBool,
     /// `dbus_message_iter_init_append`, resolved from libdbus.
-    iter_init_append: *const fn (*DbusMessage, *MessageIter) callconv(.c) void,
+    iter_init_append: *const fn (*mod.DbusMessage, *mod.DbusMessageIter) callconv(.c) void,
     /// `dbus_message_iter_get_arg_type`, resolved from libdbus.
-    iter_get_arg_type: *const fn (*MessageIter) callconv(.c) c_int,
+    iter_get_arg_type: *const fn (*mod.DbusMessageIter) callconv(.c) c_int,
     /// `dbus_message_iter_get_basic`, resolved from libdbus.
-    iter_get_basic: *const fn (*MessageIter, *anyopaque) callconv(.c) void,
+    iter_get_basic: *const fn (*mod.DbusMessageIter, *anyopaque) callconv(.c) void,
     /// `dbus_message_iter_next`, resolved from libdbus.
-    iter_next: *const fn (*MessageIter) callconv(.c) DbusBool,
+    iter_next: *const fn (*mod.DbusMessageIter) callconv(.c) mod.DbusBool,
     /// `dbus_message_iter_append_basic`, resolved from libdbus.
-    iter_append_basic: *const fn (*MessageIter, c_int, *const anyopaque) callconv(.c) DbusBool,
+    iter_append_basic: *const fn (*mod.DbusMessageIter, c_int, *const anyopaque) callconv(.c) mod.DbusBool,
     /// `dbus_message_iter_append_fixed_array`, resolved from libdbus.
-    iter_append_fixed_array: *const fn (*MessageIter, c_int, *const anyopaque, c_int) callconv(.c) DbusBool,
+    iter_append_fixed_array: *const fn (*mod.DbusMessageIter, c_int, *const anyopaque, c_int) callconv(.c) mod.DbusBool,
     /// `dbus_message_iter_open_container`, resolved from libdbus.
-    iter_open_container: *const fn (*MessageIter, c_int, ?[*:0]const u8, *MessageIter) callconv(.c) DbusBool,
+    iter_open_container: *const fn (*mod.DbusMessageIter, c_int, ?[*:0]const u8, *mod.DbusMessageIter) callconv(.c) mod.DbusBool,
     /// `dbus_message_iter_close_container`, resolved from libdbus.
-    iter_close_container: *const fn (*MessageIter, *MessageIter) callconv(.c) DbusBool,
+    iter_close_container: *const fn (*mod.DbusMessageIter, *mod.DbusMessageIter) callconv(.c) mod.DbusBool,
 };
 
 /// The Linux status item's D-Bus state. One per process (`shared`); after
@@ -132,19 +86,8 @@ const DbusApi = struct {
 pub const StatusNotifier = struct {
     const Self = @This();
 
-    /// `DBUS_BUS_SESSION`.
-    const bus_session: c_int = 0;
     /// `DBUS_NAME_FLAG_DO_NOT_QUEUE`.
     const name_do_not_queue: c_uint = 4;
-    /// D-Bus type codes.
-    const type_int: c_int = 'i';
-    const type_string: c_int = 's';
-    const type_bool: c_int = 'b';
-    const type_byte: c_int = 'y';
-    const type_array: c_int = 'a';
-    const type_variant: c_int = 'v';
-    const type_struct: c_int = 'r';
-    const type_dict_entry: c_int = 'e';
 
     /// Each `DbusApi` field and the libdbus symbol it is resolved from.
     const symbols = .{
@@ -241,10 +184,10 @@ pub const StatusNotifier = struct {
         // The pixmap is sent as `width` x `height`; other bytes would misdraw.
         if (!mod.WindowIcon.pixelsMatch(rgba, width, height)) return false;
         if (!self.load()) return false;
-        var dbus_error: DbusError = .{};
+        var dbus_error: mod.DbusError = .{};
         self.api.error_init(&dbus_error);
         defer self.api.error_free(&dbus_error);
-        const connection = self.api.bus_get_private(Self.bus_session, &dbus_error) orelse return false;
+        const connection = self.api.bus_get_private(mod.Dbus.bus_session, &dbus_error) orelse return false;
         self.api.set_exit_on_disconnect(connection, 0);
 
         _ = std.mem.printSentinel(&self.bus_name, "org.kde.StatusNotifierItem-{d}-1", .{std.os.linux.getpid()}, 0) catch return false;
@@ -307,7 +250,7 @@ pub const StatusNotifier = struct {
     /// The D-Bus thread: dispatches until the connection drops.
     ///
     /// - `connection`: the item's connection.
-    fn serve(connection: *DbusConnection) void {
+    fn serve(connection: *mod.DbusConnection) void {
         const self = Self.shared();
         while (self.api.read_write_dispatch(connection, -1) != 0) {}
     }
@@ -316,12 +259,12 @@ pub const StatusNotifier = struct {
     ///
     /// - `self`: the item.
     /// - Returns: the call, or null when it could not be made.
-    fn registerMessage(self: *Self) ?*DbusMessage {
+    fn registerMessage(self: *Self) ?*mod.DbusMessage {
         const message = self.api.new_method_call(Self.watcher, "/StatusNotifierWatcher", Self.watcher, "RegisterStatusNotifierItem") orelse return null;
-        var iterator: MessageIter = .{};
+        var iterator: mod.DbusMessageIter = .{};
         self.api.iter_init_append(message, &iterator);
         const name_pointer: [*:0]const u8 = &self.bus_name;
-        _ = self.api.iter_append_basic(&iterator, Self.type_string, @ptrCast(&name_pointer));
+        _ = self.api.iter_append_basic(&iterator, mod.Dbus.type_string, @ptrCast(&name_pointer));
         return message;
     }
 
@@ -330,13 +273,13 @@ pub const StatusNotifier = struct {
     /// - `connection`: the item's connection.
     /// - `message`: the signal.
     /// - Returns: whether the signal was handled.
-    fn watcherChanged(connection: *DbusConnection, message: *DbusMessage, _: ?*anyopaque) callconv(.c) HandlerResult {
+    fn watcherChanged(connection: *mod.DbusConnection, message: *mod.DbusMessage, _: ?*anyopaque) callconv(.c) mod.DbusHandlerResult {
         const self = Self.shared();
         if (self.api.is_signal(message, "org.freedesktop.DBus", "NameOwnerChanged") == 0) return .notYetHandled;
         // Arguments: name, old owner, new owner; an empty new owner means it left.
-        var iterator: MessageIter = .{};
+        var iterator: mod.DbusMessageIter = .{};
         var new_owner: [*:0]const u8 = "";
-        if (self.api.iter_init(message, &iterator) != 0 and self.api.iter_next(&iterator) != 0 and self.api.iter_next(&iterator) != 0 and self.api.iter_get_arg_type(&iterator) == Self.type_string)
+        if (self.api.iter_init(message, &iterator) != 0 and self.api.iter_next(&iterator) != 0 and self.api.iter_next(&iterator) != 0 and self.api.iter_get_arg_type(&iterator) == mod.Dbus.type_string)
             self.api.iter_get_basic(&iterator, @ptrCast(&new_owner));
         if (new_owner[0] != 0) if (self.registerMessage()) |register| {
             _ = self.api.send(connection, register, null);
@@ -350,18 +293,18 @@ pub const StatusNotifier = struct {
     /// - `connection`: the item's connection.
     /// - `message`: the call.
     /// - Returns: whether the call was handled.
-    fn handle(connection: *DbusConnection, message: *DbusMessage, _: ?*anyopaque) callconv(.c) HandlerResult {
+    fn handle(connection: *mod.DbusConnection, message: *mod.DbusMessage, _: ?*anyopaque) callconv(.c) mod.DbusHandlerResult {
         const self = Self.shared();
         if (self.api.is_method_call(message, Self.item_interface, "Activate") != 0 or
             self.api.is_method_call(message, Self.item_interface, "SecondaryActivate") != 0 or
             self.api.is_method_call(message, Self.item_interface, "ContextMenu") != 0)
         {
-            var iterator: MessageIter = .{};
+            var iterator: mod.DbusMessageIter = .{};
             var x: i32 = 0;
             var y: i32 = 0;
-            if (self.api.iter_init(message, &iterator) != 0 and self.api.iter_get_arg_type(&iterator) == Self.type_int) {
+            if (self.api.iter_init(message, &iterator) != 0 and self.api.iter_get_arg_type(&iterator) == mod.Dbus.type_int32) {
                 self.api.iter_get_basic(&iterator, &x);
-                if (self.api.iter_next(&iterator) != 0 and self.api.iter_get_arg_type(&iterator) == Self.type_int) self.api.iter_get_basic(&iterator, &y);
+                if (self.api.iter_next(&iterator) != 0 and self.api.iter_get_arg_type(&iterator) == mod.Dbus.type_int32) self.api.iter_get_basic(&iterator, &y);
             }
             self.click_x.store(x, .monotonic);
             self.click_y.store(y, .monotonic);
@@ -375,13 +318,13 @@ pub const StatusNotifier = struct {
         if (self.api.is_method_call(message, Self.properties_interface, "GetAll") != 0) {
             const reply = self.api.new_method_return(message) orelse return .needMemory;
             defer self.api.unref(reply);
-            var iterator: MessageIter = .{};
+            var iterator: mod.DbusMessageIter = .{};
             self.api.iter_init_append(reply, &iterator);
-            var dictionary: MessageIter = .{};
-            _ = self.api.iter_open_container(&iterator, Self.type_array, "{sv}", &dictionary);
+            var dictionary: mod.DbusMessageIter = .{};
+            _ = self.api.iter_open_container(&iterator, mod.Dbus.type_array, "{sv}", &dictionary);
             for (Self.property_names) |name| {
-                var entry: MessageIter = .{};
-                _ = self.api.iter_open_container(&dictionary, Self.type_dict_entry, null, &entry);
+                var entry: mod.DbusMessageIter = .{};
+                _ = self.api.iter_open_container(&dictionary, mod.Dbus.type_dict_entry, null, &entry);
                 self.appendString(&entry, name);
                 self.appendProperty(&entry, name);
                 _ = self.api.iter_close_container(&dictionary, &entry);
@@ -391,15 +334,15 @@ pub const StatusNotifier = struct {
             return .handled;
         }
         if (self.api.is_method_call(message, Self.properties_interface, "Get") != 0) {
-            var iterator: MessageIter = .{};
+            var iterator: mod.DbusMessageIter = .{};
             var name: [*:0]const u8 = "";
-            if (self.api.iter_init(message, &iterator) != 0 and self.api.iter_next(&iterator) != 0 and self.api.iter_get_arg_type(&iterator) == Self.type_string)
+            if (self.api.iter_init(message, &iterator) != 0 and self.api.iter_next(&iterator) != 0 and self.api.iter_get_arg_type(&iterator) == mod.Dbus.type_string)
                 self.api.iter_get_basic(&iterator, @ptrCast(&name));
             const property = std.mem.span(name);
             for (Self.property_names) |property_name| if (std.mem.eql(u8, property_name, property)) {
                 const reply = self.api.new_method_return(message) orelse return .needMemory;
                 defer self.api.unref(reply);
-                var out: MessageIter = .{};
+                var out: mod.DbusMessageIter = .{};
                 self.api.iter_init_append(reply, &out);
                 self.appendProperty(&out, property_name);
                 _ = self.api.send(connection, reply, null);
@@ -416,7 +359,7 @@ pub const StatusNotifier = struct {
     /// - `connection`: the item's connection.
     /// - `message`: the call answered.
     /// - Returns: handled.
-    fn replyEmpty(self: *Self, connection: *DbusConnection, message: *DbusMessage) HandlerResult {
+    fn replyEmpty(self: *Self, connection: *mod.DbusConnection, message: *mod.DbusMessage) mod.DbusHandlerResult {
         const reply = self.api.new_method_return(message) orelse return .needMemory;
         _ = self.api.send(connection, reply, null);
         self.api.unref(reply);
@@ -428,7 +371,7 @@ pub const StatusNotifier = struct {
     /// - `self`: the item.
     /// - `iterator`: where it is appended.
     /// - `name`: the property's name.
-    fn appendProperty(self: *Self, iterator: *MessageIter, name: []const u8) void {
+    fn appendProperty(self: *Self, iterator: *mod.DbusMessageIter, name: []const u8) void {
         const signature: [:0]const u8 = if (std.mem.eql(u8, name, "ItemIsMenu"))
             "b"
         else if (std.mem.eql(u8, name, "IconPixmap"))
@@ -437,8 +380,8 @@ pub const StatusNotifier = struct {
             "(sa(iiay)ss)"
         else
             "s";
-        var variant: MessageIter = .{};
-        _ = self.api.iter_open_container(iterator, Self.type_variant, signature, &variant);
+        var variant: mod.DbusMessageIter = .{};
+        _ = self.api.iter_open_container(iterator, mod.Dbus.type_variant, signature, &variant);
         if (std.mem.eql(u8, name, "Category")) {
             self.appendString(&variant, "ApplicationStatus");
         } else if (std.mem.eql(u8, name, "Id")) {
@@ -448,13 +391,13 @@ pub const StatusNotifier = struct {
         } else if (std.mem.eql(u8, name, "Status")) {
             self.appendString(&variant, "Active");
         } else if (std.mem.eql(u8, name, "ItemIsMenu")) {
-            const item_is_menu: DbusBool = 0;
-            _ = self.api.iter_append_basic(&variant, Self.type_bool, &item_is_menu);
+            const item_is_menu: mod.DbusBool = 0;
+            _ = self.api.iter_append_basic(&variant, mod.Dbus.type_bool, &item_is_menu);
         } else if (std.mem.eql(u8, name, "IconPixmap")) {
             self.appendPixmaps(&variant, true);
         } else if (std.mem.eql(u8, name, "ToolTip")) {
-            var tip: MessageIter = .{};
-            _ = self.api.iter_open_container(&variant, Self.type_struct, null, &tip);
+            var tip: mod.DbusMessageIter = .{};
+            _ = self.api.iter_open_container(&variant, mod.Dbus.type_struct, null, &tip);
             self.appendString(&tip, "");
             self.appendPixmaps(&tip, false);
             self.appendString(&tip, std.mem.sliceTo(&self.title, 0));
@@ -469,18 +412,18 @@ pub const StatusNotifier = struct {
     /// - `self`: the item.
     /// - `iterator`: where it is appended.
     /// - `with_icon`: whether to include the icon.
-    fn appendPixmaps(self: *Self, iterator: *MessageIter, with_icon: bool) void {
-        var array: MessageIter = .{};
-        _ = self.api.iter_open_container(iterator, Self.type_array, "(iiay)", &array);
+    fn appendPixmaps(self: *Self, iterator: *mod.DbusMessageIter, with_icon: bool) void {
+        var array: mod.DbusMessageIter = .{};
+        _ = self.api.iter_open_container(iterator, mod.Dbus.type_array, "(iiay)", &array);
         if (with_icon) {
-            var pixmap: MessageIter = .{};
-            _ = self.api.iter_open_container(&array, Self.type_struct, null, &pixmap);
-            _ = self.api.iter_append_basic(&pixmap, Self.type_int, &self.icon_width);
-            _ = self.api.iter_append_basic(&pixmap, Self.type_int, &self.icon_height);
-            var bytes: MessageIter = .{};
-            _ = self.api.iter_open_container(&pixmap, Self.type_array, "y", &bytes);
+            var pixmap: mod.DbusMessageIter = .{};
+            _ = self.api.iter_open_container(&array, mod.Dbus.type_struct, null, &pixmap);
+            _ = self.api.iter_append_basic(&pixmap, mod.Dbus.type_int32, &self.icon_width);
+            _ = self.api.iter_append_basic(&pixmap, mod.Dbus.type_int32, &self.icon_height);
+            var bytes: mod.DbusMessageIter = .{};
+            _ = self.api.iter_open_container(&pixmap, mod.Dbus.type_array, "y", &bytes);
             const pointer: [*]const u8 = self.argb.ptr;
-            _ = self.api.iter_append_fixed_array(&bytes, Self.type_byte, @ptrCast(&pointer), @intCast(self.argb.len));
+            _ = self.api.iter_append_fixed_array(&bytes, mod.Dbus.type_byte, @ptrCast(&pointer), @intCast(self.argb.len));
             _ = self.api.iter_close_container(&pixmap, &bytes);
             _ = self.api.iter_close_container(&array, &pixmap);
         }
@@ -492,12 +435,12 @@ pub const StatusNotifier = struct {
     /// - `self`: the item.
     /// - `iterator`: where it is appended.
     /// - `string`: the string.
-    fn appendString(self: *Self, iterator: *MessageIter, string: []const u8) void {
+    fn appendString(self: *Self, iterator: *mod.DbusMessageIter, string: []const u8) void {
         var buffer: [256:0]u8 = @splat(0);
         const prefix = Self.utf8Prefix(string, buffer.len);
         @memcpy(buffer[0..prefix.len], prefix);
         const pointer: [*:0]const u8 = &buffer;
-        _ = self.api.iter_append_basic(iterator, Self.type_string, @ptrCast(&pointer));
+        _ = self.api.iter_append_basic(iterator, mod.Dbus.type_string, @ptrCast(&pointer));
     }
 
     /// The longest prefix of `string` at most `limit` bytes long that ends on

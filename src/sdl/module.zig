@@ -119,6 +119,8 @@ pub const Cocoa = @import("macos/module.zig").Cocoa;
 pub const Win32 = @import("windows/module.zig").Win32;
 /// The window manager's hit test: the drag band and the resize edges.
 pub const WindowHitTest = @import("window/module.zig").WindowHitTest;
+/// Where a window opens (its remembered place, the unified title bar) and its icon.
+pub const WindowPlacement = @import("window/module.zig").WindowPlacement;
 /// The SDL_GPU backend.
 pub const Gpu = @import("gpu/module.zig").Gpu;
 /// Draws 3D scenes (`SceneView`) on the GPU device `Gpu` draws with.
@@ -167,6 +169,14 @@ pub const NsOpenPanel = @import("macos/module.zig").NsOpenPanel;
 pub const SystemKeychainBackend = @import("backends/module.zig").SystemKeychainBackend;
 /// The macOS keychain: the login keychain's generic-password items through the Security framework.
 pub const SecItemKeychainBackend = @import("macos/module.zig").SecItemKeychainBackend;
+/// This OS's notifications for `UserNotifications`, installed as the loop starts.
+pub const SystemNotificationBackend = @import("backends/module.zig").SystemNotificationBackend;
+/// The macOS notifications: UserNotifications' `UNUserNotificationCenter`.
+pub const UnUserNotificationBackend = @import("macos/module.zig").UnUserNotificationBackend;
+/// The Linux notifications: the freedesktop notification service over D-Bus.
+pub const FreedesktopNotificationBackend = @import("linux/module.zig").FreedesktopNotificationBackend;
+/// The Windows notifications: the notification area's balloons.
+pub const ShellNotificationBackend = @import("windows/module.zig").ShellNotificationBackend;
 /// The Linux web view: a WebKitGTK `WebKitWebView` per `WebPage`, placed by the native-view host.
 pub const WebKitGtkBackend = @import("linux/module.zig").WebKitGtkBackend;
 /// GTK 3, WebKitGTK and the Xlib calls around them (Linux), loaded at run time.
@@ -261,9 +271,9 @@ test {
         /// declarations: every struct's, except `sdl_c` (all of SDL's C API)
         /// and the structs built for one OS (`Cocoa`, `AvFoundationPlayer`,
         /// `AppKitNativeHost`, `WkWebViewBackend`, `CoreAudioOutputs`,
-        /// `ObjectiveC`, `MetalInterop`, `MetalSceneRayTracer`, `LaContextBackend`, `NsOpenPanel`, `SecItemKeychainBackend` and `MacosVersion` on macOS,
+        /// `ObjectiveC`, `MetalInterop`, `MetalSceneRayTracer`, `LaContextBackend`, `NsOpenPanel`, `SecItemKeychainBackend`, `UnUserNotificationBackend` and `MacosVersion` on macOS,
         /// `Win32`, `Win32NativeHost`, `Com`, `WebView2Backend` and
-        /// `MediaFoundationPlayer` and `MmDeviceAudioOutputs` on Windows, `StatusNotifier`, `Gtk`,
+        /// `MediaFoundationPlayer`, `MmDeviceAudioOutputs` and `ShellNotificationBackend` on Windows, `StatusNotifier`, `FreedesktopNotificationBackend`, `Gtk`,
         /// `GlibPump`, `GtkNativeHost`, `WebKitGtkBackend`, `Gstreamer`,
         /// `GstreamerPlayer` and `GstreamerAudioOutputs` on Linux) on any
         /// other, nor the Vulkan interop's (`VulkanInterop`, `VulkanFunctions`,
@@ -275,11 +285,11 @@ test {
         /// - Returns: true when the test references its declarations.
         fn descends(comptime name: []const u8) bool {
             if (std.mem.eql(u8, name, "sdl_c")) return false;
-            if (std.mem.eql(u8, name, "Cocoa") or std.mem.eql(u8, name, "AvFoundationPlayer") or std.mem.eql(u8, name, "AppKitNativeHost") or std.mem.eql(u8, name, "WkWebViewBackend") or std.mem.eql(u8, name, "CoreAudioOutputs") or std.mem.eql(u8, name, "ObjectiveC") or std.mem.eql(u8, name, "MetalInterop") or std.mem.eql(u8, name, "MetalSceneRayTracer") or std.mem.eql(u8, name, "LaContextBackend") or std.mem.eql(u8, name, "NsOpenPanel") or std.mem.eql(u8, name, "SecItemKeychainBackend") or std.mem.eql(u8, name, "MacosVersion")) return os_tag == .macos;
-            if (std.mem.eql(u8, name, "Win32") or std.mem.eql(u8, name, "Win32NativeHost") or std.mem.eql(u8, name, "Com") or std.mem.eql(u8, name, "WebView2Backend") or std.mem.eql(u8, name, "MediaFoundationPlayer") or std.mem.eql(u8, name, "MmDeviceAudioOutputs")) return os_tag == .windows;
+            if (std.mem.eql(u8, name, "Cocoa") or std.mem.eql(u8, name, "AvFoundationPlayer") or std.mem.eql(u8, name, "AppKitNativeHost") or std.mem.eql(u8, name, "WkWebViewBackend") or std.mem.eql(u8, name, "CoreAudioOutputs") or std.mem.eql(u8, name, "ObjectiveC") or std.mem.eql(u8, name, "MetalInterop") or std.mem.eql(u8, name, "MetalSceneRayTracer") or std.mem.eql(u8, name, "LaContextBackend") or std.mem.eql(u8, name, "NsOpenPanel") or std.mem.eql(u8, name, "SecItemKeychainBackend") or std.mem.eql(u8, name, "UnUserNotificationBackend") or std.mem.eql(u8, name, "MacosVersion")) return os_tag == .macos;
+            if (std.mem.eql(u8, name, "Win32") or std.mem.eql(u8, name, "Win32NativeHost") or std.mem.eql(u8, name, "Com") or std.mem.eql(u8, name, "WebView2Backend") or std.mem.eql(u8, name, "MediaFoundationPlayer") or std.mem.eql(u8, name, "MmDeviceAudioOutputs") or std.mem.eql(u8, name, "ShellNotificationBackend")) return os_tag == .windows;
             if (std.mem.eql(u8, name, "VulkanInterop") or std.mem.eql(u8, name, "VulkanFunctions") or std.mem.eql(u8, name, "VulkanBuffer") or std.mem.eql(u8, name, "VulkanSceneRayTracer")) return has_vulkan_interop;
             if (std.mem.eql(u8, name, "SceneRayTracer")) return os_tag == .macos or has_vulkan_interop;
-            if (std.mem.eql(u8, name, "StatusNotifier") or std.mem.eql(u8, name, "Gtk") or std.mem.eql(u8, name, "GlibPump") or std.mem.eql(u8, name, "GtkNativeHost") or std.mem.eql(u8, name, "WebKitGtkBackend") or std.mem.eql(u8, name, "Gstreamer") or std.mem.eql(u8, name, "GstreamerPlayer") or std.mem.eql(u8, name, "GstreamerAudioOutputs")) return os_tag == .linux;
+            if (std.mem.eql(u8, name, "StatusNotifier") or std.mem.eql(u8, name, "Gtk") or std.mem.eql(u8, name, "GlibPump") or std.mem.eql(u8, name, "GtkNativeHost") or std.mem.eql(u8, name, "WebKitGtkBackend") or std.mem.eql(u8, name, "Gstreamer") or std.mem.eql(u8, name, "GstreamerPlayer") or std.mem.eql(u8, name, "GstreamerAudioOutputs") or std.mem.eql(u8, name, "FreedesktopNotificationBackend")) return os_tag == .linux;
             return true;
         }
     };

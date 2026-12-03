@@ -9,26 +9,6 @@ const log = std.log.scoped(.ziggui_search_field);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 
-/// What the clear button does: the field, and what the app wants told, made
-/// in the build arena, which outlives the frame until the next rebuild.
-const SearchFieldClear = struct {
-    const Self = @This();
-
-    /// The field.
-    state: *mod.TextFieldState,
-    /// Called once the field is empty, or null.
-    on_clear: ?mod.Callback,
-
-    /// Empties the field, focuses it, then tells the app.
-    ///
-    /// - `self`: the clear.
-    fn apply(self: *Self) void {
-        self.state.setText("") catch |err| log.err("field not cleared [{any}]", .{err});
-        mod.Focus.shared().set(self.state);
-        if (self.on_clear) |callback| callback.call();
-    }
-};
-
 /// A search field (SwiftUI's `.searchable` field): a magnifying glass, the
 /// text, and, while there is text, a × that empties it, focuses it, and calls
 /// `on_clear`. Drawn as one field: the `raised` ground, a `line_strong` border,
@@ -43,18 +23,10 @@ pub fn SearchField(placeholder: []const u8, state: *mod.TextFieldState, on_submi
     const tokens = mod.BuildScope.shared().tokens();
     var input = mod.TextField(placeholder, state).textFieldStyle(.plain).frameMaxWidth();
     if (on_submit) |callback| input = input.onSubmit(callback);
-    const clear: mod.View = if (state.text().len == 0) mod.Empty() else blk: {
-        const action = mod.BuildScope.shared().allocator().create(SearchFieldClear) catch @panic("oom");
-        action.* = .{ .state = state, .on_clear = on_clear };
-        break :blk mod.Icon(.circleX, 13, tokens.secondary_label)
-            .paddingInsets(.{ .top = 4, .leading = 4, .bottom = 4, .trailing = 4 })
-            .onTapGesture(mod.Callback.init(SearchFieldClear, action, SearchFieldClear.apply))
-            .accessibilityLabel("Clear");
-    };
     return mod.FieldChrome(mod.StackBuilder.make(.horizontal, 4, .center, .{
         mod.Icon(.search, 13, tokens.secondary_label),
         input,
-        clear,
+        mod.FieldClear.button(state, on_clear),
     }).paddingInsets(.{ .top = 2, .leading = 8, .bottom = 2, .trailing = 4 })
         .frameMaxWidth());
 }
@@ -64,6 +36,8 @@ pub fn SearchField(placeholder: []const u8, state: *mod.TextFieldState, on_submi
 
 test {
     std.testing.refAllDecls(@This());
+    // Nothing here does I/O to trace.
+    _ = log;
 }
 
 test "a search field shows its clear button only with text, and the button empties it and calls back" {

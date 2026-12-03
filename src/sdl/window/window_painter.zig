@@ -8,6 +8,25 @@ const renderer = @import("renderer");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
+/// What `applyWidthRequest` last decided on: while none of it changes, the
+/// window has what its views asked already.
+const WidthRequestInputs = struct {
+    const Self = @This();
+
+    /// What the frame's views asked of the window's width.
+    request: views.WindowWidthRequest,
+    /// SDL window units to a layout point.
+    units_per_point: f32,
+    /// The window's width, in window units.
+    logical_width: c_int,
+    /// The window's height, in window units.
+    logical_height: c_int,
+    /// The window's own minimum width, in points.
+    minimum_width: u32,
+    /// The window's own minimum height, in points.
+    minimum_height: u32,
+};
+
 /// Everything one `draw` needs for one window (the main window, the popover
 /// window, or a window `App.openWindow` opened), shared by the main loop and
 /// the resize watch (which run on the same thread, never concurrently).
@@ -104,6 +123,9 @@ pub fn WindowPainter(comptime AppState: type) type {
         minimum_height: u32 = 0,
         /// The minimum width last given SDL, so an unchanged one is not set again.
         applied_minimum_width: c_int = 0,
+        /// What the width request was last decided on, so an unchanged one
+        /// asks nothing of SDL (or AppKit) again; null before the first.
+        width_request_inputs: ?WidthRequestInputs = null,
 
         /// Build, rasterize and present one frame into `frame_arena`, recording
         /// hit/scroll regions into the given lists. Returns false (no present) if
@@ -425,7 +447,10 @@ pub fn WindowPainter(comptime AppState: type) type {
         /// The next frame lays out at the new size.
         ///
         /// Called after the frame is presented: a resize draws the window
-        /// again at once, from the resize watch.
+        /// again at once, from the resize watch. A frame that asks what the
+        /// last one asked, of a window the same size, asks nothing of the
+        /// system (a window moved to a narrower display is held to it once
+        /// its size or the request changes).
         ///
         /// - `self`: the window's frame.
         /// - `request`: what the frame's views asked (`BuildScope.windowWidthRequest`), in points.
@@ -433,6 +458,16 @@ pub fn WindowPainter(comptime AppState: type) type {
         /// - `logical_width`: the window's width now, in window units.
         /// - `logical_height`: its height now, in window units.
         fn applyWidthRequest(self: *Self, request: views.WindowWidthRequest, units_per_point: f32, logical_width: c_int, logical_height: c_int) void {
+            const inputs: WidthRequestInputs = .{
+                .request = request,
+                .units_per_point = units_per_point,
+                .logical_width = logical_width,
+                .logical_height = logical_height,
+                .minimum_width = self.minimum_width,
+                .minimum_height = self.minimum_height,
+            };
+            if (self.width_request_inputs) |last| if (std.meta.eql(last, inputs)) return;
+            self.width_request_inputs = inputs;
             if ((sdl_c.SDL_GetWindowFlags(self.window) & (sdl_c.SDL_WINDOW_MAXIMIZED | sdl_c.SDL_WINDOW_FULLSCREEN)) != 0) return;
             var bounds: sdl_c.SDL_Rect = undefined;
             const has_bounds = sdl_c.SDL_GetDisplayUsableBounds(sdl_c.SDL_GetDisplayForWindow(self.window), &bounds);

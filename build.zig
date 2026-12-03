@@ -234,11 +234,12 @@ const Modules = struct {
         // (`VideoPlayer`), core_audio_outputs.zig Core Audio (`AudioOutputs`),
         // wk_web_view_backend.zig WebKit (`WebView`), la_context_backend.zig
         // LocalAuthentication (`AuthenticationContext`), and
-        // sec_item_keychain_backend.zig Security and Core Foundation (`Keychain`).
+        // sec_item_keychain_backend.zig Security and Core Foundation (`Keychain`),
+        // and un_user_notification_backend.zig UserNotifications (`UserNotifications`).
         if (options.target.result.os.tag == .macos) {
             if (options.macos_sdk) |sdk| Self.addMacosSdk(b, sdl, sdk);
             sdl.linkSystemLibrary("objc", .{});
-            for ([_][]const u8{ "AVFoundation", "CoreMedia", "CoreGraphics", "QuartzCore", "CoreAudio", "WebKit", "LocalAuthentication", "Security", "CoreFoundation" }) |framework| sdl.linkFramework(framework, .{});
+            for ([_][]const u8{ "AVFoundation", "CoreMedia", "CoreGraphics", "QuartzCore", "CoreAudio", "WebKit", "LocalAuthentication", "Security", "CoreFoundation", "UserNotifications" }) |framework| sdl.linkFramework(framework, .{});
         }
 
         const barrel = b.createModule(.{
@@ -461,6 +462,8 @@ const AppSteps = struct {
         const windows_console = b.option(bool, "windows-console", "Build the Windows gallery as a console app (shows log output)") orelse false;
         // Off by default: private WebKit API is unsupported and blocks the Mac App Store.
         const webkit_private_api = b.option(bool, "webkit-private-api", "Build in WebKit's internal API (macOS media volume, Download Linked File, in-app developer tools); never for the Mac App Store") orelse false;
+        // A packaged gallery reads its fixtures where the package installs them.
+        const gallery_data = b.option([]const u8, "gallery-data", "Where the gallery reads its fixtures (default: this checkout's fixtures/); a Linux package's is /usr/" ++ Gallery.package_data);
         switch (config.target.result.os.tag) {
             .macos, .windows, .linux => {},
             else => |os| {
@@ -477,7 +480,7 @@ const AppSteps = struct {
             .sdl3_prefix = sdl3_prefix,
             .webkit_private_api = webkit_private_api,
         };
-        Gallery.declare(b, config, options, windows_console);
+        Gallery.declare(b, config, options, windows_console, gallery_data);
         SdlTests.declare(b, config, options, filters);
     }
 };
@@ -486,34 +489,77 @@ const AppSteps = struct {
 const Gallery = struct {
     const Self = @This();
 
-    /// The gallery's name as an app (its window's title): the macOS bundle
-    /// `Zig Gallery.app`, its menu bar's and Dock's name.
-    const app_name = "Zig Gallery";
-    /// The gallery app's bundle identifier.
-    const app_identifier = "com.marclavergne.ziggui.gallery";
+    /// Where a Linux package installs the fixtures, under `/usr`; build the
+    /// package with `-Dgallery-data=/usr/` and this (`make linux-deb` does).
+    const package_data = "share/ziggui-gallery";
+    /// The fixture folders the gallery reads, under `fixtures/` and the data directory.
+    const fixture_folders = [_][]const u8{ "file_browser", "fonts" };
 
     /// The `gallery_config` options the gallery barrel reads: where the
     /// fixtures it shows live, found from the build root so the gallery
     /// finds them from any working directory.
     ///
     /// - `b`: ziggui's build graph.
+    /// - `data`: the directory holding the fixture folders, or null for the
+    ///   checkout's `fixtures/` (the tests', and a gallery run in place).
     /// - Returns: the options step.
-    fn configOptions(b: *std.Build) *std.Build.Step.Options {
+    fn configOptions(b: *std.Build, data: ?[]const u8) *std.Build.Step.Options {
+        const root = data orelse (b.root.joinString(b.graph.arena, "fixtures") catch @panic("oom"));
         const gallery_options = b.addOptions();
-        const fixtures = b.root.joinString(b.graph.arena, "fixtures/file_browser") catch @panic("OOM");
-        gallery_options.addOption([]const u8, "fixtures_path", fixtures);
-        const fonts = b.root.joinString(b.graph.arena, "fixtures/fonts") catch @panic("OOM");
-        gallery_options.addOption([]const u8, "fonts_path", fonts);
+        gallery_options.addOption([]const u8, "fixtures_path", b.pathJoin(&.{ root, "file_browser" }));
+        gallery_options.addOption([]const u8, "fonts_path", b.pathJoin(&.{ root, "fonts" }));
+        gallery_options.addOption([:0]const u8, "product_name", Self.productName(b));
         return gallery_options;
     }
 
-    /// Declares the gallery executable and its `gallery`, `gallery-app` and
-    /// `run-gallery` steps.
+    /// The name the gallery shows itself by (its window, its top bar, its
+    /// notifications): package.zon's `product_name`, as its bundle is named.
+    /// `ziggui` when ziggui is another package's dependency (the gallery
+    /// never runs there) or the file names none.
+    ///
+    /// - `b`: ziggui's build graph.
+    /// - Returns: the name, in the build's arena.
+    fn productName(b: *std.Build) [:0]const u8 {
+        const fallback = "ziggui";
+        if (b.dep_prefix.len != 0) return fallback;
+        const info = zigbuildx.Package.readInfo(b) orelse return fallback;
+        if (info.product_name.len == 0) return fallback;
+        return b.allocator.dupeSentinel(u8, info.product_name, 0) catch @panic("oom");
+    }
+
+    /// Every file of the fixture folders, as a package installs them under
+    /// `/usr/share/ziggui-gallery` (dot files included: the file browser shows them).
+    ///
+    /// - `b`: ziggui's build graph.
+    /// - Returns: the files, in the build's arena.
+    fn fixtureFiles(b: *std.Build) []const zigbuildx.PackageFile {
+        const io = b.graph.io;
+        var files: std.ArrayList(zigbuildx.PackageFile) = .empty;
+        for (fixture_folders) |folder| {
+            const relative = b.pathJoin(&.{ "fixtures", folder });
+            const absolute = b.root.joinString(b.graph.arena, relative) catch @panic("oom");
+            var dir = std.Io.Dir.cwd().openDir(io, absolute, .{ .iterate = true }) catch |err| std.debug.panic("cannot open {s}: {s}", .{ absolute, @errorName(err) });
+            defer dir.close(io);
+            var walker = dir.walk(b.allocator) catch @panic("oom");
+            defer walker.deinit();
+            while (walker.next(io) catch |err| std.debug.panic("cannot list {s}: {s}", .{ relative, @errorName(err) })) |entry| {
+                if (entry.kind != .file) continue;
+                files.append(b.allocator, .{
+                    .path = b.path(b.pathJoin(&.{ relative, entry.path })),
+                    .dest = b.pathJoin(&.{ package_data, folder, entry.path }),
+                }) catch @panic("oom");
+            }
+        }
+        return files.items;
+    }
+
+    /// Declares the gallery executable and its `gallery`, `gallery-app`,
+    /// `run-gallery` and `package` steps.
     ///
     /// The executable builds the gallery on the app `ziggui`, which links SDL3.
     /// `gallery` installs it as `bin/ziggui-gallery` (the headless checks run
     /// it there); `gallery-app` installs it as its platform's app, laid out by
-    /// `zigbuildx.App`: on macOS `Zig Gallery.app` at the top of the prefix
+    /// `zigbuildx.App`: on macOS `<product_name>.app` at the top of the prefix
     /// (`Info.plist` from build.zig.zon, the `.icns` icon, unsigned), on Linux
     /// the executable with a desktop entry and icon. No step is part of the
     /// default install.
@@ -522,7 +568,8 @@ const Gallery = struct {
     /// - `config`: the build's configuration.
     /// - `options`: the app `ziggui`'s target, optimize mode, SDK and SDL source.
     /// - `windows_console`: whether a Windows gallery keeps its console.
-    fn declare(b: *std.Build, config: Config, options: AppOptions, windows_console: bool) void {
+    /// - `data`: where the gallery reads its fixtures (`-Dgallery-data`), or null for the checkout's.
+    fn declare(b: *std.Build, config: Config, options: AppOptions, windows_console: bool, data: ?[]const u8) void {
         const app_module = Modules.app(b, options);
 
         const gallery_module = b.createModule(.{
@@ -531,7 +578,7 @@ const Gallery = struct {
             .optimize = config.optimize,
             .imports = &.{.{ .name = config.name, .module = app_module }},
         });
-        gallery_module.addOptions("gallery_config", Self.configOptions(b));
+        gallery_module.addOptions("gallery_config", Self.configOptions(b, data));
 
         const gallery = b.addExecutable(.{
             .name = config.gallery_name,
@@ -565,9 +612,31 @@ const Gallery = struct {
         const gallery_run_step = b.step("run-gallery", "Run the component gallery");
         gallery_run_step.dependOn(&gallery_run.step);
 
+        const app_step = b.step("gallery-app", "Build the component gallery as an app (a .app bundle on macOS)");
+        // The app's name and bundle identifier are package.zon's
+        // (`product_name`, `product_bundle_identifier`): the macOS bundle, the
+        // desktop entry's Name and the packages all take them from there, and
+        // the Linux files (bin/, the .desktop, the icon) its package `name`
+        // (`ziggui-gallery`), as Linux names them. Without them
+        // `gallery-app` and `package` fail, the latter saying what is wrong
+        // with the file, and nothing else does.
+        const named = zigbuildx.Package.readInfo(b);
+        const info = named orelse zigbuildx.PackageInfo{};
+        if (info.product_name.len == 0 or info.product_bundle_identifier.len == 0) {
+            const message = if (named == null) "package.zon does not read; zig build package says why" else "package.zon must set product_name and product_bundle_identifier, which name the gallery app";
+            app_step.dependOn(&b.addFail(message).step);
+            if (named == null) {
+                // The package step reads package.zon before anything else, so it reports the file's own problem.
+                _ = zigbuildx.Package.add(b, .{ .programs = &.{gallery} });
+            } else {
+                b.step(zigbuildx.Package.step_name, "Build installable packages for -Dtarget's OS into zig-out/package").dependOn(&b.addFail(message).step);
+            }
+            return;
+        }
         const bundle: zigbuildx.AppBundle = .{
-            .name = Self.app_name,
-            .identifier = Self.app_identifier,
+            .name = info.product_name,
+            .identifier = info.product_bundle_identifier,
+            .linux_name = info.name,
             .version = zon.version,
             .exe = gallery,
             .icns = b.path("assets/icon/zigz.icns"),
@@ -577,8 +646,14 @@ const Gallery = struct {
             // microphone, which macOS allows only an app that says why.
             .plist_extra = "    <key>NSMicrophoneUsageDescription</key>\n    <string>The gallery records voice memos from the microphone.</string>",
         };
-        const app_step = b.step("gallery-app", "Build the component gallery as an app (a .app bundle on macOS)");
         app_step.dependOn(zigbuildx.App.addInstall(b, bundle, null));
+
+        // `zig build package`: the gallery as a .deb and an .rpm for a Linux
+        // target, its fixtures under /usr/share/ziggui-gallery (`make
+        // linux-deb` builds it reading them there), or a .dmg on a Mac, into
+        // zig-out/package; what the package says of itself is package.zon's.
+        const linux = options.target.result.os.tag == .linux;
+        _ = zigbuildx.Package.add(b, .{ .app = bundle, .files = if (linux) Self.fixtureFiles(b) else &.{} });
     }
 };
 
@@ -778,7 +853,7 @@ pub fn build(b: *std.Build) !void {
         .optimize = config.optimize,
         .imports = &.{.{ .name = config.name, .module = modules.core }},
     });
-    gallery_module.addOptions("gallery_config", Gallery.configOptions(b));
+    gallery_module.addOptions("gallery_config", Gallery.configOptions(b, null));
 
     const filters: []const []const u8 = if (test_filter) |filter| b.graph.dupeStrings(&.{filter}) else &.{};
     if (b.dep_prefix.len == 0) try AppSteps.declare(b, config, filters);

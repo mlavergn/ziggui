@@ -54,6 +54,8 @@ pub const MacosVersion = @import("macos_version.zig").MacosVersion;
 pub const NsOpenPanel = @import("ns_open_panel.zig").NsOpenPanel;
 /// The macOS keychain: the login keychain's generic-password items through the Security framework.
 pub const SecItemKeychainBackend = @import("sec_item_keychain_backend.zig").SecItemKeychainBackend;
+/// The macOS notifications: UserNotifications' `UNUserNotificationCenter`, through the Objective-C runtime.
+pub const UnUserNotificationBackend = @import("un_user_notification_backend.zig").UnUserNotificationBackend;
 
 // -----------------------------------------------------------------------------
 // From the sdl module
