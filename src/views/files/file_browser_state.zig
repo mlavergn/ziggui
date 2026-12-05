@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_file_browser_state);
 const mod = @import("module.zig");
+const events = @import("events");
 const renderer = @import("renderer");
 
 /// What a `FileNode` is.
@@ -969,22 +970,13 @@ test "a listing still running when the state goes is stopped and freed" {
 }
 
 test "a listing that lands off the UI thread wakes the window" {
-    const Waker = struct {
-        const Self = @This();
-        var wakes: std.atomic.Value(u32) = .init(0);
-        /// Counts a wake, from any thread.
-        fn wake() void {
-            _ = wakes.fetchAdd(1, .monotonic);
-        }
-    };
-    const clock = mod.FrameClock.shared();
-    clock.setWakeHandler(Waker.wake);
-    defer clock.setWakeHandler(null);
+    // Headless there is no poster: the signal only records the post.
+    _ = events.LoopSignal.shared().take();
     var state = FileBrowserState.init(std.testing.allocator, std.testing.io);
     defer state.deinit();
     try state.open(".");
     state.wait();
-    try std.testing.expect(Waker.wakes.load(.monotonic) >= 1);
+    try std.testing.expect(events.LoopSignal.shared().take().contains(.app));
 }
 
 test "a file browser state shows only the files its filter takes, and every folder" {

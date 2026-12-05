@@ -1,3 +1,23 @@
+# An event-driven loop (the release after 4.5.0)
+
+The loop no longer wakes on a timer: it sleeps until input, a signal or a frame a view asked for. The frame hook runs only on those passes, no longer at least once a second.
+
+| Before | After |
+|---|---|
+| `App.setBusyCheck(check)` | Removed. Work finished off the UI thread: `ziggui.LoopSignal.shared().post(.app)` (or `FrameClock.shared().wake()`, which does the same). Something to redraw continuously while it runs (a spinner): the view asks `FrameClock.shared().requestFrameAt(time + interval)` as it builds. |
+| `App.setBusyInterval(interval)` | Removed, likewise: post when work finishes, or ask for frames at the interval while it runs. |
+| `App.busyIntervalMs()` | Removed. |
+| `App.idle_wake_ms` | Removed: there is no idle wake. A duty every few minutes asks `FrameClock.requestFrameAt(deadline)` from the frame hook. |
+| `FrameClock.setWakeHandler(handler)` | Removed: the runtime installs `LoopSignal.setPoster`. `FrameClock.wake()` stays and posts `.app`. |
+| Waking the loop while a `HoverPopover` waits out its delay | Nothing: `HoverPopover` asks for the frame that opens it. |
+| Waking the loop until `WindowMemory.due` | `WindowMemory.dueAt()`: ask `FrameClock.requestFrameAt` for that time. |
+
+An app whose tray status changes from its own work posts `.app` when it changes; a tray entry's callback and `App.quit` signal the loop themselves.
+
+New: `LoopSignal` (`shared`, `post`, `take`, `isPending`, `setPoster`), `LoopSignalSource`, `LoopSignalSources`, `WindowMemory.dueAt`, `App.postWakeEvent` (the poster `run` installs).
+
+Linux: `GlibPump.beforeWait`, `afterWait` and `isWake` → `DescriptorWatcher.shared()`'s (the one thread waiting on descriptors: GLib's, the D-Bus connections', the activation pipe); `GlibPump` is a source of it. New: `DescriptorWatcher`, `DescriptorSet`, `WatchedSource`, `DbusSource` (a libdbus connection on the watcher), `Libdbus` and `LibdbusApi` (libdbus loaded once for every D-Bus client), `CoreAudioOutputs.watch` (macOS: the sound devices or the default output changing posts `.sound`).
+
 # Control groups and AppPoller (the release after 4.4.0)
 
 Nothing to change: this release only adds. An app's own poll-until-idle loop (its `TestApp.settle`, its `--screenshot` settle) moves onto `AppPoller` when it is next worked on: `AppPoller.settle(io, app, .{ .max_polls = …, .interval = … })`, or `AppPoller.until(io, app, options, done)` for a condition other than `busy()`; a `--screenshot` that drew whatever had loaded catches `error.Timeout`.

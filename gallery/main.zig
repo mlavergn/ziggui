@@ -710,10 +710,6 @@ const SingleInstance = struct {
 const WindowSettings = struct {
     const Self = @This();
 
-    /// How often the window wakes while a moved or resized window settles,
-    /// so it is saved once it rests, in milliseconds.
-    const settle_wake_ms = 100;
-
     /// The file's name in the settings folder.
     const file_name = "gallery-window.zon";
 
@@ -780,11 +776,13 @@ const WindowSettings = struct {
     }
 
     /// The frame hook: notes where the window is, and saves it once it has
-    /// rested `WindowMemory.settle_ms`.
+    /// rested `WindowMemory.settle_ms`, asking for the frame that saves it.
     fn note() void {
-        const now = ziggui.FrameClock.shared().time();
+        const clock = ziggui.FrameClock.shared();
+        const now = clock.time();
         Self.memory.noteWindow(&Self.saved, ziggui.App.shared().windowPlace(), now);
         if (Self.memory.due(now)) Self.write();
+        if (Self.memory.dueAt()) |at| clock.requestFrameAt(at);
     }
 
     /// Saves a change that has not rested yet, as the loop ends. The window
@@ -957,14 +955,9 @@ const EditorSettings = struct {
             Self.changed_at = now;
         }
         const since = Self.changed_at orelse return;
-        if (now -| since >= ziggui.WindowMemory.settle_ms) Self.write();
-    }
-
-    /// Whether a change waits to be written, so the loop keeps waking.
-    ///
-    /// - Returns: true while one waits.
-    fn settling() bool {
-        return Self.changed_at != null;
+        if (now -| since >= ziggui.WindowMemory.settle_ms) return Self.write();
+        // The frame that writes it, as no event may come.
+        ziggui.FrameClock.shared().requestFrameAt(since + ziggui.WindowMemory.settle_ms);
     }
 
     /// Writes a change that has not rested yet, as the loop ends.
@@ -1251,7 +1244,6 @@ const Window = struct {
         app.setKeyUpHandler(Self.onKeyUp);
         app.setQuitHandler(Self.onQuit);
         app.setMouseHandler(Self.onMouse);
-        app.setBusyInterval(Self.wakeInterval);
         // The Windows section's displays card counts the display changes.
         app.setDisplayHandler(Self.onDisplaysChanged);
         defer app.setDisplayHandler(null);
@@ -1489,17 +1481,6 @@ const Window = struct {
             .canceled => .canceled,
             .picked => |path| .{ .picked = path },
         };
-    }
-
-    /// How often the loop wakes: every frame while a hover popover waits out
-    /// its delay (the pointer resting sends no events), else idle.
-    ///
-    /// - Returns: milliseconds between wakes, 0 for none.
-    fn wakeInterval() u32 {
-        // A moved or resized window is saved once it rests, which needs a wake.
-        if (WindowSettings.memory.settling() or EditorSettings.settling()) return WindowSettings.settle_wake_ms;
-        const target = Self.shown orelse return 0;
-        return if (target.hoverWaiting()) 16 else 0;
     }
 
     /// A key went down: the Menus & Commands section's Alt tap and menu keys, the

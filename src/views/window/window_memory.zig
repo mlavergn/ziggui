@@ -12,9 +12,9 @@ const mod = @import("module.zig");
 /// and this beside them, unsaved. Each frame it notes the window
 /// (`noteWindow`) and the dividers (`notePanes`), then saves when `due` says
 /// they have rested `settle_ms`, so a drag writes once, not once a frame;
-/// `due(null)` at a quit saves at once. While `settling`, the app keeps the
-/// loop waking (`App.setBusyInterval`), or `due` is not asked until the
-/// next event. At launch `restore` puts the dividers back and
+/// `due(null)` at a quit saves at once. While `settling`, the app asks the
+/// loop for a frame at `dueAt` (`FrameClock.requestFrameAt`), or `due` is
+/// not asked until the next event. At launch `restore` puts the dividers back and
 /// `AppConfig.restoring` the window.
 pub const WindowMemory = struct {
     const Self = @This();
@@ -79,13 +79,22 @@ pub const WindowMemory = struct {
         return true;
     }
 
-    /// Reports whether a change waits for `due`: the app keeps waking the
-    /// loop until it is saved.
+    /// Reports whether a change waits for `due`.
     ///
     /// - `self`: the memory.
     /// - Returns: true while one waits.
     pub fn settling(self: *const Self) bool {
         return self.moved_ms != null;
+    }
+
+    /// When a change waiting for `due` falls due: the app asks the loop for a
+    /// frame then (`FrameClock.requestFrameAt`), as no event may come.
+    ///
+    /// - `self`: the memory.
+    /// - Returns: the time on `FrameClock`'s clock, or null when nothing waits.
+    pub fn dueAt(self: *const Self) ?u64 {
+        const since = self.moved_ms orelse return null;
+        return since + settle_ms;
     }
 
     /// Puts each divider where `panes` says it was dragged; a null field
@@ -134,6 +143,7 @@ test "window memory: a moved window and a dragged divider are due once they rest
     try std.testing.expectEqual(@as(?f32, null), panes.sidebar);
     try std.testing.expectEqual(@as(?f32, 200), panes.detail);
     try std.testing.expect(memory.settling());
+    try std.testing.expect(memory.dueAt() != null);
     try std.testing.expect(!memory.due(1000 + WindowMemory.settle_ms - 1));
 
     // Still moving: the rest starts again.

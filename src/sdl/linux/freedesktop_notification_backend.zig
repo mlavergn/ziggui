@@ -3,86 +3,27 @@
 //! button an action of the notification, and `ActionInvoked` handed to
 //! `UserNotifications.respond`.
 //!
-//! libdbus is loaded at run time (as `StatusNotifier` does), so the build
-//! needs no D-Bus headers and a system without it reports `unsupported`. One
-//! detached thread owns the connection: the UI thread only queues what to
-//! show or take back, so it never waits on the bus, and the service's ids,
-//! which it hands out, stay on that thread. That thread sleeps until the bus
-//! has something or a request is queued (a wake pipe), never on a timer, and
-//! believes only signals from the service's own unique name, as its replies
-//! carry it: any client may send a signal by the service's name.
+//! libdbus is loaded at run time (`Libdbus`, shared with `StatusNotifier`),
+//! so the build needs no D-Bus headers and a system without it reports
+//! `unsupported`.
+//! Everything runs on the UI thread, which never waits on the bus: the
+//! connection is a source of the `DescriptorWatcher`, which wakes the loop
+//! when the bus has something, `Notify` is sent with its reply (the
+//! service's id) taken as it comes (a pending call), and only signals from
+//! the service's own unique name, as its replies carry it, are believed:
+//! any client may send a signal by the service's name.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_freedesktop_notification_backend);
 const mod = @import("module.zig");
+const events = @import("events");
 const views = @import("views");
 
-/// The libdbus entry points used, each named for its C function.
-const DbusApi = struct {
-    const Self = @This();
-
-    /// `dbus_error_init`.
-    dbus_error_init: *const fn (*mod.DbusError) callconv(.c) void,
-    /// `dbus_error_free`.
-    dbus_error_free: *const fn (*mod.DbusError) callconv(.c) void,
-    /// `dbus_bus_get_private`.
-    dbus_bus_get_private: *const fn (c_int, *mod.DbusError) callconv(.c) ?*mod.DbusConnection,
-    /// `dbus_connection_set_exit_on_disconnect`.
-    dbus_connection_set_exit_on_disconnect: *const fn (*mod.DbusConnection, mod.DbusBool) callconv(.c) void,
-    /// `dbus_bus_add_match`.
-    dbus_bus_add_match: *const fn (*mod.DbusConnection, [*:0]const u8, ?*mod.DbusError) callconv(.c) void,
-    /// `dbus_connection_add_filter`.
-    dbus_connection_add_filter: *const fn (*mod.DbusConnection, mod.DbusMessageFn, ?*anyopaque, ?*const anyopaque) callconv(.c) mod.DbusBool,
-    /// `dbus_connection_get_unix_fd`.
-    dbus_connection_get_unix_fd: *const fn (*mod.DbusConnection, *c_int) callconv(.c) mod.DbusBool,
-    /// `dbus_connection_get_dispatch_status`.
-    dbus_connection_get_dispatch_status: *const fn (*mod.DbusConnection) callconv(.c) c_int,
-    /// `dbus_connection_dispatch`.
-    dbus_connection_dispatch: *const fn (*mod.DbusConnection) callconv(.c) c_int,
-    /// `dbus_connection_read_write`.
-    dbus_connection_read_write: *const fn (*mod.DbusConnection, c_int) callconv(.c) mod.DbusBool,
-    /// `dbus_connection_flush`.
-    dbus_connection_flush: *const fn (*mod.DbusConnection) callconv(.c) void,
-    /// `dbus_connection_close`.
-    dbus_connection_close: *const fn (*mod.DbusConnection) callconv(.c) void,
-    /// `dbus_connection_unref`.
-    dbus_connection_unref: *const fn (*mod.DbusConnection) callconv(.c) void,
-    /// `dbus_message_get_sender`.
-    dbus_message_get_sender: *const fn (*mod.DbusMessage) callconv(.c) ?[*:0]const u8,
-    /// `dbus_connection_send_with_reply_and_block`.
-    dbus_connection_send_with_reply_and_block: *const fn (*mod.DbusConnection, *mod.DbusMessage, c_int, *mod.DbusError) callconv(.c) ?*mod.DbusMessage,
-    /// `dbus_connection_send`.
-    dbus_connection_send: *const fn (*mod.DbusConnection, *mod.DbusMessage, ?*u32) callconv(.c) mod.DbusBool,
-    /// `dbus_message_new_method_call`.
-    dbus_message_new_method_call: *const fn ([*:0]const u8, [*:0]const u8, [*:0]const u8, [*:0]const u8) callconv(.c) ?*mod.DbusMessage,
-    /// `dbus_message_unref`.
-    dbus_message_unref: *const fn (*mod.DbusMessage) callconv(.c) void,
-    /// `dbus_message_is_signal`.
-    dbus_message_is_signal: *const fn (*mod.DbusMessage, [*:0]const u8, [*:0]const u8) callconv(.c) mod.DbusBool,
-    /// `dbus_message_iter_init`.
-    dbus_message_iter_init: *const fn (*mod.DbusMessage, *mod.DbusMessageIter) callconv(.c) mod.DbusBool,
-    /// `dbus_message_iter_init_append`.
-    dbus_message_iter_init_append: *const fn (*mod.DbusMessage, *mod.DbusMessageIter) callconv(.c) void,
-    /// `dbus_message_iter_get_arg_type`.
-    dbus_message_iter_get_arg_type: *const fn (*mod.DbusMessageIter) callconv(.c) c_int,
-    /// `dbus_message_iter_get_basic`.
-    dbus_message_iter_get_basic: *const fn (*mod.DbusMessageIter, *anyopaque) callconv(.c) void,
-    /// `dbus_message_iter_next`.
-    dbus_message_iter_next: *const fn (*mod.DbusMessageIter) callconv(.c) mod.DbusBool,
-    /// `dbus_message_iter_append_basic`.
-    dbus_message_iter_append_basic: *const fn (*mod.DbusMessageIter, c_int, *const anyopaque) callconv(.c) mod.DbusBool,
-    /// `dbus_message_iter_open_container`.
-    dbus_message_iter_open_container: *const fn (*mod.DbusMessageIter, c_int, ?[*:0]const u8, *mod.DbusMessageIter) callconv(.c) mod.DbusBool,
-    /// `dbus_message_iter_close_container`.
-    dbus_message_iter_close_container: *const fn (*mod.DbusMessageIter, *mod.DbusMessageIter) callconv(.c) mod.DbusBool,
-};
-
-/// What the UI thread asked of the D-Bus thread.
+/// A notification to show, its text copied NUL-terminated and valid UTF-8,
+/// as libdbus takes it.
 const Request = struct {
     const Self = @This();
 
-    /// Show (or replace) a notification, or take one back.
-    kind: enum { post, remove } = .post,
     /// The notification's id, NUL-terminated.
     identifier: [views.UserNotifications.max_identifier + 1]u8 = @splat(0),
     /// Its title, NUL-terminated.
@@ -97,11 +38,23 @@ const Request = struct {
     action_count: usize = 0,
 };
 
-/// A notification the service shows, by the id it handed out (the D-Bus thread's).
+/// Whose `Notify` reply a pending call waits for: libdbus holds it until the
+/// reply comes (or the call ends) and frees it through `forgetAwaited`.
+const AwaitedReply = struct {
+    const Self = @This();
+
+    /// The notification's own id, NUL-terminated.
+    identifier: [views.UserNotifications.max_identifier + 1]u8 = @splat(0),
+};
+
+/// A notification shown, or sent and awaiting its id: the id the service
+/// handed out (0 until its reply comes) and its own.
 const Shown = struct {
     const Self = @This();
 
-    /// The service's id; 0 for a free slot.
+    /// Whether the slot holds a notification.
+    used: bool = false,
+    /// The service's id; 0 until `Notify`'s reply comes.
     server_id: u32 = 0,
     /// The notification's own id, NUL-terminated.
     identifier: [views.UserNotifications.max_identifier + 1]u8 = @splat(0),
@@ -123,43 +76,38 @@ pub const FreedesktopNotificationBackend = struct {
     const service = "org.freedesktop.Notifications";
     /// Its object.
     const service_path = "/org/freedesktop/Notifications";
-    /// The most requests waiting for the D-Bus thread; more are dropped.
-    const max_queued: usize = 8;
+    /// How long `Notify`'s reply may take, in milliseconds.
+    const reply_timeout_ms: c_int = 2000;
+    /// `DBUS_MESSAGE_TYPE_METHOD_RETURN`.
+    const message_type_method_return: c_int = 2;
     /// The most notifications followed at once.
     const max_shown: usize = 32;
-    /// `DBUS_DISPATCH_DATA_REMAINS`: messages read and not yet dispatched.
-    const dispatch_data_remains: c_int = 0;
     /// The longest unique bus name kept (`:1.42`, as the bus hands them out).
     const max_bus_name: usize = 64;
 
     /// The running executable's name (glibc's), which desktops match to its entry.
     extern "c" var program_invocation_short_name: [*:0]const u8;
 
-    /// Whether the bus was reached: unknown, yes, or no (UI thread).
+    /// Whether the bus was reached: unknown, yes, or no.
     var started: ?bool = null;
-    /// The resolved libdbus entry points.
-    var api: DbusApi = undefined;
-    /// Guards `queue` and `queued`.
-    var queue_lock: std.atomic.Mutex = .unlocked;
-    /// Requests for the D-Bus thread, oldest first.
-    var queue: [max_queued]Request = undefined;
-    /// How many of `queue` are used.
-    var queued: usize = 0;
-    /// The notifications shown (the D-Bus thread's).
+    /// libdbus's entry points (`Libdbus.load`), once `start` loaded them.
+    var api: *const mod.LibdbusApi = undefined;
+    /// The connection on the `DescriptorWatcher`.
+    var source: mod.DbusSource = .{ .name = "notifications" };
+    /// The notifications shown.
     var shown: [max_shown]Shown = @splat(.{});
-    /// The service's unique bus name, from its last reply, NUL-terminated
-    /// (the D-Bus thread's): only its signals are believed.
+    /// The service's unique bus name, from its last reply, NUL-terminated:
+    /// only its signals are believed.
     var service_owner: [max_bus_name + 1]u8 = @splat(0);
-    /// The pipe the UI thread wakes the D-Bus thread through: read end, then
-    /// the write end (non-blocking: a full pipe has a wake waiting already).
-    var wake_pipe: [2]std.c.fd_t = .{ -1, -1 };
 
     /// `UserNotificationBackend.status`: allowed whenever the bus is there
-    /// (the service asks nobody's permission).
+    /// (the service asks nobody's permission); unsupported without one, and
+    /// once the bus went away (`DbusSource` let the connection go), when a
+    /// post could no longer be shown.
     ///
     /// - Returns: the authorization.
     fn status() views.UserNotificationAuthorization {
-        return if (Self.start()) .authorized else .unsupported;
+        return if (Self.start() and source.connection != null) .authorized else .unsupported;
     }
 
     /// `UserNotificationBackend.request_authorization`: connects; there is nothing to ask.
@@ -167,13 +115,13 @@ pub const FreedesktopNotificationBackend = struct {
         _ = Self.start();
     }
 
-    /// `UserNotificationBackend.post`: queued for the D-Bus thread.
+    /// `UserNotificationBackend.post`: sends `Notify`, its reply taken as it comes.
     ///
     /// - `notification`: the notification; copied.
-    /// - Returns: false without a bus, or with the queue full.
+    /// - Returns: false without a bus, or when the call could not be sent.
     fn post(notification: *const views.UserNotification) bool {
         if (!Self.start()) return false;
-        var request: Request = .{ .kind = .post };
+        var request: Request = .{};
         Self.copyTerminated(&request.identifier, notification.identifier);
         Self.copyTerminated(&request.title, notification.title);
         Self.copyTerminated(&request.body, notification.body);
@@ -182,27 +130,27 @@ pub const FreedesktopNotificationBackend = struct {
             Self.copyTerminated(&request.action_titles[index], action.title);
             request.action_count = index + 1;
         }
-        return Self.enqueue(&request);
+        return Self.notify(&request);
     }
 
-    /// `UserNotificationBackend.remove`: queued for the D-Bus thread.
+    /// `UserNotificationBackend.remove`: sends `CloseNotification`.
     ///
     /// - `identifier`: the notification's id.
     fn remove(identifier: []const u8) void {
         if (started != true) return;
-        var request: Request = .{ .kind = .remove };
-        Self.copyTerminated(&request.identifier, identifier);
-        _ = Self.enqueue(&request);
+        var terminated: [views.UserNotifications.max_identifier + 1]u8 = @splat(0);
+        Self.copyTerminated(&terminated, identifier);
+        Self.close(std.mem.sliceTo(&terminated, 0));
     }
 
-    /// Loads libdbus and connects to the session bus once, then hands the
-    /// connection to its thread.
+    /// Loads libdbus and connects to the session bus once, then has the
+    /// `DescriptorWatcher` watch the connection.
     ///
     /// - Returns: true when the bus is there.
     fn start() bool {
         if (started) |known| return known;
         started = false;
-        if (!mod.DynamicApi.load(DbusApi, &api, &.{"libdbus-1.so.3"}, Self.libraryOf, "notifications")) return false;
+        api = mod.Libdbus.load() orelse return false;
         var dbus_error: mod.DbusError = .{};
         api.dbus_error_init(&dbus_error);
         defer api.dbus_error_free(&dbus_error);
@@ -216,149 +164,47 @@ pub const FreedesktopNotificationBackend = struct {
             log.info("notifications unavailable: the session bus has no socket to wait on", .{});
             return Self.abandon(opened);
         }
-        if (std.c.pipe(&wake_pipe) != 0) {
-            log.warn("notifications unavailable: no wake pipe: {s}", .{@tagName(std.c.errno(@as(c_int, -1)))});
-            wake_pipe = .{ -1, -1 };
-            return Self.abandon(opened);
-        }
-        if (std.c.fcntl(wake_pipe[1], std.c.F.SETFL, @as(c_int, @bitCast(std.c.O{ .NONBLOCK = true }))) != 0) {
-            log.warn("notifications unavailable: the wake pipe would block: {s}", .{@tagName(std.c.errno(@as(c_int, -1)))});
-            return Self.abandon(opened);
-        }
         // Only the notification service's own signals: any client on the bus could send one by that name.
         api.dbus_bus_add_match(opened, "type='signal',sender='" ++ service ++ "',interface='" ++ service ++ "',member='ActionInvoked'", null);
         api.dbus_bus_add_match(opened, "type='signal',sender='" ++ service ++ "',interface='" ++ service ++ "',member='NotificationClosed'", null);
         _ = api.dbus_connection_add_filter(opened, Self.signalArrived, null, null);
-        const thread = std.Thread.spawn(.{}, Self.serve, .{ opened, bus_fd }) catch |err| {
-            log.warn("notifications unavailable: {s}", .{@errorName(err)});
-            return Self.abandon(opened);
-        };
-        thread.detach();
+        source.watch(api, opened, bus_fd);
         started = true;
         return true;
     }
 
     /// Lets go of what `start` made before it gave up: the private
-    /// connection (closed, then released, as libdbus asks of one) and the
-    /// wake pipe, when there is one.
+    /// connection, closed, then released, as libdbus asks of one.
     ///
     /// - `opened`: the connection.
     /// - Returns: false, for `start` to return.
     fn abandon(opened: *mod.DbusConnection) bool {
         api.dbus_connection_close(opened);
         api.dbus_connection_unref(opened);
-        for (&wake_pipe) |*end| {
-            if (end.* < 0) continue;
-            if (std.c.close(end.*) != 0) log.warn("a wake pipe end was not closed: {s}", .{@tagName(std.c.errno(@as(c_int, -1)))});
-            end.* = -1;
-        }
         return false;
     }
 
-    /// Every entry point is libdbus's.
+    /// Sends `Notify`, replacing the notification shown under the same id;
+    /// its slot is taken now, so a second post before the first reply finds
+    /// it, and the service's id is kept as the reply comes (`notifyReplied`).
     ///
-    /// - `name`: the entry point.
-    /// - Returns: 0, the one library.
-    fn libraryOf(comptime name: []const u8) usize {
-        _ = name;
-        return 0;
-    }
-
-    /// Queues a request for the D-Bus thread, and wakes it.
-    ///
-    /// - `request`: the request; copied.
-    /// - Returns: false with the queue full.
-    fn enqueue(request: *const Request) bool {
-        if (!Self.push(request)) return false;
-        Self.wake();
-        return true;
-    }
-
-    /// Adds a request to the queue.
-    ///
-    /// - `request`: the request; copied.
-    /// - Returns: false with the queue full.
-    fn push(request: *const Request) bool {
-        while (!queue_lock.tryLock()) std.atomic.spinLoopHint();
-        defer queue_lock.unlock();
-        if (queued == max_queued) return false;
-        queue[queued] = request.*;
-        queued += 1;
-        return true;
-    }
-
-    /// The D-Bus thread: dispatches signals and carries out what was queued,
-    /// until the bus drops. Asleep in between, until the bus has something
-    /// or the UI thread queues a request (`wake`): it never polls on a timer.
-    ///
-    /// - `bus`: the connection.
-    /// - `bus_fd`: its socket.
-    fn serve(bus: *mod.DbusConnection, bus_fd: c_int) void {
-        var watched = [2]std.c.pollfd{
-            .{ .fd = bus_fd, .events = std.c.POLL.IN, .revents = 0 },
-            .{ .fd = wake_pipe[0], .events = std.c.POLL.IN, .revents = 0 },
-        };
-        while (true) {
-            // What libdbus has read already, signals that came while a call waited for its reply included.
-            while (api.dbus_connection_get_dispatch_status(bus) == dispatch_data_remains) _ = api.dbus_connection_dispatch(bus);
-            while (Self.takeRequest()) |request| {
-                switch (request.kind) {
-                    .post => Self.notify(bus, &request),
-                    .remove => Self.close(bus, std.mem.sliceTo(&request.identifier, 0)),
-                }
-            }
-            // A CloseNotification is only queued by `close`: written before sleeping.
-            api.dbus_connection_flush(bus);
-            const ready = std.c.poll(&watched, watched.len, -1);
-            if (ready < 0) {
-                if (std.c.errno(ready) == .INTR) continue;
-                log.warn("notifications stopped: waiting failed: {s}", .{@tagName(std.c.errno(ready))});
-                return;
-            }
-            if (watched[1].revents != 0) Self.drainWake();
-            if (watched[0].revents != 0 and api.dbus_connection_read_write(bus, 0) == 0) {
-                log.info("notifications stopped: the session bus went away", .{});
-                return;
-            }
-        }
-    }
-
-    /// Wakes the D-Bus thread for a request just queued.
-    fn wake() void {
-        if (std.c.write(wake_pipe[1], "!", 1) >= 0) return;
-        // A full pipe already holds a wake the thread has yet to read.
-        const failure = std.c.errno(@as(c_int, -1));
-        if (failure != .AGAIN) log.warn("the notifications' thread was not woken: {s}", .{@tagName(failure)});
-    }
-
-    /// Empties the wake pipe once the D-Bus thread is awake (it reads only
-    /// when `poll` says there is something, so it never blocks).
-    fn drainWake() void {
-        var sink: [64]u8 = undefined;
-        if (std.c.read(wake_pipe[0], &sink, sink.len) < 0) log.warn("the notifications' wake pipe was not read: {s}", .{@tagName(std.c.errno(@as(c_int, -1)))});
-    }
-
-    /// Takes the oldest queued request.
-    ///
-    /// - Returns: the request, or null.
-    fn takeRequest() ?Request {
-        while (!queue_lock.tryLock()) std.atomic.spinLoopHint();
-        defer queue_lock.unlock();
-        if (queued == 0) return null;
-        const first = queue[0];
-        std.mem.copyForwards(Request, queue[0 .. queued - 1], queue[1..queued]);
-        queued -= 1;
-        return first;
-    }
-
-    /// Sends `Notify`, replacing the notification shown under the same id, and keeps the service's id.
-    ///
-    /// - `bus`: the connection.
     /// - `request`: what to show.
-    fn notify(bus: *mod.DbusConnection, request: *const Request) void {
+    /// - Returns: false when the call could not be made or sent.
+    fn notify(request: *const Request) bool {
+        const connection = source.connection orelse return false;
         const identifier = std.mem.sliceTo(&request.identifier, 0);
-        const slot = Self.slotOf(identifier);
-        const message = api.dbus_message_new_method_call(service, service_path, service, "Notify") orelse return;
+        const slot = Self.slotOf(identifier) orelse Self.freeSlot();
+        const claimed = !slot.used;
+        if (claimed) {
+            slot.* = .{ .used = true };
+            Self.copyTerminated(&slot.identifier, identifier);
+        }
+        // A slot claimed for a call that never went out is let go.
+        var sent = false;
+        defer if (claimed and !sent) {
+            slot.* = .{};
+        };
+        const message = api.dbus_message_new_method_call(service, service_path, service, "Notify") orelse return false;
         defer api.dbus_message_unref(message);
         var arguments: mod.DbusMessageIter = .{};
         api.dbus_message_iter_init_append(message, &arguments);
@@ -366,7 +212,7 @@ pub const FreedesktopNotificationBackend = struct {
         var name_buffer: [256]u8 = undefined;
         Self.copyTerminated(&name_buffer, std.mem.span(program_invocation_short_name));
         const app_name: [*:0]const u8 = @ptrCast(&name_buffer);
-        const replaces: u32 = if (slot) |found| found.server_id else 0;
+        const replaces: u32 = slot.server_id;
         const icon: [*:0]const u8 = "";
         const title: [*:0]const u8 = @ptrCast(&request.title);
         const body: [*:0]const u8 = @ptrCast(&request.body);
@@ -405,48 +251,90 @@ pub const FreedesktopNotificationBackend = struct {
         _ = api.dbus_message_iter_close_container(&arguments, &hints);
         _ = api.dbus_message_iter_append_basic(&arguments, mod.Dbus.type_int32, @ptrCast(&timeout));
 
-        var dbus_error: mod.DbusError = .{};
-        api.dbus_error_init(&dbus_error);
-        defer api.dbus_error_free(&dbus_error);
-        const reply = api.dbus_connection_send_with_reply_and_block(bus, message, 2000, &dbus_error) orelse {
-            log.info("a notification was not shown: {s}", .{if (dbus_error.message) |text| std.mem.span(text) else "no reply"});
-            return;
+        // The reply comes while the loop runs: whose it is travels with it.
+        const awaited = std.heap.c_allocator.create(AwaitedReply) catch |err| {
+            log.warn("a notification was not shown: {s}", .{@errorName(err)});
+            return false;
         };
+        awaited.* = .{};
+        Self.copyTerminated(&awaited.identifier, identifier);
+        var pending: ?*anyopaque = null;
+        if (api.dbus_connection_send_with_reply(connection, message, &pending, reply_timeout_ms) == 0 or pending == null) {
+            log.info("a notification was not shown: the call was not sent", .{});
+            std.heap.c_allocator.destroy(awaited);
+            return false;
+        }
+        defer api.dbus_pending_call_unref(pending.?);
+        if (api.dbus_pending_call_set_notify(pending.?, Self.notifyReplied, awaited, Self.forgetAwaited) == 0) {
+            std.heap.c_allocator.destroy(awaited);
+            return false;
+        }
+        sent = true;
+        return true;
+    }
+
+    /// `Notify`'s reply came (as the loop dispatched the connection): keeps
+    /// the service's id for the notification, and the service's unique name.
+    ///
+    /// - `pending`: the pending call.
+    /// - `context`: the `AwaitedReply`.
+    fn notifyReplied(pending: *anyopaque, context: ?*anyopaque) callconv(.c) void {
+        const awaited: *AwaitedReply = @ptrCast(@alignCast(context.?));
+        const reply = api.dbus_pending_call_steal_reply(pending) orelse return;
         defer api.dbus_message_unref(reply);
+        if (api.dbus_message_get_type(reply) != message_type_method_return) return log.info("a notification was not shown: the service refused it", .{});
         // The service answers from its unique name: the one its signals carry.
         if (api.dbus_message_get_sender(reply)) |owner| Self.copyTerminated(&service_owner, std.mem.span(owner));
         var results: mod.DbusMessageIter = .{};
         if (api.dbus_message_iter_init(reply, &results) == 0 or api.dbus_message_iter_get_arg_type(&results) != mod.Dbus.type_uint32) return;
         var server_id: u32 = 0;
         api.dbus_message_iter_get_basic(&results, @ptrCast(&server_id));
-        const kept = slot orelse Self.freeSlot() orelse return;
-        kept.server_id = server_id;
-        Self.copyTerminated(&kept.identifier, identifier);
+        // Taken back while the call was out: its banner goes too.
+        const slot = Self.slotOf(std.mem.sliceTo(&awaited.identifier, 0)) orelse return Self.sendClose(server_id);
+        // Posted again before an earlier reply: the earlier banner was not replaced.
+        if (slot.server_id != 0 and slot.server_id != server_id) Self.sendClose(slot.server_id);
+        slot.server_id = server_id;
     }
 
-    /// Sends `CloseNotification` for a notification shown, and forgets it.
+    /// Frees an `AwaitedReply` once libdbus is done with its pending call.
     ///
-    /// - `bus`: the connection.
+    /// - `context`: the `AwaitedReply`.
+    fn forgetAwaited(context: ?*anyopaque) callconv(.c) void {
+        const awaited: *AwaitedReply = @ptrCast(@alignCast(context.?));
+        std.heap.c_allocator.destroy(awaited);
+    }
+
+    /// Takes back a notification shown or awaiting its id, and forgets it;
+    /// one still awaiting is closed as its reply comes.
+    ///
     /// - `identifier`: the notification's id.
-    fn close(bus: *mod.DbusConnection, identifier: []const u8) void {
+    fn close(identifier: []const u8) void {
         const slot = Self.slotOf(identifier) orelse return;
+        if (slot.server_id != 0) Self.sendClose(slot.server_id);
+        slot.* = .{};
+    }
+
+    /// Sends `CloseNotification` for the service's id.
+    ///
+    /// - `server_id`: the id the service handed out.
+    fn sendClose(server_id: u32) void {
+        const connection = source.connection orelse return;
         const message = api.dbus_message_new_method_call(service, service_path, service, "CloseNotification") orelse return;
         defer api.dbus_message_unref(message);
         var arguments: mod.DbusMessageIter = .{};
         api.dbus_message_iter_init_append(message, &arguments);
-        _ = api.dbus_message_iter_append_basic(&arguments, mod.Dbus.type_uint32, @ptrCast(&slot.server_id));
-        _ = api.dbus_connection_send(bus, message, null);
-        slot.* = .{};
+        _ = api.dbus_message_iter_append_basic(&arguments, mod.Dbus.type_uint32, @ptrCast(&server_id));
+        _ = api.dbus_connection_send(connection, message, null);
     }
 
     /// The service's signals: a click (`ActionInvoked`) goes to the app; a closed notification is forgotten.
     ///
-    /// - `bus`: the connection; unused.
+    /// - `connection`: the connection; unused.
     /// - `message`: the message.
     /// - `context`: unused.
     /// - Returns: whether it was one of ours.
-    fn signalArrived(bus: *mod.DbusConnection, message: *mod.DbusMessage, context: ?*anyopaque) callconv(.c) mod.DbusHandlerResult {
-        _ = bus;
+    fn signalArrived(connection: *mod.DbusConnection, message: *mod.DbusMessage, context: ?*anyopaque) callconv(.c) mod.DbusHandlerResult {
+        _ = connection;
         _ = context;
         const invoked = api.dbus_message_is_signal(message, service, "ActionInvoked") != 0;
         const closed = api.dbus_message_is_signal(message, service, "NotificationClosed") != 0;
@@ -459,7 +347,7 @@ pub const FreedesktopNotificationBackend = struct {
         var server_id: u32 = 0;
         api.dbus_message_iter_get_basic(&arguments, @ptrCast(&server_id));
         const slot = for (&shown) |*candidate| {
-            if (candidate.server_id != 0 and candidate.server_id == server_id) break candidate;
+            if (candidate.used and candidate.server_id != 0 and candidate.server_id == server_id) break candidate;
         } else return .handled;
         if (closed) {
             slot.* = .{};
@@ -470,26 +358,30 @@ pub const FreedesktopNotificationBackend = struct {
         api.dbus_message_iter_get_basic(&arguments, @ptrCast(&key));
         const action = std.mem.span(key);
         views.UserNotifications.respond(std.mem.sliceTo(&slot.identifier, 0), if (std.mem.eql(u8, action, "default")) views.UserNotifications.default_action else action);
-        mod.App.shared().wake();
+        events.LoopSignal.shared().post(.notification);
         return .handled;
     }
 
-    /// The slot of a notification shown under an id.
+    /// The slot of a notification shown, or awaiting its id, under an id.
     ///
     /// - `identifier`: the notification's id.
     /// - Returns: the slot, or null.
     fn slotOf(identifier: []const u8) ?*Shown {
         for (&shown) |*slot| {
-            if (slot.server_id != 0 and std.mem.eql(u8, std.mem.sliceTo(&slot.identifier, 0), identifier)) return slot;
+            if (slot.used and std.mem.eql(u8, std.mem.sliceTo(&slot.identifier, 0), identifier)) return slot;
         }
         return null;
     }
 
-    /// A free slot, else the oldest one (its notification is no longer followed).
+    /// A free slot; with none, one whose reply has come (its notification is
+    /// then no longer followed, its banner left as it is), rather than one
+    /// awaiting its reply, which would close the banner that reply brings;
+    /// with every slot awaiting, the first.
     ///
     /// - Returns: the slot.
-    fn freeSlot() ?*Shown {
-        for (&shown) |*slot| if (slot.server_id == 0) return slot;
+    fn freeSlot() *Shown {
+        for (&shown) |*slot| if (!slot.used) return slot;
+        for (&shown) |*slot| if (slot.server_id != 0) return slot;
         return &shown[0];
     }
 

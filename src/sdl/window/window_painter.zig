@@ -209,7 +209,7 @@ pub fn WindowPainter(comptime AppState: type) type {
             // (Sidebar/Table/RadioGroup) pick up dark mode and custom accents.
             views.BuildScope.shared().setTheme(theme);
             views.BuildScope.shared().setViewport(point_width, point_height);
-            app.caret_drawn = app.caretPhaseOn(sdl_c.SDL_GetTicks());
+            app.caret_drawn = app.caretShown(sdl_c.SDL_GetTicks());
             views.Focus.shared().setCaretVisible(app.caret_drawn);
             // The popover window's build leaves the frame count the main window's, so a
             // view it drew still takes the events that follow (`ZoomState.contains`).

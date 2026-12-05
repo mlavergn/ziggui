@@ -602,9 +602,21 @@ pub const VoiceMemos = struct {
     /// - Returns: the name, owned by the caller; propagates allocation failure.
     fn freeName(self: *const Self) std.mem.Allocator.Error![]u8 {
         var number: usize = self.memos.items.len + 1;
+        // A folder that cannot say is asked no more: the list alone then
+        // picks the name (the save fails on its own, replacing nothing), so
+        // the search always ends.
+        var asking_folder = true;
         while (true) : (number += 1) {
             const name = try self.allocator.print("Memo {d}", .{number});
-            if (self.named(name) == null and !try self.fileExists(name)) return name;
+            errdefer self.allocator.free(name);
+            const in_folder = if (asking_folder) self.fileExists(name) catch |err| switch (err) {
+                error.FolderUnreadable => blk: {
+                    asking_folder = false;
+                    break :blk false;
+                },
+                error.OutOfMemory => return error.OutOfMemory,
+            } else false;
+            if (self.named(name) == null and !in_folder) return name;
             self.allocator.free(name);
         }
     }
@@ -613,13 +625,18 @@ pub const VoiceMemos = struct {
     ///
     /// - `self`: the card.
     /// - `name`: the name without its extension.
-    /// - Returns: true when one is there (or the folder cannot say); false
-    ///   with no folder; propagates allocation failure.
-    fn fileExists(self: *const Self, name: []const u8) std.mem.Allocator.Error!bool {
+    /// - Returns: true when one is there; false when none is, or with no
+    ///   folder; `error.FolderUnreadable` when the folder cannot say (logged),
+    ///   or allocation failure.
+    fn fileExists(self: *const Self, name: []const u8) (std.mem.Allocator.Error || error{FolderUnreadable})!bool {
         if (self.folder == null) return false;
         const path = try self.pathOf(name, extension);
         defer self.allocator.free(path);
-        std.Io.Dir.cwd().access(self.io.?, path, .{}) catch |err| return err != error.FileNotFound;
+        std.Io.Dir.cwd().access(self.io.?, path, .{}) catch |err| {
+            if (err == error.FileNotFound) return false;
+            log.warn("the memos folder cannot say whether {s} is taken: {s}", .{ path, @errorName(err) });
+            return error.FolderUnreadable;
+        };
         return true;
     }
 
@@ -1047,4 +1064,22 @@ test "voice memos: a file name drops what no file system takes" {
     try std.testing.expect(!VoiceMemos.isMemoFile(".wav"));
     try std.testing.expect(!VoiceMemos.isMemoFile(".hidden.wav"));
     try std.testing.expect(!VoiceMemos.isMemoFile("notes.txt"));
+}
+
+test "voice memos: a memos folder that cannot say what it holds still yields a name" {
+    const io = std.testing.io;
+    var temporary = std.testing.tmpDir(.{});
+    defer temporary.cleanup();
+    // "memos" a file, not a folder: asking about a file in it fails with
+    // something other than "not found", which once kept the search going for ever.
+    try temporary.dir.writeFile(io, .{ .sub_path = "memos", .data = "not a folder" });
+    const settings = try temporary.dir.realPathFileAlloc(io, ".", std.testing.allocator);
+    defer std.testing.allocator.free(settings);
+
+    var memos = VoiceMemos.init(std.testing.allocator);
+    defer memos.deinit();
+    memos.keep(io, settings);
+    const name = try memos.freeName();
+    defer std.testing.allocator.free(name);
+    try std.testing.expectEqualStrings("Memo 1", name);
 }

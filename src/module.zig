@@ -1,12 +1,12 @@
-//! The ziggui barrel: the renderer, the 3D scenes, the views, the charts and,
-//! in an app build, the SDL runtime, behind one import.
+//! The ziggui barrel: the event loop's signal, the renderer, the 3D scenes,
+//! the views, the charts and, in an app build, the SDL runtime, behind one import.
 //!
 //! Consumers import `ziggui` and write `ziggui.X`. Two builds share this file:
 //! the core one (`config.with_sdl = false`, for tests and libraries) and the
 //! app one `linkApp` returns, which adds the SDL runtime as `ziggui.sdl` and
 //! its app-facing types (`App`, `AppConfig`, `MenuBarExtra`, ...) at the top
-//! level (`void` in the core build). Both sit on the same `renderer`,
-//! `scenes`, `views` and `charts` modules, so their types agree.
+//! level (`void` in the core build). Both sit on the same `events`,
+//! `renderer`, `scenes`, `views` and `charts` modules, so their types agree.
 //!
 //! Every public name of the two is re-exported here flat, each from the module
 //! that owns it (`Binding` is the renderer's, which the views re-export). The
@@ -17,6 +17,7 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_module);
 const builtin = @import("builtin");
 const config = @import("config");
+const events = @import("events");
 const renderer = @import("renderer");
 const scenes = @import("scenes");
 const views = @import("views");
@@ -518,6 +519,12 @@ pub const FocusModifiers = views.FocusModifiers;
 pub const FocusInteractions = views.FocusInteractions;
 /// The app's millisecond clock: `FrameClock.shared().setTime(ms)`, `time()`, `scrollbarsAnimating(now)`.
 pub const FrameClock = views.FrameClock;
+/// The event loop's signal: `post` from any thread says something changed, the loop `take`s it.
+pub const LoopSignal = events.LoopSignal;
+/// Who asked the event loop to run (`LoopSignal.post`); apps post `.app`.
+pub const LoopSignalSource = events.LoopSignalSource;
+/// The sources the loop takes from `LoopSignal`: who signalled since it last looked.
+pub const LoopSignalSources = events.LoopSignalSources;
 /// The live selection in selectable rich text: `TextSelection.shared().selectedText()`.
 pub const TextSelection = views.TextSelection;
 /// A selection's byte range in a selectable view.

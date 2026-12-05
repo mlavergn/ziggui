@@ -366,12 +366,16 @@ pub const Focus = struct {
             return false;
         };
         if (regions[at].hit_mark < Self.scrimEnd(hits)) return false;
-        while (true) {
+        // At most one step per region: a parent found later in the list (one
+        // not drawn this frame sharing an id) can never walk a cycle.
+        var steps: usize = 0;
+        while (steps < regions.len) : (steps += 1) {
             const region = regions[at];
             if (!region.disabled and region.hear(key)) return true;
             const parent = region.parent orelse return false;
             at = mod.FocusRegion.find(regions, parent, region.window) orelse return false;
         }
+        return false;
     }
 
     /// Keeps a view's `.focused` binding and the focus level as a frame

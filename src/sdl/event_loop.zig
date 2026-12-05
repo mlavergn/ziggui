@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_event_loop);
 const mod = @import("module.zig");
+const events = @import("events");
 const renderer = @import("renderer");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -137,11 +138,15 @@ const EventRouter = struct {
     }
 
     /// Reports whether `event` changes nothing ziggui draws: a key only a
-    /// placed platform view takes (`nativeKeyOnly`), or the toolkit's wake.
+    /// placed platform view takes (`nativeKeyOnly`), the toolkit's wake, or
+    /// `LoopSignal`'s wake, which only ends a wait: whether a frame follows
+    /// is `LoopSignal.isPending`'s to say, so a wake left in the queue after
+    /// its signal was taken draws nothing.
     ///
     /// - `event`: the event, before it is handled.
     /// - Returns: true when it wants no frame.
     fn drawsNothing(event: *const sdl_c.SDL_Event) bool {
+        if (event.type == mod.App.shared().wake_event_type.load(.acquire)) return true;
         return Self.nativeKeyOnly(event) or mod.NativeBackend.isWake(event.type);
     }
 
@@ -933,8 +938,13 @@ pub fn EventLoop(comptime AppState: type) type {
             // Expose the window/loop to tray callbacks and the close handler.
             app.window = self.window;
             app.running = &self.running;
-            // A view's worker (a folder listing) wakes the loop when it is done.
-            views.FrameClock.shared().setWakeHandler(Self.wakeApp);
+            // Anything on any thread (a folder listing done, a tray entry, a
+            // player loaded) wakes the loop through `LoopSignal`: its own event type.
+            // With no event type left, `SDL_EVENT_USER`: a wake must always push something.
+            const registered = sdl_c.SDL_RegisterEvents(1);
+            if (registered == 0) log.warn("no SDL event type for the loop's wake; it shares SDL_EVENT_USER", .{});
+            app.wake_event_type.store(if (registered != 0) registered else sdl_c.SDL_EVENT_USER, .release);
+            events.LoopSignal.shared().setPoster(mod.App.postWakeEvent);
             // `Player`s are made with this OS's media player from here on.
             mod.VideoBackend.install();
             // `AudioOutputs` lists its sound outputs.
@@ -1072,7 +1082,7 @@ pub fn EventLoop(comptime AppState: type) type {
             if (self.raster_pool) |pool| pool.destroy();
             if (self.sdl_renderer) |sdl_renderer| sdl_c.SDL_DestroyRenderer(sdl_renderer);
             if (self.gpu_backend) |*gpu| gpu.deinit();
-            views.FrameClock.shared().setWakeHandler(null);
+            events.LoopSignal.shared().setPoster(null);
             app.releaseCursors();
             sdl_c.SDL_DestroyWindow(self.window);
             sdl_c.SDL_Quit();
@@ -1086,6 +1096,10 @@ pub fn EventLoop(comptime AppState: type) type {
             const app = mod.App.shared();
             const popover_window = mod.PopoverWindow.shared();
             while (self.running) {
+                // What signalled since the last pass (`LoopSignal`); each source's
+                // state is read as this pass builds.
+                const signalled = events.LoopSignal.shared().take();
+                if (app.frame_log and !signalled.isEmpty()) mod.FrameStatistics.print("[ziggui] signal {f}\n", .{signalled});
                 // Per-frame hook (e.g. refresh the system-tray menu). Runs whether or not
                 // the window is visible, so the tray tracks status even when hidden.
                 if (app.frame_hook) |hook| hook();
@@ -1140,48 +1154,39 @@ pub fn EventLoop(comptime AppState: type) type {
                     .popover_mouse = if (self.popover_window) |specification| (if (specification.mouse != null) .{ .context = self, .function = Self.popoverMouse } else null) else null,
                 };
                 if (!drew_main and !drew_popover_window and !drew_windows) {
-                    // Nothing drew: pump events and block efficiently. While a busy
-                    // predicate is set (e.g. a generation in flight), wake on a ~60fps
-                    // timeout so the frame hook keeps the tray status live. Cap the
-                    // idle wait (`idle_wake_ms`): a hidden-to-tray window can't
-                    // receive an event to observe a tray callback's `running = false`,
-                    // so a blocking wait here hangs Quit forever. A frame a view
-                    // asked for still caps it: a frame the GPU skipped (no
-                    // swapchain image free yet, `Gpu.frame`) was built, and its
-                    // views' requests (an animating `SceneView`'s) bring the retry
-                    // at the next frame's time, not the idle wake's.
-                    const busy_ms = app.busyIntervalMs();
-                    _ = router.waitThenDrain(@intCast(Self.requestedWait(if (busy_ms != 0) busy_ms else @intCast(mod.App.idle_wake_ms))));
+                    // Nothing drew: sleep until an event, a signal (a tray Quit with the
+                    // window hidden posts one) or a frame a view asked for. A frame the
+                    // GPU skipped (no swapchain image free yet, `Gpu.frame`) was built,
+                    // and its views' requests (an animating `SceneView`'s) bring the
+                    // retry at the next frame's time.
+                    if (!events.LoopSignal.shared().isPending()) _ = router.waitThenDrain(Self.idleLimit());
                     continue;
                 }
                 self.waitAfterFrame(&router);
             }
         }
 
-        /// Waits for the next frame after one drew. While animating *or* while
-        /// a busy predicate is set (e.g. a streaming request in flight), wakes
-        /// on a ~60fps timeout and ticks the animator; otherwise blocks for
-        /// input in idle slices.
+        /// Waits for the next frame after one drew: a ~60fps tick while
+        /// animating; else until an event, a signal or a frame a view asked
+        /// for (`waitIdle`). A pending signal skips the wait but neither the
+        /// animation's tick nor the frame-rate cap (`holdForCap`), so a source
+        /// posting continuously (a player's every frame) draws no faster than
+        /// the cap allows.
         ///
         /// - `self`: the loop.
         /// - `router`: handles the events that come.
         fn waitAfterFrame(self: *Self, router: *const EventRouter) void {
-            const app = mod.App.shared();
-            // UI animations keep their own ~60fps cadence; the app's requested
-            // interval (e.g. a slow spinner repaint during a heavy GPU job) paces
-            // the loop only when nothing is animating.
-            const app_ms = app.busyIntervalMs();
+            const pending = events.LoopSignal.shared().isPending();
             const animating = self.animator.active() or views.FrameClock.shared().scrollbarsAnimating(sdl_c.SDL_GetTicks());
-            var busy_ms: u32 = if (animating) (if (app_ms == 0) 16 else @min(app_ms, 16)) else app_ms;
             // A frame a view asked for (a hover hint's delay) caps the wait.
-            busy_ms = Self.requestedWait(busy_ms);
-            if (busy_ms != 0) {
-                _ = router.waitThenDrain(@intCast(busy_ms));
+            const wait_ms = Self.requestedWait(if (animating) 16 else 0);
+            if (wait_ms != 0) {
+                if (!pending) _ = router.waitThenDrain(@intCast(wait_ms));
                 const now = sdl_c.SDL_GetTicks();
                 const delta_seconds: f32 = @as(f32, @floatFromInt(now - self.last_ms)) / 1000.0;
                 self.last_ms = now;
                 self.animator.tick(delta_seconds);
-            } else {
+            } else if (!pending) {
                 self.waitIdle(router);
             }
             self.holdForCap(router);
@@ -1206,43 +1211,50 @@ pub fn EventLoop(comptime AppState: type) type {
         }
 
         /// A wait capped by the frame a view asked for (`FrameClock.requestFrameAt`:
-        /// an animating `SceneView`, a hover hint's delay), at least 1 ms and at
-        /// most a second; a request that is due is cleared.
+        /// an animating `SceneView`, a hover hint's delay, an app's periodic
+        /// duty), at least 1 ms, however far ahead; a request that is due is cleared.
         ///
         /// - `wait_ms`: the wait otherwise, 0 for none (wait for input).
         /// - Returns: the wait in ms, 0 when there is none and no frame was asked for.
         fn requestedWait(wait_ms: u32) u32 {
             const due = views.FrameClock.shared().frameDueIn(sdl_c.SDL_GetTicks()) orelse return wait_ms;
-            const requested: u32 = @intCast(@max(@min(due, 1000), 1));
+            const requested: u32 = @intCast(@max(@min(due, std.math.maxInt(i32)), 1));
             return if (wait_ms == 0) requested else @min(wait_ms, requested);
         }
 
-        /// Fully idle: waits for input. A blocking SDL_WaitEvent would only
-        /// return on an SDL event, but a tray/menu callback flips `running`
-        /// (tray Quit) or updates tray state while posting none, so a bare
-        /// block leaves the app parked until the user's next mouse-over, and
-        /// hangs forever when the window is hidden. Instead it waits in
-        /// `idle_wake_ms` slices: on a timeout it re-runs the frame hook (keeps
-        /// the tray live) and re-checks `running`, WITHOUT redrawing: nothing
-        /// changed, so idle stays ~free (no 4 Hz repaint). Only a real event
-        /// breaks out to the redraw at the top of the outer loop; it dispatches
-        /// against the last frame's hit regions, still valid since no draw has
-        /// reset the arena.
+        /// How long an idle loop may sleep: until a frame a view asked for, or
+        /// the caret's next flip while it blinks (`App.caretBlinks`: a field
+        /// is focused and a window has the keyboard); else without limit,
+        /// until an event or a signal.
+        ///
+        /// - Returns: milliseconds, or -1 for no limit.
+        fn idleLimit() c_int {
+            const caret = mod.App.shared().idleWaitMs();
+            const requested = Self.requestedWait(0);
+            if (requested == 0) return caret;
+            const requested_ms: c_int = @intCast(requested);
+            return if (caret < 0) requested_ms else @min(caret, requested_ms);
+        }
+
+        /// Fully idle: sleeps until an event or a signal (`LoopSignal`, whose
+        /// poster pushes the wake event: a tray Quit, a player loaded, a
+        /// worker done), waking on no timer but the caret's blink while it
+        /// blinks (`App.caretBlinks`: a field is focused and a window has the
+        /// keyboard). An event breaks out to the redraw at the top of
+        /// the outer loop; it dispatches against the last frame's hit
+        /// regions, still valid since no draw has reset the arena.
         ///
         /// - `self`: the loop.
         /// - `router`: handles the events that come.
         fn waitIdle(self: *Self, router: *const EventRouter) void {
             const app = mod.App.shared();
             while (self.running) {
+                if (events.LoopSignal.shared().isPending()) break;
                 if (router.waitForEvent(app.idleWaitMs())) break;
-                if (app.frame_hook) |hook| hook();
-                // Another launch asked this one to come forward: the outer loop shows the window.
-                if (app.activation_requested.load(.acquire)) break;
-                // Background work (a generation, playback) may have flipped the
-                // busy cadence on: leave idle so the outer loop redraws at it.
-                if (app.busyIntervalMs() != 0) break;
+                // A source signalled (its wake event wants no redraw by itself): the outer loop takes it.
+                if (events.LoopSignal.shared().isPending()) break;
                 // The caret's blink phase flipped: redraw just for it.
-                if (views.Focus.shared().focused() != null and app.caretPhaseOn(sdl_c.SDL_GetTicks()) != app.caret_drawn) break;
+                if (app.caretShown(sdl_c.SDL_GetTicks()) != app.caret_drawn) break;
             }
             self.last_ms = sdl_c.SDL_GetTicks();
         }
@@ -1295,11 +1307,6 @@ pub fn EventLoop(comptime AppState: type) type {
             if (config.drag_band > 0 or custom_titlebar) mod.WindowHitTest.shared().install(window, config.drag_band, custom_titlebar);
             // Window/taskbar icon.
             mod.WindowPlacement.setIcon(window, config);
-        }
-
-        /// `FrameClock.wake`'s handler: wakes the loop from any thread.
-        fn wakeApp() void {
-            mod.App.shared().wake();
         }
 
         /// Creates the hidden popover window and its renderer, when there is a

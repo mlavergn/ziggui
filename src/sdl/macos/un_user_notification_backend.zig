@@ -12,8 +12,8 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_un_user_notification_backend);
 const mod = @import("module.zig");
+const events = @import("events");
 const views = @import("views");
-const sdl_c = @import("sdl_c");
 
 /// The macOS notification center.
 pub const UnUserNotificationBackend = struct {
@@ -45,11 +45,6 @@ pub const UnUserNotificationBackend = struct {
     /// (older notifications' buttons then go), so an app making new buttons
     /// for every notification never grows it without end.
     const max_categories: u64 = 64;
-    /// How long the authorization last asked for stands before `status` asks
-    /// again, in milliseconds: an app reads it every frame, and each ask is
-    /// a round trip to the notification service.
-    const refresh_interval_ms: u64 = 2000;
-
     /// A completion handler taking the settings (`UNNotificationSettings`).
     const SettingsInvoke = fn (*anyopaque, mod.Id) callconv(.c) void;
     /// A completion handler taking whether it was granted and an error.
@@ -67,31 +62,40 @@ pub const UnUserNotificationBackend = struct {
     var delegate: mod.Id = null;
     /// Every set of buttons' category, by category identifier (`NSMutableDictionary`, retained).
     var categories: mod.Id = null;
-    /// When the settings were last asked for (`SDL_GetTicks`); null before the first time.
-    var refreshed_at: ?u64 = null;
+    /// Whether the settings were asked for once (`status`'s first call);
+    /// after that they are asked for again as the app comes to the front.
+    var asked: bool = false;
 
-    /// `UserNotificationBackend.status`: as last learnt, asking again for
-    /// later at most every `refresh_interval_ms` (a change made in System
-    /// Settings shows within that).
+    /// `UserNotificationBackend.status`: as last learnt, asked for at the
+    /// first call and again each time the app becomes active
+    /// (`becameActive`), the only time a change made in System Settings can
+    /// have come; a change found signals the loop (`.notification`). Each
+    /// ask is a round trip to the notification service, so never per frame.
     ///
     /// - Returns: the authorization.
     fn status() views.UserNotificationAuthorization {
         const center = Self.notificationCenter() orelse return .unsupported;
-        if (Self.refreshDue(refreshed_at, sdl_c.SDL_GetTicks())) {
-            refreshed_at = sdl_c.SDL_GetTicks();
+        if (!asked) {
+            asked = true;
             Self.refresh(center);
         }
         return @fromBackingInt(@intCast(authorization.load(.acquire)));
     }
 
-    /// Whether the settings should be asked for again.
+    /// `-[ZigguiNotificationDelegate becameActive:]`: the app came to the
+    /// front (`NSApplicationDidBecomeActiveNotification`), perhaps from System
+    /// Settings: asks for the settings again.
     ///
-    /// - `last`: when they were last asked for, in milliseconds; null for never.
-    /// - `now`: the time now, in milliseconds.
-    /// - Returns: true for never, or once `refresh_interval_ms` has passed.
-    fn refreshDue(last: ?u64, now: u64) bool {
-        const asked = last orelse return true;
-        return now -| asked >= refresh_interval_ms;
+    /// - `receiver`: the delegate; unused.
+    /// - `selector`: the selector; unused.
+    /// - `notification`: the `NSNotification`; unused.
+    fn becameActive(receiver: mod.Id, selector: mod.Id, notification: mod.Id) callconv(.c) void {
+        _ = receiver;
+        _ = selector;
+        _ = notification;
+        if (!asked) return;
+        const center = Self.notificationCenter() orelse return;
+        Self.refresh(center);
     }
 
     /// `UserNotificationBackend.request_authorization`: the system's prompt, once.
@@ -178,10 +182,14 @@ pub const UnUserNotificationBackend = struct {
             const class = mod.ObjectiveC.defineClass("ZigguiNotificationDelegate", "NSObject", &.{
                 .{ .selector = "userNotificationCenter:willPresentNotification:withCompletionHandler:", .implementation = @ptrCast(&Self.willPresent), .types = "v@:@@@?" },
                 .{ .selector = "userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:", .implementation = @ptrCast(&Self.didReceive), .types = "v@:@@@?" },
+                .{ .selector = "becameActive:", .implementation = @ptrCast(&Self.becameActive), .types = "v@:@" },
             });
             if (class != null) {
                 delegate = mod.ObjectiveC.new("ZigguiNotificationDelegate");
                 mod.ObjectiveC.send(void, shared, "setDelegate:", .{delegate});
+                // The settings are asked for again as the app comes to the front, never on a timer.
+                const notifications = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSNotificationCenter"), "defaultCenter", .{});
+                mod.ObjectiveC.send(void, notifications, "addObserver:selector:name:object:", .{ delegate, mod.ObjectiveC.selectorNamed("becameActive:"), mod.ObjectiveC.string("NSApplicationDidBecomeActiveNotification"), @as(mod.Id, null) });
             }
         }
         return shared;
@@ -212,7 +220,7 @@ pub const UnUserNotificationBackend = struct {
             else => .notDetermined,
         };
         const before = authorization.swap(@backingInt(known), .acq_rel);
-        if (before != @backingInt(known)) mod.App.shared().wake();
+        if (before != @backingInt(known)) events.LoopSignal.shared().post(.notification);
     }
 
     /// The person answered the prompt: learn the settings again.
@@ -224,7 +232,7 @@ pub const UnUserNotificationBackend = struct {
         _ = block;
         _ = failure;
         if (was_granted != 0) authorization.store(@backingInt(views.UserNotificationAuthorization.authorized), .release);
-        mod.App.shared().wake();
+        events.LoopSignal.shared().post(.notification);
     }
 
     /// `-[ZigguiNotificationDelegate userNotificationCenter:willPresentNotification:withCompletionHandler:]`:
@@ -261,7 +269,7 @@ pub const UnUserNotificationBackend = struct {
         const identifier = mod.ObjectiveC.utf8(mod.ObjectiveC.send(mod.Id, request, "identifier", .{}));
         if (!std.mem.eql(u8, action, dismiss_identifier)) {
             views.UserNotifications.respond(identifier, if (std.mem.eql(u8, action, default_identifier)) views.UserNotifications.default_action else action);
-            mod.App.shared().wake();
+            events.LoopSignal.shared().post(.notification);
         }
         mod.ObjectiveCBlock(DoneInvoke).invokerOf(completion)(completion);
     }
@@ -368,15 +376,6 @@ test "notification text that is not UTF-8 keeps its valid part, its bad bytes re
     defer mod.ObjectiveC.popPool(pool);
     try std.testing.expectEqualStrings("Build done", mod.ObjectiveC.utf8(UnUserNotificationBackend.nsString("Build done")));
     try std.testing.expectEqualStrings("caf\u{FFFD} ok", mod.ObjectiveC.utf8(UnUserNotificationBackend.nsString("caf\xe9 ok")));
-}
-
-test "the authorization is asked for again only once a while has passed" {
-    try std.testing.expect(UnUserNotificationBackend.refreshDue(null, 0));
-    try std.testing.expect(!UnUserNotificationBackend.refreshDue(1000, 1000));
-    try std.testing.expect(!UnUserNotificationBackend.refreshDue(1000, 1000 + UnUserNotificationBackend.refresh_interval_ms - 1));
-    try std.testing.expect(UnUserNotificationBackend.refreshDue(1000, 1000 + UnUserNotificationBackend.refresh_interval_ms));
-    // A clock that went back asks again only once the interval has passed from the earlier time.
-    try std.testing.expect(!UnUserNotificationBackend.refreshDue(5000, 10));
 }
 
 test "outside an app bundle the center is unsupported, and nothing is shown" {

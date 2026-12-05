@@ -895,14 +895,6 @@ pub const Gallery = struct {
         self.hunk_selected = index;
     }
 
-    /// Reports whether a hover popover is about to open, so the loop stays awake.
-    ///
-    /// - `self`: the gallery.
-    /// - Returns: true while the pointer rests on a row short of the delay.
-    pub fn hoverWaiting(self: *const Self) bool {
-        return self.hover.waiting(ziggui.FrameClock.shared().time());
-    }
-
     /// ⌃⌘S (Ctrl+Alt+S elsewhere), View → Hide Sidebar on a Mac: shows or
     /// hides the window's sidebar, as its toggle in the top bar does.
     ///

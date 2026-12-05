@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_app_instance);
 const mod = @import("module.zig");
+const events = @import("events");
 
 /// What `AppInstance.claim` found.
 pub const AppInstanceClaim = union(enum) {
@@ -38,6 +39,12 @@ pub const AppInstance = struct {
     /// ignored, so a process that is not this app (a reused id) is never
     /// killed by it. Windows has no such signal.
     pub const activation_signal = if (mod.os_tag == .windows) {} else std.posix.SIG.URG;
+
+    /// The pipe the signal handler wakes the activation thread through: read
+    /// end, then the write end (non-blocking: a full pipe holds a wake
+    /// already). A handler may write to a pipe but may not post to the event
+    /// loop, which takes a lock. Made once, for the process.
+    var activation_pipe: [2]std.c.fd_t = .{ -1, -1 };
 
     /// Allocator for the path; outlives the value.
     allocator: std.mem.Allocator,
@@ -175,22 +182,107 @@ pub const AppInstance = struct {
         file.writePositionalAll(self.io, text, 0) catch |err| log.info("cannot write {s} [{t}]", .{ self.path, err });
     }
 
-    /// Catches `activation_signal` (POSIX), setting `App.activation_requested`;
-    /// a system call the signal lands in restarts (`SA_RESTART`) rather than
-    /// failing with `EINTR` in code that does not retry (C libraries).
+    /// Catches `activation_signal` (POSIX), setting `App.activation_requested`
+    /// and waking the loop through the activation pipe, which posts
+    /// `LoopSignal` (`.window`) as it is read: on Linux by the loop itself,
+    /// the pipe a source of the `DescriptorWatcher`; elsewhere by a thread
+    /// sleeping on it. A system call
+    /// the signal lands in restarts (`SA_RESTART`) rather than failing with
+    /// `EINTR` in code that does not retry (C libraries).
     fn catchActivation() void {
         if (mod.os_tag == .windows) return;
+        Self.openActivationPipe();
         // std.Io catches no signals, so the handler goes in through std.posix (ZIGSTYLE B.4.c).
         const action: std.posix.Sigaction = .{ .handler = .{ .handler = Self.onActivationSignal }, .mask = std.posix.sigemptyset(), .flags = std.posix.SA.RESTART };
         std.posix.sigaction(activation_signal, &action, null);
     }
 
-    /// The signal handler: only sets the flag, which is all a handler may safely do.
+    /// The signal handler: sets the flag and writes a byte to the activation
+    /// pipe, both safe in a handler (an atomic store, `write`).
     ///
     /// - `signal`: the signal caught.
     fn onActivationSignal(signal: std.posix.SIG) callconv(.c) void {
         _ = signal;
         mod.App.shared().activation_requested.store(true, .release);
+        if (activation_pipe[1] >= 0) _ = std.c.write(activation_pipe[1], "!", 1);
+    }
+
+    /// Makes the activation pipe, once for the process, and has it read: on
+    /// Linux by the loop (a `DescriptorWatcher` source), elsewhere by a
+    /// thread that sleeps on it. A failure is logged, and a second launch
+    /// then brings this one forward only at its next event.
+    fn openActivationPipe() void {
+        if (activation_pipe[0] >= 0) return;
+        var ends: [2]std.c.fd_t = .{ -1, -1 };
+        if (std.c.pipe(&ends) != 0) return log.warn("no activation pipe: {s}", .{@tagName(std.c.errno(@as(c_int, -1)))});
+        // Both ends non-blocking on Linux, where the loop drains the read end; the write end everywhere.
+        const non_blocking: c_int = @bitCast(std.c.O{ .NONBLOCK = true });
+        const blocked = std.c.fcntl(ends[1], std.c.F.SETFL, non_blocking) != 0 or (mod.os_tag == .linux and std.c.fcntl(ends[0], std.c.F.SETFL, non_blocking) != 0);
+        if (blocked) {
+            log.warn("the activation pipe would block: {s}", .{@tagName(std.c.errno(@as(c_int, -1)))});
+            Self.closeEnds(&ends);
+            return;
+        }
+        if (mod.os_tag == .linux) {
+            activation_pipe = ends;
+            mod.DescriptorWatcher.shared().register(.{ .prepare = Self.prepareActivation, .dispatch = Self.readActivation });
+            return;
+        }
+        const thread = std.Thread.spawn(.{}, Self.waitForActivation, .{ends[0]}) catch |err| {
+            log.warn("no activation thread: {s}", .{@errorName(err)});
+            Self.closeEnds(&ends);
+            return;
+        };
+        thread.detach();
+        activation_pipe = ends;
+    }
+
+    /// The activation thread: sleeps reading the pipe, and posts each wake to
+    /// the event loop (`LoopSignal`, `.window`), whose next pass takes
+    /// `App.activation_requested`. Ends if the pipe fails.
+    ///
+    /// - `read_end`: the pipe's read end.
+    fn waitForActivation(read_end: std.c.fd_t) void {
+        var sink: [16]u8 = undefined;
+        while (true) {
+            const count = std.c.read(read_end, &sink, sink.len);
+            if (count > 0) {
+                events.LoopSignal.shared().post(.window);
+                continue;
+            }
+            if (count < 0 and std.c.errno(@as(c_int, -1)) == .INTR) continue;
+            log.warn("the activation pipe ended: {s}", .{if (count == 0) "closed" else @tagName(std.c.errno(@as(c_int, -1)))});
+            return;
+        }
+    }
+
+    /// `WatchedSource.prepare` (Linux): the activation pipe's read end.
+    ///
+    /// - `context`: unused.
+    /// - `set`: the wait's descriptors.
+    fn prepareActivation(context: ?*anyopaque, set: *mod.DescriptorSet) void {
+        _ = context;
+        set.add(activation_pipe[0], mod.DescriptorSet.poll_in);
+    }
+
+    /// `WatchedSource.dispatch` (Linux): drains the activation pipe without
+    /// blocking, and posts a wake that came to the loop (`LoopSignal`,
+    /// `.window`), whose next pass takes `App.activation_requested`.
+    ///
+    /// - `context`: unused.
+    fn readActivation(context: ?*anyopaque) void {
+        _ = context;
+        var sink: [16]u8 = undefined;
+        var woken = false;
+        while (std.c.read(activation_pipe[0], &sink, sink.len) > 0) woken = true;
+        if (woken) events.LoopSignal.shared().post(.window);
+    }
+
+    /// Closes a pipe's two ends; a failure is logged.
+    ///
+    /// - `ends`: the read end, then the write end.
+    fn closeEnds(ends: *const [2]std.c.fd_t) void {
+        for (ends) |end| if (end >= 0 and std.c.close(end) != 0) log.warn("an activation pipe end was not closed: {s}", .{@tagName(std.c.errno(@as(c_int, -1)))});
     }
 };
 

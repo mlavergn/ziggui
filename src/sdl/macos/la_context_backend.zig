@@ -12,6 +12,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_la_context_backend);
 const mod = @import("module.zig");
+const events = @import("events");
 const views = @import("views");
 
 /// The reply block's function: the block, `success`, the `NSError`.
@@ -191,7 +192,7 @@ pub const LaContextBackend = struct {
             request.destroy();
             return;
         }
-        views.FrameClock.shared().wake();
+        events.LoopSignal.shared().post(.authentication);
     }
 
     /// `LAPolicy`'s value for a policy.

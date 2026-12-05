@@ -823,9 +823,11 @@ pub const ViewPainter = struct {
             try mod.ControlPainter.paintIcon(context, .{ .icon = .video, .size = side, .color = renderer.Color.white.withAlpha(0.35) }, glyph, display_list);
         }
         // The frame's sample: the app's own `observe` this frame took it.
+        // While it plays (or seeks) its position moves on its own: a frame now
+        // and then. Loading, failing, starting and stopping signal the loop
+        // (`LoopSignal`, `.player`) from the platform's player instead.
         const observation = video.player.observe();
-        const loading = observation.has_item and observation.status == .unknown;
-        if (observation.time_control != .paused or observation.seeking or loading) {
+        if (observation.time_control != .paused or observation.seeking) {
             const clock = mod.FrameClock.shared();
             clock.requestFrameAt(clock.time() + mod.Player.refresh_interval_ms);
         }

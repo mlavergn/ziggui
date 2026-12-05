@@ -23,8 +23,8 @@ pub const Player = struct {
     pub const seek_timeout_ms: u64 = 10_000;
 
     /// How often a `VideoPlayer` asks for a frame while its player plays,
-    /// waits, seeks or loads its item, so labels drawn from `observe` keep
-    /// up, in milliseconds.
+    /// waits or seeks, so labels drawn from `observe` keep up, in
+    /// milliseconds; loading, failing and stopping signal the loop instead.
     pub const refresh_interval_ms: u64 = 250;
 
     /// Owns the item's URL.

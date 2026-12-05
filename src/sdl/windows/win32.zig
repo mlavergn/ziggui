@@ -7,6 +7,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_win32);
 const mod = @import("module.zig");
+const events = @import("events");
 const views = @import("views");
 
 /// A window handle.
@@ -312,7 +313,7 @@ pub const Win32 = struct {
                 Self.NIN_SELECT, Self.NIN_KEYSELECT, Self.WM_CONTEXTMENU => if (self.status_callback) |callback| {
                     if (!mod.PopoverWindow.shared().statusClickCounts()) return 0;
                     callback.call();
-                    mod.App.shared().wake();
+                    events.LoopSignal.shared().post(.tray);
                 },
                 else => {},
             }

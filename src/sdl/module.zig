@@ -185,6 +185,14 @@ pub const WebKitGtkBackend = @import("linux/module.zig").WebKitGtkBackend;
 pub const Gtk = @import("linux/module.zig").Gtk;
 /// Runs GLib's main context inside the SDL loop (Linux).
 pub const GlibPump = @import("linux/module.zig").GlibPump;
+/// The one thread waiting on file descriptors for the Linux loop (GLib's, D-Bus's, the activation pipe).
+pub const DescriptorWatcher = @import("linux/module.zig").DescriptorWatcher;
+/// What the sources add to one wait of the `DescriptorWatcher` (Linux).
+pub const DescriptorSet = @import("linux/module.zig").DescriptorSet;
+/// One source the `DescriptorWatcher` watches (Linux).
+pub const WatchedSource = @import("linux/module.zig").WatchedSource;
+/// A libdbus connection on the `DescriptorWatcher` (Linux).
+pub const DbusSource = @import("linux/module.zig").DbusSource;
 /// The origin rule every web view's bridges apply.
 pub const WebOrigin = @import("backends/module.zig").WebOrigin;
 /// The Windows web view: a WebView2 controller per `WebPage`, placed by the
@@ -276,7 +284,7 @@ test {
         /// `ObjectiveC`, `MetalInterop`, `MetalSceneRayTracer`, `LaContextBackend`, `NsOpenPanel`, `SecItemKeychainBackend`, `UnUserNotificationBackend` and `MacosVersion` on macOS,
         /// `Win32`, `Win32NativeHost`, `Com`, `WebView2Backend` and
         /// `MediaFoundationPlayer`, `MmDeviceAudioOutputs` and `ShellNotificationBackend` on Windows, `StatusNotifier`, `FreedesktopNotificationBackend`, `Gtk`,
-        /// `GlibPump`, `GtkNativeHost`, `WebKitGtkBackend`, `Gstreamer`,
+        /// `GlibPump`, `DescriptorWatcher`, `DescriptorSet`, `WatchedSource`, `DbusSource`, `GtkNativeHost`, `WebKitGtkBackend`, `Gstreamer`,
         /// `GstreamerPlayer` and `GstreamerAudioOutputs` on Linux) on any
         /// other, nor the Vulkan interop's (`VulkanInterop`, `VulkanFunctions`,
         /// `VulkanBuffer`, `VulkanSceneRayTracer`, and `SceneRayTracer`
@@ -291,7 +299,7 @@ test {
             if (std.mem.eql(u8, name, "Win32") or std.mem.eql(u8, name, "Win32NativeHost") or std.mem.eql(u8, name, "Com") or std.mem.eql(u8, name, "WebView2Backend") or std.mem.eql(u8, name, "MediaFoundationPlayer") or std.mem.eql(u8, name, "MmDeviceAudioOutputs") or std.mem.eql(u8, name, "ShellNotificationBackend")) return os_tag == .windows;
             if (std.mem.eql(u8, name, "VulkanInterop") or std.mem.eql(u8, name, "VulkanFunctions") or std.mem.eql(u8, name, "VulkanBuffer") or std.mem.eql(u8, name, "VulkanSceneRayTracer")) return has_vulkan_interop;
             if (std.mem.eql(u8, name, "SceneRayTracer")) return os_tag == .macos or has_vulkan_interop;
-            if (std.mem.eql(u8, name, "StatusNotifier") or std.mem.eql(u8, name, "Gtk") or std.mem.eql(u8, name, "GlibPump") or std.mem.eql(u8, name, "GtkNativeHost") or std.mem.eql(u8, name, "WebKitGtkBackend") or std.mem.eql(u8, name, "Gstreamer") or std.mem.eql(u8, name, "GstreamerPlayer") or std.mem.eql(u8, name, "GstreamerAudioOutputs") or std.mem.eql(u8, name, "FreedesktopNotificationBackend")) return os_tag == .linux;
+            if (std.mem.eql(u8, name, "StatusNotifier") or std.mem.eql(u8, name, "Gtk") or std.mem.eql(u8, name, "GlibPump") or std.mem.eql(u8, name, "DescriptorWatcher") or std.mem.eql(u8, name, "DescriptorSet") or std.mem.eql(u8, name, "WatchedSource") or std.mem.eql(u8, name, "DbusSource") or std.mem.eql(u8, name, "GtkNativeHost") or std.mem.eql(u8, name, "WebKitGtkBackend") or std.mem.eql(u8, name, "Gstreamer") or std.mem.eql(u8, name, "GstreamerPlayer") or std.mem.eql(u8, name, "GstreamerAudioOutputs") or std.mem.eql(u8, name, "FreedesktopNotificationBackend")) return os_tag == .linux;
             return true;
         }
     };

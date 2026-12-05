@@ -135,6 +135,8 @@ pub const GstreamerApi = struct {
     gst_element_get_bus: *const fn (*anyopaque) callconv(.c) ?*anyopaque,
     /// `gst_bus_pop`, resolved from its library.
     gst_bus_pop: *const fn (*anyopaque) callconv(.c) ?*GstMessage,
+    /// `gst_bus_set_sync_handler`, resolved from its library.
+    gst_bus_set_sync_handler: *const fn (*anyopaque, ?*const fn (*anyopaque, *GstMessage, ?*anyopaque) callconv(.c) c_int, ?*anyopaque, ?*const fn (?*anyopaque) callconv(.c) void) callconv(.c) void,
     /// `gst_message_parse_error`, resolved from its library.
     gst_message_parse_error: *const fn (*GstMessage, ?*?*mod.Gerror, ?*?[*:0]u8) callconv(.c) void,
     /// `gst_message_parse_buffering`, resolved from its library.

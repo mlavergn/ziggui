@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_web_page);
 const mod = @import("module.zig");
+const events = @import("events");
 
 /// What the platform web view reports with `WebPage.update`: everything the
 /// page shows about itself, borrowed for the call.
@@ -439,7 +440,7 @@ pub const WebPage = struct {
     /// - `report`: the report, borrowed for the call.
     pub fn reportDownload(self: *Self, report: mod.WebPageDownload) void {
         if (self.on_download) |callback| callback.call(report);
-        mod.FrameClock.shared().wake();
+        events.LoopSignal.shared().post(.web);
     }
 
     /// Takes the platform's report that the page asked to open `url` in a new
@@ -452,7 +453,7 @@ pub const WebPage = struct {
         if (self.on_open_request) |callback| {
             callback.call(address);
         } else self.load(address) catch |err| log.warn("the address asked for was not loaded [{t}]", .{err});
-        mod.FrameClock.shared().wake();
+        events.LoopSignal.shared().post(.web);
     }
 
     /// The address of the page showing now; before the platform reports one,
@@ -554,7 +555,7 @@ pub const WebPage = struct {
     /// - `message`: the message, borrowed for the call.
     pub fn receive(self: *Self, message: WebPageMessage) void {
         if (self.on_message) |callback| callback.call(message);
-        mod.FrameClock.shared().wake();
+        events.LoopSignal.shared().post(.web);
     }
 
     /// Asks the platform page to load `url`; a refusal becomes the failure
@@ -586,7 +587,7 @@ pub const WebPage = struct {
     /// - `self`: the page.
     fn notify(self: *Self) void {
         if (self.on_change) |callback| callback.function(callback.context);
-        mod.FrameClock.shared().wake();
+        events.LoopSignal.shared().post(.web);
     }
 
     /// Replaces `slot`'s text with a copy of `text`, unless it is the same; a

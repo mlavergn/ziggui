@@ -19,6 +19,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_media_foundation_player);
 const mod = @import("module.zig");
+const events = @import("events");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -232,8 +233,9 @@ const Notify = extern struct {
         return left;
     }
 
-    /// `IMFMediaEngineNotify::EventNotify`: nothing to do, since the player
-    /// polls the engine as it draws.
+    /// `IMFMediaEngineNotify::EventNotify`: the engine loaded, played,
+    /// paused, ended or failed, on its own thread; signals the loop
+    /// (`LoopSignal`, `.player`), which reads the engine again as it draws.
     ///
     /// - `self`: the callback; unused.
     /// - `event`: the `MF_MEDIA_ENGINE_EVENT`; unused.
@@ -245,6 +247,7 @@ const Notify = extern struct {
         _ = event;
         _ = first;
         _ = second;
+        events.LoopSignal.shared().post(.player);
         return mod.Com.ok;
     }
 };

@@ -9,6 +9,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_core_audio_outputs);
 const mod = @import("module.zig");
+const events = @import("events");
 const views = @import("views");
 
 /// Core Audio's `AudioObjectPropertyAddress`: which property of an object.
@@ -131,6 +132,25 @@ pub const CoreAudioOutputs = struct {
 
     extern fn AudioObjectGetPropertyDataSize(object: u32, address: *const AudioObjectPropertyAddress, qualifier_size: u32, qualifier: ?*const anyopaque, size: *u32) i32;
     extern fn AudioObjectGetPropertyData(object: u32, address: *const AudioObjectPropertyAddress, qualifier_size: u32, qualifier: ?*const anyopaque, size: *u32, data: *anyopaque) i32;
+    /// `AudioObjectAddPropertyListener`.
+    extern fn AudioObjectAddPropertyListener(object: u32, address: *const AudioObjectPropertyAddress, listener: *const fn (u32, u32, [*]const AudioObjectPropertyAddress, ?*anyopaque) callconv(.c) i32, client: ?*anyopaque) i32;
+
+    /// Whether the listeners are in (`watch`), once for the process.
+    var watched: bool = false;
+
+    /// Listens for the devices coming and going and the default output
+    /// changing, each signalling the loop (`LoopSignal`, `.sound`) so a list
+    /// of outputs shown is read again; once for the process. A listener Core
+    /// Audio refuses is logged.
+    pub fn watch() void {
+        if (watched) return;
+        watched = true;
+        for ([_]u32{ devices_property, default_output_property }) |property| {
+            const address: AudioObjectPropertyAddress = .{ .mSelector = property, .mScope = global_scope };
+            const status = AudioObjectAddPropertyListener(system_object, &address, Self.changed, null);
+            if (status != 0) log.warn("audio outputs: Core Audio refused a listener (status {d})", .{status});
+        }
+    }
 
     /// Whether a device with output streams has the UID `id` now.
     ///
@@ -145,6 +165,23 @@ pub const CoreAudioOutputs = struct {
             if (std.mem.eql(u8, output.id, id)) return true;
         }
         return false;
+    }
+
+    /// Core Audio's property listener, on its own thread: the devices or the
+    /// default output changed; signals the loop.
+    ///
+    /// - `object`: the system object; unused.
+    /// - `count`: how many properties changed; unused.
+    /// - `addresses`: which; unused.
+    /// - `client`: unused.
+    /// - Returns: 0 (`noErr`).
+    fn changed(object: u32, count: u32, addresses: [*]const AudioObjectPropertyAddress, client: ?*anyopaque) callconv(.c) i32 {
+        _ = object;
+        _ = count;
+        _ = addresses;
+        _ = client;
+        events.LoopSignal.shared().post(.sound);
+        return 0;
     }
 
     /// Lists the devices that can play sound now, the default marked.

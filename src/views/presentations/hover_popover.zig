@@ -55,8 +55,9 @@ const HoverRow = struct {
 /// when the pointer moves to another row or leaves the list, or on a tap.
 ///
 /// Mark the list `.popoverPassthrough()` so a click on another row reaches
-/// it while a popover is open, and keep the app's loop awake while
-/// `HoverState.waiting` (an idle loop draws no frame to open it on).
+/// it while a popover is open. While the delay runs it asks for one frame
+/// as it ends (`FrameClock.requestFrameAt`), since a resting pointer sends
+/// no events and an idle loop would draw no frame to open it on.
 ///
 /// - `content`: the row.
 /// - `state`: the list's hover state, app-owned.
@@ -67,7 +68,10 @@ const HoverRow = struct {
 pub fn HoverPopover(content: mod.View, state: *mod.HoverState, id: usize, details: mod.View) mod.View {
     // A row entered since the last frame starts its delay now, not at the
     // event's (possibly stale) clock.
-    state.stamp(mod.FrameClock.shared().time());
+    const clock = mod.FrameClock.shared();
+    state.stamp(clock.time());
+    // The frame that opens it, at the delay's end.
+    if (state.over == id and state.waiting(clock.time())) clock.requestFrameAt(state.since_ms + mod.HoverState.delay_ms);
     const row = mod.BuildScope.shared().allocator().create(HoverRow) catch @panic("oom");
     row.* = .{ .state = state, .id = id };
     const hovering = content.onHover(.{ .context = row, .function = HoverRow.hovered });

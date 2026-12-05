@@ -51,13 +51,16 @@ pub const AppOptions = struct {
     webkit_private_api: bool = false,
 };
 
-/// The modules every ziggui build shares: the renderer, the 3D scenes, the
-/// views over them, the charts over the views, and the core `ziggui` barrel
-/// over them all. The app `ziggui` (`linkApp`) reuses the first four, so a type
-/// is the same type in either barrel.
+/// The modules every ziggui build shares: the event loop's signal below
+/// them all, the renderer, the 3D scenes, the views over them, the charts
+/// over the views, and the core `ziggui` barrel over them all. The app
+/// `ziggui` (`linkApp`) reuses the first five, so a type is the same type in
+/// either barrel.
 const Modules = struct {
     const Self = @This();
 
+    /// The name the events module is registered under, for `linkApp`.
+    const events_name = "ziggui_events";
     /// The name the renderer module is registered under, for `linkApp`.
     const renderer_name = "ziggui_renderer";
     /// The name the scenes module is registered under, for `linkApp`.
@@ -78,6 +81,8 @@ const Modules = struct {
     /// built for the first call's.
     var app_options: std.AutoHashMapUnmanaged(*std.Build, AppOptions) = .empty;
 
+    /// The `events` module: the event loop's signal, below every other.
+    events: *std.Build.Module,
     /// The `renderer` module.
     renderer: *std.Build.Module,
     /// The `scenes` module.
@@ -92,13 +97,19 @@ const Modules = struct {
     /// The core `ziggui` barrel, without the SDL runtime.
     core: *std.Build.Module,
 
-    /// Declare the renderer, scenes, views, charts, terminal (when asked for)
-    /// and core `ziggui` modules.
+    /// Declare the events, renderer, scenes, views, charts, terminal (when
+    /// asked for) and core `ziggui` modules.
     ///
     /// - `b`: ziggui's build graph.
     /// - `config`: the build's configuration.
     /// - Returns: the modules.
     fn init(b: *std.Build, config: Config) Self {
+        const events = b.addModule(Self.events_name, .{
+            .root_source_file = b.path("src/events/module.zig"),
+            .target = config.target,
+            .optimize = config.optimize,
+        });
+
         const renderer = b.addModule(Self.renderer_name, .{
             .root_source_file = b.path("src/renderer/module.zig"),
             .target = config.target,
@@ -118,6 +129,7 @@ const Modules = struct {
             .target = config.target,
             .optimize = config.optimize,
             .imports = &.{
+                .{ .name = "events", .module = events },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
             },
@@ -140,6 +152,7 @@ const Modules = struct {
             .target = config.target,
             .optimize = config.optimize,
             .imports = &.{
+                .{ .name = "events", .module = events },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
                 .{ .name = "views", .module = views },
@@ -149,7 +162,7 @@ const Modules = struct {
         if (terminal) |module| core.addImport("terminal", module);
         core.addOptions("config", Self.barrelOptions(b, false, terminal != null));
 
-        const self = Self{ .renderer = renderer, .scenes = scenes, .views = views, .charts = charts, .terminal = terminal, .core = core };
+        const self = Self{ .events = events, .renderer = renderer, .scenes = scenes, .views = views, .charts = charts, .terminal = terminal, .core = core };
         return self;
     }
 
@@ -185,6 +198,7 @@ const Modules = struct {
     /// - `options`: the target, optimize mode, SDK and SDL source.
     /// - Returns: the app `ziggui` module.
     fn app(b: *std.Build, options: AppOptions) *std.Build.Module {
+        const events = b.modules.get(Self.events_name).?;
         const renderer = b.modules.get(Self.renderer_name).?;
         const scenes = b.modules.get(Self.scenes_name).?;
         const views = b.modules.get(Self.views_name).?;
@@ -221,6 +235,7 @@ const Modules = struct {
             .optimize = options.optimize,
             .link_libc = true,
             .imports = &.{
+                .{ .name = "events", .module = events },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
                 .{ .name = "views", .module = views },
@@ -265,6 +280,7 @@ const Modules = struct {
             .target = options.target,
             .optimize = options.optimize,
             .imports = &.{
+                .{ .name = "events", .module = events },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
                 .{ .name = "views", .module = views },
@@ -724,7 +740,7 @@ const Docs = struct {
     /// named for the module, or failing that at whichever of its files comes
     /// first. ZIGSTYLE names every barrel `module.zig`, so the site starts at
     /// `src/root.zig`, which re-exports the barrel (as zigstorage's does). The
-    /// barrel re-exports from the `renderer`, `scenes`, `views` and `charts` modules, whose own
+    /// barrel re-exports from the `events`, `renderer`, `scenes`, `views` and `charts` modules, whose own
     /// barrels autodoc would miss the same way and resolve `views.View`
     /// against an arbitrary file; so the docs build those from a staged
     /// copy of their sources with each barrel also saved as `root.zig`. The
@@ -736,6 +752,11 @@ const Docs = struct {
     /// - Returns: nothing; propagates macOS SDK resolution failure.
     fn declare(b: *std.Build, config: Config) !void {
         const staged = b.addWriteFiles();
+        const events = b.createModule(.{
+            .root_source_file = Self.stage(b, staged, "events"),
+            .target = config.target,
+            .optimize = config.optimize,
+        });
         const renderer = b.createModule(.{
             .root_source_file = Self.stage(b, staged, "renderer"),
             .target = config.target,
@@ -753,6 +774,7 @@ const Docs = struct {
             .target = config.target,
             .optimize = config.optimize,
             .imports = &.{
+                .{ .name = "events", .module = events },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
             },
@@ -771,6 +793,7 @@ const Docs = struct {
             .target = config.target,
             .optimize = config.optimize,
             .imports = &.{
+                .{ .name = "events", .module = events },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
                 .{ .name = "views", .module = views },
@@ -885,7 +908,7 @@ pub fn build(b: *std.Build) !void {
     // separate `test-sdl` step (`SdlTests`).
 
     const tests_step = b.step("test", "Run unit tests");
-    const tested = [_]?*std.Build.Module{ modules.renderer, modules.scenes, modules.views, modules.charts, modules.terminal, modules.core, gallery_module };
+    const tested = [_]?*std.Build.Module{ modules.events, modules.renderer, modules.scenes, modules.views, modules.charts, modules.terminal, modules.core, gallery_module };
     for (tested) |optional| {
         const module = optional orelse continue;
         const tests = b.addTest(.{ .root_module = module, .filters = filters });

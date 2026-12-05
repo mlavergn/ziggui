@@ -328,7 +328,8 @@ pub const TextFieldState = struct {
                 stop -= @min(taken, stop -| line_start);
                 self.remove(line_start, line_start + taken, .other);
             }
-            if (line_start == lines.first) break;
+            // At or before the first line: the walk ends there, never stepping below 0.
+            if (line_start <= lines.first) break;
             line_start = mod.TextLines.init(self.buffer.items).lineStart(line_start - 1);
         }
         if (self.revision != revision_before) self.restoreSelection(anchor != null, forward, start, stop);
@@ -827,7 +828,8 @@ pub const TextFieldState = struct {
                 stop += unit.len;
                 try self.edit(line_start, line_start, unit, .other);
             }
-            if (line_start == lines.first) break;
+            // At or before the first line: the walk ends there, never stepping below 0.
+            if (line_start <= lines.first) break;
             line_start = mod.TextLines.init(self.buffer.items).lineStart(line_start - 1);
         }
         if (self.revision != revision_before) self.restoreSelection(anchor != null, forward, start, stop);

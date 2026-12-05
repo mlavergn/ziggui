@@ -21,9 +21,12 @@ pub const AudioBackend = struct {
         else => null,
     };
 
-    /// Installs this OS's listing as the one `AudioOutputs` asks.
+    /// Installs this OS's listing as the one `AudioOutputs` asks; on macOS
+    /// a device coming or going, or the default output changing, signals the
+    /// loop (`LoopSignal`, `.sound`).
     pub fn install() void {
         views.AudioOutputs.setBackend(platform);
+        if (mod.os_tag == .macos) mod.CoreAudioOutputs.watch();
     }
 
     /// Uninstalls it; the loop calls this as it ends.

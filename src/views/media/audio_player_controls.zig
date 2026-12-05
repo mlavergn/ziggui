@@ -110,8 +110,10 @@ pub fn AudioPlayerControls(player: *mod.Player, state: *mod.AudioPlayerControlsS
     if (!live) parts.append(allocator, AudioControls.skip(.rotateCw, state.skip_forward_seconds, mod.Callback.init(mod.AudioPlayerControlsState, state, mod.AudioPlayerControlsState.skipForward))) catch @panic("oom");
     parts.append(allocator, AudioControls.timeline(state, observation, title).paddingInsets(.{ .leading = 8, .trailing = 8 })) catch @panic("oom");
     parts.append(allocator, AudioControls.volume(state, player)) catch @panic("oom");
-    // While it plays or loads, a frame now and then keeps the times moving.
-    if (observation.has_item and (playing or observation.status == .unknown)) mod.FrameClock.shared().requestFrameAt(mod.FrameClock.shared().time() + mod.Player.refresh_interval_ms);
+    // While it plays or seeks (as a `VideoPlayer` does), a frame now and then
+    // keeps the times moving; loading and its end signal the loop
+    // (`LoopSignal`, `.player`) from the player.
+    if (observation.has_item and (playing or observation.seeking)) mod.FrameClock.shared().requestFrameAt(mod.FrameClock.shared().time() + mod.Player.refresh_interval_ms);
     return mod.MediaControlStyle.group(mod.StackBuilder.fromSlice(.horizontal, 8, .center, parts.items).frameMaxWidth()).frameMaxWidth();
 }
 

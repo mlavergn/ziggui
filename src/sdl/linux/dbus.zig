@@ -55,6 +55,12 @@ pub const DbusHandlerResult = enum(c_int) {
 /// A libdbus message handler (`DBusHandleMessageFunction`).
 pub const DbusMessageFn = *const fn (*DbusConnection, *DbusMessage, ?*anyopaque) callconv(.c) DbusHandlerResult;
 
+/// libdbus's `DBusAddTimeoutFunction`: keeps a timeout; false refuses it.
+pub const DbusAddTimeoutFn = *const fn (*anyopaque, ?*anyopaque) callconv(.c) DbusBool;
+
+/// libdbus's `DBusRemoveTimeoutFunction` and `DBusTimeoutToggledFunction`.
+pub const DbusTimeoutFn = *const fn (*anyopaque, ?*anyopaque) callconv(.c) void;
+
 /// The D-Bus constants both users send.
 pub const Dbus = struct {
     const Self = @This();

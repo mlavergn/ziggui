@@ -23,6 +23,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gstreamer_player);
 const mod = @import("module.zig");
+const events = @import("events");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -179,6 +180,8 @@ pub const GstreamerPlayer = struct {
         };
         native.* = .{ .playbin = playbin, .sink = sink, .bus = bus };
         api.gst_app_sink_set_callbacks(sink, &callbacks, native, null);
+        // Each message (loaded, playing, ended, failed) signals the loop, which drains the bus as it draws.
+        api.gst_bus_set_sync_handler(bus, Self.onBusMessage, null, null);
         return native;
     }
 
@@ -629,6 +632,23 @@ pub const GstreamerPlayer = struct {
         return Self.onFrame(sink, data);
     }
 
+    /// The bus's sync handler: a message was posted (a state change, the
+    /// end, an error), on whatever thread posted it; signals the loop
+    /// (`LoopSignal`, `.player`) and leaves the message on the bus for
+    /// `observe` to drain.
+    ///
+    /// - `bus`: the bus; unused.
+    /// - `message`: the message; unused.
+    /// - `data`: unused.
+    /// - Returns: `GST_BUS_PASS`.
+    fn onBusMessage(bus: *anyopaque, message: *mod.GstMessage, data: ?*anyopaque) callconv(.c) c_int {
+        _ = bus;
+        _ = message;
+        _ = data;
+        events.LoopSignal.shared().post(.player);
+        return 1;
+    }
+
     /// The app sink's `new_sample`: a frame is ready, so the window draws
     /// again. Runs on GStreamer's streaming thread.
     ///
@@ -638,7 +658,7 @@ pub const GstreamerPlayer = struct {
     fn onFrame(sink: *anyopaque, data: ?*anyopaque) callconv(.c) c_int {
         _ = sink;
         _ = data;
-        views.FrameClock.shared().wake();
+        events.LoopSignal.shared().post(.player);
         return 0;
     }
 

@@ -17,6 +17,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_app);
 const mod = @import("module.zig");
+const events = @import("events");
 const renderer = @import("renderer");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -28,21 +29,10 @@ const sdl_c = @import("sdl_c");
 pub const App = struct {
     const Self = @This();
 
-    /// Ceiling on the idle wait (ms) when the app has no busy work. A fully
-    /// blocking `SDL_WaitEvent` only returns on an SDL event, so state changed by a
-    /// context that posts none (most importantly a tray/menu callback) isn't
-    /// observed until the next incidental event. When the window is visible that's
-    /// the user's next mouse-over; when it's hidden-to-tray there's no window to
-    /// receive one, so `quit()` from the tray would hang the process forever.
-    /// Capping the wait lets the loop re-check `running` (and re-run the frame hook,
-    /// e.g. tray status) ~every 250 ms while idle. Both idle wait sites skip the
-    /// redraw on a timeout (nothing changed), so this stays ~free (measured <0.5%
-    /// CPU idle) while bounding worst-case tray-action latency to this interval
-    /// instead of "until the next incidental event".
-    pub const idle_wake_ms: c_int = 1000;
-
-    /// The caret blinks ~530 ms per phase (the macOS default); any key or click
-    /// restarts the cycle solid, so the caret never vanishes while typing.
+    /// The caret blinks ~530 ms per phase (the macOS default); any key or
+    /// click, and a window taking the keyboard (`noteFocusedWindow`), restarts
+    /// the cycle visible, so the caret never vanishes while typing and shows
+    /// at once on coming back to the window.
     pub const blink_ms: u64 = 530;
 
     /// The running window, set for the duration of `run`.
@@ -59,16 +49,6 @@ pub const App = struct {
 
     /// Bundled faces for weight/italic/mono (see `renderer.FontSet`); set for the run.
     fonts: ?*renderer.FontSet = null,
-
-    /// An optional "busy" predicate (see `setBusyCheck`).
-    ///
-    /// - Returns: true while the app has work in flight.
-    busy_check: ?*const fn () bool = null,
-
-    /// An optional wake-cadence provider (see `setBusyInterval`).
-    ///
-    /// - Returns: the wake interval while busy, in milliseconds; 0 when idle.
-    busy_interval: ?*const fn () u32 = null,
 
     /// When the caret's blink cycle last restarted (SDL ticks).
     blink_epoch: u64 = 0,
@@ -173,6 +153,11 @@ pub const App = struct {
     /// window on its next wake (`takeActivationRequest`).
     activation_requested: std.atomic.Value(bool) = .init(false),
 
+    /// The SDL event type `postWakeEvent` pushes (`SDL_RegisterEvents`), so
+    /// a wake is never taken for an app's own `SDL_EVENT_USER`; 0 before the
+    /// loop registers it, when a wake pushes nothing.
+    wake_event_type: std.atomic.Value(u32) = .init(0),
+
     /// The windows `openWindow` opened that are still open (or closing until
     /// the loop's next pass), oldest first; empty outside `run`.
     windows: std.ArrayList(*mod.AppWindow) = .empty,
@@ -226,15 +211,24 @@ pub const App = struct {
         event_loop.run();
     }
 
-    /// Wakes the event loop from any thread (a worker finished something the UI
-    /// should show). Safe to call before/after `run`; a no-op while SDL is down.
+    /// Wakes the event loop from any thread (a worker finished something the
+    /// UI should show): `LoopSignal.post(.app)`. Safe before and after `run`,
+    /// when the post is only recorded.
     ///
     /// - `self`: the app.
     pub fn wake(self: *const Self) void {
         _ = self;
+        events.LoopSignal.shared().post(.app);
+    }
+
+    /// `LoopSignal`'s poster while the loop runs: pushes the wake event
+    /// (`wake_event_type`), which ends the loop's wait. From any thread.
+    pub fn postWakeEvent() void {
+        const event_type = Self.shared().wake_event_type.load(.acquire);
+        if (event_type == 0) return;
         var event = std.mem.zeroes(sdl_c.SDL_Event);
-        event.type = sdl_c.SDL_EVENT_USER;
-        _ = sdl_c.SDL_PushEvent(&event);
+        event.type = event_type;
+        if (!sdl_c.SDL_PushEvent(&event)) log.warn("the loop was not woken: {s}", .{sdl_c.SDL_GetError()});
     }
 
     /// Runs `body` as the app's main: at once on a desktop OS; on tvOS from
@@ -294,15 +288,15 @@ pub const App = struct {
         };
     }
 
-    /// Asks the run loop to exit (e.g. from a tray "Quit" entry). Only flips the
-    /// flag: a tray/menu callback fires inside macOS's Cocoa menu-tracking loop,
-    /// which swallows any SDL wakeup event we'd push here, so the loop can't be
-    /// woken from this context. Instead the loop caps its idle wait
-    /// (`idle_wake_ms`) and re-checks `running` on the timeout.
+    /// Asks the run loop to exit (e.g. from a tray "Quit" entry): flips the
+    /// flag and signals the loop (`LoopSignal`, `.tray`), which then ends,
+    /// window hidden or not. Inside macOS's menu tracking SDL's wake event
+    /// waits in AppKit's queue until the menu closes, then ends the wait.
     ///
     /// - `self`: the app.
     pub fn quit(self: *const Self) void {
         if (self.running) |running| running.* = false;
+        events.LoopSignal.shared().post(.tray);
     }
 
     /// Takes a request from another launch to come forward
@@ -721,12 +715,15 @@ pub const App = struct {
         return window_id != 0 and self.windowOf(views.WindowId.fromNumber(window_id)) != null;
     }
 
-    /// Notes that a window took the keyboard: the focus the window before it
-    /// had is kept for it (`Focus.park`) and this one's given back.
+    /// Notes that a window took the keyboard: the caret blinks again from
+    /// its visible phase (even in the window that had it, back from another
+    /// app), the focus the window before it had is kept for it
+    /// (`Focus.park`) and this one's given back.
     ///
     /// - `self`: the app.
     /// - `window`: the window that took it.
     pub fn noteFocusedWindow(self: *Self, window: views.WindowId) void {
+        self.blink_epoch = sdl_c.SDL_GetTicks();
         if (window == self.focused_window) return;
         views.Focus.shared().park(self.focused_window.number());
         views.Focus.shared().unpark(window.number());
@@ -822,31 +819,6 @@ pub const App = struct {
     /// - Returns: the animator, or null outside `run`.
     pub fn animator(self: *const Self) ?*renderer.Animator {
         return self.active_animator;
-    }
-
-    /// Sets an optional "busy" predicate: while it returns true the loop wakes on
-    /// a ~60fps timeout (instead of blocking on input) and rebuilds each frame, so
-    /// the app's `body` can poll in-flight work (e.g. a streaming socket). Mirrors
-    /// the animator-active branch.
-    ///
-    /// - `self`: the app.
-    /// - `check`: the predicate, or null for none.
-    pub fn setBusyCheck(self: *Self, check: ?*const fn () bool) void {
-        self.busy_check = check;
-    }
-
-    /// Sets a cadence-returning generalization of `setBusyCheck`: while the
-    /// provider returns a non-zero interval (ms), the loop wakes on that timeout
-    /// instead of blocking on input and rebuilds each frame, so a heavy GPU job
-    /// can repaint a spinner at 10 fps (not fighting the worker for the GPU at 60)
-    /// while video playback keeps its own smooth cadence. 0 means fully idle
-    /// (block on input). Takes precedence over the boolean predicate when both
-    /// are set.
-    ///
-    /// - `self`: the app.
-    /// - `interval`: the provider, or null for none.
-    pub fn setBusyInterval(self: *Self, interval: ?*const fn () u32) void {
-        self.busy_interval = interval;
     }
 
     /// Sets an optional theme provider, queried once per frame so the app can
@@ -1036,28 +1008,36 @@ pub const App = struct {
         return .{ .x = x * self.event_scale, .y = y * self.event_scale };
     }
 
-    /// The app-requested wake cadence: the interval provider when set, else
-    /// 16 ms while the boolean busy predicate holds.
+    /// How long the loop may sleep while idle: until the caret's next flip
+    /// while it blinks (`caretBlinks`), else until an event or a signal.
     ///
     /// - `self`: the app.
-    /// - Returns: milliseconds between wakes, 0 when idle.
-    pub fn busyIntervalMs(self: *const Self) u32 {
-        if (self.busy_interval) |interval| return interval();
-        if (self.busy_check) |check| {
-            if (check()) return 16;
-        }
-        return 0;
+    /// - Returns: milliseconds to wait, or -1 for no limit.
+    pub fn idleWaitMs(self: *const Self) c_int {
+        if (!self.caretBlinks()) return -1;
+        const left = Self.blink_ms - (sdl_c.SDL_GetTicks() -| self.blink_epoch) % Self.blink_ms;
+        return @intCast(left + 1);
     }
 
-    /// The wait slice while idle: up to the next caret flip when a field is
-    /// focused.
+    /// Whether the caret blinks: a field is focused and one of the app's
+    /// windows has the keyboard. Hidden, minimized or behind another app's
+    /// window, no window has it, and the caret is not drawn (as macOS draws
+    /// none in an inactive window), so it wakes the loop for nothing.
     ///
     /// - `self`: the app.
-    /// - Returns: milliseconds to wait.
-    pub fn idleWaitMs(self: *const Self) c_int {
-        if (views.Focus.shared().focused() == null) return Self.idle_wake_ms;
-        const left = Self.blink_ms - (sdl_c.SDL_GetTicks() -| self.blink_epoch) % Self.blink_ms;
-        return @intCast(@min(left + 1, @as(u64, @intCast(Self.idle_wake_ms))));
+    /// - Returns: true while it blinks.
+    pub fn caretBlinks(self: *const Self) bool {
+        _ = self;
+        return views.Focus.shared().focused() != null and sdl_c.SDL_GetKeyboardFocus() != null;
+    }
+
+    /// Whether the caret is drawn at `now`: while it blinks, in its visible phase.
+    ///
+    /// - `self`: the app.
+    /// - `now`: SDL ticks.
+    /// - Returns: true when it is drawn.
+    pub fn caretShown(self: *const Self, now: u64) bool {
+        return self.caretBlinks() and self.caretPhaseOn(now);
     }
 
     /// Reports whether the caret shows at `now`.

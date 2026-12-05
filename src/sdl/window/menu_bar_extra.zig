@@ -12,6 +12,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_menu_bar_extra);
 const mod = @import("module.zig");
+const events = @import("events");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -196,10 +197,14 @@ pub const MenuBarExtra = struct {
     ///
     /// - `self`: the tray.
     pub fn clear(self: *Self) void {
-        while (true) {
-            var count: c_int = 0;
-            const entries = sdl_c.SDL_GetTrayEntries(self.root, &count) orelse break;
-            if (count == 0) break;
+        var count: c_int = 0;
+        _ = sdl_c.SDL_GetTrayEntries(self.root, &count);
+        // At most one removal per entry there was: an entry SDL leaves in place never spins the loop.
+        var left = count;
+        while (left > 0) : (left -= 1) {
+            var now: c_int = 0;
+            const entries = sdl_c.SDL_GetTrayEntries(self.root, &now) orelse break;
+            if (now == 0) break;
             sdl_c.SDL_RemoveTrayEntry(@constCast(entries[0]));
         }
         for (self.callbacks.items) |callback| self.allocator.destroy(callback);
@@ -242,7 +247,9 @@ pub const MenuBarExtra = struct {
         sdl_c.SDL_SetTrayEntryCallback(entry, Self.entryClicked, boxed);
     }
 
-    /// SDL's entry callback: runs the boxed callback.
+    /// SDL's entry callback: runs the boxed callback, then signals the loop
+    /// (`LoopSignal`, `.tray`), which may sleep through it otherwise (a tray
+    /// menu fires inside the system's menu tracking, posting no event).
     ///
     /// - `userdata`: the boxed callback.
     /// - `entry`: the entry clicked, unused.
@@ -250,6 +257,7 @@ pub const MenuBarExtra = struct {
         _ = entry;
         const callback: *views.Callback = @ptrCast(@alignCast(userdata orelse return));
         callback.call();
+        events.LoopSignal.shared().post(.tray);
     }
 };
 

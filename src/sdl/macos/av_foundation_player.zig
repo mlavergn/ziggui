@@ -11,6 +11,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_av_foundation_player);
 const mod = @import("module.zig");
+const events = @import("events");
 const renderer = @import("renderer");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -64,6 +65,9 @@ const NativePlayer = struct {
     load_failure: []const u8 = "",
     /// The failure text `observe` hands out, copied out of AVFoundation.
     failure: [512]u8 = undefined,
+    /// Whether the shared observer watches it (`AvFoundationPlayer.watch`),
+    /// to be taken off as it goes.
+    watched: bool = false,
     /// The next live player.
     next: ?*Self = null,
     /// The previous live player.
@@ -154,6 +158,15 @@ pub const AvFoundationPlayer = struct {
     /// The audio session is set to play media (tvOS): done once, at the
     /// first player.
     var session_ready: bool = false;
+
+    /// What each player is observed for (key-value observing): whether it
+    /// plays, waits or is paused, and its item's status (loading, ready,
+    /// failed), each change signalling the loop.
+    const observed_paths = [_][*:0]const u8{ "timeControlStatus", "currentItem.status" };
+
+    /// The observer every player reports to (`ZigguiPlayerObserver`), made at
+    /// the first player and kept for the process; nil until then.
+    var observer: mod.Id = null;
 
     /// Puts each region's player picture where its view is, and hides every
     /// player no view showed this frame. Runs on the main thread after the
@@ -247,7 +260,7 @@ pub const AvFoundationPlayer = struct {
             mod.ObjectiveC.release(player);
             return null;
         };
-        native.* = .{ .player = player, .player_layer = player_layer, .host_layer = host_layer, .container = container, .next = first };
+        native.* = .{ .player = player, .player_layer = player_layer, .host_layer = host_layer, .container = container, .watched = Self.watch(player), .next = first };
         if (first) |head| head.previous = native;
         first = native;
         return native;
@@ -261,6 +274,8 @@ pub const AvFoundationPlayer = struct {
         const pool = mod.ObjectiveC.pushPool();
         defer mod.ObjectiveC.popPool(pool);
         mod.ObjectiveC.send(void, native.player, "pause", .{});
+        // Off the observer before it goes: KVO keeps no weak reference.
+        if (native.watched) Self.unwatch(native.player);
         mod.ObjectiveC.send(void, native.player, "replaceCurrentItemWithPlayerItem:", .{@as(mod.Id, null)});
         mod.ObjectiveC.send(void, native.player_layer, "setPlayer:", .{@as(mod.Id, null)});
         mod.ObjectiveC.send(void, native.container, "removeFromSuperview", .{});
@@ -503,6 +518,68 @@ pub const AvFoundationPlayer = struct {
             .subtitle => Self.AVMediaCharacteristicLegible,
         };
         return mod.ObjectiveC.send(mod.Id, asset, "mediaSelectionGroupForMediaCharacteristic:", .{characteristic});
+    }
+
+    /// Has the shared observer watch a player (`observed_paths`), so its
+    /// loading, failing, playing and pausing signal the loop
+    /// (`LoopSignal`, `.player`) rather than being read on a timer.
+    ///
+    /// - `player`: the `AVPlayer`.
+    /// - Returns: true when it is watched, false when the observer could not be made.
+    fn watch(player: mod.Id) bool {
+        const target = Self.observerObject();
+        if (target == null) return false;
+        for (observed_paths) |path| {
+            mod.ObjectiveC.send(void, player, "addObserver:forKeyPath:options:context:", .{ target, mod.ObjectiveC.string(path), @as(usize, 0), @as(?*anyopaque, null) });
+        }
+        return true;
+    }
+
+    /// Takes the shared observer off a player `watch` watched.
+    ///
+    /// - `player`: the `AVPlayer`.
+    fn unwatch(player: mod.Id) void {
+        for (observed_paths) |path| {
+            mod.ObjectiveC.send(void, player, "removeObserver:forKeyPath:", .{ observer, mod.ObjectiveC.string(path) });
+        }
+    }
+
+    /// The shared observer, made on first use.
+    ///
+    /// - Returns: the observer, or nil when its class will not register.
+    fn observerObject() mod.Id {
+        if (observer != null) return observer;
+        const class = mod.ObjectiveC.defineClass("ZigguiPlayerObserver", "NSObject", &.{.{
+            .selector = "observeValueForKeyPath:ofObject:change:context:",
+            .implementation = @ptrCast(&Self.observed),
+            .types = "v@:@@@^v",
+        }});
+        if (class == null) {
+            log.warn("players report no changes: the observer class would not register", .{});
+            return null;
+        }
+        observer = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, class, "alloc", .{}), "init", .{});
+        return observer;
+    }
+
+    /// `observeValueForKeyPath:ofObject:change:context:`: a watched player
+    /// changed, on whatever thread AVFoundation changed it; signals the loop,
+    /// which reads the player again as it draws.
+    ///
+    /// - `receiver`: the observer; unused.
+    /// - `selector`: the selector; unused.
+    /// - `key_path`: what changed; unused.
+    /// - `object`: the player; unused.
+    /// - `change`: the change dictionary; unused.
+    /// - `context`: the context; unused.
+    fn observed(receiver: mod.Id, selector: mod.Id, key_path: mod.Id, object: mod.Id, change: mod.Id, context: ?*anyopaque) callconv(.c) void {
+        _ = receiver;
+        _ = selector;
+        _ = key_path;
+        _ = object;
+        _ = change;
+        _ = context;
+        events.LoopSignal.shared().post(.player);
     }
 
     /// The view the pictures go in: the window's content view (macOS), or

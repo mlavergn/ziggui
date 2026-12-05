@@ -28,6 +28,16 @@ pub const DbusMessageIter = @import("dbus.zig").DbusMessageIter;
 pub const DbusHandlerResult = @import("dbus.zig").DbusHandlerResult;
 /// A libdbus message handler.
 pub const DbusMessageFn = @import("dbus.zig").DbusMessageFn;
+/// libdbus's add-timeout function type.
+pub const DbusAddTimeoutFn = @import("dbus.zig").DbusAddTimeoutFn;
+/// libdbus's remove- and toggle-timeout function type.
+pub const DbusTimeoutFn = @import("dbus.zig").DbusTimeoutFn;
+/// A libdbus connection on the `DescriptorWatcher`: socket, bounded dispatch, timeouts.
+pub const DbusSource = @import("dbus_source.zig").DbusSource;
+/// libdbus, loaded once for every D-Bus client.
+pub const Libdbus = @import("libdbus.zig").Libdbus;
+/// libdbus's entry points, each named for its C function.
+pub const LibdbusApi = @import("libdbus.zig").LibdbusApi;
 /// Linux desktop integration: the running executable's freedesktop entry and icon.
 pub const DesktopInstall = @import("desktop_install.zig").DesktopInstall;
 /// The Linux media player: GStreamer's `playbin`, its frames drawn by ziggui.
@@ -66,6 +76,12 @@ pub const GdkEventKey = @import("gtk.zig").GdkEventKey;
 pub const GdkEventFocus = @import("gtk.zig").GdkEventFocus;
 /// Runs GLib's main context inside the SDL loop.
 pub const GlibPump = @import("glib_pump.zig").GlibPump;
+/// The one thread waiting on file descriptors for the loop (GLib's, D-Bus's, the activation pipe).
+pub const DescriptorWatcher = @import("descriptor_watcher.zig").DescriptorWatcher;
+/// What the sources add to one wait of the `DescriptorWatcher`.
+pub const DescriptorSet = @import("descriptor_set.zig").DescriptorSet;
+/// One source the `DescriptorWatcher` watches: its descriptors before a wait, its work after.
+pub const WatchedSource = @import("watched_source.zig").WatchedSource;
 /// Loads a C library's entry points at run time (`Gtk`, `Gstreamer`).
 pub const DynamicApi = @import("dynamic_api.zig").DynamicApi;
 /// The Linux native-view host: app `GtkWidget`s in X11 child windows of SDL's.
@@ -93,5 +109,10 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
+    _ = @import("descriptor_watcher.zig");
+    _ = @import("descriptor_set.zig");
+    _ = @import("watched_source.zig");
+    _ = @import("libdbus.zig");
+    _ = @import("dbus_source.zig");
     _ = @import("dbus.zig");
 }

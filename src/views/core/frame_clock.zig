@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_frame_clock);
+const events = @import("events");
 
 /// The millisecond clock the app sets once per frame, and how long the overlay
 /// scrollbars stay up after a scroll: they appear on scroll, hold for
@@ -40,10 +41,6 @@ pub const FrameClock = struct {
 
     /// The process's clock.
     var shared_clock: Self = .{};
-
-    /// Wakes the app's event loop from any thread: installed by the SDL
-    /// runtime while its loop runs (`App.wake`), null headless and in tests.
-    var wake_handler: ?*const fn () void = null;
 
     /// The process's frame clock.
     ///
@@ -114,24 +111,15 @@ pub const FrameClock = struct {
         self.frame_rate_limit = frames_per_second;
     }
 
-    /// Installs what `wake` calls; the SDL runtime sets it as its loop starts
-    /// and clears it as the loop ends.
-    ///
-    /// - `self`: the clock.
-    /// - `handler`: wakes the event loop from any thread; null for none.
-    pub fn setWakeHandler(self: *Self, handler: ?*const fn () void) void {
-        _ = self;
-        wake_handler = handler;
-    }
-
     /// Asks for a frame, from any thread: a worker finished something the
     /// window should show (a folder listing), and an idle loop draws nothing
-    /// until an event comes. A no-op headless.
+    /// until an event comes. `LoopSignal.post(.app)`; headless it is only
+    /// recorded.
     ///
     /// - `self`: the clock.
     pub fn wake(self: *const Self) void {
         _ = self;
-        if (wake_handler) |handler| handler();
+        events.LoopSignal.shared().post(.app);
     }
 
     /// The millisecond clock as the frame began (`beginFrame`, `setTime`), for views

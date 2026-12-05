@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_cocoa);
 const mod = @import("module.zig");
+const events = @import("events");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -594,7 +595,7 @@ pub const Cocoa = struct {
     /// The status item's `click:`: runs its callback and wakes the loop.
     fn statusClick(_: mod.Id, _: mod.Id, _: mod.Id) callconv(.c) void {
         if (Self.shared().status_callback) |callback| callback.call();
-        mod.App.shared().wake();
+        events.LoopSignal.shared().post(.tray);
     }
 
     /// `initWithBitmapDataPlanes:...` takes eleven arguments; `ObjectiveC.send`

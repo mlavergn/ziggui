@@ -9,6 +9,7 @@ ziggui is the GUI layer shared by a family of native Zig desktop apps. You descr
 Three things set it apart:
 
 - **One look across the apps.** Beyond the standard views, ziggui owns the parts every app on it draws alike: the window frame, the menu bar, notices, questions, empty panes and key hints. Apps built on it look and behave the same and follow one design guide ([`../styleguide/GUIDESIGN.md`](../styleguide/GUIDESIGN.md)).
+- **Event-driven.** The loop sleeps until input, a change signalled from another thread or a frame a view asked for; an idle app wakes on no timer.
 - **Pure Zig down to the pixels.** Layout, text, themes and a software rasterizer need no C and no window, so every view tests headless and screenshots render byte for byte the same on every run. On screen, the same frame goes through the GPU.
 - **One import.** An app writes `ziggui.VStack`, `ziggui.Theme`, `ziggui.App`; the build hands its executable the SDL runtime and its tests a core without it.
 
@@ -97,7 +98,7 @@ Build options, beyond Zig's standard target and optimize:
 Environment variables the runtime reads:
 
 - `ZIGGUI_SOFTWARE`: render with the software rasterizer instead of the GPU.
-- `ZIGGUI_FRAME_LOG`: log per-frame timing to standard error.
+- `ZIGGUI_FRAME_LOG`: log per-frame timing, and what woke the loop, to standard error.
 - `ZIGGUI_RASTER_WORKERS=<n>`: rasterize a software-drawn window on `n` workers (1: the UI thread alone; 0 or unset: the logical CPUs, at most 16).
 - `ZIGGUI_D3D12_WARP`: Windows only, draw with Direct3D 12 on WARP (the CPU renderer), so 3D scenes draw where SDL cannot use the GPU.
 - `ZIGGUI_POPOVER_WINDOW_DUMP=<absolute path>`: write the popover window's frame to a file.

@@ -106,7 +106,7 @@ pub const GtkNativeHost = struct {
         const api = mod.Gtk.start() orelse return null;
         if (!filtering) {
             filtering = true;
-            if (!mod.GlibPump.shared().start(api)) log.warn("GLib runs on a timer: its watcher did not start", .{});
+            if (!mod.GlibPump.shared().start(api)) log.warn("GLib runs only as SDL events come: its context is not this thread's", .{});
             api.gdk_event_handler_set(Self.filterEvent, null, null);
         }
         return api;
@@ -261,27 +261,28 @@ pub const GtkNativeHost = struct {
         suppressed = false;
     }
 
-    /// Runs GLib's ready work and hands its descriptors to the watcher; the
-    /// loop calls it before each wait.
+    /// Runs the watched sources' ready work (GLib's once GTK runs, the D-Bus
+    /// connections, the activation pipe) and hands their descriptors to the
+    /// watcher; the loop calls it before each wait.
     ///
     /// - Returns: the longest the wait may last, in milliseconds, or null for
-    ///   no limit (`GlibPump.beforeWait`).
+    ///   no limit (`DescriptorWatcher.beforeWait`).
     pub fn beforeWait() ?u32 {
-        return mod.GlibPump.shared().beforeWait();
+        return mod.DescriptorWatcher.shared().beforeWait();
     }
 
-    /// Takes GLib's descriptors back and runs its ready work; the loop calls
-    /// it after each wait.
+    /// Takes the descriptors back and runs the sources' ready work; the loop
+    /// calls it after each wait.
     pub fn afterWait() void {
-        mod.GlibPump.shared().afterWait();
+        mod.DescriptorWatcher.shared().afterWait();
     }
 
-    /// Reports whether an SDL event only woke the loop for GLib.
+    /// Reports whether an SDL event only woke the loop for the watched sources.
     ///
     /// - `event_type`: the event's type.
-    /// - Returns: true for the GLib watcher's event, which asks for no frame.
+    /// - Returns: true for the watcher's event, which asks for no frame.
     pub fn isWake(event_type: u32) bool {
-        return mod.GlibPump.shared().isWake(event_type);
+        return mod.DescriptorWatcher.shared().isWake(event_type);
     }
 
     /// GDK's event handler: a press in a placed view's window gives it the
