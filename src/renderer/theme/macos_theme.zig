@@ -290,6 +290,10 @@ pub const MacosTheme = struct {
         .selection_corner_radius = 8,
         // A button with a symbol is a rounded rectangle like any other.
         .pill_icon_buttons = false,
+        // And so is a control group, as TextEdit's format bar draws its groups.
+        .control_group_corner_radius = 6,
+        // At TextEdit's height, its cells square and flush.
+        .control_group_height = 22,
         // But a toolbar's round button is a circle.
         .round_icon_buttons = true,
     };

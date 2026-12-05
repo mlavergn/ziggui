@@ -311,7 +311,7 @@ pub const AppWindow = struct {
         }
         // Nothing below fails.
         self.decorate(shape, resources.config);
-        _ = sdl_c.SDL_StartTextInput(window);
+        if (!mod.ScreenKeyboard.follows_focus) _ = sdl_c.SDL_StartTextInput(window);
         self.painter = .{
             .allocator = allocator,
             .window = window,

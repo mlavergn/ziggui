@@ -119,6 +119,14 @@ pub const App = struct {
     /// - `path`: the dropped file's path.
     drop_handler: ?*const fn (path: []const u8) void = null,
 
+    /// The body `runMain` hands UIKit's launch to run (tvOS), until it runs.
+    ///
+    /// - `context`: `main_context`.
+    main_body: ?*const fn (context: *anyopaque) void = null,
+
+    /// The context `runMain` hands its body.
+    main_context: ?*anyopaque = null,
+
     /// The cursor's last known position in logical points, or null when it has left
     /// the window. Fed into `Context.hover_point` each frame for hover highlights.
     hover_point: ?renderer.Point = null,
@@ -227,6 +235,63 @@ pub const App = struct {
         var event = std.mem.zeroes(sdl_c.SDL_Event);
         event.type = sdl_c.SDL_EVENT_USER;
         _ = sdl_c.SDL_PushEvent(&event);
+    }
+
+    /// Runs `body` as the app's main: at once on a desktop OS; on tvOS from
+    /// inside UIKit's launch (`SDL_RunApp`), since UIKit owns the main thread
+    /// and the window can open only once the app has finished launching. An
+    /// app calls it from `main` with everything it does there, `run`
+    /// included. On tvOS the process ends when `body` returns.
+    ///
+    /// - `self`: the app.
+    /// - `context`: handed to `body`.
+    /// - `body`: the app's main.
+    pub fn runMain(self: *Self, context: *anyopaque, body: *const fn (context: *anyopaque) void) void {
+        log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
+        if (mod.os_tag != .tvos) return body(context);
+        self.main_body = body;
+        self.main_context = context;
+        // UIApplicationMain reads the process's name from its arguments.
+        var name = "ziggui".*;
+        var arguments = [_][*c]u8{ &name, null };
+        const status = sdl_c.SDL_RunApp(1, &arguments, Self.launched, null);
+        if (status != 0) log.err("UIKit's launch ended with status {d}", .{status});
+    }
+
+    /// Whether the remote's Menu (Back) button leaves the app for the Home
+    /// screen (tvOS): off, the default, it reaches the app as Escape; an app
+    /// turns it on where Back has nowhere left to go (its top level), as the
+    /// system's apps do. A no-op elsewhere.
+    ///
+    /// - `self`: the app.
+    /// - `exits`: true to hand Menu to the system.
+    pub fn setRemoteMenuExits(self: *const Self, exits: bool) void {
+        _ = self;
+        if (mod.os_tag != .tvos) return;
+        _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_APPLE_TV_CONTROLLER_UI_EVENTS, if (exits) "1" else "0");
+    }
+
+    /// The main window's safe area, as insets in design points: the edge of a
+    /// television that may fall outside the picture (tvOS overscan), where
+    /// nothing that must be seen belongs; zero on a desktop OS.
+    ///
+    /// - `self`: the app.
+    /// - Returns: the insets, zero without a window.
+    pub fn safeAreaInsets(self: *const Self) renderer.EdgeInsets {
+        const window = self.window orelse return .zero;
+        var safe: sdl_c.SDL_Rect = undefined;
+        var width: c_int = 0;
+        var height: c_int = 0;
+        if (!sdl_c.SDL_GetWindowSafeArea(window, &safe) or !sdl_c.SDL_GetWindowSize(window, &width, &height)) return .zero;
+        const right = width - (safe.x + safe.w);
+        const below = height - (safe.y + safe.h);
+        const scale = self.event_scale;
+        return .{
+            .top = @as(f32, @floatFromInt(@max(safe.y, 0))) * scale,
+            .leading = @as(f32, @floatFromInt(@max(safe.x, 0))) * scale,
+            .bottom = @as(f32, @floatFromInt(@max(below, 0))) * scale,
+            .trailing = @as(f32, @floatFromInt(@max(right, 0))) * scale,
+        };
     }
 
     /// Asks the run loop to exit (e.g. from a tray "Quit" entry). Only flips the
@@ -944,12 +1009,15 @@ pub const App = struct {
     /// never reaches a tap with Ctrl held; the Mac's own look, which the macOS
     /// theme family's automatic look follows (`MacosSystemLook`); the
     /// notification center's delegate, which must be set before SDL finishes
-    /// launching the app (`SystemNotificationBackend.prepare`); and a UTF-8
+    /// launching the app (`SystemNotificationBackend.prepare`); on tvOS the
+    /// Siri Remote as keys rather than a joystick; and a UTF-8
     /// locale (see `useUtf8Locale`).
     ///
     /// - `self`: the app.
     pub fn beforeSdlInit(self: *const Self) void {
         if (self.hooks.quit != null) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+        // The Siri Remote as keys (arrows, Return, Escape, Pause), never a joystick.
+        if (mod.os_tag == .tvos) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_TV_REMOTE_AS_JOYSTICK, "0");
         if (mod.os_tag == .macos) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "1");
         // The macOS family's automatic look follows this Mac's (flat from macOS 27).
         if (mod.os_tag == .macos) if (mod.MacosVersion.major()) |major| renderer.MacosSystemLook.shared().set(renderer.MacosSystemLook.forVersion(major));
@@ -1072,6 +1140,23 @@ pub const App = struct {
         if (!sdl_c.SDL_GetWindowPosition(window, &x, &y)) return null;
         if (!sdl_c.SDL_GetWindowSize(window, &width, &height)) return null;
         return .{ .x = x, .y = y, .width = @intCast(@max(width, 0)), .height = @intCast(@max(height, 0)) };
+    }
+
+    /// UIKit's launch calls this (`SDL_RunApp`, tvOS) on the main thread
+    /// once the app has finished launching: it runs the body `runMain` was
+    /// given.
+    ///
+    /// - `argc`: the argument count, unused.
+    /// - `argv`: the arguments, unused.
+    /// - Returns: 0, the process's exit status.
+    fn launched(argc: c_int, argv: [*c][*c]u8) callconv(.c) c_int {
+        _ = argc;
+        _ = argv;
+        const self = Self.shared();
+        const body = self.main_body orelse return 1;
+        self.main_body = null;
+        body(self.main_context.?);
+        return 0;
     }
 
     /// Gives the C library a UTF-8 character-type locale before SDL talks to the

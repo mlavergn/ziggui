@@ -32,6 +32,7 @@ pub const MuiTheme = struct {
     const metrics = mod.Metrics{
         .corner_radius = 8,
         .control_corner_radius = 4,
+        .control_group_corner_radius = 4,
         .panel_corner_radius = 4,
         .selection_corner_radius = 4,
         .window_corner_radius = 0,

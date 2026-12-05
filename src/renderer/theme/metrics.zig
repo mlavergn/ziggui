@@ -19,6 +19,14 @@ pub const Metrics = struct {
     corner_radius: f32 = 12,
     /// Corner radius for push buttons and controls.
     control_corner_radius: f32 = 7,
+    /// Corner radius of a `ControlGroup`'s pill; null draws it as a capsule
+    /// (Liquid Glass's toolbar groups), else a rounded rectangle (TextEdit's
+    /// format bar on macOS 27, and the other families).
+    control_group_corner_radius: ?f32 = null,
+    /// A `ControlGroup`'s height, its pill included: Liquid Glass's toolbar
+    /// groups are 36 points (28-point items inside a 4-point inset);
+    /// macOS 27's flat look draws TextEdit's format bar at 22.
+    control_group_height: f32 = 36,
     /// Corner radius for large panels (sidebars, sheets, popovers).
     panel_corner_radius: f32 = 16,
     /// Standard control (button/field) height.

@@ -614,6 +614,16 @@ pub const SegmentedControl = views.SegmentedControl;
 pub const IconSegmentedControl = views.IconSegmentedControl;
 /// One segment of an `IconSegmentedControl`: its icon and title.
 pub const IconSegment = views.IconSegment;
+/// A pill around related controls (SwiftUI's `ControlGroup`).
+pub const ControlGroup = views.ControlGroup;
+/// How a `ControlGroup` lays its items out.
+pub const ControlGroupOptions = views.ControlGroupOptions;
+/// An icon button in a `ControlGroup`.
+pub const ControlButton = views.ControlButton;
+/// An on/off icon in a `ControlGroup`.
+pub const ControlToggle = views.ControlToggle;
+/// One of several icons in a `ControlGroup`.
+pub const ControlChoice = views.ControlChoice;
 /// An app's appearance setting: follow the system, light or dark.
 pub const Appearance = views.Appearance;
 /// A settings page's appearance choice: Auto, Light and Dark as little windows.
@@ -1445,6 +1455,10 @@ pub const TerminalPosition = if (config.with_terminal) terminal.TerminalPosition
 
 /// A headless frame for the view engine's unit tests.
 pub const TestEnvironment = views.TestEnvironment;
+/// Polls an app as its frame hook would, until its work is done or a condition holds (`settle`, `until`): its tests' and `--screenshot`'s wait.
+pub const AppPoller = views.AppPoller;
+/// How `AppPoller` polls: the budget, the wait, a final poll.
+pub const AppPollerOptions = views.AppPollerOptions;
 /// A headless window for the unit tests.
 pub const TestWindow = views.TestWindow;
 /// Two menus for the menu bar's unit tests, counting their choices.

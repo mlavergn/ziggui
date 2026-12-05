@@ -19,7 +19,7 @@ pub const Section = enum {
     textEditor,
 
     /// Buttons in every role and with a key, toggles, a slider, progress indicators, a stepper,
-    /// badges and key caps.
+    /// control groups, badges and key caps.
     controls,
 
     /// Pickers in a `Form` and outside one, a radio group, and segmented controls of words and
@@ -204,8 +204,8 @@ pub const Section = enum {
         return switch (self.*) {
             .text => &.{ "ziggui.Text", "ziggui.Text · .fontWeight · .italic · .monospaced", "ziggui.WrappedText", ".truncated · .truncationMode(.middle) · .truncationMode(.head)", "ziggui.RichText · ziggui.RichTextSpaced · ziggui.RichTextPreformatted", "ziggui.HighlightedText · ziggui.TextRange", "ziggui.Label", "ziggui.TextField · .font(.title)", "ziggui.SearchField", "ziggui.SecureField", ".textFieldStyle(.plain) · .textEditorStyle(.plain) · .contentMargins · .placeholder · .softWrap · .textEditorColors" },
             .textEditor => &.{ "ziggui.TextEditor · ziggui.TextEditorSettings · ziggui.TextEditorColors · .font(.custom)", "ziggui.TextEditor · .findNavigator · ziggui.TextFindState · ziggui.FindBar · ziggui.FindActions" },
-            .controls => &.{ "ziggui.Button · ziggui.ButtonRoled · ziggui.IconButton · ziggui.ButtonIcon · ziggui.ButtonIconRoled · .buttonStyle(.link)", "ziggui.ButtonKeyed", "ziggui.Toggle · .toggleStyle(.checkbox) · .checkboxStyle(.rounded) · .square · .circular · .compact", "ziggui.Slider · .sliderStep · .onEditingChanged · ziggui.ProgressView", "ziggui.Spinner · ziggui.LoadingDots", "ziggui.Stepper", "ziggui.Badge", "ziggui.KeyCap", ".accessibilityIdentifier · .accessibilityHidden · ziggui.A11yNode" },
-            .pickers => &.{ "ziggui.Picker · ziggui.Form · .pickerStyle(.automatic)", "ziggui.Picker · .pickerStyle(.segmented) · .pickerStyle(.menu) · .prompt", "ziggui.RadioGroup", "ziggui.SegmentedControl", "ziggui.IconSegmentedControl", "ziggui.ColorPicker" },
+            .controls => &.{ gallery.Showcase.buttons_names, "ziggui.Toggle · .toggleStyle(.checkbox) · .checkboxStyle(.rounded) · .square · .circular · .compact", "ziggui.Slider · .sliderStep · .onEditingChanged · ziggui.ProgressView", "ziggui.Spinner · ziggui.LoadingDots", "ziggui.Stepper", gallery.Showcase.control_group_names, "ziggui.Badge", "ziggui.KeyCap", ".accessibilityIdentifier · .accessibilityHidden · ziggui.A11yNode" },
+            .pickers => &.{ gallery.Pickers.picker_names, "ziggui.ColorPicker" },
             .images => &.{ "ziggui.Image · .scaledToFit()", "ziggui.Canvas · GraphicsContext.verticalGradient · .line · .fill · .text", "CanvasMarkers.crosshair · .ring · .halo · .reticle · .pill · .chip · .callout · .nearest", "ziggui.ZoomableImage · ZoomState (invert_scroll_y, invert_scroll_x) · AnnotationState · CanvasMarkers", "ziggui.Rectangle · ziggui.RoundedRectangle · ziggui.Circle · ziggui.Capsule · ziggui.Ellipse", "ziggui.LinearGradient", "ziggui.Icon · ziggui.LazyVGrid" },
             .layout => &.{ "ziggui.HStack · ziggui.VStack · ziggui.ZStack · ziggui.Spacer · ziggui.MinSpacer · ziggui.ForEach · ziggui.Empty", "ziggui.FlowStack", "ziggui.LazyVGrid", "ziggui.LazyHGrid", "ziggui.Divider · ziggui.VDivider", ".frameMinWidth · .frameCap · .fixedSize", "ziggui.GeometryReader", "ziggui.ScrollView · ziggui.ScrollViewState · ziggui.ScrollViewStateBoth · ziggui.ScrollViewOffset", ".scrollIndicators · ziggui.ScrollIndicatorVisibility" },
             .lists => &.{ "ziggui.PaneHeader", "ziggui.SelectableRow · ziggui.SelectableCompactRow", "ziggui.SelectableLabeledRow", "ziggui.ReorderableRow", "ziggui.OutlineState · ziggui.OutlineRow", "ziggui.DisclosureGroup · ziggui.DisclosureGroupAccessory", "ziggui.EditableText · ziggui.EditableTextState", "ziggui.CheckList · ziggui.CheckRow", "ziggui.List · ziggui.ListSelection", "ziggui.PaneTitle · ziggui.EmptyState", "ziggui.ContentUnavailableView · .multilineTextAlignment", "ziggui.VirtualListBoth", "ziggui.VirtualList", ".hoverFill · .hoverScope · .revealOnHover · .concealOnHover · .onSecondaryTap", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId" },
@@ -259,6 +259,9 @@ const listing_segments = [_]ziggui.IconSegment{
     .{ .icon = .list, .title = "Sections" },
     .{ .icon = .boxes, .title = "Components" },
 };
+
+/// How wide the top bar's Every State switch draws, its box and title, in points.
+const every_state_width: f32 = 110;
 
 /// The Windows section's top band's segmented control's segments, as ziggit's switch has them.
 const top_bar_segments = [_]ziggui.IconSegment{
@@ -437,6 +440,11 @@ pub const Gallery = struct {
     /// Chosen on the Forms section's Fonts card, and with ⌘+, ⌘− and ⌘0
     /// (Ctrl elsewhere) outside the Text Editor; in memory only, as the theme is.
     fonts: ziggui.FontSettings = .{},
+
+    /// Whether every card draws its every state side by side, its options
+    /// hidden (the top bar's Every State switch, `--every-state`), as
+    /// screenshots compare; each card shows the options chosen otherwise.
+    every_state: ziggui.State(bool),
 
     /// The window's sidebar: shown or hidden by its toggle in the top bar
     /// and ⌃⌘S, its edge dragged; in memory only, as the theme is.
@@ -623,6 +631,7 @@ pub const Gallery = struct {
             .section = ziggui.State(i64).init(allocator, 0),
             .dark = ziggui.State(bool).init(allocator, false),
             .sidebar_focused = ziggui.State(bool).init(allocator, true),
+            .every_state = ziggui.State(bool).init(allocator, false),
             .wide_selection = ziggui.ListSelection.init(allocator),
             .theme_family = ziggui.State(i64).init(allocator, 0),
             .accent = ziggui.State(i64).init(allocator, 0),
@@ -655,6 +664,8 @@ pub const Gallery = struct {
     ///
     /// - `self`: the gallery to tear down.
     pub fn deinit(self: *Self) void {
+        // Its query borrows the search field freed below.
+        gallery.CardDisplay.shared().* = .{};
         self.terminal_demo.deinit();
         self.diff_find_shown.deinit();
         self.diff_find.deinit();
@@ -677,6 +688,7 @@ pub const Gallery = struct {
         self.accent.deinit();
         self.theme_family.deinit();
         self.wide_selection.deinit();
+        self.every_state.deinit();
         self.sidebar_focused.deinit();
         self.dark.deinit();
         self.section.deinit();
@@ -704,6 +716,8 @@ pub const Gallery = struct {
         // What the content draws in and its diffs and tables measure, before anything is built.
         ziggui.BuildScope.shared().setFonts(self.fonts);
         self.followSearch();
+        // What every card reads as it builds: the states it draws, and what the search marks.
+        gallery.CardDisplay.shared().* = .{ .every_state = self.every_state.get(), .query = self.search.query() };
         self.track(Section.at(self.section.get()));
         const active_theme = self.theme();
         // The Media Video panel's player, full screen: nothing else shows but the
@@ -935,11 +949,13 @@ pub const Gallery = struct {
     /// - `active_theme`: the theme this frame draws with.
     /// - Returns: the band.
     fn topBar(self: *Self, active_theme: ziggui.Theme) ziggui.View {
-        const title = ziggui.Text(gallery.product_name).font(.headline).foregroundStyle(active_theme.colors.label).truncated();
+        const title = ziggui.Text(gallery.window_title).font(.headline).foregroundStyle(active_theme.colors.label).truncated();
         return ziggui.WindowChrome.topBarWith(.{
             .sidebar = self.sidebar_drawer.binding(),
             .leading = ziggui.IconSegmentedControl(self.listingBinding(), &listing_segments),
             .leading_width = ziggui.IconSegment.controlWidth(listing_segments.len),
+            .trailing = ziggui.Toggle("Every State", self.every_state.binding()).toggleStyle(.checkbox).help("Draw every card in all its states, its options hidden"),
+            .trailing_width = every_state_width,
         }, title, gallery.is_macos);
     }
 
@@ -1060,7 +1076,7 @@ pub const Gallery = struct {
         // The content draws in the gallery's fonts; the sidebar and top bar keep the platform's.
         if (section.fills()) return self.panel(section, active_theme).appFonts();
         const content = ziggui.VStack(.{
-            ziggui.Text(section.label()).font(.largeTitle).frameMaxWidth().frameAlign(.leading),
+            gallery.Card.marked(section.label(), .largeTitle, false, active_theme.typography.large_title.weight, active_theme.colors.label).frameMaxWidth().frameAlign(.leading),
             self.panel(section, active_theme),
         }).spacing(16).appFonts();
         return ziggui.ScrollViewState(&self.scroll, content.padding(20).frameMaxWidth())
@@ -1079,8 +1095,8 @@ pub const Gallery = struct {
         return switch (section) {
             .text => Self.cards(.{ self.showcase.typeScaleCard(active_theme), self.modifiers_demo.textStyleCard(active_theme), self.showcase.wrappedTextCard(active_theme), self.showcase.truncationCard(active_theme), self.showcase.richTextCard(active_theme), self.showcase.highlightedTextCard(active_theme), self.showcase.labelCard(active_theme), self.showcase.textFieldCard(active_theme), self.kit.searchFieldCard(active_theme), self.showcase.secureFieldCard(active_theme), self.modifiers_demo.plainFieldsCard(active_theme) }),
             .textEditor => self.editor.body(active_theme),
-            .controls => Self.cards(.{ self.showcase.buttonsCard(active_theme), self.kit.buttonKeyedCard(active_theme), self.showcase.togglesCard(active_theme), self.showcase.sliderCard(active_theme), self.showcase.progressCard(active_theme), self.showcase.stepperCard(active_theme), self.kit.badgeCard(active_theme), self.kit.keyCapCard(active_theme), self.modifiers_demo.accessibilityCard(active_theme) }),
-            .pickers => Self.cards(.{ self.pickers.panel(active_theme), self.showcase.radioGroupCard(active_theme), self.kit.segmentedControlCard(active_theme), self.kit.iconSegmentedControlCard(active_theme), self.pickers.colorCard(active_theme) }),
+            .controls => Self.cards(.{ self.showcase.buttonsCard(active_theme, &self.kit), self.showcase.togglesCard(active_theme), self.showcase.sliderCard(active_theme), self.showcase.progressCard(active_theme), self.showcase.stepperCard(active_theme), self.showcase.controlGroupCard(active_theme), self.kit.badgeCard(active_theme), self.kit.keyCapCard(active_theme), self.modifiers_demo.accessibilityCard(active_theme) }),
+            .pickers => Self.cards(.{ self.pickers.panel(active_theme), self.pickers.colorCard(active_theme) }),
             .images => Self.cards(.{ self.showcase.canvasPanel(active_theme), self.showcase.shapesCard(active_theme), self.showcase.gradientCard(active_theme), self.showcase.iconGalleryCard(active_theme) }),
             .layout => Self.cards(.{ self.showcase.stacksCard(active_theme), self.showcase.flowStackCard(active_theme), self.showcase.verticalGridCard(active_theme), self.showcase.horizontalGridCard(active_theme), self.showcase.dividersCard(active_theme), self.modifiers_demo.framesCard(active_theme), self.showcase.geometryPanel(active_theme), self.showcase.scrollViewsCard(active_theme), self.showcase.scrollIndicatorsCard(active_theme) }),
             .lists => Self.cards(.{ self.kit.rowsPanel(active_theme), self.kit.reorderPanel(active_theme), self.kit.outlinePanel(active_theme), self.kit.disclosureCard(active_theme), self.kit.editablePanel(active_theme), self.kit.checkListCard(active_theme), self.kit.listCard(active_theme), self.kit.paneCard(active_theme), self.kit.unavailableCard(active_theme), self.wideListCard(active_theme), self.virtualListCard(active_theme), self.modifiers_demo.hoverRowsCard(active_theme), self.modifiers_demo.logCard(active_theme) }),

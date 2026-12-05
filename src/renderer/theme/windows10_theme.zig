@@ -29,6 +29,7 @@ pub const Windows10Theme = struct {
     const metrics = mod.Metrics{
         .corner_radius = 0,
         .control_corner_radius = 2,
+        .control_group_corner_radius = 2,
         .panel_corner_radius = 0,
         .selection_corner_radius = 0,
         .window_corner_radius = 0,

@@ -61,6 +61,8 @@ pub const Gpu = @import("../module.zig").Gpu;
 pub const MouseEvent = @import("../module.zig").MouseEvent;
 /// This OS's host for `NativeView`: placement, overlay hiding and keyboard focus, from the sdl module.
 pub const NativeBackend = @import("../module.zig").NativeBackend;
+/// The on-screen keyboard where it is the only one (tvOS), from the sdl module.
+pub const ScreenKeyboard = @import("../module.zig").ScreenKeyboard;
 /// The Linux status item over D-Bus, from the sdl module.
 pub const StatusNotifier = @import("../module.zig").StatusNotifier;
 /// This OS's media player for `Player`, and the placement of its pictures, from the sdl module.

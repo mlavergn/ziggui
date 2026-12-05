@@ -1,14 +1,17 @@
-//! The macOS `PlayerBackend`: an `AVPlayer` per `Player`, its picture in an
-//! `AVPlayerLayer` hosted by a view placed *behind* SDL's Metal view in the
-//! window's content view. A `VideoPlayer` erases its frame in the window's
-//! surface (made non-opaque here), so the picture shows through the hole and
-//! everything ziggui draws after it (controls, a buffering card, sheets)
-//! composites over the video. macOS only; nothing here is analyzed on other
-//! targets, as `VideoBackend` reaches it only behind `os_tag == .macos`.
+//! The macOS and tvOS `PlayerBackend`: an `AVPlayer` per `Player`, its picture
+//! in an `AVPlayerLayer` hosted by a view placed *behind* SDL's Metal view: in
+//! the window's content view on macOS (an `NSView`), beside SDL's view
+//! controller's view and below it on tvOS (a `UIView`; SDL's Metal view is
+//! that view itself, which UIKit nests in views of its own). A `VideoPlayer` erases its frame in the window's surface (made
+//! non-opaque here), so the picture shows through the hole and everything
+//! ziggui draws after it (controls, a buffering card, sheets) composites over
+//! the video. Nothing here is analyzed on other targets, as `VideoBackend`
+//! reaches it only behind `os_tag == .macos` or `.tvos`.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_av_foundation_player);
 const mod = @import("module.zig");
+const renderer = @import("renderer");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -22,6 +25,8 @@ const time_control_waiting: i64 = 1;
 const time_control_playing: i64 = 2;
 /// `NSWindowBelow`, for `addSubview:positioned:relativeTo:`.
 const window_below: i64 = -1;
+/// The picture's host is a UIKit view (tvOS), not an AppKit one.
+const uikit = mod.os_tag == .tvos;
 /// The timescale seeks are made in (a multiple of common frame rates).
 const seek_timescale: i32 = 600;
 /// How far AVFoundation may put a seek from its target, each way, in
@@ -45,7 +50,9 @@ const NativePlayer = struct {
     /// The `CALayer` the view hosts: top-down, clipping the picture to what
     /// shows on screen.
     host_layer: mod.Id,
-    /// The layer-hosting `NSView`, in the window's content view below SDL's.
+    /// The view holding the host layer: a layer-hosting `NSView` in the
+    /// window's content view below SDL's (macOS), or a `UIView` beside SDL's
+    /// view and below it (tvOS).
     container: mod.Id,
     /// The corner radius last set.
     corner_radius: f64 = 0,
@@ -97,8 +104,8 @@ const NativePlayer = struct {
     }
 };
 
-/// The AVFoundation player behind every `Player` on macOS, and the placement
-/// of their pictures in the main window.
+/// The AVFoundation player behind every `Player` on macOS and tvOS, and the
+/// placement of their pictures in the main window.
 pub const AvFoundationPlayer = struct {
     const Self = @This();
 
@@ -115,7 +122,8 @@ pub const AvFoundationPlayer = struct {
         .observe = Self.observe,
         .tracks = Self.tracks,
         .select_track = Self.selectTrack,
-        .set_audio_output = Self.setAudioOutput,
+        // tvOS routes sound through its own system output (AirPlay included).
+        .set_audio_output = if (uikit) null else Self.setAudioOutput,
     };
 
     /// It shows pictures behind the window's surface.
@@ -131,6 +139,7 @@ pub const AvFoundationPlayer = struct {
     extern const AVMediaCharacteristicLegible: mod.Id;
     extern const AVMediaCharacteristicContainsOnlyForcedSubtitles: mod.Id;
     extern const AVLayerVideoGravityResizeAspect: mod.Id;
+    extern const AVAudioSessionCategoryPlayback: mod.Id;
 
     /// The first live player, or null.
     var first: ?*NativePlayer = null;
@@ -141,6 +150,10 @@ pub const AvFoundationPlayer = struct {
     /// The content view's resizes, after which the pictures are placed (and
     /// SDL's surface made clear) again until a transition has settled.
     var settle: mod.ResizeSettle = .{};
+
+    /// The audio session is set to play media (tvOS): done once, at the
+    /// first player.
+    var session_ready: bool = false;
 
     /// Puts each region's player picture where its view is, and hides every
     /// player no view showed this frame. Runs on the main thread after the
@@ -153,8 +166,7 @@ pub const AvFoundationPlayer = struct {
         if (regions.len == 0 and first == null) return;
         const pool = mod.ObjectiveC.pushPool();
         defer mod.ObjectiveC.popPool(pool);
-        const ns_window: mod.Id = sdl_c.SDL_GetPointerProperty(sdl_c.SDL_GetWindowProperties(window), sdl_c.SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, null);
-        const content = mod.ObjectiveC.send(mod.Id, ns_window, "contentView", .{});
+        const content = Self.contentOf(window);
         if (content == null) return;
         const size = mod.ObjectiveC.send(mod.CGRect, content, "bounds", .{}).size;
         const settling = settle.note(size.width, size.height, views.FrameClock.shared().time());
@@ -206,15 +218,25 @@ pub const AvFoundationPlayer = struct {
         mod.ObjectiveC.send(void, player_layer, "setMasksToBounds:", .{@as(u8, 1)});
 
         const host_layer = mod.ObjectiveC.new("CALayer");
-        mod.ObjectiveC.send(void, host_layer, "setGeometryFlipped:", .{@as(u8, 1)});
+        // AppKit's layers run bottom-up; UIKit's are top-down already.
+        if (!uikit) mod.ObjectiveC.send(void, host_layer, "setGeometryFlipped:", .{@as(u8, 1)});
         mod.ObjectiveC.send(void, host_layer, "setMasksToBounds:", .{@as(u8, 1)});
         mod.ObjectiveC.send(void, host_layer, "addSublayer:", .{player_layer});
 
-        const container = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSView"), "alloc", .{}), "initWithFrame:", .{mod.CGRect{}});
-        // A layer-hosting view: the layer is set before `wantsLayer`, so
-        // AppKit leaves its geometry to us.
-        mod.ObjectiveC.send(void, container, "setLayer:", .{host_layer});
-        mod.ObjectiveC.send(void, container, "setWantsLayer:", .{@as(u8, 1)});
+        const view_class = if (uikit) "UIView" else "NSView";
+        const container = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class(view_class), "alloc", .{}), "initWithFrame:", .{mod.CGRect{}});
+        if (uikit) {
+            // A UIView's own layer is fixed: the host layer goes inside it,
+            // and the picture's touches fall through to SDL's view.
+            mod.ObjectiveC.send(void, mod.ObjectiveC.send(mod.Id, container, "layer", .{}), "addSublayer:", .{host_layer});
+            mod.ObjectiveC.send(void, container, "setUserInteractionEnabled:", .{@as(u8, 0)});
+            Self.readySession();
+        } else {
+            // A layer-hosting view: the layer is set before `wantsLayer`, so
+            // AppKit leaves its geometry to us.
+            mod.ObjectiveC.send(void, container, "setLayer:", .{host_layer});
+            mod.ObjectiveC.send(void, container, "setWantsLayer:", .{@as(u8, 1)});
+        }
         mod.ObjectiveC.send(void, container, "setHidden:", .{@as(u8, 1)});
 
         const native = std.heap.c_allocator.create(NativePlayer) catch |err| {
@@ -483,6 +505,54 @@ pub const AvFoundationPlayer = struct {
         return mod.ObjectiveC.send(mod.Id, asset, "mediaSelectionGroupForMediaCharacteristic:", .{characteristic});
     }
 
+    /// The view the pictures go in: the window's content view (macOS), or
+    /// the view UIKit holds SDL's view in (tvOS), SDL's view being its
+    /// `UIWindow`'s root view controller's, the Metal view.
+    ///
+    /// - `window`: the main window.
+    /// - Returns: the view, or nil.
+    fn contentOf(window: *sdl_c.SDL_Window) mod.Id {
+        const properties = sdl_c.SDL_GetWindowProperties(window);
+        if (uikit) {
+            const sdl_view = Self.sdlViewIn(sdl_c.SDL_GetPointerProperty(properties, sdl_c.SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, null));
+            if (sdl_view == null) return null;
+            return mod.ObjectiveC.send(mod.Id, sdl_view, "superview", .{});
+        }
+        const ns_window: mod.Id = sdl_c.SDL_GetPointerProperty(properties, sdl_c.SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, null);
+        return mod.ObjectiveC.send(mod.Id, ns_window, "contentView", .{});
+    }
+
+    /// SDL's own view in a `UIWindow` (tvOS): its root view controller's,
+    /// which is SDL's Metal view.
+    ///
+    /// - `ui_window`: the `UIWindow`, or nil.
+    /// - Returns: the view, or nil.
+    fn sdlViewIn(ui_window: mod.Id) mod.Id {
+        if (ui_window == null) return null;
+        const controller = mod.ObjectiveC.send(mod.Id, ui_window, "rootViewController", .{});
+        if (controller == null) return null;
+        return mod.ObjectiveC.send(mod.Id, controller, "view", .{});
+    }
+
+    /// SDL's own view beside the pictures (tvOS).
+    ///
+    /// - `content`: the view holding SDL's (`contentOf`).
+    /// - Returns: the view, or nil.
+    fn sdlViewOf(content: mod.Id) mod.Id {
+        return Self.sdlViewIn(mod.ObjectiveC.send(mod.Id, content, "window", .{}));
+    }
+
+    /// Sets the audio session to play media (tvOS), so a player's sound
+    /// plays; once, at the first player.
+    fn readySession() void {
+        if (session_ready) return;
+        session_ready = true;
+        const session = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("AVAudioSession"), "sharedInstance", .{});
+        if (session == null) return;
+        if (mod.ObjectiveC.send(u8, session, "setCategory:error:", .{ Self.AVAudioSessionCategoryPlayback, @as(mod.Id, null) }) == 0) log.warn("the audio session did not take the playback category", .{});
+        if (mod.ObjectiveC.send(u8, session, "setActive:error:", .{ @as(u8, 1), @as(mod.Id, null) }) == 0) log.warn("the audio session did not start", .{});
+    }
+
     /// A `CMTime` in seconds.
     ///
     /// - `time`: the time.
@@ -497,8 +567,9 @@ pub const AvFoundationPlayer = struct {
     /// SDL's, framed to the part on screen, the layer to the whole frame
     /// inside it. Each frame is compared with the one AppKit holds, not the
     /// one last asked for: a full-screen transition moves the views behind
-    /// our back. The host layer is the container's own, which AppKit places
-    /// in the window: only its size is set here, never its position.
+    /// our back. On macOS the host layer is the container's own, which AppKit
+    /// places in the window: only its size is set here, never its position;
+    /// on tvOS it is a sublayer of the container's, framed here whole.
     ///
     /// - `native`: the player.
     /// - `content`: the window's content view.
@@ -507,33 +578,50 @@ pub const AvFoundationPlayer = struct {
         native.shown_in_frame = frame_number;
         if (mod.ObjectiveC.send(mod.Id, native.container, "superview", .{}) != content) {
             mod.ObjectiveC.send(void, native.container, "removeFromSuperview", .{});
-            mod.ObjectiveC.send(void, content, "addSubview:positioned:relativeTo:", .{ native.container, window_below, @as(mod.Id, null) });
+            if (uikit) {
+                const sdl_view = Self.sdlViewOf(content);
+                if (sdl_view == null) return;
+                mod.ObjectiveC.send(void, content, "insertSubview:belowSubview:", .{ native.container, sdl_view });
+            } else {
+                mod.ObjectiveC.send(void, content, "addSubview:positioned:relativeTo:", .{ native.container, window_below, @as(mod.Id, null) });
+            }
             Self.clearSurfaces(content);
         }
-        const visible = region.visible;
+        // UIKit's points are design points over the app's event scale (tvOS
+        // draws its 1080 points' design at the screen's pixels); AppKit's are
+        // design points.
+        const points = if (uikit) 1 / @max(mod.App.shared().event_scale, 0.01) else 1;
+        const visible = Self.scaleRect(region.visible, points);
+        const rect = Self.scaleRect(region.rect, points);
         if (visible.width <= 0 or visible.height <= 0) {
             native.hide();
             return;
         }
         const bounds = mod.ObjectiveC.send(mod.CGRect, content, "bounds", .{});
-        const flipped = mod.ObjectiveC.send(u8, content, "isFlipped", .{}) != 0;
+        // UIKit's views are top-down; AppKit's say.
+        const flipped = uikit or mod.ObjectiveC.send(u8, content, "isFlipped", .{}) != 0;
         const top: f64 = if (flipped) visible.y else bounds.size.height - visible.y - visible.height;
         const container_frame = mod.CGRect{ .origin = .{ .x = visible.x, .y = top }, .size = .{ .width = visible.width, .height = visible.height } };
         if (!container_frame.eql(mod.ObjectiveC.send(mod.CGRect, native.container, "frame", .{}))) {
             mod.ObjectiveC.send(void, native.container, "setFrame:", .{container_frame});
         }
         const host_bounds = mod.CGRect{ .size = container_frame.size };
-        if (!host_bounds.eql(mod.ObjectiveC.send(mod.CGRect, native.host_layer, "bounds", .{}))) {
+        if (uikit) {
+            // A sublayer of the view's own: its whole frame is ours to set.
+            if (!host_bounds.eql(mod.ObjectiveC.send(mod.CGRect, native.host_layer, "frame", .{}))) {
+                mod.ObjectiveC.send(void, native.host_layer, "setFrame:", .{host_bounds});
+            }
+        } else if (!host_bounds.eql(mod.ObjectiveC.send(mod.CGRect, native.host_layer, "bounds", .{}))) {
             mod.ObjectiveC.send(void, native.host_layer, "setBounds:", .{host_bounds});
         }
         const layer_frame = mod.CGRect{
-            .origin = .{ .x = region.rect.x - visible.x, .y = region.rect.y - visible.y },
-            .size = .{ .width = region.rect.width, .height = region.rect.height },
+            .origin = .{ .x = rect.x - visible.x, .y = rect.y - visible.y },
+            .size = .{ .width = rect.width, .height = rect.height },
         };
         if (!layer_frame.eql(mod.ObjectiveC.send(mod.CGRect, native.player_layer, "frame", .{}))) {
             mod.ObjectiveC.send(void, native.player_layer, "setFrame:", .{layer_frame});
         }
-        const radius: f64 = region.corner_radius;
+        const radius: f64 = region.corner_radius * points;
         if (radius != native.corner_radius) {
             mod.ObjectiveC.send(void, native.player_layer, "setCornerRadius:", .{radius});
             native.corner_radius = radius;
@@ -544,12 +632,29 @@ pub const AvFoundationPlayer = struct {
         }
     }
 
+    /// A rectangle scaled about the origin.
+    ///
+    /// - `rect`: the rectangle.
+    /// - `factor`: the scale.
+    /// - Returns: the scaled rectangle.
+    fn scaleRect(rect: renderer.Rect, factor: f32) renderer.Rect {
+        return .{ .x = rect.x * factor, .y = rect.y * factor, .width = rect.width * factor, .height = rect.height * factor };
+    }
+
     /// Makes SDL's Metal surfaces in `content` non-opaque, so Core Animation
     /// blends the frame (its erased holes) over the pictures beneath it; a
     /// surface already so is left alone.
     ///
-    /// - `content`: the window's content view.
+    /// - `content`: the window's content view, or the `UIWindow` (tvOS).
     fn clearSurfaces(content: mod.Id) void {
+        if (uikit) {
+            const sdl_view = Self.sdlViewOf(content);
+            if (sdl_view == null) return;
+            const layer = mod.ObjectiveC.send(mod.Id, sdl_view, "layer", .{});
+            if (layer != null and mod.ObjectiveC.send(u8, layer, "isOpaque", .{}) != 0) mod.ObjectiveC.send(void, layer, "setOpaque:", .{@as(u8, 0)});
+            if (mod.ObjectiveC.send(u8, sdl_view, "isOpaque", .{}) != 0) mod.ObjectiveC.send(void, sdl_view, "setOpaque:", .{@as(u8, 0)});
+            return;
+        }
         const metal_layer_class = mod.ObjectiveC.class("CAMetalLayer");
         const subviews = mod.ObjectiveC.send(mod.Id, content, "subviews", .{});
         const count = mod.ObjectiveC.send(u64, subviews, "count", .{});

@@ -53,6 +53,8 @@ pub const AppInstanceClaim = @import("app_instance.zig").AppInstanceClaim;
 pub const WindowIcon = @import("window/module.zig").WindowIcon;
 /// Where the main window is and how big.
 pub const WindowFrame = @import("window/module.zig").WindowFrame;
+/// The system's on-screen keyboard where it is the only one (tvOS), following the focused field.
+pub const ScreenKeyboard = @import("screen_keyboard.zig").ScreenKeyboard;
 /// The event loop `App.run` drives for one app state type.
 pub const EventLoop = @import("event_loop.zig").EventLoop;
 /// Draws one window's frame (the main window, the popover window, or one `App.openWindow` opened).

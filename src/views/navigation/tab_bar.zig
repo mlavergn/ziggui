@@ -32,6 +32,13 @@ const close_side: f32 = 18;
 /// The changed mark's diameter, in points.
 const dot_diameter: f32 = 8;
 
+/// The selected tab's outline, in points, where its ground does not show.
+const outline_width: f32 = 1;
+
+/// How near, per color channel, the selected tab's ground may come to the
+/// window's before it no longer shows and an outline marks the tab instead.
+const ground_tolerance: f32 = 0.02;
+
 /// What the bar's `GeometryReader` builds from: the arguments, kept in the
 /// frame's build arena.
 const TabBarContent = struct {
@@ -74,7 +81,11 @@ const TabBarContent = struct {
     fn row(selection: mod.Binding(i64), items: []const mod.TabBarItem, on_new: ?mod.Callback, state: ?*mod.TabBarState) mod.View {
         const arena = mod.BuildScope.shared().allocator();
         const tokens = mod.BuildScope.shared().tokens();
-        const ground = mod.BuildScope.shared().theme().colors.control_background;
+        const colors = mod.BuildScope.shared().theme().colors;
+        const ground = colors.control_background;
+        // A ground the window's own (high contrast's black or white, where every
+        // title is the label's color too) cannot mark the tab: an outline does.
+        const outline: ?renderer.Color = if (ground.approxEql(colors.window_background, ground_tolerance)) tokens.label else null;
         const selected: i64 = if (items.len == 0) -1 else std.math.clamp(selection.get(), 0, @as(i64, @intCast(items.len - 1)));
         const cells = arena.alloc(mod.View, items.len + 1) catch @panic("oom");
         for (items, cells[0..items.len], 0..) |item, *cell, index| {
@@ -84,15 +95,16 @@ const TabBarContent = struct {
             const symbol = if (item.icon) |icon| mod.Icon(icon, 14, color) else mod.Empty();
             // A hover scope: a changed tab's close button shows over its dot
             // while the pointer is on the tab, as the frame paints.
-            const tab = mod.HStack(.{ symbol, mod.Text(item.title).font(.callout).foregroundStyle(color).frameMaxWidth(), close })
+            const shaped = mod.HStack(.{ symbol, mod.Text(item.title).font(.callout).foregroundStyle(color).frameMaxWidth(), close })
                 .spacing(6)
                 .paddingInsets(.{ .leading = 10, .trailing = 6 })
                 .frameHeight(tab_height)
                 .frameMinWidth(tab_min_width)
                 .frameMaxWidth()
                 .background(if (is_selected) ground else renderer.Color.clear)
-                .cornerRadius(7)
-                .hoverScope();
+                .cornerRadius(7);
+            const marked = if (is_selected and outline != null) shaped.border(outline.?, outline_width) else shaped;
+            const tab = marked.hoverScope();
             const tappable = tab.onTapGesture(mod.Callback.select(selection, @intCast(index))).help(if (item.help.len > 0) item.help else item.title);
             // The drag on a wrapper, the tap on the tab inside it: one view's drag
             // region sits over its own tap region and would take every press, where
@@ -122,9 +134,10 @@ const TabBarContent = struct {
 };
 
 /// A row of equal-width tabs filling the width it is offered, the selected
-/// one on the control ground, each with its close button when it has one
-/// (a dot in its place for a `changed` tab, while the pointer is elsewhere),
-/// then a new-tab button when `on_new` is set. Titles cut off with "…" as
+/// one on the control ground (outlined in the label's color where that
+/// ground is the window's, as in high contrast), each with its close button
+/// when it has one (a dot in its place for a `changed` tab, while the pointer
+/// is elsewhere), then a new-tab button when `on_new` is set. Titles cut off with "…" as
 /// tabs narrow; past `tab_min_width` each, the row scrolls sideways. With a
 /// `state`, a tab dragged past the middle of a neighbour changes places with
 /// it (`TabBarState.on_move`, which keeps `selection` on the tab it chose);
@@ -188,6 +201,19 @@ const TestSupport = struct {
             if (!std.meta.eql(first.pixels[at], second.pixels[at])) return true;
         };
         return false;
+    }
+
+    /// The brightest red channel on a rectangle's left edge, halfway down: its first three columns.
+    ///
+    /// - `framebuffer`: the frame.
+    /// - `rect`: the rectangle, in pixels.
+    /// - Returns: the brightness, 0 to 1.
+    fn edgeBrightness(framebuffer: *const renderer.Framebuffer, rect: renderer.Rect) f32 {
+        const left: usize = @intFromFloat(rect.x);
+        const row: usize = @intFromFloat(rect.y + rect.height / 2);
+        var brightest: f32 = 0;
+        for (left..left + 3) |x| brightest = @max(brightest, framebuffer.pixels[row * framebuffer.width + x].r);
+        return brightest;
     }
 
     /// How many pixels across a rectangle's middle row differ from its leftmost: the width of what is drawn there.
@@ -314,4 +340,37 @@ test "a changed tab shows a dot for its close button while the pointer is elsewh
     var elsewhere_frame = try window.render(elsewhere, 600, 44);
     defer elsewhere_frame.deinit();
     try std.testing.expect(!TestSupport.differsWithin(&dotted_frame, &elsewhere_frame, dot));
+}
+
+test "the selected tab is outlined where its ground is the window's, as in high contrast" {
+    const allocator = std.testing.allocator;
+    var selection = renderer.State(i64).init(allocator, 0);
+    defer selection.deinit();
+    const window = try mod.TestWindow.create(allocator);
+    defer window.destroy();
+    // High contrast's dark: the control ground and every title as the window's black and the label's white.
+    var contrasted = renderer.MacosTheme.dark;
+    contrasted.colors.window_background = renderer.Color.black;
+    contrasted.colors.control_background = renderer.Color.black;
+    contrasted.colors.secondary_label = contrasted.colors.label;
+    const items = [_]mod.TabBarItem{ .{ .title = "One" }, .{ .title = "Two" } };
+
+    window.begin(contrasted);
+    // On the window's black, as an app draws it (the test window clears to white).
+    const first = TabBar(selection.binding(), &items, null, null).background(renderer.Color.black);
+    window.end();
+    var first_frame = try window.render(first, 600, 44);
+    defer first_frame.deinit();
+    const tab = window.hits.items[0].rect;
+    // The selected tab's left edge is drawn in the label's white (a stroke on the edge, half of it inside).
+    try std.testing.expect(TestSupport.edgeBrightness(&first_frame, tab) > 0.25);
+
+    // The other tab selected: the first tab's edge is the window's black again.
+    selection.set(1);
+    window.begin(contrasted);
+    const second = TabBar(selection.binding(), &items, null, null).background(renderer.Color.black);
+    window.end();
+    var second_frame = try window.render(second, 600, 44);
+    defer second_frame.deinit();
+    try std.testing.expect(TestSupport.edgeBrightness(&second_frame, tab) < 0.1);
 }

@@ -1,3 +1,11 @@
+# Control groups and AppPoller (the release after 4.4.0)
+
+Nothing to change: this release only adds. An app's own poll-until-idle loop (its `TestApp.settle`, its `--screenshot` settle) moves onto `AppPoller` when it is next worked on: `AppPoller.settle(io, app, .{ .max_polls = …, .interval = … })`, or `AppPoller.until(io, app, options, done)` for a condition other than `busy()`; a `--screenshot` that drew whatever had loaded catches `error.Timeout`.
+
+New: `AppPoller` (`settle`, `until`) and `AppPollerOptions` (`max_polls`, `interval`, `final_poll`).
+
+New: `ControlGroup(options, content)` (SwiftUI's `ControlGroup`: related controls in one pill on `.glassEffect()`, as a toolbar or TextEdit's format bar clusters them), its items `ControlButton(icon, title, action)`, `ControlToggle(icon, title, binding)` (on, it sits on the accent) and `ControlChoice(icon, title, binding, value)` (one of several), `ControlGroupOptions` (`dividers`), `Metrics.control_group_corner_radius` (null draws the pill as a capsule, Liquid Glass's, its items inset; a radius draws the family's rounded rectangle, its cells square, reaching its edges and a chosen one filling its cell, as TextEdit's format bar draws them), `Metrics.control_group_height` (36; macOS's flat look 22, TextEdit's) and `ControlMetrics.control_item_width`, `control_item_height`, `control_item_icon`, `control_group_inset`, `control_group_spacing`, `control_divider_height`. A menu `Picker` or a `Stepper` goes in a group as is. `.glassEffect()` squares off in a chiseled theme (Windows 2000), as a view's background does. The gallery's text editor draws its toolbar and format bar as control groups, its size a menu of TextEdit's sizes.
+
 # Xcode's find bar (the release after 4.3.0)
 
 `FindBar` is laid out as Xcode's: one field holding a Find/Replace menu, the query with its count and clear button, Aa (match case) and a match menu (Contains, Matches Word, Starts With, Ends With); then ‹ | › and Done; in replace mode a With row and Replace | All. ‹ | › and Replace | All fade and take no tap while nothing matches. `TextFindState` and `DiffFindState` need nothing from apps; an app that builds its own `FindActions` follows the table.

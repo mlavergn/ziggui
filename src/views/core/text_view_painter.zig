@@ -71,7 +71,8 @@ pub const TextViewPainter = struct {
 
     /// Paints a rich paragraph: each run in its span's face and color, with
     /// backgrounds, underlines, strikes, link regions and (when selectable) the
-    /// selection.
+    /// selection. A line's backgrounds are painted before any of its text, so
+    /// one reaching past its run never covers a neighbour's glyph.
     ///
     /// - `context`: the context.
     /// - `view`: the paragraph's view (its modifiers).
@@ -94,6 +95,16 @@ pub const TextViewPainter = struct {
         }
         for (laid_out.lines) |line| {
             const baseline = rect.y + line.y + line.baseline;
+            // Every ground first: one reaches 2 points past its run, under its neighbours' glyphs, never over them.
+            for (line.runs) |run| {
+                const span = rich.spans[run.span];
+                const background = span.background orelse continue;
+                const face = faces.forSpan(span);
+                const span_size = pixel_size * span.size_scale;
+                const line_height = renderer.TextShaper.init(face).lineHeight(span_size);
+                const ascent = renderer.TextShaper.init(face).ascentPixels(span_size);
+                try display_list.fillRoundedRect(.{ .x = rect.x + run.x - 2, .y = baseline - ascent, .width = run.width + 4, .height = line_height }, 4, background.multiplyAlpha(opacity));
+            }
             for (line.runs) |run| {
                 const span = rich.spans[run.span];
                 const face = faces.forSpan(span);
@@ -101,7 +112,6 @@ pub const TextViewPainter = struct {
                 const line_height = renderer.TextShaper.init(face).lineHeight(span_size);
                 const ascent = renderer.TextShaper.init(face).ascentPixels(span_size);
                 const x = rect.x + run.x;
-                if (span.background) |background| try display_list.fillRoundedRect(.{ .x = x - 2, .y = baseline - ascent, .width = run.width + 4, .height = line_height }, 4, background.multiplyAlpha(opacity));
                 const color = (span.color orelse if (span.link != null) context.theme.colors.accent else context.foreground).multiplyAlpha(opacity);
                 const cache = faces.cacheFor(span) orelse context.cache;
                 const piece = span.text[run.start..run.end];

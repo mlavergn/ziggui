@@ -87,6 +87,18 @@ pub const ControlMetrics = struct {
     pub const picker_segment_padding: f32 = 20;
     /// An icon segmented control's segment width.
     pub const icon_segment_width: f32 = 32;
+    /// A `ControlGroup` item's cell width: an icon item, square-ish.
+    pub const control_item_width: f32 = 32;
+    /// A `ControlGroup` item's cell height; any other view in a group is set to it.
+    pub const control_item_height: f32 = 28;
+    /// A `ControlGroup` item's glyph size.
+    pub const control_item_icon: f32 = 16;
+    /// The room between a `ControlGroup`'s pill and its items, on every side.
+    pub const control_group_inset: f32 = 4;
+    /// The gap between a `ControlGroup`'s items.
+    pub const control_group_spacing: f32 = 2;
+    /// The height of a `ControlGroup`'s divider, a hairline between items.
+    pub const control_divider_height: f32 = 16;
     /// The room above and below a text field's line: a field set in a
     /// larger font (`.font(.title)`) grows past the theme's control height
     /// by its line and this, so its text is never cut.

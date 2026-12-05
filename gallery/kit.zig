@@ -3,15 +3,6 @@ const log = std.log.scoped(.ziggui_gallery_kit);
 const gallery = @import("module.zig");
 const ziggui = @import("ziggui");
 
-/// The Pickers section's segmented controls' options.
-const view_options = [_][]const u8{ "Request", "Response", "Headers" };
-
-/// The Pickers section's stretched segmented control's options.
-const appearance_options = [_][]const u8{ "Light", "Dark", "System" };
-
-/// The Pickers section's icon segmented control's segments.
-const mode_segments = [_]ziggui.IconSegment{ .{ .icon = .gitBranch, .title = "Git" }, .{ .icon = .code, .title = "Files" } };
-
 /// The Menus & Commands section's key-hint bar: seven hints, of which six show.
 const bar_hints = [_]ziggui.KeyHint{
     .{ .key = "↑↓", .action = "move" },
@@ -104,14 +95,6 @@ pub const Kit = struct {
 
     /// Allocates the state the panels bind to.
     allocator: std.mem.Allocator,
-
-    /// The compact segmented control's selection.
-    view_segment: ziggui.State(i64),
-
-    /// The stretched segmented control's selection.
-    appearance_segment: ziggui.State(i64),
-    /// The icon segmented control's selection.
-    mode_segment: ziggui.State(i64),
 
     /// The Forms & Settings section's first setting.
     skip_initialize: ziggui.State(bool),
@@ -217,9 +200,6 @@ pub const Kit = struct {
         const rename_items = try Self.renameItems(allocator);
         var self = Self{
             .allocator = allocator,
-            .view_segment = ziggui.State(i64).init(allocator, 1),
-            .appearance_segment = ziggui.State(i64).init(allocator, 2),
-            .mode_segment = ziggui.State(i64).init(allocator, 0),
             .skip_initialize = ziggui.State(bool).init(allocator, false),
             .strip_auth = ziggui.State(bool).init(allocator, true),
             .headers = ziggui.KeyValueState.init(allocator),
@@ -270,9 +250,6 @@ pub const Kit = struct {
         self.headers.deinit();
         self.strip_auth.deinit();
         self.skip_initialize.deinit();
-        self.mode_segment.deinit();
-        self.appearance_segment.deinit();
-        self.view_segment.deinit();
         for (&self.rename_items) |*item| item.deinit();
     }
 
@@ -313,51 +290,29 @@ pub const Kit = struct {
         }).spacing(6));
     }
 
-    /// The ButtonKeyed card: each role, and what was pressed.
+    /// The Buttons card's keyed buttons: one in each role, its key in a cap
+    /// after its title, each named under it.
     ///
     /// - `self`: the kit.
     /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    pub fn buttonKeyedCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "ButtonKeyed in each role", "ziggui.ButtonKeyed", ziggui.VStack(.{
-            ziggui.HStack(.{
-                ziggui.ButtonKeyed("Save", "↩", .prominent, ziggui.Callback.init(Self, self, Self.saved)),
-                ziggui.ButtonKeyed("Cancel", "esc", .normal, ziggui.Callback.init(Self, self, Self.cancelled)),
-                ziggui.ButtonKeyed("Delete", "⌫", .destructive, ziggui.Callback.init(Self, self, Self.deleted)),
-                ziggui.ButtonKeyed("Find", "⌘F", .plain, ziggui.Callback.init(Self, self, Self.found)),
-                ziggui.Spacer(),
-            }).spacing(8),
-            ziggui.Text(self.pressed).font(.footnote).foregroundStyle(theme.colors.secondary_label).frameMaxWidth().frameAlign(.leading),
-        }).spacing(10));
+    /// - `disabled`: whether they draw and act disabled.
+    /// - Returns: the row.
+    pub fn keyedButtons(self: *Self, theme: ziggui.Theme, disabled: bool) ziggui.View {
+        return ziggui.FlowStack(.{
+            gallery.Card.sample(theme, "ziggui.ButtonKeyed(.prominent)", ziggui.ButtonKeyed("Save", "↩", .prominent, ziggui.Callback.init(Self, self, Self.saved)).disabled(disabled)),
+            gallery.Card.sample(theme, "ziggui.ButtonKeyed(.normal)", ziggui.ButtonKeyed("Cancel", "esc", .normal, ziggui.Callback.init(Self, self, Self.cancelled)).disabled(disabled)),
+            gallery.Card.sample(theme, "ziggui.ButtonKeyed(.destructive)", ziggui.ButtonKeyed("Delete", "⌫", .destructive, ziggui.Callback.init(Self, self, Self.deleted)).disabled(disabled)),
+            gallery.Card.sample(theme, "ziggui.ButtonKeyed(.plain)", ziggui.ButtonKeyed("Find", "⌘F", .plain, ziggui.Callback.init(Self, self, Self.found)).disabled(disabled)),
+        }).spacing(12).frameMaxWidth().frameAlign(.leading);
     }
 
-    /// The SegmentedControl card: compact and stretched.
+    /// What the last keyed button pressed was, under the Buttons card's buttons.
     ///
     /// - `self`: the kit.
     /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    pub fn segmentedControlCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "SegmentedControl, compact and stretched", "ziggui.SegmentedControl", ziggui.VStack(.{
-            ziggui.HStack(.{
-                ziggui.Text("Pane"),
-                ziggui.Spacer(),
-                ziggui.SegmentedControl(self.view_segment.binding(), &view_options),
-            }),
-            ziggui.SegmentedControl(self.appearance_segment.binding(), &appearance_options).frameMaxWidth(),
-        }).spacing(12));
-    }
-
-    /// The IconSegmentedControl card.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    pub fn iconSegmentedControlCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "IconSegmentedControl", "ziggui.IconSegmentedControl", ziggui.HStack(.{
-            ziggui.Text("Mode"),
-            ziggui.Spacer(),
-            ziggui.IconSegmentedControl(self.mode_segment.binding(), &mode_segments),
-        }));
+    /// - Returns: the note.
+    pub fn pressedNote(self: *const Self, theme: ziggui.Theme) ziggui.View {
+        return ziggui.Text(self.pressed).font(.footnote).foregroundStyle(theme.colors.secondary_label).frameMaxWidth().frameAlign(.leading);
     }
 
     /// The KeyHintBar card: seven hints, six shown.

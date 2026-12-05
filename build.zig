@@ -32,8 +32,10 @@ pub const AppOptions = struct {
     target: std.Build.ResolvedTarget,
     /// The optimize mode the app is built with; the one the dependency was declared with.
     optimize: std.lang.Optimize,
-    /// The macOS SDK root (`xcrun --show-sdk-path`), needed whenever macOS is
-    /// an explicit `-Dtarget`; null lets Zig probe the host's.
+    /// The Apple SDK root (`xcrun --show-sdk-path`): the macOS SDK, needed
+    /// whenever macOS is an explicit `-Dtarget`, null letting Zig probe the
+    /// host's; for tvOS the tvOS or tvOS simulator SDK, always required (Zig
+    /// ships no tvOS libc headers).
     macos_sdk: ?[]const u8 = null,
     /// A prebuilt SDL3 (`include/` and `lib/` inside) instead of building it
     /// from the release.
@@ -226,6 +228,13 @@ const Modules = struct {
                 .{ .name = "vulkan_c", .module = vulkan_c.createModule() },
             },
         });
+        // Zig ships no tvOS libc headers: the SDK's serve translate-c and the runtime.
+        if (options.target.result.os.tag == .tvos) {
+            const sdk = options.macos_sdk orelse std.debug.panic("ziggui linkApp: a tvOS target needs AppOptions.macos_sdk, the tvOS SDK root", .{});
+            const include = b.graph.cwdRelativePath(b.fmt("{s}/usr/include", .{sdk}));
+            sdl_c.addSystemIncludePath(include);
+            vulkan_c.addSystemIncludePath(include);
+        }
         Self.linkSdl(b, sdl, sdl_c, vulkan_c, options);
         sdl.addOptions("sdl_config", Self.runtimeOptions(b, options));
         // src/sdl/macos/: cocoa.zig reaches AppKit (the unified title bar, the
@@ -240,6 +249,15 @@ const Modules = struct {
             if (options.macos_sdk) |sdk| Self.addMacosSdk(b, sdl, sdk);
             sdl.linkSystemLibrary("objc", .{});
             for ([_][]const u8{ "AVFoundation", "CoreMedia", "CoreGraphics", "QuartzCore", "CoreAudio", "WebKit", "LocalAuthentication", "Security", "CoreFoundation", "UserNotifications" }) |framework| sdl.linkFramework(framework, .{});
+        }
+        // tvOS's `VideoPlayer` host (`macos/av_foundation_player.zig` in UIKit:
+        // AVFoundation, Core Media, Core Animation) through the Objective-C runtime.
+        if (options.target.result.os.tag == .tvos) {
+            Self.addMacosSdk(b, sdl, options.macos_sdk.?);
+            // UIKit's headers import UIUtilities, a sub-framework.
+            sdl.addSystemFrameworkPath(b.graph.cwdRelativePath(b.fmt("{s}/System/Library/SubFrameworks", .{options.macos_sdk.?})));
+            sdl.linkSystemLibrary("objc", .{});
+            for ([_][]const u8{ "AVFoundation", "CoreMedia", "CoreGraphics", "QuartzCore", "UIKit", "Foundation", "CoreFoundation" }) |framework| sdl.linkFramework(framework, .{});
         }
 
         const barrel = b.createModule(.{
@@ -465,9 +483,9 @@ const AppSteps = struct {
         // A packaged gallery reads its fixtures where the package installs them.
         const gallery_data = b.option([]const u8, "gallery-data", "Where the gallery reads its fixtures (default: this checkout's fixtures/); a Linux package's is /usr/" ++ Gallery.package_data);
         switch (config.target.result.os.tag) {
-            .macos, .windows, .linux => {},
+            .macos, .windows, .linux, .tvos => {},
             else => |os| {
-                log.info("no gallery or test-sdl for {t}: SDL3 builds for macOS, Windows and Linux only", .{os});
+                log.info("no gallery or test-sdl for {t}: SDL3 builds for macOS, Windows, Linux and tvOS only", .{os});
                 return;
             },
         }
@@ -480,7 +498,8 @@ const AppSteps = struct {
             .sdl3_prefix = sdl3_prefix,
             .webkit_private_api = webkit_private_api,
         };
-        Gallery.declare(b, config, options, windows_console, gallery_data);
+        // tvOS has no gallery (a desktop app); its runtime is checked by `test-sdl`.
+        if (config.target.result.os.tag != .tvos) Gallery.declare(b, config, options, windows_console, gallery_data);
         SdlTests.declare(b, config, options, filters);
     }
 };

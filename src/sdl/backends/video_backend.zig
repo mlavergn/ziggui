@@ -14,11 +14,11 @@ const sdl_c = @import("sdl_c");
 pub const VideoBackend = struct {
     const Self = @This();
 
-    /// The platform player: AVFoundation on macOS (its picture behind the
-    /// surface), Media Foundation on Windows (its frames drawn under the
+    /// The platform player: AVFoundation on macOS and tvOS (its picture behind
+    /// the surface), Media Foundation on Windows (its frames drawn under the
     /// surface, `VideoUnderlay`), GStreamer on Linux (its frames drawn in it).
     const Platform = switch (mod.os_tag) {
-        .macos => mod.AvFoundationPlayer,
+        .macos, .tvos => mod.AvFoundationPlayer,
         .windows => mod.MediaFoundationPlayer,
         else => mod.GstreamerPlayer,
     };

@@ -374,6 +374,7 @@ const EventRouter = struct {
                 _ = views.PointerInput.shared().scrollBoth(target_scrolls, Self.pointIn(on_popover_window, event.wheel.mouse_x, event.wheel.mouse_y), delta.x, delta.y);
             },
             sdl_c.SDL_EVENT_TEXT_INPUT => Self.textInput(event),
+            sdl_c.SDL_EVENT_SCREEN_KEYBOARD_HIDDEN => mod.ScreenKeyboard.shared().hidden(),
             sdl_c.SDL_EVENT_KEY_DOWN => {
                 // Escape dismisses the popover before anything else sees the key.
                 if (on_popover_window and event.key.key == sdl_c.SDLK_ESCAPE) {
@@ -891,7 +892,8 @@ pub fn EventLoop(comptime AppState: type) type {
             if (self.sdl_renderer != null or self.popover_renderer != null) self.raster_pool = Self.startRasterPool(allocator, config, self.sdl_renderer == null);
             errdefer if (self.raster_pool) |pool| pool.destroy();
 
-            _ = sdl_c.SDL_StartTextInput(self.window);
+            // tvOS types through its on-screen keyboard only while a field has the focus (`ScreenKeyboard`).
+            if (!mod.ScreenKeyboard.follows_focus) _ = sdl_c.SDL_StartTextInput(self.window);
 
             self.font = renderer.FontFile.default();
             self.emoji_font = renderer.FontFile.emoji();
@@ -1088,6 +1090,8 @@ pub fn EventLoop(comptime AppState: type) type {
                 // the window is visible, so the tray tracks status even when hidden.
                 if (app.frame_hook) |hook| hook();
                 mod.StatusItem.shared().takeLinuxClick();
+                // The on-screen keyboard follows the focused field (tvOS).
+                mod.ScreenKeyboard.shared().follow(self.window);
                 // Another launch of the app asked this one to come forward (`AppInstance`).
                 if (app.takeActivationRequest()) app.showWindow();
                 // Windows closed since the last pass go, before anything draws.
@@ -1261,7 +1265,9 @@ pub fn EventLoop(comptime AppState: type) type {
                 // Clamped: a size read from a file may not fit a c_int.
                 @intCast(@min(self.config.width, std.math.maxInt(c_int))),
                 @intCast(@min(self.config.height, std.math.maxInt(c_int))),
-                sdl_c.SDL_WINDOW_RESIZABLE | sdl_c.SDL_WINDOW_HIGH_PIXEL_DENSITY | (if (self.customTitlebar()) sdl_c.SDL_WINDOW_BORDERLESS else 0),
+                sdl_c.SDL_WINDOW_RESIZABLE | sdl_c.SDL_WINDOW_HIGH_PIXEL_DENSITY | (if (self.customTitlebar()) sdl_c.SDL_WINDOW_BORDERLESS else 0) |
+                    // A television shows one window over the whole screen.
+                    (if (mod.os_tag == .tvos) sdl_c.SDL_WINDOW_FULLSCREEN else 0),
             ) orelse {
                 std.log.err("SDL_CreateWindow failed: {s}", .{sdl_c.SDL_GetError()});
                 return mod.AppError.SdlInit;

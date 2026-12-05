@@ -111,10 +111,11 @@ pub const ViewPainter = struct {
         const opacity = child_context.opacity;
 
         // Liquid Glass surface (behind any background fill): a capsule unless the
-        // view set an explicit corner radius. Themes without a glass identity fall
-        // back to a translucent track fill with a hairline ring.
+        // view set an explicit corner radius, squared off in a chiseled theme as a
+        // background is. Themes without a glass identity fall back to a
+        // translucent track fill with a hairline ring.
         if (view.modifiers.glass_effect) {
-            const glass_radius = if (view.modifiers.corner_radius > 0) view.modifiers.corner_radius else outer.height / 2;
+            const glass_radius = child_context.theme.metrics.radius(if (view.modifiers.corner_radius > 0) view.modifiers.corner_radius else outer.height / 2);
             const surface = child_context.surface(display_list);
             if (child_context.theme.painter.glass_surface) |glass_surface| {
                 try glass_surface(surface, outer, glass_radius);

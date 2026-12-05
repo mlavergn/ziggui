@@ -11,8 +11,12 @@ pub const std_options: std.Options = .{
 /// The command line: `ziggui-gallery [--section <n>] [--theme <n>] [--accent <n>]
 /// [--macos-look <n>] [--ui-size <pt>] [--mono-size <pt>] [--dark] [--menu <n>] [--sheet] [--alert] [--popover] [--passthrough]
 /// [--options-menu] [--picker-menu] [--find] [--replace] [--editor-style] [--dialog] [--select] [--rename] [--path-entry]
-/// [--search <text>] [--components] [--video <url or path>] [--ray-traced]
+/// [--search <text>] [--components] [--every-state] [--video <url or path>] [--ray-traced]
 /// [--screenshot <out.bmp> [--size <w>x<h>] [--gpu] [--workers <n>] [--bench <n>]]`.
+///
+/// The gallery runs once: a second launch (from a terminal, the Dock, or
+/// another copy of the bundle) brings the running gallery forward and exits
+/// (`ziggui.AppInstance`); `--screenshot` draws headless and never asks.
 ///
 /// `--video` is what the Media Video section's "Load sample stream" plays instead
 /// of Apple's HLS example: a URL or a local path (a Linux system may have no
@@ -49,7 +53,9 @@ pub const std_options: std.Options = .{
 /// path bar as the field a path is typed into (`--section 14`). `--search` types
 /// its text into the sidebar's search, which shows its first match.
 /// `--components` has the sidebar list every component the cards name, as
-/// the top bar's switch does. `--ray-traced` turns on the Scenes section's
+/// the top bar's switch does. `--every-state` draws every card in all its
+/// states, its options hidden, as the top bar's Every State switch does: the
+/// screenshots compared before and after a change. `--ray-traced` turns on the Scenes section's
 /// ray tracing (`--section 21`), drawn traced only through `--gpu` on a GPU
 /// that traces rays.
 ///
@@ -131,6 +137,9 @@ const Arguments = struct {
     /// List every component in the sidebar, as the top bar's switch does.
     components: bool = false,
 
+    /// Draw every card in all its states, as the top bar's Every State switch does.
+    every_state: bool = false,
+
     /// Present the Text Editor section's Open dialog.
     dialog: bool = false,
 
@@ -203,6 +212,8 @@ const Arguments = struct {
                 arguments.editor_style = true;
             } else if (std.mem.eql(u8, argument, "--components")) {
                 arguments.components = true;
+            } else if (std.mem.eql(u8, argument, "--every-state")) {
+                arguments.every_state = true;
             } else if (std.mem.eql(u8, argument, "--dialog")) {
                 arguments.dialog = true;
             } else if (std.mem.eql(u8, argument, "--select")) {
@@ -338,6 +349,7 @@ const Arguments = struct {
         if (self.replace) shown.editor.showReplace("greeting", "salutation");
         if (self.editor_style) shown.editor.showStyle();
         if (self.components) _ = shown.search.setListing(.components);
+        if (self.every_state) shown.every_state.set(true);
         if (self.dialog) shown.editor.openDialog();
         if (self.select) shown.editor.selectBetween("const greeting", "// Click");
         if (self.rename) shown.kit.rename_on_show = 1;
@@ -371,6 +383,13 @@ pub fn main(init: std.process.Init) !void {
 
     const allocator = init.gpa;
     const arguments = Arguments.parse(try init.minimal.args.toSlice(init.arena.allocator()));
+
+    // One running copy: a second launch brings the first forward and exits,
+    // before any start-up. A screenshot draws headless beside an open gallery
+    // and never asks.
+    var instance = if (arguments.screenshot == null) try SingleInstance.forUser(allocator, init.io, init.environ_map) else null;
+    defer if (instance) |*held| held.deinit();
+    if (SingleInstance.anotherRuns(&instance)) return;
 
     // Noto Serif, from the fixtures, for the Text Editor's font menus,
     // headless too; freed once every frame and window is gone.
@@ -620,6 +639,64 @@ const Frame = struct {
         const milliseconds = nanoseconds / std.time.ns_per_ms / @as(f64, @floatFromInt(count));
         const options = self.screenshot.options;
         try Self.report(io, "{s}: {d:.2} ms/frame over {d} frames ({d} commands, {d}x{d}, {d} workers)\n", .{ self.backendName(), milliseconds, count, self.screenshot.commands.len, options.width, options.height, self.workerCount() });
+    }
+};
+
+/// The gallery's one running copy (`ziggui.AppInstance`): a lock in this
+/// user's temporary folder, claimed as the window is about to open; a
+/// second launch finds it held, brings the first forward and exits.
+const SingleInstance = struct {
+    const Self = @This();
+
+    /// The lock's name in the folder (`<folder>/ziggui-gallery.lock`).
+    const lock_name = "ziggui-gallery";
+
+    /// The variables naming this user's own temporary folder, in the order
+    /// asked: Linux's per-user runtime folder before the temporary one
+    /// (`AppInstance` warns against a shared `/tmp`), then Windows'.
+    const folder_variables = [_][]const u8{ "XDG_RUNTIME_DIR", "TMPDIR", "TEMP", "TMP" };
+
+    /// Names the gallery's lock in this user's temporary folder.
+    ///
+    /// - `allocator`: allocator for the lock's path.
+    /// - `io`: the I/O the lock is taken through.
+    /// - `environment`: the process's environment, which names the folder.
+    /// - Returns: the instance, unclaimed, or null where the environment
+    ///   names no folder (logged; the gallery then runs unguarded);
+    ///   propagates allocation failure.
+    fn forUser(allocator: std.mem.Allocator, io: std.Io, environment: *const std.process.Environ.Map) !?ziggui.AppInstance {
+        const folder = Self.folderOf(environment) orelse {
+            log.warn("no temporary folder is named, so another copy of the gallery may run", .{});
+            return null;
+        };
+        return try ziggui.AppInstance.init(allocator, io, folder, lock_name);
+    }
+
+    /// Claims the lock; where another copy holds it, brings that copy forward.
+    ///
+    /// - `instance`: the instance, or null for none (nothing to claim).
+    /// - Returns: true when another copy runs, so this launch ends.
+    fn anotherRuns(instance: *?ziggui.AppInstance) bool {
+        const held = if (instance.*) |*value| value else return false;
+        switch (held.claim()) {
+            .claimed => return false,
+            .running => |pid| {
+                log.warn("the gallery is already running (process {?d}); bringing it forward", .{pid});
+                if (pid) |id| ziggui.AppInstance.activate(id);
+                return true;
+            },
+        }
+    }
+
+    /// This user's temporary folder: the first of `folder_variables` set.
+    ///
+    /// - `environment`: the process's environment.
+    /// - Returns: the folder, or null when none is set.
+    fn folderOf(environment: *const std.process.Environ.Map) ?[]const u8 {
+        for (folder_variables) |name| {
+            if (environment.get(name)) |folder| if (folder.len != 0) return folder;
+        }
+        return null;
     }
 };
 
@@ -1199,7 +1276,7 @@ const Window = struct {
         const menus: []const ziggui.CommandMenu = if (comptime gallery.is_macos) try gallery.RecentMenus.table.commandMenus(menu_arena.allocator(), &target.recents) else &.{};
         _ = target.recents.takeChange();
         const config: ziggui.AppConfig = .{
-            .title = gallery.product_name,
+            .title = gallery.window_title,
             .width = 980,
             .height = 660,
             .min_width = 640,

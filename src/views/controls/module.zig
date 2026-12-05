@@ -66,6 +66,16 @@ pub const IconSegment = @import("icon_segment.zig").IconSegment;
 pub const ColorPicker = @import("color_picker.zig").ColorPicker;
 /// A vertical group of radio buttons.
 pub const RadioGroup = @import("radio_group.zig").RadioGroup;
+/// A pill around related controls (SwiftUI's `ControlGroup`).
+pub const ControlGroup = @import("control_group.zig").ControlGroup;
+/// How a `ControlGroup` lays its items out.
+pub const ControlGroupOptions = @import("control_group_options.zig").ControlGroupOptions;
+/// An icon button in a `ControlGroup`.
+pub const ControlButton = @import("control_group.zig").ControlButton;
+/// An on/off icon in a `ControlGroup`.
+pub const ControlToggle = @import("control_group.zig").ControlToggle;
+/// One of several icons in a `ControlGroup`.
+pub const ControlChoice = @import("control_group.zig").ControlChoice;
 
 /// A node of the view tree (from the views module).
 pub const View = @import("../module.zig").View;
@@ -134,6 +144,12 @@ pub const Canvas = @import("../module.zig").Canvas;
 pub const Circle = @import("../module.zig").Circle;
 /// An icon from the icon font (from the views module).
 pub const Icon = @import("../module.zig").Icon;
+/// A tappable icon (from the views module).
+pub const IconButton = @import("../module.zig").IconButton;
+/// A vertical hairline (from the views module).
+pub const VDivider = @import("../module.zig").VDivider;
+/// Accessibility traits a view adds (from the views module).
+pub const AccessibilityTraits = @import("../module.zig").AccessibilityTraits;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

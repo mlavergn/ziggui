@@ -101,6 +101,11 @@ pub const Focus = struct {
     /// The focused field, if any.
     focused_field: ?*mod.TextFieldState = null,
 
+    /// Counts each change of the focused field (`fieldChanges`), so what
+    /// follows the focus (the on-screen keyboard) tells a new field from a
+    /// freed one at the same address without keeping its pointer.
+    field_changes: u64 = 0,
+
     /// The view taking the keys in place of a field (a terminal), if any.
     focused_responder: ?mod.KeyResponder = null,
 
@@ -144,6 +149,15 @@ pub const Focus = struct {
         return self.focused_field;
     }
 
+    /// How many times the focused field has changed: equal across two reads
+    /// only while the same field kept the focus.
+    ///
+    /// - `self`: the focus.
+    /// - Returns: the count.
+    pub fn fieldChanges(self: *const Self) u64 {
+        return self.field_changes;
+    }
+
     /// Focuses a text field, unfocusing the one before it.
     ///
     /// - `self`: the focus.
@@ -153,7 +167,7 @@ pub const Focus = struct {
             if (previous != field) previous.focused = false;
         }
         field.focused = true;
-        self.focused_field = field;
+        self.changeField(field);
         self.focused_responder = null;
         self.leaveView();
     }
@@ -163,7 +177,7 @@ pub const Focus = struct {
     /// - `self`: the focus.
     pub fn clear(self: *Self) void {
         if (self.focused_field) |previous| previous.focused = false;
-        self.focused_field = null;
+        self.changeField(null);
         self.focused_responder = null;
         self.leaveView();
     }
@@ -175,7 +189,7 @@ pub const Focus = struct {
     /// - `self`: the focus.
     /// - `field`: the field going away.
     pub fn forget(self: *Self, field: *const mod.TextFieldState) void {
-        if (self.focused_field == field) self.focused_field = null;
+        if (self.focused_field == field) self.changeField(null);
         for (self.parked[0..self.parked_count]) |*held| {
             if (held.field == field) held.field = null;
         }
@@ -188,7 +202,7 @@ pub const Focus = struct {
     /// - `key_responder`: what takes the keys.
     pub fn setResponder(self: *Self, key_responder: mod.KeyResponder) void {
         if (self.focused_field) |previous| previous.focused = false;
-        self.focused_field = null;
+        self.changeField(null);
         self.leaveView();
         self.focused_responder = key_responder;
     }
@@ -305,7 +319,7 @@ pub const Focus = struct {
     /// - `by_keyboard`: whether Tab or ⇧Tab gave it, rather than a press or `.focused`.
     pub fn focusView(self: *Self, region: mod.FocusRegion, by_keyboard: bool) void {
         if (self.focused_field) |previous| previous.focused = false;
-        self.focused_field = null;
+        self.changeField(null);
         self.focused_responder = null;
         if (self.focused_view) |view| if (view.id != region.id or view.window != region.window) self.leaveView();
         self.focused_view = .{ .id = region.id, .window = region.window, .by_keyboard = by_keyboard };
@@ -599,6 +613,15 @@ pub const Focus = struct {
         return null;
     }
 
+    /// Sets the focused field, counting the change (`field_changes`) when it is another.
+    ///
+    /// - `self`: the focus.
+    /// - `field`: the field, or null for none.
+    fn changeField(self: *Self, field: ?*mod.TextFieldState) void {
+        if (self.focused_field != field) self.field_changes +%= 1;
+        self.focused_field = field;
+    }
+
     /// The focused view loses the focus to something else: its binding
     /// gives way if it is drawn again only after a frame without it.
     ///
@@ -757,4 +780,27 @@ test "focus: a responder takes the keys in place of a field, and each window kee
     focus.forgetWindow(0);
     focus.unpark(0);
     try std.testing.expect(focus.focused() == null);
+}
+
+test "focus: the field changes count each new field, and a freed field's address reused reads as a change" {
+    var focus = Focus{};
+    var first = mod.TextFieldState.init(std.testing.allocator);
+    defer first.deinit();
+    var second = mod.TextFieldState.init(std.testing.allocator);
+    defer second.deinit();
+
+    focus.set(&first);
+    const after_first = focus.fieldChanges();
+    focus.set(&first);
+    try std.testing.expectEqual(after_first, focus.fieldChanges());
+    focus.set(&second);
+    try std.testing.expect(focus.fieldChanges() != after_first);
+
+    // The focused field forgotten (freed), then the same address focused again:
+    // equal pointers, but the count tells them apart.
+    const before_forget = focus.fieldChanges();
+    focus.forget(&second);
+    focus.set(&second);
+    try std.testing.expect(focus.fieldChanges() != before_forget);
+    try std.testing.expectEqual(@as(?*mod.TextFieldState, &second), focus.focused());
 }

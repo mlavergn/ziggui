@@ -14,7 +14,7 @@ Three things set it apart:
 
 ### Features
 
-- **Views:** text and rich text, buttons, toggles and checkboxes, sliders, steppers, pickers (segmented, or a pop-up menu drawn as each platform draws one), text fields, secure fields, a text editor (any registered TrueType family, undo and redo, find and replace in an Xcode-style bar (match case; contains, whole word, starts or ends with), indentation, LF or CRLF), a color picker, images, Lucide icons, shapes, gradients, and a `Canvas` that draws through a `GraphicsContext`.
+- **Views:** text and rich text, buttons, toggles and checkboxes, control groups (toolbar pills of icon buttons, toggles and choices), sliders, steppers, pickers (segmented, or a pop-up menu drawn as each platform draws one), text fields, secure fields, a text editor (any registered TrueType family, undo and redo, find and replace in an Xcode-style bar (match case; contains, whole word, starts or ends with), indentation, LF or CRLF), a color picker, images, Lucide icons, shapes, gradients, and a `Canvas` that draws through a `GraphicsContext`.
 - **Layout and navigation:** stacks, flow stacks, grids, scroll views, lists that select one row or several (⇧ and ⌘ as on a Mac) with disclosure groups and outlines, tabs, navigation stacks and split views, menus and context menus, sheets, alerts and popovers.
 - **Widgets for real apps:** a virtual list, a table that scales from a few fitted rows to millions built only while in view (sortable, resizable, selection by row ID), a diff view with selection, hunk actions and find, split views, a browser's or editor's tab bar (reorderable, with unsaved-changes dots), hover popovers and hints, chat pieces, reorderable and renamable rows, a token field, a find bar, and an in-window file-or-folder picker.
 - **Drawers:** a sidebar and an inspector that slide in and out beside the content, resize by dragging their edge, widen the window when it is too narrow for them, and come with toggle buttons for the title bar.
@@ -32,7 +32,7 @@ Three things set it apart:
 - **Native and web views:** platform views placed by layout, and `WebPage`/`WebView` after SwiftUI's (WebKit, WebKitGTK, WebView2) with message bridges, and on macOS new-window requests, downloads to the Downloads folder, private browsing and Safari's Web Inspector. A few macOS extras need WebKit's private API (see Configuration).
 - **Security:** Touch ID through `AuthenticationContext` and secrets in the login keychain through `Keychain` (macOS).
 
-A component gallery shows every view in every theme, grouped as SwiftUI's documentation groups them, with a searchable sidebar.
+A component gallery shows every view in every theme, grouped as SwiftUI's documentation groups them, with a searchable sidebar. A card shows one component in its states, chosen with the options above it or all at once with the top bar's Every State switch; each sample is named in code under it, with a button that copies the name, and what the search typed is marked in yellow. The gallery runs as one copy: a second launch brings the first forward.
 
 ### Apps built on ziggui
 
@@ -67,6 +67,7 @@ ziggui includes what used to be the separate zigui library (since 1.0.0) and zig
 | macOS (Apple Silicon) | Full support, including video, web pages and ray-traced 3D scenes |
 | Linux (x86_64, ARM) | Full support; video through GStreamer and web pages through WebKitGTK under X11 (both loaded at run time if installed); ray-traced 3D scenes on a Vulkan GPU with ray queries |
 | Windows (x86_64) | Full support: video through Media Foundation, web pages through the WebView2 runtime Windows 10 and 11 ship; built with mingw (MSVC untested) |
+| tvOS (Apple TV, simulator) | The runtime runs: one full-screen window, the Siri Remote as keys, the system keyboard for text fields, video through AVFoundation; no web pages, menus, tray or gallery. Needs the patched Zig from `../zig17` and an app that starts through `App.runMain`. Run in the simulator, not yet on a device |
 
 ## Setup
 
@@ -116,6 +117,7 @@ zig build gallery -Doptimize=ReleaseFast
 zig-out/bin/ziggui-gallery --screenshot out.bmp --section 7
 zig-out/bin/ziggui-gallery --screenshot gpu.bmp --section 7 --gpu              # through the GPU, offscreen
 zig-out/bin/ziggui-gallery --screenshot rt.bmp --section 21 --gpu --ray-traced # the 3D scene, ray traced
+zig-out/bin/ziggui-gallery --screenshot all.bmp --section 3 --every-state      # every card in all its states
 ```
 
 To use ziggui in an app, add it to `build.zig.zon`, then give the executable the app module from `linkApp` (which builds and links SDL3) and the tests the core module (which never does), both under the name `ziggui`:
@@ -235,7 +237,7 @@ src/views/      the views: the engine, controls, drawing, layout, lists, text, m
 src/charts/     line and bar charts, after Swift Charts, composed on the views
 src/sdl/        the SDL3 runtime: window, event loop, menus, tray, clipboard, dialogs, media, GPU
   gpu/          SDL_GPU drawing: the UI, 3D scenes, Vulkan ray tracing
-  macos/        AppKit, AVFoundation, WebKit, UserNotifications, Metal ray tracing
+  macos/        AppKit, AVFoundation (its UIKit host on tvOS too), WebKit, UserNotifications, Metal ray tracing
   windows/      Win32, WebView2, Media Foundation, notification-area balloons
   linux/        D-Bus tray icon and notifications, desktop entries, GTK, WebKitGTK, GStreamer
 src/module.zig  the ziggui barrel, the one module apps import

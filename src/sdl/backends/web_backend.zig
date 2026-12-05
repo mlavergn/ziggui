@@ -12,16 +12,18 @@ pub const WebBackend = struct {
     const Self = @This();
 
     /// The platform web view: WebKit on macOS, WebKitGTK on Linux, WebView2
-    /// on Windows.
-    const Platform = switch (mod.os_tag) {
-        .macos => mod.WkWebViewBackend,
-        .windows => mod.WebView2Backend,
-        else => mod.WebKitGtkBackend,
+    /// on Windows; none on tvOS, which has no web view (`WebPage`s there
+    /// fail to load).
+    const platform: ?*const views.WebPageBackend = switch (mod.os_tag) {
+        .macos => &mod.WkWebViewBackend.backend,
+        .windows => &mod.WebView2Backend.backend,
+        .tvos => null,
+        else => &mod.WebKitGtkBackend.backend,
     };
 
     /// Installs this OS's web view as the one `WebPage`s are made with.
     pub fn install() void {
-        views.WebPage.setBackend(&Platform.backend);
+        views.WebPage.setBackend(platform);
     }
 
     /// Uninstalls it; the loop calls this as it ends. Pages made before keep

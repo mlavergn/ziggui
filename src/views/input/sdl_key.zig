@@ -89,6 +89,9 @@ pub const SdlKey = struct {
     /// Page Down (`SDLK_PAGEDOWN`).
     pub const page_down: u32 = Self.scancode_mask | 78;
 
+    /// Pause (`SDLK_PAUSE`): what the Siri Remote's Play/Pause sends on tvOS.
+    pub const pause: u32 = Self.scancode_mask | 72;
+
     /// The media Play key (`SDLK_MEDIA_PLAY`).
     pub const media_play: u32 = Self.scancode_mask | 262;
 

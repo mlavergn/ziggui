@@ -100,9 +100,6 @@ const checkbox_styles = [_]struct { style: ziggui.CheckboxStyle, title: []const 
     .{ .style = .compact, .title = "Compact", .tint = null, .labels = .{ "Wrap", "Ignore whitespace" } },
 };
 
-/// The Controls panel's radio group's options.
-const radio_options = [_][]const u8{ "Automatic", "On", "Off" };
-
 /// The split view card's sidebar: mail folders, each with an icon.
 const mail_items = [_]ziggui.SidebarItem{
     .{ .label = "Inbox", .icon = .inbox, .detail = "3" },
@@ -209,6 +206,10 @@ pub const Showcase = struct {
     const clock_seconds: f32 = (10 * 60 + 9) * 60 + 30;
     /// The drawers card's names line.
     pub const drawers_names = "ziggui.DrawerToggle · ziggui.DrawerState · ziggui.WindowChrome.topBarWith · .inspector() · ziggui.NavigationSplitViewVisibility";
+    /// The Buttons card's names line: every button it draws, and its options.
+    pub const buttons_names = "ziggui.Button · ziggui.ButtonRoled · ziggui.IconButton · ziggui.ButtonIcon · ziggui.ButtonIconRoled · ziggui.ButtonKeyed · .buttonStyle(.link) · .disabled";
+    /// The Control group card's names: every item kind a group holds, and its options.
+    pub const control_group_names = "ziggui.ControlGroup · ziggui.ControlGroupOptions · ziggui.ControlButton · ziggui.ControlToggle · ziggui.ControlChoice";
 
     /// The Canvas card's clock numerals and where each sits, in twelfths of a turn.
     const clock_numerals = [_]struct { []const u8, f32 }{ .{ "12", 0 }, .{ "3", 3 }, .{ "6", 6 }, .{ "9", 9 } };
@@ -290,9 +291,13 @@ pub const Showcase = struct {
 
     /// The Controls panel's stepper.
     stepper: ziggui.State(i64),
+    /// The Control group card's toggles: bold, italic, underline, strikethrough.
+    control_styles: [4]ziggui.State(bool),
+    /// The Control group card's alignment choice.
+    control_alignment: ziggui.State(i64),
 
-    /// The Controls panel's radio group.
-    radio: ziggui.State(i64),
+    /// Whether the Buttons card draws its buttons disabled (its Disabled option).
+    buttons_disabled: ziggui.State(bool),
 
     /// The Controls panel's text field.
     name: ziggui.TextFieldState,
@@ -435,7 +440,14 @@ pub const Showcase = struct {
             .stepped_slider = ziggui.State(f32).init(allocator, 50),
             .stepped_editing = ziggui.State(bool).init(allocator, false),
             .stepper = ziggui.State(i64).init(allocator, 2),
-            .radio = ziggui.State(i64).init(allocator, 0),
+            .control_styles = .{
+                ziggui.State(bool).init(allocator, true),
+                ziggui.State(bool).init(allocator, false),
+                ziggui.State(bool).init(allocator, false),
+                ziggui.State(bool).init(allocator, false),
+            },
+            .control_alignment = ziggui.State(i64).init(allocator, 0),
+            .buttons_disabled = ziggui.State(bool).init(allocator, false),
             .name = ziggui.TextFieldState.init(allocator),
             .password = ziggui.TextFieldState.init(allocator),
             .disabled_name = ziggui.TextFieldState.init(allocator),
@@ -492,7 +504,9 @@ pub const Showcase = struct {
         self.disabled_name.deinit();
         self.password.deinit();
         self.name.deinit();
-        self.radio.deinit();
+        self.buttons_disabled.deinit();
+        self.control_alignment.deinit();
+        for (&self.control_styles) |*style| style.deinit();
         self.stepper.deinit();
         self.stepped_editing.deinit();
         self.stepped_slider.deinit();
@@ -560,41 +574,28 @@ pub const Showcase = struct {
             .alert(self.show_quit.binding(), quit);
     }
 
-    /// The Buttons card: every role, disabled, icon buttons, and a link in a
-    /// line of text (`.buttonStyle(.link)`).
+    /// The Buttons card: every role, icon buttons, buttons with a key, and a
+    /// link in a line of text (`.buttonStyle(.link)`), each named under it;
+    /// its Disabled option draws them all disabled, and every state shows
+    /// both.
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
+    /// - `kit`: the kit, which keeps the keyed buttons' presses.
     /// - Returns: the card.
-    pub fn buttonsCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        const ignore = ziggui.Callback.init(Self, self, Self.noop);
-        return gallery.Card.view(theme, "Buttons", "ziggui.Button · ziggui.ButtonRoled · ziggui.IconButton · ziggui.ButtonIcon · ziggui.ButtonIconRoled · .buttonStyle(.link)", ziggui.VStack(.{
-            ziggui.HStack(.{
-                ziggui.ButtonRoled("Primary", .prominent, ziggui.Callback.init(Self, self, Self.animate)),
-                ziggui.Button("Glass", ignore),
-                ziggui.ButtonRoled("Delete", .destructive, ignore),
-                ziggui.ButtonRoled("Plain", .plain, ignore),
-                ziggui.Spacer(),
-            }).spacing(10),
-            ziggui.HStack(.{
-                ziggui.Button("Disabled", ignore).disabled(true),
-                ziggui.IconButton(.heart, 18, ignore),
-                ziggui.IconButton(.trash, 18, ignore),
-                ziggui.Spacer(),
-            }).spacing(10),
-            ziggui.HStack(.{
-                ziggui.ButtonIcon("Share", .share, ignore),
-                ziggui.ButtonIconRoled("Download", .download, .prominent, ignore),
-                ziggui.ButtonIconRoled("Remove", .trash, .destructive, ignore),
-                ziggui.Spacer(),
-            }).spacing(10),
-            ziggui.HStack(.{
-                ziggui.Text("Read the guide, or"),
-                ziggui.Button("learn more", ignore).buttonStyle(.link),
-                ziggui.ButtonIcon("Open Docs", .externalLink, ignore).buttonStyle(.link),
-                ziggui.Spacer(),
-            }).spacing(4),
-        }).spacing(10));
+    pub fn buttonsCard(self: *Self, theme: ziggui.Theme, kit: *gallery.Kit) ziggui.View {
+        const options = gallery.Card.options(.{
+            ziggui.Toggle("Disabled", self.buttons_disabled.binding()).toggleStyle(.checkbox),
+        });
+        const content = if (gallery.CardDisplay.shared().showsEvery(buttons_names)) ziggui.VStack(.{
+            gallery.Card.state(theme, "Enabled", self.buttonRows(theme, kit, false)),
+            gallery.Card.state(theme, "Disabled", self.buttonRows(theme, kit, true)),
+            kit.pressedNote(theme),
+        }).spacing(16) else ziggui.VStack(.{
+            self.buttonRows(theme, kit, self.buttons_disabled.get()),
+            kit.pressedNote(theme),
+        }).spacing(16);
+        return gallery.Card.viewWith(theme, "Buttons", buttons_names, options, content);
     }
 
     /// The Toggles card: two switches in rows and the first again disabled,
@@ -693,13 +694,49 @@ pub const Showcase = struct {
         }).spacing(8));
     }
 
-    /// The Radio group card.
+    /// The Control group card: a device toolbar of icon buttons in pills, one
+    /// disabled, then a format bar of toggles and a one-of choice, divided,
+    /// each group named under it.
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
-    pub fn radioGroupCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "Radio group", "ziggui.RadioGroup", ziggui.RadioGroup(self.radio.binding(), &radio_options));
+    pub fn controlGroupCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        const ignore = ziggui.Callback.init(Self, self, Self.noop);
+        const styles = &self.control_styles;
+        const alignment = self.control_alignment.binding();
+        return gallery.Card.viewWith(theme, "Control group: related controls in one pill, as a toolbar or TextEdit's format bar", control_group_names, null, ziggui.VStack(.{
+            ziggui.FlowStack(.{
+                gallery.Card.sample(theme, "ziggui.ControlGroup · ziggui.ControlButton", ziggui.ControlGroup(.{}, .{
+                    ziggui.ControlButton(.chevronLeft, "Back", ignore),
+                    ziggui.ControlButton(.play, "Play", ignore),
+                    ziggui.ControlButton(.monitor, "Display", ignore),
+                    ziggui.ControlButton(.scan, "Screenshot", ignore),
+                    ziggui.ControlButton(.circleDot, "Record", ignore).disabled(true),
+                })),
+                gallery.Card.sample(theme, "ziggui.ControlGroup · ziggui.ControlButton", ziggui.ControlGroup(.{}, .{
+                    ziggui.ControlButton(.circle, "Home", ignore),
+                    ziggui.ControlButton(.arrowUpCircle, "Up", ignore),
+                    ziggui.ControlButton(.arrowDownCircle, "Down", ignore),
+                    ziggui.ControlButton(.arrowLeftCircle, "Left", ignore),
+                    ziggui.ControlButton(.arrowRightCircle, "Right", ignore),
+                })),
+            }).spacing(12).frameMaxWidth().frameAlign(.leading),
+            ziggui.FlowStack(.{
+                gallery.Card.sample(theme, "ziggui.ControlToggle · .dividers", ziggui.ControlGroup(.{ .dividers = true }, .{
+                    ziggui.ControlToggle(.bold, "Bold", styles[0].binding()),
+                    ziggui.ControlToggle(.italic, "Italic", styles[1].binding()),
+                    ziggui.ControlToggle(.underline, "Underline", styles[2].binding()),
+                    ziggui.ControlToggle(.strikethrough, "Strikethrough", styles[3].binding()),
+                })),
+                gallery.Card.sample(theme, "ziggui.ControlChoice · .dividers", ziggui.ControlGroup(.{ .dividers = true }, .{
+                    ziggui.ControlChoice(.alignLeft, "Align Left", alignment, 0),
+                    ziggui.ControlChoice(.alignCenter, "Center", alignment, 1),
+                    ziggui.ControlChoice(.alignRight, "Align Right", alignment, 2),
+                    ziggui.ControlChoice(.alignJustify, "Justify", alignment, 3),
+                })),
+            }).spacing(12).frameMaxWidth().frameAlign(.leading),
+        }).spacing(14).alignment(.leading));
     }
 
     /// The Text field card: a field with its right-click menu, one in the
@@ -1551,6 +1588,40 @@ pub const Showcase = struct {
         self.platform.quit();
     }
 
+    /// The Buttons card's buttons, enabled or disabled, each named under it.
+    ///
+    /// - `self`: the showcase.
+    /// - `theme`: the theme this frame draws with.
+    /// - `kit`: the kit, which draws the keyed buttons.
+    /// - `disabled`: whether they draw and act disabled.
+    /// - Returns: the rows.
+    fn buttonRows(self: *Self, theme: ziggui.Theme, kit: *gallery.Kit, disabled: bool) ziggui.View {
+        const ignore = ziggui.Callback.init(Self, self, Self.noop);
+        return ziggui.VStack(.{
+            ziggui.FlowStack(.{
+                gallery.Card.sample(theme, "ziggui.ButtonRoled(.prominent)", ziggui.ButtonRoled("Primary", .prominent, ziggui.Callback.init(Self, self, Self.animate)).disabled(disabled)),
+                gallery.Card.sample(theme, "ziggui.Button", ziggui.Button("Glass", ignore).disabled(disabled)),
+                gallery.Card.sample(theme, "ziggui.ButtonRoled(.destructive)", ziggui.ButtonRoled("Delete", .destructive, ignore).disabled(disabled)),
+                gallery.Card.sample(theme, "ziggui.ButtonRoled(.plain)", ziggui.ButtonRoled("Plain", .plain, ignore).disabled(disabled)),
+            }).spacing(12).frameMaxWidth().frameAlign(.leading),
+            ziggui.FlowStack(.{
+                gallery.Card.sample(theme, "ziggui.IconButton", ziggui.HStack(.{
+                    ziggui.IconButton(.heart, 18, ignore).disabled(disabled),
+                    ziggui.IconButton(.trash, 18, ignore).disabled(disabled),
+                }).spacing(10)),
+                gallery.Card.sample(theme, "ziggui.ButtonIcon", ziggui.ButtonIcon("Share", .share, ignore).disabled(disabled)),
+                gallery.Card.sample(theme, "ziggui.ButtonIconRoled(.prominent)", ziggui.ButtonIconRoled("Download", .download, .prominent, ignore).disabled(disabled)),
+                gallery.Card.sample(theme, "ziggui.ButtonIconRoled(.destructive)", ziggui.ButtonIconRoled("Remove", .trash, .destructive, ignore).disabled(disabled)),
+            }).spacing(12).frameMaxWidth().frameAlign(.leading),
+            kit.keyedButtons(theme, disabled),
+            gallery.Card.sample(theme, ".buttonStyle(.link)", ziggui.HStack(.{
+                ziggui.Text("Read the guide, or"),
+                ziggui.Button("learn more", ignore).buttonStyle(.link).disabled(disabled),
+                ziggui.ButtonIcon("Open Docs", .externalLink, ignore).buttonStyle(.link).disabled(disabled),
+            }).spacing(4)),
+        }).spacing(14).alignment(.leading);
+    }
+
     /// The drawers card: a small window whose top bar holds the sidebar's
     /// and the inspector's toggles, over a `NavigationSplitView` whose
     /// detail carries an `.inspector`.
@@ -2290,6 +2361,8 @@ test "every showcase panel and card builds and draws headless" {
 
     var showcase = try Showcase.init(allocator);
     defer showcase.deinit();
+    var kit = try gallery.Kit.init(allocator);
+    defer kit.deinit();
     const window = try ziggui.TestWindow.create(allocator);
     defer window.destroy();
 
@@ -2297,7 +2370,7 @@ test "every showcase panel and card builds and draws headless" {
     for (0..9) |index| {
         window.begin(theme);
         const panel = switch (index) {
-            0 => ziggui.VStack(.{ showcase.buttonsCard(theme), showcase.togglesCard(theme), showcase.sliderCard(theme), showcase.progressCard(theme), showcase.stepperCard(theme), showcase.radioGroupCard(theme), showcase.textFieldCard(theme) }),
+            0 => ziggui.VStack(.{ showcase.buttonsCard(theme, &kit), showcase.togglesCard(theme), showcase.sliderCard(theme), showcase.progressCard(theme), showcase.stepperCard(theme), showcase.controlGroupCard(theme), showcase.textFieldCard(theme) }),
             1 => ziggui.VStack(.{ showcase.typeScaleCard(theme), showcase.wrappedTextCard(theme), showcase.highlightedTextCard(theme), showcase.labelCard(theme), showcase.iconGalleryCard(theme) }),
             2 => ziggui.VStack(.{ showcase.shapesCard(theme), showcase.gradientCard(theme), showcase.dividersCard(theme), showcase.materialCard(theme) }),
             3 => ziggui.VStack(.{ showcase.stacksCard(theme), showcase.flowStackCard(theme), showcase.verticalGridCard(theme), showcase.horizontalGridCard(theme), showcase.tabViewCard(theme), showcase.scrollIndicatorsCard(theme) }),

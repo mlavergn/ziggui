@@ -30,6 +30,7 @@ pub const KdeTheme = struct {
     const metrics = mod.Metrics{
         .corner_radius = 6,
         .control_corner_radius = 3,
+        .control_group_corner_radius = 3,
         .panel_corner_radius = 8,
         .selection_corner_radius = 3,
         .window_corner_radius = 6,

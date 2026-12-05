@@ -66,8 +66,23 @@ const default_size: f32 = 13;
 /// The names line under the status bar, the find bar hidden.
 const editor_names = "ziggui.TextEditor · ziggui.TextEditorSettings · ziggui.TextEditorColors · .font(.custom)";
 
+/// The find's own names: a search holding one of them opens the find bar
+/// with its replace row (`Editor.followEveryState`).
+const find_parts = ".findNavigator · ziggui.TextFindState · ziggui.FindBar · ziggui.FindActions";
+
 /// The names line under the status bar while the find bar shows.
-const find_names = "ziggui.TextEditor · .findNavigator · ziggui.TextFindState · ziggui.FindBar · ziggui.FindActions";
+const find_names = "ziggui.TextEditor · " ++ find_parts;
+
+/// What the find showed before Every State opened it with its replace row,
+/// put back when Every State ends.
+const EveryStateSaved = struct {
+    const Self = @This();
+
+    /// Whether the find bar showed.
+    show_find: bool,
+    /// Whether it showed its replace row.
+    shows_replace: bool,
+};
 
 /// A toggle's binding to one of the editor's boolean settings.
 const SettingBinding = struct {
@@ -169,6 +184,83 @@ const SizeBinding = struct {
     fn set(context: *anyopaque, value: i64) void {
         const target: *Editor = @ptrCast(@alignCast(context));
         target.settings.resize(@as(f32, @floatFromInt(value)) - target.settings.face().size);
+    }
+};
+
+/// The size menu's sizes, TextEdit's, in points; a size between them
+/// (⌘+, ⌘−) shows as the menu's prompt.
+const size_choices = [_]i64{ 9, 10, 11, 12, 13, 14, 16, 18, 24, 36, 48, 64, 72 };
+
+/// The size menu's titles, one per `size_choices` entry, made from them.
+const size_titles = blk: {
+    var titles: [size_choices.len][]const u8 = undefined;
+    for (&titles, size_choices) |*title, size| title.* = std.fmt.comptimePrint("{d}", .{size});
+    const result = titles;
+    break :blk result;
+};
+
+/// The size menu's binding: the face in use's size as a place in
+/// `size_choices`, -1 for a size between them.
+const SizeChoiceBinding = struct {
+    const Self = @This();
+
+    /// A binding to the size's place in `size_choices`.
+    ///
+    /// - `editor`: the editor.
+    /// - Returns: the binding.
+    fn of(editor: *Editor) ziggui.Binding(i64) {
+        return .{ .context = editor, .get_fn = Self.get, .set_fn = Self.set };
+    }
+
+    /// Reads the size's place.
+    ///
+    /// - `context`: the editor.
+    /// - Returns: its index in `size_choices`, or -1 when it is not there.
+    fn get(context: *anyopaque) i64 {
+        const size = SizeBinding.get(context);
+        const index = std.mem.findScalar(i64, &size_choices, size) orelse return -1;
+        return @intCast(index);
+    }
+
+    /// Sets the size to the one chosen.
+    ///
+    /// - `context`: the editor.
+    /// - `value`: the index in `size_choices`; one outside it is ignored.
+    fn set(context: *anyopaque, value: i64) void {
+        if (value < 0 or value >= size_choices.len) return;
+        SizeBinding.set(context, size_choices[@intCast(value)]);
+    }
+};
+
+/// The Colors toggle's binding: on while the colors bar shows
+/// (`Editor.showsColors`, Every State included); a tap sets the editor's own choice.
+const ColorsBinding = struct {
+    const Self = @This();
+
+    /// A binding to whether the colors bar shows.
+    ///
+    /// - `editor`: the editor.
+    /// - Returns: the binding.
+    fn of(editor: *Editor) ziggui.Binding(bool) {
+        return .{ .context = editor, .get_fn = Self.get, .set_fn = Self.set };
+    }
+
+    /// Reads whether the colors bar shows.
+    ///
+    /// - `context`: the editor.
+    /// - Returns: true while it shows.
+    fn get(context: *anyopaque) bool {
+        const target: *Editor = @ptrCast(@alignCast(context));
+        return target.showsColors();
+    }
+
+    /// Sets the editor's own choice to show the colors bar.
+    ///
+    /// - `context`: the editor.
+    /// - `value`: true to show it.
+    fn set(context: *anyopaque, value: bool) void {
+        const target: *Editor = @ptrCast(@alignCast(context));
+        target.show_colors.set(value);
     }
 };
 
@@ -348,8 +440,9 @@ const ColorBinding = struct {
 
 /// A plain-text editor in the spirit of TextEdit, gedit or Notepad, folded
 /// in from zigui's edit example, grown toward a code editor: a toolbar, a
-/// format bar (each face's family and the size, the indentation, the line
-/// ending, undo and redo, colors), a `TextEditor` whose `.findNavigator`
+/// format bar of `ControlGroup`s as TextEdit's (each face's family and the
+/// size, the monospaced, line-number and wrap toggles, the indentation, the
+/// line ending, undo and redo, colors), a `TextEditor` whose `.findNavigator`
 /// finds and replaces (⌘F, ⌥⌘F), a status bar, and a path dialog for Open
 /// and Save As. Its settings are one `ziggui.TextEditorSettings`, which the
 /// gallery's window saves.
@@ -397,6 +490,11 @@ pub const Editor = struct {
 
     /// Whether the find bar shows.
     show_find: ziggui.State(bool),
+
+    /// While Every State shows (or a search holds a find name), what the
+    /// find showed before it opened the bar with its replace row and the
+    /// colors; null otherwise.
+    every_state_saved: ?EveryStateSaved = null,
 
     /// The find and replace.
     find: ziggui.TextFindState,
@@ -456,6 +554,7 @@ pub const Editor = struct {
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the editor's view, filling the space it is given.
     pub fn body(self: *Self, theme: ziggui.Theme) ziggui.View {
+        self.followEveryState(gallery.CardDisplay.shared().showsEvery(find_parts));
         const document = self.settings.apply(ziggui.TextEditor(&self.document, &self.document_scroll, self.settings.line_numbers))
             .findNavigator(self.show_find.binding(), &self.find)
             .frameMaxWidth()
@@ -465,11 +564,11 @@ pub const Editor = struct {
         // The column, with the colors spliced in only while they show.
         var rows: [9]ziggui.View = undefined;
         var count: usize = 0;
-        for ([_]ziggui.View{ self.toolbar(), ziggui.Divider(), self.formatBar(), self.layoutBar() }) |row| {
+        for ([_]ziggui.View{ self.toolbar(), ziggui.Divider(), self.formatBar() }) |row| {
             rows[count] = row;
             count += 1;
         }
-        if (self.show_colors.get()) {
+        if (self.showsColors()) {
             rows[count] = self.colorBar();
             count += 1;
         }
@@ -739,6 +838,35 @@ pub const Editor = struct {
         self.document.caret = std.mem.findPos(u8, text, start, to) orelse text.len;
     }
 
+    /// Opens the find bar with its replace row as Every State starts (or a
+    /// search holds a find name), keeping what it showed, and puts that
+    /// back as it ends; the bar can still be closed meanwhile.
+    ///
+    /// - `self`: the editor.
+    /// - `every`: whether every state shows this frame.
+    fn followEveryState(self: *Self, every: bool) void {
+        if (every and self.every_state_saved == null) {
+            self.every_state_saved = .{ .show_find = self.show_find.get(), .shows_replace = self.find.shows_replace };
+            self.attachFind();
+            self.show_find.set(true);
+            self.find.shows_replace = true;
+        } else if (!every) {
+            const saved = self.every_state_saved orelse return;
+            self.every_state_saved = null;
+            self.show_find.set(saved.show_find);
+            self.find.shows_replace = saved.shows_replace;
+        }
+    }
+
+    /// Whether the colors bar shows: chosen with the Colors button, or while
+    /// Every State shows.
+    ///
+    /// - `self`: the editor.
+    /// - Returns: true when it shows.
+    fn showsColors(self: *const Self) bool {
+        return self.show_colors.get() or self.every_state_saved != null;
+    }
+
     /// Points the find at the document and the bar's flag, as a frame's
     /// `findNavigator` does, for a key or a demo before the next frame.
     ///
@@ -843,7 +971,8 @@ pub const Editor = struct {
         self.status_length = writer.end;
     }
 
-    /// The toolbar: the document's name, a dot while modified, and the file buttons.
+    /// The toolbar: the document's name, a dot while modified, and the file
+    /// buttons in one control group.
     ///
     /// - `self`: the editor.
     /// - Returns: the toolbar.
@@ -852,57 +981,51 @@ pub const Editor = struct {
         return ziggui.HStack(.{
             ziggui.Text(title).font(.headline).truncated(),
             ziggui.Spacer(),
-            ziggui.ButtonRoled("New", .plain, ziggui.Callback.init(Self, self, Self.newDocument)),
-            ziggui.ButtonRoled("Open", .plain, ziggui.Callback.init(Self, self, Self.openDialog)),
-            ziggui.ButtonRoled("Save As", .plain, ziggui.Callback.init(Self, self, Self.saveAsDialog)),
-            ziggui.Button("Save", ziggui.Callback.init(Self, self, Self.save)),
+            ziggui.ControlGroup(.{}, .{
+                ziggui.ControlButton(.filePlus, "New", ziggui.Callback.init(Self, self, Self.newDocument)),
+                ziggui.ControlButton(.folderOpen, "Open", ziggui.Callback.init(Self, self, Self.openDialog)),
+                ziggui.ControlButton(.fileDown, "Save As", ziggui.Callback.init(Self, self, Self.saveAsDialog)),
+                ziggui.ControlButton(.save, "Save", ziggui.Callback.init(Self, self, Self.save)),
+            }),
         }).spacing(12)
-            .paddingInsets(.{ .top = 9, .leading = 14, .bottom = 9, .trailing = 14 })
+            .paddingInsets(.{ .top = 6, .leading = 14, .bottom = 6, .trailing = 14 })
             .frameMaxWidth();
     }
 
-    /// The format bar: each face's family (the registered ones), the size
-    /// of the face in use, undo and redo, and the colors' toggle.
+    /// The format bar, TextEdit's: control groups that wrap into a second row
+    /// when the window is narrow. Each face's family (the registered ones), the
+    /// size of the face in use, the monospaced, line-number and wrap toggles,
+    /// the indentation and its conversion, the line ending, undo and redo, and
+    /// the colors' toggle.
     ///
     /// - `self`: the editor.
     /// - Returns: the bar.
     fn formatBar(self: *Self) ziggui.View {
         const scope = ziggui.BuildScope.shared();
         const families = ziggui.FontRegistry.shared().namesAlloc(scope.allocator()) catch @panic("oom");
-        const tokens = scope.tokens();
-        return ziggui.HStack(.{
-            ziggui.Text("Font").font(.footnote).foregroundStyle(tokens.secondary_label),
-            ziggui.Picker(FontBinding.of(self, false), families).pickerStyle(.menu).help("The proportional face"),
-            ziggui.Text("Mono").font(.footnote).foregroundStyle(tokens.secondary_label),
-            ziggui.Picker(FontBinding.of(self, true), families).pickerStyle(.menu).help("The monospaced face"),
-            ziggui.Stepper(scope.allocator().print("Size {d}", .{SizeBinding.get(self)}) catch @panic("oom"), SizeBinding.of(self), @intFromFloat(ziggui.TextEditorSettings.min_size), @intFromFloat(ziggui.TextEditorSettings.max_size), 1),
-            ziggui.Spacer(),
-            ziggui.ButtonRoled("Undo", .plain, ziggui.Callback.init(Self, self, Self.undo)).disabled(!self.document.canUndo()),
-            ziggui.ButtonRoled("Redo", .plain, ziggui.Callback.init(Self, self, Self.redo)).disabled(!self.document.canRedo()),
-            ziggui.ButtonRoled("Colors", if (self.show_colors.get()) .prominent else .plain, ziggui.Callback.init(Self, self, Self.toggleColors)),
-        }).spacing(8)
-            .paddingInsets(.{ .top = 0, .leading = 14, .bottom = 6, .trailing = 14 })
-            .frameMaxWidth();
-    }
-
-    /// The layout bar: the monospaced, line-number and wrap checkboxes, the
-    /// indentation and its conversion, and the line ending.
-    ///
-    /// - `self`: the editor.
-    /// - Returns: the bar.
-    fn layoutBar(self: *Self) ziggui.View {
-        return ziggui.HStack(.{
-            ziggui.Toggle("Monospaced", SettingBinding.of(self, "mono")),
-            ziggui.Toggle("Line numbers", SettingBinding.of(self, "line_numbers")),
-            ziggui.Toggle("Wrap", SettingBinding.of(self, "soft_wrap")),
-            ziggui.Spacer(),
-            ziggui.Picker(IndentationBinding.of(self), &indentation_options).pickerStyle(.menu).help("What Tab inserts"),
-            ziggui.ButtonRoled("Convert", .plain, ziggui.Callback.init(Self, self, Self.convertIndentation)).help("Re-indent every line this way"),
-            ziggui.Picker(LineEndingBinding.of(self), &line_ending_options).pickerStyle(.segmented).help("How lines end on disk"),
-        }).spacing(8)
-            .toggleStyle(.checkbox)
-            .paddingInsets(.{ .top = 0, .leading = 14, .bottom = 8, .trailing = 14 })
-            .frameMaxWidth();
+        return ziggui.FlowStack(.{
+            ziggui.ControlGroup(.{}, .{ziggui.Picker(FontBinding.of(self, false), families).pickerStyle(.menu).help("The proportional face")}),
+            ziggui.ControlGroup(.{}, .{ziggui.Picker(FontBinding.of(self, true), families).pickerStyle(.menu).help("The monospaced face")}),
+            ziggui.ControlGroup(.{}, .{ziggui.Picker(SizeChoiceBinding.of(self), &size_titles).pickerStyle(.menu).prompt(scope.allocator().print("{d}", .{SizeBinding.get(self)}) catch @panic("oom")).help("The size of the face in use (⌘+ ⌘− ⌘0)")}),
+            ziggui.ControlGroup(.{ .dividers = true }, .{
+                ziggui.ControlToggle(.code, "Monospaced", SettingBinding.of(self, "mono")),
+                ziggui.ControlToggle(.listOrdered, "Line numbers", SettingBinding.of(self, "line_numbers")),
+                ziggui.ControlToggle(.textWrap, "Wrap", SettingBinding.of(self, "soft_wrap")),
+            }),
+            ziggui.ControlGroup(.{}, .{
+                ziggui.Picker(IndentationBinding.of(self), &indentation_options).pickerStyle(.menu).help("What Tab inserts"),
+                ziggui.ControlButton(.indent, "Re-indent every line this way", ziggui.Callback.init(Self, self, Self.convertIndentation)),
+            }),
+            ziggui.ControlGroup(.{}, .{ziggui.Picker(LineEndingBinding.of(self), &line_ending_options).pickerStyle(.menu).help("How lines end on disk")}),
+            ziggui.ControlGroup(.{}, .{
+                ziggui.ControlButton(.undo2, "Undo", ziggui.Callback.init(Self, self, Self.undo)).disabled(!self.document.canUndo()),
+                ziggui.ControlButton(.redo2, "Redo", ziggui.Callback.init(Self, self, Self.redo)).disabled(!self.document.canRedo()),
+            }),
+            ziggui.ControlGroup(.{}, .{ziggui.ControlToggle(.palette, "Colors", ColorsBinding.of(self))}),
+        }).spacing(6)
+            .paddingInsets(.{ .top = 2, .leading = 14, .bottom = 8, .trailing = 14 })
+            .frameMaxWidth()
+            .frameAlign(.leading);
     }
 
     /// The colors bar: a menu of what to color (the text, the ground and
@@ -1185,4 +1308,19 @@ test "the editor draws with the find bar, its replace row, the colors and the di
     var framebuffer = try window.render(root, gallery.test_width, gallery.test_height);
     defer framebuffer.deinit();
     try std.testing.expectEqual(@as(usize, 1), window.overlays.items.len);
+}
+
+test "Every State opens the find with its replace row and the colors, and puts them back" {
+    var editor = try Editor.init(std.testing.allocator);
+    defer editor.deinit();
+    try std.testing.expect(!editor.show_find.get() and !editor.showsColors());
+
+    editor.followEveryState(true);
+    try std.testing.expect(editor.show_find.get() and editor.find.shows_replace and editor.showsColors());
+    // A second frame keeps it so, and the colors' own choice is untouched.
+    editor.followEveryState(true);
+    try std.testing.expect(editor.show_find.get() and !editor.show_colors.get());
+
+    editor.followEveryState(false);
+    try std.testing.expect(!editor.show_find.get() and !editor.find.shows_replace and !editor.showsColors());
 }

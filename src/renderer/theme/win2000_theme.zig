@@ -31,6 +31,7 @@ pub const Win2000Theme = struct {
     const metrics = mod.Metrics{
         .corner_radius = 0,
         .control_corner_radius = 0,
+        .control_group_corner_radius = 0,
         .panel_corner_radius = 0,
         .selection_corner_radius = 0,
         .window_corner_radius = 0,

@@ -14,6 +14,10 @@ pub const ScreenshotOptions = @import("screenshot_options.zig").ScreenshotOption
 pub const TestWindow = @import("test_window.zig").TestWindow;
 /// A headless frame for the view engine's unit tests.
 pub const TestEnvironment = @import("test_environment.zig").TestEnvironment;
+/// Polls an app as its frame hook would, until its background work is done or a condition holds (`settle`, `until`).
+pub const AppPoller = @import("app_poller.zig").AppPoller;
+/// How `AppPoller` polls: the budget, the wait, a final poll.
+pub const AppPollerOptions = @import("app_poller_options.zig").AppPollerOptions;
 
 // -----------------------------------------------------------------------------
 // From the views module

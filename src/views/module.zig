@@ -152,6 +152,10 @@ pub const ScreenshotOptions = @import("headless/module.zig").ScreenshotOptions;
 pub const ScreenshotFrame = @import("headless/module.zig").ScreenshotFrame;
 /// A headless frame for the view engine's unit tests.
 pub const TestEnvironment = @import("headless/module.zig").TestEnvironment;
+/// Polls an app as its frame hook would, until its work is done or a condition holds.
+pub const AppPoller = @import("headless/module.zig").AppPoller;
+/// How `AppPoller` polls: the budget, the wait, a final poll.
+pub const AppPollerOptions = @import("headless/module.zig").AppPollerOptions;
 /// A headless window for the unit tests.
 pub const TestWindow = @import("headless/module.zig").TestWindow;
 
@@ -402,6 +406,16 @@ pub const IconSegment = @import("controls/module.zig").IconSegment;
 pub const ColorPicker = @import("controls/module.zig").ColorPicker;
 /// A vertical group of radio buttons.
 pub const RadioGroup = @import("controls/module.zig").RadioGroup;
+/// A pill around related controls (SwiftUI's `ControlGroup`).
+pub const ControlGroup = @import("controls/module.zig").ControlGroup;
+/// How a `ControlGroup` lays its items out.
+pub const ControlGroupOptions = @import("controls/module.zig").ControlGroupOptions;
+/// An icon button in a `ControlGroup`.
+pub const ControlButton = @import("controls/module.zig").ControlButton;
+/// An on/off icon in a `ControlGroup`.
+pub const ControlToggle = @import("controls/module.zig").ControlToggle;
+/// One of several icons in a `ControlGroup`.
+pub const ControlChoice = @import("controls/module.zig").ControlChoice;
 
 // -----------------------------------------------------------------------------
 // Images and drawing (drawing/)

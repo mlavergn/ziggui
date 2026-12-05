@@ -8,6 +8,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_module);
 const builtin = @import("builtin");
+const ziggui = @import("ziggui");
 
 /// Whether this is a debug build.
 pub const is_debug = builtin.mode == .debug;
@@ -65,6 +66,8 @@ pub const Bookmark = @import("bookmarks.zig").Bookmark;
 pub const Bookmarks = @import("bookmarks.zig").Bookmarks;
 /// A gallery card: a headline over a rounded group, the names line under it.
 pub const Card = @import("card.zig").Card;
+/// What every card reads as it builds: whether every state shows, and what the search marks.
+pub const CardDisplay = @import("card_display.zig").CardDisplay;
 /// The line under each card naming what it shows: selectable, with a copy button.
 pub const CardName = @import("card_name.zig").CardName;
 /// Where names lines are collected while the tests check the search index.
@@ -99,6 +102,10 @@ pub const fonts_path: []const u8 = @import("gallery_config").fonts_path;
 /// The name the gallery shows itself by: package.zon's `product_name`, as
 /// its app bundle is named (`ziggui` when the file names none).
 pub const product_name: [:0]const u8 = @import("gallery_config").product_name;
+
+/// The gallery's title (its window and top bar): `product_name` and
+/// ziggui's version (`build.zig.zon`'s), as "Zig UI v" and the version.
+pub const window_title: [:0]const u8 = std.fmt.comptimePrint("{s} v{f}", .{ product_name, ziggui.version });
 
 // -----------------------------------------------------------------------------
 // Unit Tests

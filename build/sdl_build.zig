@@ -1,6 +1,7 @@
 //! Builds SDL3 as a static library from the official release tarball (the `sdl` dependency: plain
-//! C sources, no build.zig) for macOS, Windows (MinGW-w64 by default, or MSVC) and Linux, with
-//! every subsystem. On Linux the X11, Wayland and audio headers, the generated Wayland protocol
+//! C sources, no build.zig) for macOS, Windows (MinGW-w64 by default, or MSVC), Linux and tvOS
+//! (device and simulator), with every subsystem the platform has. tvOS takes the release's own
+//! `SDL_build_config_ios.h` rather than a generated header. On Linux the X11, Wayland and audio headers, the generated Wayland protocol
 //! sources and the sonames SDL loads at run time come from the `sdl_linux_deps` dependency.
 //!
 //! Source lists and SDL_build_config.h values ported from castholm/SDL v0.6.1 (MIT, © 2024 Carl Åstholm).
@@ -11,11 +12,13 @@ const log = std.log.scoped(.ziggui_sdl_build);
 /// What SdlBuild builds SDL3 for.
 pub const SdlOptions = struct {
     const Self = @This();
-    /// The target SDL3 is compiled for: macOS, Windows or Linux.
+    /// The target SDL3 is compiled for: macOS, Windows, Linux or tvOS.
     target: std.Build.ResolvedTarget,
     /// The optimization mode SDL3 is compiled with.
     optimize: std.lang.Optimize,
-    /// The macOS SDK root (`xcrun --show-sdk-path`); required for an explicit (non-native) macOS target, null lets Zig probe the host's.
+    /// The Apple SDK root (`xcrun --show-sdk-path`): the macOS SDK, required for an explicit
+    /// (non-native) macOS target, null letting Zig probe the host's; for tvOS the tvOS or tvOS
+    /// simulator SDK, always required (Zig ships no tvOS libc headers).
     macos_sdk: ?[]const u8 = null,
     /// An Objective-C file compiled in place of SDL's Metal GPU backend
     /// (`src/gpu/metal/SDL_gpu_metal.m`), which it `#include`s before adding
@@ -129,6 +132,8 @@ const Platform = struct {
     linux: bool = false,
     /// The target is macOS.
     macos: bool = false,
+    /// The target is tvOS (a device or the simulator).
+    tvos: bool = false,
     /// The Windows target uses the MSVC ABI (MinGW-w64 otherwise).
     msvc: bool = false,
     /// The Linux target uses musl (glibc otherwise).
@@ -157,6 +162,7 @@ const Platform = struct {
                 }
             },
             .macos => self.macos = true,
+            .tvos => self.tvos = true,
             else => {},
         }
         return self;
@@ -165,9 +171,9 @@ const Platform = struct {
     /// Report whether SdlBuild supports the platform.
     ///
     /// - `self`: the platform.
-    /// - Returns: true for macOS, Windows and Linux.
+    /// - Returns: true for macOS, Windows, Linux and tvOS.
     fn supported(self: *const Self) bool {
-        return self.windows or self.linux or self.macos;
+        return self.windows or self.linux or self.macos or self.tvos;
     }
 
     /// Generate `SDL_build_config.h` from the release's CMake template.
@@ -725,8 +731,8 @@ pub const SdlBuild = struct {
     };
     /// The C flags on Linux.
     const linux_flags = common_flags ++ [_][]const u8{"-pthread"};
-    /// The C and Objective-C flags on macOS.
-    const macos_flags = common_flags ++ [_][]const u8{ "-pthread", "-fobjc-arc" };
+    /// The C and Objective-C flags on macOS and tvOS.
+    const apple_flags = common_flags ++ [_][]const u8{ "-pthread", "-fobjc-arc" };
     /// The public headers the library does not install: the test library's, and the release's
     /// `SDL_revision.h`, which the generated one replaces.
     const excluded_headers = [_][]const u8{
@@ -778,6 +784,26 @@ pub const SdlBuild = struct {
     /// The macOS frameworks SDL links weakly, as older systems lack them.
     const macos_weak_frameworks = [_][]const u8{
         "UniformTypeIdentifiers",
+        "CoreHaptics",
+    };
+    /// The tvOS frameworks SDL links.
+    const tvos_frameworks = [_][]const u8{
+        "AVFoundation",
+        "AudioToolbox",
+        "CoreAudio",
+        "CoreBluetooth",
+        "CoreFoundation",
+        "CoreGraphics",
+        "CoreVideo",
+        "Foundation",
+        "GameController",
+        "Metal",
+        "OpenGLES",
+        "QuartzCore",
+        "UIKit",
+    };
+    /// The tvOS frameworks SDL links weakly.
+    const tvos_weak_frameworks = [_][]const u8{
         "CoreHaptics",
     };
     /// Every platform's sources.
@@ -1001,7 +1027,38 @@ pub const SdlBuild = struct {
         "src/haptic/hidapi/SDL_hidapihaptic.c",
         "src/haptic/hidapi/SDL_hidapihaptic_lg4ff.c",
     };
-    /// The POSIX sources Linux and macOS share.
+    /// tvOS's own sources (UIKit, Metal, Core Audio, MFi controllers and so on), beside the
+    /// POSIX ones; the subsystems tvOS lacks (haptics, processes, dialogs, trays) are dummies.
+    const tvos_sources = [_][]const u8{
+        "src/audio/coreaudio/SDL_coreaudio.m",
+        "src/joystick/apple/SDL_mfijoystick.m",
+        "src/hidapi/ios/hid.m",
+        "src/haptic/dummy/SDL_syshaptic.c",
+        "src/power/uikit/SDL_syspower.m",
+        "src/locale/macos/SDL_syslocale.m",
+        "src/filesystem/cocoa/SDL_sysfilesystem.m",
+        "src/misc/ios/SDL_sysurl.m",
+        "src/main/ios/SDL_sysmain_callbacks.m",
+        "src/process/dummy/SDL_dummyprocess.c",
+        "src/dialog/dummy/SDL_dummydialog.c",
+        "src/tray/dummy/SDL_tray.c",
+        "src/render/metal/SDL_render_metal.m",
+        "src/video/uikit/SDL_uikitappdelegate.m",
+        "src/video/uikit/SDL_uikitclipboard.m",
+        "src/video/uikit/SDL_uikitevents.m",
+        "src/video/uikit/SDL_uikitmessagebox.m",
+        "src/video/uikit/SDL_uikitmetalview.m",
+        "src/video/uikit/SDL_uikitmodes.m",
+        "src/video/uikit/SDL_uikitopengles.m",
+        "src/video/uikit/SDL_uikitopenglview.m",
+        "src/video/uikit/SDL_uikitpen.m",
+        "src/video/uikit/SDL_uikitvideo.m",
+        "src/video/uikit/SDL_uikitview.m",
+        "src/video/uikit/SDL_uikitviewcontroller.m",
+        "src/video/uikit/SDL_uikitvulkan.m",
+        "src/video/uikit/SDL_uikitwindow.m",
+    };
+    /// The POSIX sources Linux, macOS and tvOS share.
     const unix_sources = [_][]const u8{
         "src/loadso/dlopen/SDL_sysloadso.c",
         "src/thread/pthread/SDL_systhread.c",
@@ -1203,7 +1260,11 @@ pub const SdlBuild = struct {
         const target = &options.target.result;
         const platform = Platform.init(target);
         if (!platform.supported()) {
-            log.err("SDL3 builds for macOS, Windows and Linux only, not {t}", .{target.os.tag});
+            log.err("SDL3 builds for macOS, Windows, Linux and tvOS only, not {t}", .{target.os.tag});
+            std.process.exit(1);
+        }
+        if (platform.tvos and options.macos_sdk == null) {
+            log.err("a tvOS target needs the SDK root in SdlOptions.macos_sdk (xcrun --sdk appletvos|appletvsimulator --show-sdk-path)", .{});
             std.process.exit(1);
         }
         const explicit_macos = platform.macos and !options.target.query.isNative();
@@ -1229,7 +1290,8 @@ pub const SdlBuild = struct {
             .root_module = module,
         });
 
-        const build_config = platform.buildConfigHeader(b, source);
+        // tvOS takes the release's own `SDL_build_config_ios.h` (through `SDL_build_config.h`).
+        const build_config = if (platform.tvos) null else platform.buildConfigHeader(b, source);
         const revision = b.addConfigHeader(.{
             .style = .{ .cmake = source.path("include/build_config/SDL_revision.h.cmake") },
             .include_path = "SDL3/SDL_revision.h",
@@ -1237,7 +1299,7 @@ pub const SdlBuild = struct {
             .SDL_VENDOR_INFO = vendor_info,
         });
 
-        module.addCMacro("USING_GENERATED_CONFIG_H", "1");
+        if (build_config != null) module.addCMacro("USING_GENERATED_CONFIG_H", "1");
         module.addCMacro("SDL_BUILD_MAJOR_VERSION", std.fmt.comptimePrint("{d}", .{version.major}));
         module.addCMacro("SDL_BUILD_MINOR_VERSION", std.fmt.comptimePrint("{d}", .{version.minor}));
         module.addCMacro("SDL_BUILD_MICRO_VERSION", std.fmt.comptimePrint("{d}", .{version.patch}));
@@ -1249,7 +1311,7 @@ pub const SdlBuild = struct {
         }
 
         // The generated headers come first, so they shadow the release's `SDL_revision.h`.
-        module.addConfigHeader(build_config);
+        if (build_config) |header| module.addConfigHeader(header) else module.addIncludePath(source.path("include/build_config"));
         module.addConfigHeader(revision);
         module.addIncludePath(source.path("include"));
         module.addIncludePath(source.path("src"));
@@ -1259,7 +1321,9 @@ pub const SdlBuild = struct {
             module.addSystemIncludePath(dependencies.path("include"));
             if (platform.linuxArchitectureHeaders()) |headers| module.addSystemIncludePath(dependencies.path(headers));
         }
-        if (explicit_macos) Self.addMacosSdk(b, module, options.macos_sdk.?);
+        if (explicit_macos or platform.tvos) Self.addMacosSdk(b, module, options.macos_sdk.?);
+        // UIKit's headers import UIUtilities, a sub-framework.
+        if (platform.tvos) module.addSystemFrameworkPath(b.graph.cwdRelativePath(b.pathJoin(&.{ options.macos_sdk.?, "System/Library/SubFrameworks" })));
 
         Self.addSources(module, source, linux_dependencies, options, &platform);
         Self.linkSystem(module, &platform);
@@ -1269,7 +1333,7 @@ pub const SdlBuild = struct {
         return sdl_library;
     }
 
-    /// Point SDL's compile and link at a macOS SDK, for an explicit macOS target Zig does not probe.
+    /// Point SDL's compile and link at an Apple SDK, for an explicit macOS target or a tvOS one, which Zig does not probe.
     ///
     /// - `b`: the build graph.
     /// - `module`: SDL's module.
@@ -1288,7 +1352,7 @@ pub const SdlBuild = struct {
     /// - `options`: the files compiled in place of SDL's Metal, Vulkan and Direct3D 12 GPU backends, if any.
     /// - `platform`: the platform.
     fn addSources(module: *std.Build.Module, source: *std.Build.Dependency, linux_dependencies: ?*std.Build.Dependency, options: SdlOptions, platform: *const Platform) void {
-        const flags: []const []const u8 = if (platform.macos) &macos_flags else if (platform.linux) &linux_flags else &common_flags;
+        const flags: []const []const u8 = if (platform.macos or platform.tvos) &apple_flags else if (platform.linux) &linux_flags else &common_flags;
         const root = source.path(".");
         module.addCSourceFiles(.{ .root = root, .flags = flags, .files = &core_sources });
         module.addCSourceFiles(.{ .root = root, .flags = flags, .files = &libm_sources });
@@ -1299,7 +1363,7 @@ pub const SdlBuild = struct {
         } else {
             module.addCSourceFiles(.{ .root = root, .flags = flags, .files = &.{vulkan_gpu_source} });
         }
-        if (platform.linux or platform.macos) module.addCSourceFiles(.{ .root = root, .flags = flags, .files = &unix_sources });
+        if (platform.linux or platform.macos or platform.tvos) module.addCSourceFiles(.{ .root = root, .flags = flags, .files = &unix_sources });
         if (platform.windows) {
             module.addCSourceFiles(.{ .root = root, .flags = flags, .files = &windows_sources });
             if (options.d3d12_interop) |wrapper| {
@@ -1318,6 +1382,10 @@ pub const SdlBuild = struct {
                 module.addCSourceFiles(.{ .root = root, .flags = flags, .files = &.{metal_gpu_source} });
             }
         }
+        if (platform.tvos) {
+            module.addCSourceFiles(.{ .root = root, .flags = flags, .files = &tvos_sources });
+            module.addCSourceFiles(.{ .root = root, .flags = flags, .files = &.{metal_gpu_source} });
+        }
         if (linux_dependencies) |dependencies| module.addCSourceFiles(.{ .root = dependencies.path("."), .flags = flags, .files = &LinuxDependencies.wayland_sources });
     }
 
@@ -1333,6 +1401,10 @@ pub const SdlBuild = struct {
         if (platform.macos) {
             for (macos_frameworks) |name| module.linkFramework(name, .{});
             for (macos_weak_frameworks) |name| module.linkFramework(name, .{ .weak = true });
+        }
+        if (platform.tvos) {
+            for (tvos_frameworks) |name| module.linkFramework(name, .{});
+            for (tvos_weak_frameworks) |name| module.linkFramework(name, .{ .weak = true });
         }
     }
 };
