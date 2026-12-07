@@ -9,11 +9,16 @@ const events = @import("events");
 const views = @import("views");
 
 /// What an app asks of the running loop and its clock, as static calls:
-/// `timestamp`, `setWindowsNeedUpdate`, `setFrameRateLimit`, `postEvent`, `waker`, `isRunning`, and for
-/// tests `setTimestamp`, `frameDueIn` and `nextEvent`. The core build exports it as `ziggui.App`; the
-/// SDL `App` forwards each call, so the same app code compiles in both.
+/// `timestamp`, `setWindowsNeedUpdate`, `setFrameRateLimit`, `postEvent`, `waker`, `isRunning`,
+/// `accessibilityReduceMotion`, and for tests `setTimestamp`, `frameDueIn`, `nextEvent` and
+/// `setAccessibilityReduceMotion`. The core build exports it as `ziggui.App`; the SDL `App` forwards
+/// each call, so the same app code compiles in both.
 pub const AppRuntime = struct {
     const Self = @This();
+
+    /// Whether the person asked the system to reduce motion, as last read
+    /// (`accessibilityReduceMotion`).
+    var reduce_motion: std.atomic.Value(bool) = .init(false);
 
     /// The frame's time in milliseconds, as the pass began (0 headless until
     /// a test sets it): what an app stamps and compares against. After
@@ -94,6 +99,28 @@ pub const AppRuntime = struct {
         return events.RunLoop.main.take();
     }
 
+    /// Whether the person asked the system to reduce motion (SwiftUI's
+    /// `accessibilityReduceMotion`): an app shortens or drops an animation
+    /// that moves things (a slide, a zoom, a spin) while it is true. Cheap
+    /// enough to read every frame, from any thread: the SDL runtime reads the
+    /// system's setting as the loop starts and keeps it current as it
+    /// changes, waking the loop so views build again; the core build answers
+    /// false unless a test sets it (`setAccessibilityReduceMotion`).
+    ///
+    /// - Returns: true while motion should be reduced.
+    pub fn accessibilityReduceMotion() bool {
+        return reduce_motion.load(.acquire);
+    }
+
+    /// Sets what `accessibilityReduceMotion` answers: the SDL runtime as the
+    /// system's setting is read or changes, or a test. A change wakes the
+    /// loop (`.accessibility`), so the next pass builds with it.
+    ///
+    /// - `reduce`: true when motion should be reduced.
+    pub fn setAccessibilityReduceMotion(reduce: bool) void {
+        if (reduce_motion.swap(reduce, .acq_rel) != reduce) events.RunLoop.main.wake(.accessibility);
+    }
+
     /// Whether the loop runs (AppKit's `isRunning`): never in the core
     /// build, which has no loop; the SDL `App` answers from its own.
     ///
@@ -123,4 +150,16 @@ test "app runtime: a wake is taken, and the clock is the frame's" {
     try std.testing.expectEqual(@as(u64, 250), views.FrameClock.shared().time());
     // The core build runs no loop.
     try std.testing.expect(!AppRuntime.isRunning());
+}
+
+test "app runtime: reduce motion is off until set, and a change wakes the loop" {
+    try std.testing.expect(!AppRuntime.accessibilityReduceMotion());
+    _ = AppRuntime.nextEvent();
+    AppRuntime.setAccessibilityReduceMotion(true);
+    defer AppRuntime.setAccessibilityReduceMotion(false);
+    try std.testing.expect(AppRuntime.accessibilityReduceMotion());
+    try std.testing.expect(AppRuntime.nextEvent().contains(.accessibility));
+    // Set again to what it is, nothing wakes.
+    AppRuntime.setAccessibilityReduceMotion(true);
+    try std.testing.expect(AppRuntime.nextEvent().isEmpty());
 }

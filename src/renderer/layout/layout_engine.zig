@@ -43,8 +43,9 @@ pub const LayoutEngine = struct {
     /// An unbounded dimension (`.frame(maxWidth: .infinity)`).
     pub const infinity = std.math.inf(f32);
 
-    /// The proposal a stack measures a child's largest main length at.
-    const unbounded: f32 = 1_000_000;
+    /// The proposal a stack (or a grid's column) measures a child's largest
+    /// length at: a filler answers at least `FlexItem.fill_threshold`.
+    pub const unbounded: f32 = 1_000_000;
 
     /// Per-frame memo for `measure`. A stack measures each child up to three
     /// times (min, max, then its share), and every nested stack does the same,
@@ -110,8 +111,9 @@ pub const LayoutEngine = struct {
     }
 
     /// The narrowest `node` can be laid out without a child overflowing: a leaf's
-    /// minimum, a horizontal stack's children and gaps summed, the widest child of any
-    /// other stack (a flow stack wraps the rest onto rows), padding added, and a fixed
+    /// minimum, a horizontal stack's (or a grid row's) children and gaps summed, a
+    /// grid's columns' widest minimums and gaps (`GridLayout.minWidth`), the widest
+    /// child of any other stack (a flow stack wraps the rest onto rows), padding added, and a fixed
     /// frame's width. A frame that only caps or fills the width does not lower its
     /// child's minimum (`arrange` still gives the child that much), and a measured leaf
     /// (wrapped text) is zero: it wraps, and reports no wider than it is offered.
@@ -126,12 +128,14 @@ pub const LayoutEngine = struct {
             .padding => |padding| self.minWidth(padding.child.*) + padding.insets.horizontal(),
             .frame => |frame| frame.width orelse @max(frame.min_width orelse 0, self.minWidth(frame.child.*)),
             .stack => |stack| blk: {
+                if (stack.direction == .grid) break :blk mod.GridLayout.minWidth(self, stack);
+                const across = stack.direction.mainAxis() == .horizontal;
                 var width: f32 = 0;
                 for (stack.children) |child| {
-                    const child_width = if (child == .spacer and stack.direction == .horizontal) child.spacer.min_length else self.minWidth(child);
-                    width = if (stack.direction == .horizontal) width + child_width else @max(width, child_width);
+                    const child_width = if (child == .spacer and across) child.spacer.min_length else self.minWidth(child);
+                    width = if (across) width + child_width else @max(width, child_width);
                 }
-                if (stack.direction == .horizontal and stack.children.len > 1) width += stack.spacing * @as(f32, @floatFromInt(stack.children.len - 1));
+                if (across and stack.children.len > 1) width += stack.spacing * @as(f32, @floatFromInt(stack.children.len - 1));
                 break :blk width;
             },
         };
@@ -297,8 +301,9 @@ pub const LayoutEngine = struct {
         if (stack.children.len == 0) return .{};
         if (stack.direction == .depth) return self.measureDepthStack(stack, proposal);
         if (stack.direction == .flow) return self.measureFlowStack(stack, proposal);
+        if (stack.direction == .grid) return mod.GridLayout.init(self, stack).measure(proposal);
 
-        const axis: mod.Axis = if (stack.direction == .horizontal) .horizontal else .vertical;
+        const axis = stack.direction.mainAxis().?;
         const main_proposal = Self.mainOf(axis, proposal);
         const cross_proposal = Self.crossOf(axis, proposal);
 
@@ -496,8 +501,9 @@ pub const LayoutEngine = struct {
         if (stack.children.len == 0) return .{ .frame = rect };
         if (stack.direction == .depth) return self.arrangeDepthStack(allocator, stack, rect);
         if (stack.direction == .flow) return self.arrangeFlowStack(allocator, stack, rect);
+        if (stack.direction == .grid) return mod.GridLayout.init(self, stack).arrange(allocator, rect);
 
-        const axis: mod.Axis = if (stack.direction == .horizontal) .horizontal else .vertical;
+        const axis = stack.direction.mainAxis().?;
         const cross_extent = Self.crossAxis(axis, rect.size());
 
         var sizes_scratch: mod.Scratch(mod.Size) = .{};
@@ -587,12 +593,13 @@ pub const LayoutEngine = struct {
     }
 
     /// A child's size cut to the bounds it is laid out in, so a child that
-    /// cannot shrink to them is placed within them rather than past their edges.
+    /// cannot shrink to them is placed within them rather than past their edges
+    /// (a stack's, a frame's or a grid's cell).
     ///
     /// - `size`: the child's measured size.
     /// - `bounds`: the size of the rect it is laid out in.
     /// - Returns: the size, no larger than `bounds` on either axis.
-    fn within(size: mod.Size, bounds: mod.Size) mod.Size {
+    pub fn within(size: mod.Size, bounds: mod.Size) mod.Size {
         return .{ .width = @min(size.width, @max(bounds.width, 0)), .height = @min(size.height, @max(bounds.height, 0)) };
     }
 

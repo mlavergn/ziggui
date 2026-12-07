@@ -245,6 +245,8 @@ pub const Showcase = struct {
     const clock_seconds: f32 = (10 * 60 + 9) * 60 + 30;
     /// The drawers card's names line.
     pub const drawers_names = "ziggui.DrawerToggle · ziggui.DrawerState · ziggui.WindowChrome.topBarWith · .inspector() · ziggui.NavigationSplitViewVisibility";
+    /// The Grid card's names line: the grid, its rows and builders, and the column alignment.
+    pub const grid_names = "ziggui.Grid · ziggui.GridRow · ziggui.GridBuilder · ziggui.GridOptions · ziggui.GridRowBuilder · .gridColumnAlignment · ziggui.Divider";
     /// The Buttons card's names line: every button it draws, and its options.
     pub const buttons_names = "ziggui.Button · ziggui.ButtonRoled · ziggui.IconButton · ziggui.ButtonIcon · ziggui.ButtonIconRoled · ziggui.ButtonKeyed · .buttonStyle(.link) · .disabled";
     /// The Control group card's names: every item kind a group holds, and its options.
@@ -337,6 +339,8 @@ pub const Showcase = struct {
 
     /// Whether the Buttons card draws its buttons disabled (its Disabled option).
     buttons_disabled: ziggui.State(bool),
+    /// The Grid card's alignment: 0 leading, 1 centre, 2 trailing.
+    grid_alignment: ziggui.State(i64),
 
     /// The Controls panel's text field.
     name: ziggui.TextFieldState,
@@ -487,6 +491,7 @@ pub const Showcase = struct {
             },
             .control_alignment = ziggui.State(i64).init(allocator, 0),
             .buttons_disabled = ziggui.State(bool).init(allocator, false),
+            .grid_alignment = ziggui.State(i64).init(allocator, 0),
             .name = ziggui.TextFieldState.init(allocator),
             .password = ziggui.TextFieldState.init(allocator),
             .disabled_name = ziggui.TextFieldState.init(allocator),
@@ -543,6 +548,7 @@ pub const Showcase = struct {
         self.disabled_name.deinit();
         self.password.deinit();
         self.name.deinit();
+        self.grid_alignment.deinit();
         self.buttons_disabled.deinit();
         self.control_alignment.deinit();
         for (&self.control_styles) |*style| style.deinit();
@@ -1090,6 +1096,47 @@ pub const Showcase = struct {
                 ziggui.Text("ZStack overlay").foregroundStyle(ziggui.Color.white).font(.headline),
             }),
         }).spacing(10));
+    }
+
+    /// The Grid card: a table as SwiftUI's `Grid` lays it out, its columns as
+    /// wide as their widest cell, a `Divider` across them under the bold
+    /// header, the Size column trailing (`.gridColumnAlignment`); its
+    /// Alignment option moves the other cells, and every state shows all three.
+    ///
+    /// - `self`: the showcase.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    pub fn gridCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        const titles = [_][]const u8{ "Leading", "Center", "Trailing" };
+        const options = gallery.Card.options(.{ziggui.Picker(self.grid_alignment.binding(), &titles).pickerStyle(.segmented)});
+        const content = if (gallery.CardDisplay.shared().showsEvery(grid_names)) ziggui.HStack(.{
+            gallery.Card.state(theme, titles[0], Self.gridSample(theme, .leading)),
+            gallery.Card.state(theme, titles[1], Self.gridSample(theme, .center)),
+            gallery.Card.state(theme, titles[2], Self.gridSample(theme, .trailing)),
+        }).spacing(16).alignment(.top) else Self.gridSample(theme, switch (self.grid_alignment.get()) {
+            1 => .center,
+            2 => .trailing,
+            else => .leading,
+        });
+        return gallery.Card.viewWith(theme, "Grid: columns as wide as their widest cell", grid_names, options, content.frameMaxWidth().frameAlign(.leading));
+    }
+
+    /// The Grid card's table: a bold header, a divider, rows of files, a row
+    /// short of cells, on the `systemFill` ground Markdown's tables stand on.
+    ///
+    /// - `theme`: the theme this frame draws with.
+    /// - `alignment`: the grid's alignment.
+    /// - Returns: the table, named.
+    fn gridSample(theme: ziggui.Theme, alignment: ziggui.Alignment) ziggui.View {
+        const tokens = ziggui.BuildScope.shared().tokens();
+        const grid = ziggui.GridBuilder.make(.{ .alignment = alignment, .horizontal_spacing = 16, .vertical_spacing = 6 }, .{
+            ziggui.GridRow(.{ ziggui.Text("Name").fontWeight(.semibold), ziggui.Text("Kind").fontWeight(.semibold), ziggui.Text("Size").fontWeight(.semibold).gridColumnAlignment(.trailing) }),
+            ziggui.Divider(),
+            ziggui.GridRow(.{ ziggui.Text("README.md"), ziggui.Text("Markdown"), ziggui.Text("8 KB") }),
+            ziggui.GridRow(.{ ziggui.Text("build.zig"), ziggui.Text("Zig"), ziggui.Text("41 KB") }),
+            ziggui.GridRow(.{ziggui.Text("assets")}),
+        });
+        return gallery.Card.sample(theme, "ziggui.Grid", grid.padding(8).background(tokens.system.fill).cornerRadius(8));
     }
 
     /// The LazyVGrid card.

@@ -116,6 +116,12 @@ pub const SystemColors = @import("core/module.zig").SystemColors;
 pub const WrapCache = @import("core/module.zig").WrapCache;
 /// Builds stack views from tuples or slices (`fromSlice` keeps its slice).
 pub const StackBuilder = @import("core/module.zig").StackBuilder;
+/// Builds `Grid` views from tuples or slices of rows (`fromSlice` keeps its slice).
+pub const GridBuilder = @import("core/module.zig").GridBuilder;
+/// A grid's alignment and gaps (`GridBuilder`).
+pub const GridOptions = @import("core/module.zig").GridOptions;
+/// Builds `GridRow` views from slices of cells (`fromSlice` keeps its slice).
+pub const GridRowBuilder = @import("core/module.zig").GridRowBuilder;
 /// The built-in controls' geometry.
 pub const ControlMetrics = @import("core/module.zig").ControlMetrics;
 /// What a checkbox measures in one style (`ControlMetrics.checkbox`).
@@ -540,6 +546,10 @@ pub const ScrollViewState = @import("layout/module.zig").ScrollViewState;
 pub const ScrollViewStateBoth = @import("layout/module.zig").ScrollViewStateBoth;
 /// Content built from the size it is laid out at.
 pub const GeometryReader = @import("layout/module.zig").GeometryReader;
+/// Rows whose cells share columns, as SwiftUI's `Grid`.
+pub const Grid = @import("layout/module.zig").Grid;
+/// A `Grid`'s row of cells, as SwiftUI's `GridRow`.
+pub const GridRow = @import("layout/module.zig").GridRow;
 /// A grid that fills rows of a fixed column count.
 pub const LazyVGrid = @import("layout/module.zig").LazyVGrid;
 /// A grid that fills columns of a fixed row count.

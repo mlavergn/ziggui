@@ -1,6 +1,7 @@
 //! libdbus, loaded at run time once for every D-Bus client (the tray item,
-//! the notifications, the `DbusSource` they run on), so the build needs no
-//! D-Bus headers and a system without it goes without them.
+//! the notifications, the settings portal, the `DbusSource` they run on), so
+//! the build needs no D-Bus headers and a system without it goes without
+//! them.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_libdbus);
@@ -84,6 +85,8 @@ pub const LibdbusApi = struct {
     dbus_message_iter_get_basic: *const fn (*mod.DbusMessageIter, *anyopaque) callconv(.c) void,
     /// `dbus_message_iter_next`.
     dbus_message_iter_next: *const fn (*mod.DbusMessageIter) callconv(.c) mod.DbusBool,
+    /// `dbus_message_iter_recurse`.
+    dbus_message_iter_recurse: *const fn (*mod.DbusMessageIter, *mod.DbusMessageIter) callconv(.c) void,
     /// `dbus_message_iter_append_basic`.
     dbus_message_iter_append_basic: *const fn (*mod.DbusMessageIter, c_int, *const anyopaque) callconv(.c) mod.DbusBool,
     /// `dbus_message_iter_append_fixed_array`.
@@ -108,7 +111,7 @@ pub const Libdbus = struct {
     ///
     /// - Returns: the entry points, or null without libdbus.
     pub fn load() ?*const LibdbusApi {
-        if (loaded == null) loaded = mod.DynamicApi.load(LibdbusApi, &table, &.{"libdbus-1.so.3"}, Self.libraryOf, "D-Bus (the tray item, notifications)");
+        if (loaded == null) loaded = mod.DynamicApi.load(LibdbusApi, &table, &.{"libdbus-1.so.3"}, Self.libraryOf, "D-Bus (the tray item, notifications, Reduce Motion)");
         return if (loaded.?) &table else null;
     }
 

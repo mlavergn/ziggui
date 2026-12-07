@@ -150,9 +150,11 @@ pub const App = struct {
     /// it is maximized. Null until the window opens.
     restored_frame: ?mod.window.WindowFrame = null,
 
-    /// Set from a signal handler when another launch of the app asked this
-    /// one to come forward (`AppInstance.activate`); the loop shows the
-    /// window on its next wake (`takeActivationRequest`).
+    /// Set when another launch of the app asked this one to come forward
+    /// (`AppInstance.activateRunning`): on POSIX from the handler of the
+    /// signal `AppInstance.activate` sends, on Windows from the thread
+    /// waiting on the activation event (`ActivationEvent`); the loop shows
+    /// the main window on its next wake (`takeActivationRequest`).
     activation_requested: std.atomic.Value(bool) = .init(false),
 
     /// Set from a signal handler when SIGINT or SIGTERM came, with
@@ -250,6 +252,30 @@ pub const App = struct {
     /// - Returns: the sources (`contains(.app)`, `isEmpty()`).
     pub fn nextEvent() events.RunLoopSources {
         return mod.AppRuntime.nextEvent();
+    }
+
+    /// Whether the person asked the system to reduce motion (SwiftUI's
+    /// `accessibilityReduceMotion`; `AppRuntime.accessibilityReduceMotion`):
+    /// read from the system as the loop starts (`AccessibilityReduceMotion`:
+    /// NSWorkspace's `accessibilityDisplayShouldReduceMotion` on macOS,
+    /// Windows' client-area animations turned off, GNOME's
+    /// `enable-animations` turned off through the settings portal on Linux)
+    /// and kept current, the loop woken as it changes. An atomic read, cheap
+    /// every frame; false before the loop starts and where the system says
+    /// nothing.
+    ///
+    /// - Returns: true while motion should be reduced.
+    pub fn accessibilityReduceMotion() bool {
+        return mod.AppRuntime.accessibilityReduceMotion();
+    }
+
+    /// Sets what `accessibilityReduceMotion` answers, waking the loop on a
+    /// change: the runtime as the system's setting changes, or a test
+    /// (`AppRuntime.setAccessibilityReduceMotion`).
+    ///
+    /// - `reduce`: true when motion should be reduced.
+    pub fn setAccessibilityReduceMotion(reduce: bool) void {
+        mod.AppRuntime.setAccessibilityReduceMotion(reduce);
     }
 
     /// Runs the app until the loop ends. `body` is invoked each frame to

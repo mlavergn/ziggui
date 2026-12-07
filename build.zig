@@ -240,10 +240,11 @@ const Modules = struct {
     }
 
     /// The `markdown` module: `MarkdownView` and `MarkdownDocument`, parsed
-    /// by zigmarkgfm. zigmarkgfm is a lazy dependency, fetched only here,
-    /// with the target and optimize mode an app passes it too, so a graph
-    /// holds one copy; on the configure that fetches it the module is left
-    /// out and the build reruns.
+    /// by zigmarkgfm, and inline-only Markdown (`MarkdownInlineParser`,
+    /// `MarkdownInlineText`). zigmarkgfm is a lazy dependency, fetched only
+    /// here, with the target and optimize mode an app passes it too, so a
+    /// graph holds one copy; on the configure that fetches it the module is
+    /// left out and the build reruns.
     ///
     /// - `b`: ziggui's build graph.
     /// - `config`: the build's configuration.

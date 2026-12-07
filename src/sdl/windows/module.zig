@@ -41,6 +41,10 @@ pub const MediaFoundationPlayer = @import("media_foundation_player.zig").MediaFo
 pub const MmDeviceAudioOutputs = @import("mm_device_audio_outputs.zig").MmDeviceAudioOutputs;
 /// The Windows web view (WebView2), placed by `Win32NativeHost`.
 pub const WebView2Backend = @import("web_view2_backend.zig").WebView2Backend;
+/// How a second launch brings the running copy forward (`AppInstance`): a named event the running copy waits on.
+pub const ActivationEvent = @import("activation_event.zig").ActivationEvent;
+/// The Windows Reduce Motion: client-area animations turned off, followed as settings change.
+pub const ClientAreaAnimation = @import("client_area_animation.zig").ClientAreaAnimation;
 
 // -----------------------------------------------------------------------------
 // From the sdl module
@@ -49,6 +53,8 @@ pub const WebView2Backend = @import("web_view2_backend.zig").WebView2Backend;
 pub const cpu_arch = mod.cpu_arch;
 /// Whether SDL was built with `d3d12_interop.c` (`D3d12Interop`), from the sdl module.
 pub const has_d3d12_interop = mod.has_d3d12_interop;
+/// The app (`ClientAreaAnimation` publishes Reduce Motion into it), from the sdl module.
+pub const App = mod.App;
 /// The target OS, from the sdl module.
 pub const os_tag = mod.os_tag;
 /// The platform backends (`VideoBackend`, `NativeBackend`, `WebOrigin`, …), from the sdl module.

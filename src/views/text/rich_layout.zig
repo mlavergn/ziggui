@@ -138,7 +138,10 @@ pub const RichLayout = struct {
     /// - `pixel_size`: the base text size.
     /// - `line_multiple`: line height as a multiple of the tallest run's.
     /// - `max_width`: the width lines wrap at.
-    /// - `preformatted`: preformatted: leading spaces survive and lines never wrap (code).
+    /// - `preformatted`: leading spaces survive on every line and lines never wrap (code).
+    ///   Otherwise spaces starting the paragraph or a line after a newline are kept (cut to the
+    ///   width, a word that does not fit after them wrapping below), and those where a line
+    ///   wrapped dropped.
     /// - Returns: the layout; propagates allocation failure.
     pub fn layOut(
         arena: std.mem.Allocator,
@@ -152,6 +155,13 @@ pub const RichLayout = struct {
         const wrap_width: f32 = if (preformatted) 1.0e9 else max_width;
         var breaker = LineBreaker{ .arena = arena, .line_multiple = line_multiple };
         var line_has_content = false;
+        // Whether the line began where the last one wrapped, rather than at the
+        // paragraph's start or a newline: only there are leading spaces dropped,
+        // as Core Text lays a paragraph out (an indented line keeps its indent).
+        var wrapped = false;
+        // Whether the text so far ends with a newline: the line after it is
+        // drawn, empty, as Core Text gives `a\n` two lines.
+        var ended_newline = false;
 
         for (spans, 0..) |span, span_index| {
             const face = faces.forSpan(span);
@@ -165,20 +175,30 @@ pub const RichLayout = struct {
                 if (piece.len == 1 and piece[0] == '\n') {
                     try breaker.finishLine(line_height);
                     line_has_content = false;
+                    wrapped = false;
+                    ended_newline = true;
                     continue;
                 }
-                const width = renderer.TextShaper.init(face).measureLineWidth(piece, span_pixel_size);
+                ended_newline = false;
+                var width = renderer.TextShaper.init(face).measureLineWidth(piece, span_pixel_size);
                 if (token.space) {
-                    if (!line_has_content and !preformatted) continue; // no leading spaces on a wrapped line
-                    if (breaker.x + width > wrap_width) {
+                    if (!line_has_content and wrapped and !preformatted) continue; // no leading spaces on a wrapped line
+                    if (breaker.x + width > wrap_width and line_has_content) {
                         // A space that would overflow ends the line instead of wrapping.
                         try breaker.finishLine(line_height);
                         line_has_content = false;
+                        wrapped = true;
                         continue;
                     }
-                } else if (breaker.x + width > wrap_width and line_has_content) {
+                    // Leading spaces are kept but never widen a line past the
+                    // width, as Core Text lets whitespace hang at a line's end.
+                    width = @min(width, @max(0, wrap_width - breaker.x));
+                } else if (breaker.x + width > wrap_width and (line_has_content or breaker.x > 0)) {
+                    // A word that does not fit after a line's leading spaces
+                    // wraps below them, as SwiftUI's `Text` breaks after spaces.
                     try breaker.finishLine(line_height);
                     line_has_content = false;
+                    wrapped = true;
                 }
                 // A single word wider than the line breaks at codepoint boundaries.
                 if (!token.space and width > wrap_width) {
@@ -202,6 +222,7 @@ pub const RichLayout = struct {
                         if (piece_start < token.end) {
                             try breaker.finishLine(line_height);
                             line_has_content = false;
+                            wrapped = true;
                         }
                     }
                     continue;
@@ -213,7 +234,7 @@ pub const RichLayout = struct {
                 if (!token.space) line_has_content = true;
             }
         }
-        if (breaker.runs.items.len > breaker.line_start_run or breaker.lines.items.len == 0) {
+        if (breaker.runs.items.len > breaker.line_start_run or breaker.lines.items.len == 0 or ended_newline) {
             const base_face = faces.fallback;
             try breaker.finishLine(renderer.TextShaper.init(base_face).lineHeight(pixel_size));
         }
@@ -260,6 +281,45 @@ test "richtext: explicit newline breaks a line" {
     const faces = mod.RichFaces{ .fallback = &font };
     const layout = try RichLayout.layOut(arena_state.allocator(), &.{.{ .text = "a\nb" }}, faces, 14, 1.0, 500, false);
     try std.testing.expectEqual(@as(usize, 2), layout.lines.len);
+    // A trailing newline has its own empty line, as Core Text lays `a\n` out.
+    const trailing = try RichLayout.layOut(arena_state.allocator(), &.{ .{ .text = "a" }, .{ .text = "\n" } }, faces, 14, 1.0, 500, false);
+    try std.testing.expectEqual(@as(usize, 2), trailing.lines.len);
+    try std.testing.expectApproxEqAbs(layout.height, trailing.height, 0.01);
+}
+
+test "richtext: spaces starting the paragraph or a line after a newline are kept" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const font = try renderer.TtfFont.parse(renderer.TtfFont.inter_ttf);
+    const faces = mod.RichFaces{ .fallback = &font };
+    const text = "  lead\n    indented";
+    const layout = try RichLayout.layOut(arena_state.allocator(), &.{.{ .text = text }}, faces, 14, 1.0, 500, false);
+    try std.testing.expectEqual(@as(usize, 2), layout.lines.len);
+    try std.testing.expectEqual(@as(u32, 0), layout.lines[0].runs[0].start);
+    try std.testing.expectEqual(@as(u32, 7), layout.lines[1].runs[0].start);
+    const indent = renderer.TextShaper.init(&font).measureLineWidth("    ", 14);
+    try std.testing.expectApproxEqAbs(indent + renderer.TextShaper.init(&font).measureLineWidth("indented", 14), layout.lines[1].width, 0.01);
+}
+
+test "richtext: leading spaces never push a line past its width; the word after them wraps" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const font = try renderer.TtfFont.parse(renderer.TtfFont.inter_ttf);
+    const faces = mod.RichFaces{ .fallback = &font };
+    const text = "            word next";
+    const layout = try RichLayout.layOut(arena_state.allocator(), &.{.{ .text = text }}, faces, 14, 1.0, 60, false);
+    for (layout.lines) |line| try std.testing.expect(line.width <= 60.01);
+    try std.testing.expect(layout.width <= 60.01);
+    // The spaces keep the first line; the word starts the next at its edge.
+    try std.testing.expectEqual(@as(u32, 0), layout.lines[0].runs[0].start);
+    try std.testing.expectEqualStrings("word", text[layout.lines[1].runs[0].start..][0..4]);
+    try std.testing.expectEqual(@as(f32, 0), layout.lines[1].runs[0].x);
+    // Spaces wider than the line alone are cut to it.
+    const wide = try RichLayout.layOut(arena_state.allocator(), &.{.{ .text = "                              x" }}, faces, 14, 1.0, 30, false);
+    for (wide.lines) |line| try std.testing.expect(line.width <= 30.01);
+    // Leading spaces that fit leave the word beside them.
+    const fits = try RichLayout.layOut(arena_state.allocator(), &.{.{ .text = "  word" }}, faces, 14, 1.0, 200, false);
+    try std.testing.expectEqual(@as(usize, 1), fits.lines.len);
 }
 
 test "richtext: a word wider than the line splits across lines" {

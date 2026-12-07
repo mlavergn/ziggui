@@ -120,7 +120,7 @@ pub const TextViewPainter = struct {
                 } else {
                     try renderer.TextPainter.shared().drawTextScaled(display_list, cache, piece, span_size, context.scale, color, .{ .x = x, .y = baseline - ascent });
                 }
-                if (span.underline or span.link != null) try display_list.fillRect(.{ .x = x, .y = baseline + 1.5, .width = run.width, .height = 1 }, color);
+                if (span.underline or (span.link != null and span.link_underline)) try display_list.fillRect(.{ .x = x, .y = baseline + 1.5, .width = run.width, .height = 1 }, color);
                 if (span.strike) try display_list.fillRect(.{ .x = x, .y = baseline - ascent * 0.35, .width = run.width, .height = 1 }, color);
                 if (span.link) |url| {
                     const target = try context.arena.create(LinkTarget);

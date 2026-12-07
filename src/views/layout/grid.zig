@@ -1,5 +1,7 @@
-//! Lazy grids: `LazyVGrid`/`LazyHGrid` lay items into even tracks by
-//! composition (a stack of stacks), so they need no new layout primitive. Short
+//! Grids. `Grid` and `GridRow` are SwiftUI's: rows whose cells share
+//! columns as wide as their widest cell, laid out by `GridLayout`.
+//! `LazyVGrid`/`LazyHGrid` lay items into even tracks by composition (a
+//! stack of stacks), so they need no layout primitive of their own; short
 //! final rows/columns are padded with invisible cells to keep tracks aligned.
 
 // View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
@@ -8,6 +10,30 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_grid);
 const mod = @import("module.zig");
+
+/// Rows whose cells share columns, as SwiftUI's `Grid`, centred, 8 points
+/// between columns and between rows: each `GridRow`'s cells sit in columns as
+/// wide as their widest cell, any other child (a `Divider`) is a row of its
+/// own across every column. `.alignment()` and `.spacing()` (between rows)
+/// change it; `GridBuilder.make` / `fromSlice` take every option.
+///
+/// - `children`: a tuple literal or a slice of rows.
+/// - Returns: the grid.
+pub fn Grid(children: anytype) mod.View {
+    return mod.GridBuilder.make(.{}, children);
+}
+
+/// A `Grid`'s row: its cells in the grid's columns, the first in the first
+/// (SwiftUI's `GridRow`); `.gridColumnAlignment()` on a cell aligns its
+/// column. Outside a grid, its cells side by side as an `HStack`'s. It takes
+/// no layout modifiers: padded, framed or `.fixedSize()`, it is a row of its
+/// own across the grid, as a `Divider` is, and its cells align no column.
+///
+/// - `cells`: a tuple literal or a slice of cells.
+/// - Returns: the row.
+pub fn GridRow(cells: anytype) mod.View {
+    return mod.GridRowBuilder.fromSlice(mod.StackBuilder.toViews(cells));
+}
 
 /// A grid that grows vertically: `items` are mapped to cells via `map` and
 /// laid out left-to-right, top-to-bottom into `columns` even columns. Built by

@@ -1,7 +1,9 @@
 //! The Markdown section: a live editor. The source is typed into a
 //! `TextEditor`; the document is parsed again whenever the text changes and
 //! drawn with `MarkdownView`. Edit and View switch between the two, and every
-//! state shows them side by side.
+//! state shows them side by side. Below it, inline-only Markdown read as
+//! Apple's `.inlineOnlyPreservingWhitespace` reads it, drawn with
+//! `MarkdownInlineText`.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_markdown_demo);
@@ -30,6 +32,15 @@ const sample =
     \\| quote | Quote |
 ;
 
+/// The inline card's text: styles, block syntax kept as written, whitespace
+/// kept, and bare links.
+const inline_sample =
+    \\**Bold**, *italic*, `code`, ~~struck~~ and [a link](https://ziglang.org).
+    \\# Not a heading - nor a list, kept as written
+    \\    indentation and  double  spaces kept, as Apple reads it
+    \\Bare links: https://ziglang.org and www.ziglang.org
+;
+
 /// The Markdown section: the source in a `TextEditor`, the document parsed
 /// again whenever the text changes (`refresh`), drawn with `MarkdownView`;
 /// Edit and View switch between them. Built without `-Dmarkdown`, it says so.
@@ -38,6 +49,8 @@ pub const MarkdownDemo = struct {
 
     /// The card's names: what it can show, searched and recorded.
     pub const names = "ziggui.MarkdownView · ziggui.MarkdownDocument · MarkdownDocument.init · ziggui.TextEditor";
+    /// The inline card's names.
+    pub const inline_names = "ziggui.MarkdownInlineText · ziggui.MarkdownInlineParser · MarkdownInlineParser.runs · ziggui.MarkdownInline · ziggui.MarkdownInlineSpans";
     /// The options' titles: the source being edited, or the document it makes.
     const shown_titles = [_][]const u8{ "Edit", "View" };
     /// How tall the editor and the view stand.
@@ -57,6 +70,10 @@ pub const MarkdownDemo = struct {
     parsed_revision: u64,
     /// Which the card shows: 0 the source, to edit; 1 the document, to view.
     shown: ziggui.State(i64),
+    /// Owns the inline card's runs.
+    inline_arena: std.heap.ArenaAllocator,
+    /// The inline card's text read once (empty without Markdown).
+    inline_runs: if (ziggui.has_markdown) []const ziggui.MarkdownInline else void,
 
     /// The editor holding the sample, and the sample parsed.
     ///
@@ -67,6 +84,10 @@ pub const MarkdownDemo = struct {
         var source = ziggui.TextFieldState.init(allocator);
         errdefer source.deinit();
         try source.setText(sample);
+        var inline_arena = std.heap.ArenaAllocator.init(allocator);
+        errdefer inline_arena.deinit();
+        const inline_runs = if (comptime ziggui.has_markdown) try ziggui.MarkdownInlineParser.runs(inline_arena.allocator(), inline_sample) else {};
+        // Parsed last: nothing after it can fail, so it needs no errdefer.
         const document = if (comptime ziggui.has_markdown) try ziggui.MarkdownDocument.init(allocator, sample) else {};
         const self = Self{
             .allocator = allocator,
@@ -74,6 +95,8 @@ pub const MarkdownDemo = struct {
             .document = document,
             .parsed_revision = source.revision,
             .shown = ziggui.State(i64).init(allocator, 0),
+            .inline_arena = inline_arena,
+            .inline_runs = inline_runs,
         };
         return self;
     }
@@ -83,6 +106,7 @@ pub const MarkdownDemo = struct {
     /// - `self`: the demo.
     pub fn deinit(self: *Self) void {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
+        self.inline_arena.deinit();
         self.shown.deinit();
         if (comptime ziggui.has_markdown) self.document.deinit();
         self.source.deinit();
@@ -110,6 +134,21 @@ pub const MarkdownDemo = struct {
             gallery.Card.state(theme, shown_titles[1], self.viewPane(theme)),
         }).spacing(16).alignment(.top).frameMaxWidth();
         return gallery.Card.viewWith(theme, title, names, options, every);
+    }
+
+    /// The inline card: a text read as inline-only Markdown, every space and
+    /// newline kept and block syntax left as written, drawn with
+    /// `MarkdownInlineText`, selectable. Built without `-Dmarkdown`, it says so.
+    ///
+    /// - `self`: the demo.
+    /// - `theme`: the theme drawn in.
+    /// - Returns: the card.
+    pub fn inlineCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        if (comptime !ziggui.has_markdown) {
+            return gallery.Card.view(theme, "Inline Markdown (built without -Dmarkdown)", inline_names, ziggui.Text("This gallery was built without Markdown.").foregroundStyle(theme.colors.secondary_label));
+        }
+        const text = ziggui.MarkdownInlineText(self.inline_runs).textSelection(.enabled).frameMaxWidth().frameAlign(.leading);
+        return gallery.Card.view(theme, "Inline Markdown: whitespace kept, block syntax as written", inline_names, gallery.Card.sample(theme, "ziggui.MarkdownInlineText", text));
     }
 
     /// Parses the source again when it changed since the last parse; a parse
@@ -172,4 +211,18 @@ test "markdown demo: an edit is parsed again before the next frame draws it" {
     const blocks = demo.document.blocks.ptr;
     demo.refresh();
     try std.testing.expectEqual(blocks, demo.document.blocks.ptr);
+}
+
+test "markdown demo: the inline sample keeps its four lines and its indentation" {
+    var demo = try MarkdownDemo.init(std.testing.allocator);
+    defer demo.deinit();
+    if (comptime !ziggui.has_markdown) return;
+    var newlines: usize = 0;
+    var indented = false;
+    for (demo.inline_runs) |run| {
+        newlines += std.mem.count(u8, run.text, "\n");
+        indented = indented or std.mem.find(u8, run.text, "\n    indentation") != null;
+    }
+    try std.testing.expectEqual(@as(usize, 3), newlines);
+    try std.testing.expect(indented);
 }

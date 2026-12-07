@@ -13,7 +13,9 @@ const mod = @import("../module.zig");
 pub const StatusNotifier = @import("status_notifier.zig").StatusNotifier;
 /// The Linux notifications: the freedesktop notification service over D-Bus.
 pub const FreedesktopNotificationBackend = @import("freedesktop_notification_backend.zig").FreedesktopNotificationBackend;
-/// The D-Bus constants the status item and the notifications send.
+/// The Linux Reduce Motion: GNOME's `enable-animations` through the XDG settings portal, followed as it changes.
+pub const SettingsPortal = @import("settings_portal.zig").SettingsPortal;
+/// The D-Bus constants the status item, the notifications and the settings portal share.
 pub const Dbus = @import("dbus.zig").Dbus;
 /// A libdbus connection.
 pub const DbusConnection = @import("dbus.zig").DbusConnection;
@@ -35,6 +37,8 @@ pub const DbusAddTimeoutFn = @import("dbus.zig").DbusAddTimeoutFn;
 pub const DbusTimeoutFn = @import("dbus.zig").DbusTimeoutFn;
 /// A libdbus connection on the `DescriptorWatcher`: socket, bounded dispatch, timeouts.
 pub const DbusSource = @import("dbus_source.zig").DbusSource;
+/// The unique bus name a service answered from: only its signals are believed.
+pub const DbusOwner = @import("dbus_owner.zig").DbusOwner;
 /// libdbus, loaded once for every D-Bus client.
 pub const Libdbus = @import("libdbus.zig").Libdbus;
 /// libdbus's entry points, each named for its C function.
@@ -115,5 +119,6 @@ test {
     _ = @import("watched_source.zig");
     _ = @import("libdbus.zig");
     _ = @import("dbus_source.zig");
+    _ = @import("dbus_owner.zig");
     _ = @import("dbus.zig");
 }

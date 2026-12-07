@@ -588,7 +588,7 @@ pub const ViewPainter = struct {
     /// - Returns: nothing; propagates allocation failure.
     fn paintScrollingStack(context: *const mod.Context, stack: mod.StackData, layout: renderer.LayoutResult, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
         const rect = layout.frame;
-        const horizontal = stack.direction == .horizontal;
+        const horizontal = stack.direction.mainAxis() == .horizontal;
         const extent = Self.stackExtent(stack.direction, layout);
         const state = mod.ScrollMemory.shared().state(stack.scroll_key, mod.BuildScope.shared().frame_number);
         // The cross axis fits, so a delta along it goes on to what is behind.
@@ -617,17 +617,18 @@ pub const ViewPainter = struct {
     }
 
     /// How far a stack's children reach along its main axis from its leading
-    /// edge; 0 for a `ZStack` or a `FlowStack`, which never overflow it.
+    /// edge (down a `Grid`, across a `GridRow`); 0 for a `ZStack` or a
+    /// `FlowStack`, which never overflow it.
     ///
     /// - `direction`: the stack's direction.
     /// - `layout`: its arranged frames.
     /// - Returns: the reach, in points.
     fn stackExtent(direction: renderer.Direction, layout: renderer.LayoutResult) f32 {
+        const axis = direction.mainAxis() orelse return 0;
         var reach: f32 = 0;
-        for (layout.children) |child| switch (direction) {
+        for (layout.children) |child| switch (axis) {
             .horizontal => reach = @max(reach, child.frame.maxX() - layout.frame.x),
             .vertical => reach = @max(reach, child.frame.maxY() - layout.frame.y),
-            else => {},
         };
         return reach;
     }
@@ -638,7 +639,7 @@ pub const ViewPainter = struct {
     /// - `rect`: its frame.
     /// - Returns: the length, in points.
     fn stackLength(direction: renderer.Direction, rect: renderer.Rect) f32 {
-        return if (direction == .vertical) rect.height else rect.width;
+        return if (direction.mainAxis() == .vertical) rect.height else rect.width;
     }
 
     /// A copy of `layout` moved by `dx`, `dy`, children and all, in `arena`.

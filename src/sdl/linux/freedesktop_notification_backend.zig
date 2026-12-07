@@ -78,12 +78,8 @@ pub const FreedesktopNotificationBackend = struct {
     const service_path = "/org/freedesktop/Notifications";
     /// How long `Notify`'s reply may take, in milliseconds.
     const reply_timeout_ms: c_int = 2000;
-    /// `DBUS_MESSAGE_TYPE_METHOD_RETURN`.
-    const message_type_method_return: c_int = 2;
     /// The most notifications followed at once.
     const max_shown: usize = 32;
-    /// The longest unique bus name kept (`:1.42`, as the bus hands them out).
-    const max_bus_name: usize = 64;
 
     /// The running executable's name (glibc's), which desktops match to its entry.
     extern "c" var program_invocation_short_name: [*:0]const u8;
@@ -96,9 +92,8 @@ pub const FreedesktopNotificationBackend = struct {
     var source: mod.DbusSource = .{ .name = "notifications" };
     /// The notifications shown.
     var shown: [max_shown]Shown = @splat(.{});
-    /// The service's unique bus name, from its last reply, NUL-terminated:
-    /// only its signals are believed.
-    var service_owner: [max_bus_name + 1]u8 = @splat(0);
+    /// The service's unique bus name, from its last reply: only its signals are believed.
+    var service_owner: mod.DbusOwner = .{};
 
     /// `UserNotificationBackend.status`: allowed whenever the bus is there
     /// (the service asks nobody's permission); unsupported without one, and
@@ -151,37 +146,14 @@ pub const FreedesktopNotificationBackend = struct {
         if (started) |known| return known;
         started = false;
         api = mod.Libdbus.load() orelse return false;
-        var dbus_error: mod.DbusError = .{};
-        api.dbus_error_init(&dbus_error);
-        defer api.dbus_error_free(&dbus_error);
-        const opened = api.dbus_bus_get_private(mod.Dbus.bus_session, &dbus_error) orelse {
-            log.info("notifications unavailable: no session bus", .{});
-            return false;
-        };
-        api.dbus_connection_set_exit_on_disconnect(opened, 0);
-        var bus_fd: c_int = -1;
-        if (api.dbus_connection_get_unix_fd(opened, &bus_fd) == 0) {
-            log.info("notifications unavailable: the session bus has no socket to wait on", .{});
-            return Self.abandon(opened);
-        }
+        const opened = source.connect(api) orelse return false;
         // Only the notification service's own signals: any client on the bus could send one by that name.
         api.dbus_bus_add_match(opened, "type='signal',sender='" ++ service ++ "',interface='" ++ service ++ "',member='ActionInvoked'", null);
         api.dbus_bus_add_match(opened, "type='signal',sender='" ++ service ++ "',interface='" ++ service ++ "',member='NotificationClosed'", null);
-        _ = api.dbus_connection_add_filter(opened, Self.signalArrived, null, null);
-        source.watch(api, opened, bus_fd);
+        if (api.dbus_connection_add_filter(opened, Self.signalArrived, null, null) == 0) log.info("notification clicks unavailable: libdbus took no filter", .{});
+        source.watch();
         started = true;
         return true;
-    }
-
-    /// Lets go of what `start` made before it gave up: the private
-    /// connection, closed, then released, as libdbus asks of one.
-    ///
-    /// - `opened`: the connection.
-    /// - Returns: false, for `start` to return.
-    fn abandon(opened: *mod.DbusConnection) bool {
-        api.dbus_connection_close(opened);
-        api.dbus_connection_unref(opened);
-        return false;
     }
 
     /// Sends `Notify`, replacing the notification shown under the same id;
@@ -282,9 +254,9 @@ pub const FreedesktopNotificationBackend = struct {
         const awaited: *AwaitedReply = @ptrCast(@alignCast(context.?));
         const reply = api.dbus_pending_call_steal_reply(pending) orelse return;
         defer api.dbus_message_unref(reply);
-        if (api.dbus_message_get_type(reply) != message_type_method_return) return log.info("a notification was not shown: the service refused it", .{});
+        if (api.dbus_message_get_type(reply) != mod.Dbus.message_type_method_return) return log.info("a notification was not shown: the service refused it", .{});
         // The service answers from its unique name: the one its signals carry.
-        if (api.dbus_message_get_sender(reply)) |owner| Self.copyTerminated(&service_owner, std.mem.span(owner));
+        if (api.dbus_message_get_sender(reply)) |owner| service_owner.remember(std.mem.span(owner));
         var results: mod.DbusMessageIter = .{};
         if (api.dbus_message_iter_init(reply, &results) == 0 or api.dbus_message_iter_get_arg_type(&results) != mod.Dbus.type_uint32) return;
         var server_id: u32 = 0;
@@ -341,7 +313,7 @@ pub const FreedesktopNotificationBackend = struct {
         if (!invoked and !closed) return .notYetHandled;
         // Only the service's own: any client may send a signal by its name straight to this connection.
         const sender = api.dbus_message_get_sender(message) orelse return .handled;
-        if (service_owner[0] == 0 or !std.mem.eql(u8, std.mem.span(sender), std.mem.sliceTo(&service_owner, 0))) return .handled;
+        if (!service_owner.isSender(std.mem.span(sender))) return .handled;
         var arguments: mod.DbusMessageIter = .{};
         if (api.dbus_message_iter_init(message, &arguments) == 0 or api.dbus_message_iter_get_arg_type(&arguments) != mod.Dbus.type_uint32) return .handled;
         var server_id: u32 = 0;

@@ -207,6 +207,10 @@ pub const Win32 = struct {
     const WM_TRAYICON = 0x8000 + 1; // WM_APP + 1
     /// `HWND_MESSAGE`: the parent of a message-only window.
     pub const HWND_MESSAGE: HWND = @ptrFromInt(@as(usize, @bitCast(@as(isize, -3))));
+    /// `WS_POPUP`: a window with no frame (the hidden windows the Windows files make).
+    pub const WS_POPUP: u32 = 0x8000_0000;
+    /// `WS_EX_TOOLWINDOW`: kept out of the taskbar and Alt+Tab (the hidden windows the Windows files make).
+    pub const WS_EX_TOOLWINDOW: u32 = 0x0000_0080;
     /// `RT_GROUP_ICON`, passed as a MAKEINTRESOURCE integer.
     const RT_GROUP_ICON: usize = 14;
 

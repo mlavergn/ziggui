@@ -1,7 +1,8 @@
 //! libdbus's ABI as ziggui's D-Bus users share it (the status item,
-//! `StatusNotifier`, and the notifications, `FreedesktopNotificationBackend`):
+//! `StatusNotifier`, the notifications, `FreedesktopNotificationBackend`,
+//! and Reduce Motion, `SettingsPortal`):
 //! the connection and message handles, `DBusError` and `DBusMessageIter` at
-//! libdbus's own layout, a message handler, and the constants both send.
+//! libdbus's own layout, a message handler, and the constants they send.
 //! libdbus is `dlopen`ed, never linked, so each user resolves the entry points
 //! it calls into a table of its own.
 
@@ -61,12 +62,18 @@ pub const DbusAddTimeoutFn = *const fn (*anyopaque, ?*anyopaque) callconv(.c) Db
 /// libdbus's `DBusRemoveTimeoutFunction` and `DBusTimeoutToggledFunction`.
 pub const DbusTimeoutFn = *const fn (*anyopaque, ?*anyopaque) callconv(.c) void;
 
-/// The D-Bus constants both users send.
+/// The D-Bus constants ziggui's D-Bus users share.
 pub const Dbus = struct {
     const Self = @This();
 
+    /// `DBUS_SERVICE_DBUS`: the bus's own name, which its signals (`NameOwnerChanged`) are sent from.
+    pub const service_dbus = "org.freedesktop.DBus";
     /// `DBUS_BUS_SESSION`.
     pub const bus_session: c_int = 0;
+    /// `DBUS_MESSAGE_TYPE_METHOD_RETURN`.
+    pub const message_type_method_return: c_int = 2;
+    /// The longest unique bus name kept (`:1.42`, as the bus hands them out; `DbusOwner`).
+    pub const max_bus_name: usize = 64;
     /// `DBUS_TYPE_STRING`.
     pub const type_string: c_int = 's';
     /// `DBUS_TYPE_INT32`.

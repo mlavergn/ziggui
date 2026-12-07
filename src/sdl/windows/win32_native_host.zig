@@ -130,10 +130,6 @@ pub const Win32NativeHost = struct {
     const sw_hide: i32 = 0;
     /// `RGN_AND`.
     const rgn_and: i32 = 1;
-    /// `WS_POPUP`.
-    const ws_popup: u32 = 0x80000000;
-    /// `WS_EX_TOOLWINDOW`: no taskbar button for the parking window.
-    const ws_ex_tool_window: u32 = 0x80;
 
     /// The views placed so far, in the order they first appeared.
     var hosts: [max_hosts]Host = undefined;
@@ -165,7 +161,7 @@ pub const Win32NativeHost = struct {
         const instance = mod.Win32.GetModuleHandleW(null);
         const class_name = std.unicode.utf8ToUtf16LeStringLiteral("ZigguiNativeParking");
         _ = mod.Win32.RegisterClassExW(&.{ .lpfnWndProc = mod.Win32.DefWindowProcW, .hInstance = instance, .lpszClassName = class_name });
-        parking = mod.Win32.CreateWindowExW(Self.ws_ex_tool_window, class_name, null, Self.ws_popup, 0, 0, 1, 1, null, null, instance, null);
+        parking = mod.Win32.CreateWindowExW(mod.Win32.WS_EX_TOOLWINDOW, class_name, null, mod.Win32.WS_POPUP, 0, 0, 1, 1, null, null, instance, null);
         if (parking == null) log.warn("parking window not made", .{});
         return parking;
     }

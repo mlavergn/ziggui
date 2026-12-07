@@ -535,6 +535,21 @@ pub const View = struct {
         return view;
     }
 
+    /// Lines up every cell of this cell's `Grid` column across its cell by
+    /// `guide`, in place of the grid's alignment (SwiftUI's
+    /// `.gridColumnAlignment(_:)`): set on any one cell of the column, the
+    /// first so set down the grid when several are. Outside a grid's row it
+    /// does nothing.
+    ///
+    /// - `self`: the cell.
+    /// - `guide`: `.leading`, `.center` or `.trailing`.
+    /// - Returns: the cell.
+    pub fn gridColumnAlignment(self: *const Self, guide: renderer.HorizontalAlignment) Self {
+        var view = self.*;
+        view.modifiers.grid_column_alignment = guide;
+        return view;
+    }
+
     /// Shows at most `lines` lines of a `WrappedText` (SwiftUI's
     /// `.lineLimit()`): text that runs on ends the last of them in an ellipsis,
     /// and the view is no taller than they are.
@@ -1164,7 +1179,8 @@ pub const View = struct {
         return view;
     }
 
-    /// Sets a stack's spacing (no-op on non-stacks).
+    /// Sets a stack's spacing (no-op on non-stacks); a `Grid`'s is the gap
+    /// between its rows (`GridOptions` sets both of its gaps).
     ///
     /// - `self`: the view.
     /// - `amount`: the space between children.

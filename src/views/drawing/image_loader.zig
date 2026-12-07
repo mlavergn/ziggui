@@ -49,28 +49,29 @@ const ImageLoaderEntry = struct {
     used: u64 = 0,
 };
 
-/// A batch of keys a task fetches and decodes, handed back to the UI thread
-/// whole (`Task.main`'s payload).
+/// A batch of keys a task fetches and decodes. Its loader owns it: the task
+/// fills it and marks it finished, then wakes the UI thread with a callback
+/// on the loader (`Task.main`), and the loader takes it as that callback runs
+/// or at its next ask, whichever comes first. The queue holds only the
+/// callback, so a loader going (`Task.forget`) leaves nothing queued to free.
 const ImageLoaderBatch = struct {
     const Self = @This();
 
     /// Thread-safe; owns the keys and the images.
     allocator: std.mem.Allocator,
-    /// The loader it was made for, at its stable address.
-    loader: *ImageLoader,
     /// The keys, owned.
     keys: [][]u8,
     /// Each key's image, once decoded.
     images: []?renderer.Image,
+    /// Set by the task once it touches the batch no more; the loader takes
+    /// it only then. Stored with `.release` after the last write to `images`
+    /// and loaded with `.acquire`, so a loader reading true sees every image.
+    finished: std.atomic.Value(bool) = .init(false),
 
-    /// Frees the batch: after its loader adopted it, or one never adopted
-    /// (its loader going, or the queue unable to hold it), which ends the
-    /// loader's wait for it so the next batch can go out. The loader is
-    /// alive whenever this runs: it waits for its task as it goes.
+    /// Frees the batch and what it still holds (images its loader did not take).
     ///
     /// - `self`: the batch; freed.
     pub fn deinit(self: *Self) void {
-        self.loader.loading.store(false, .release);
         for (self.images) |found| if (found) |image| mod.ImageDecoder.free(self.allocator, image);
         for (self.keys) |key| self.allocator.free(key);
         self.allocator.free(self.images);
@@ -78,14 +79,16 @@ const ImageLoaderBatch = struct {
         self.allocator.destroy(self);
     }
 
-    /// Fetches and decodes the batch's keys, then hands it to the UI thread;
-    /// once canceled (its loader going) it fetches nothing more.
+    /// Fetches and decodes the batch's keys (nothing more once canceled, its
+    /// loader going), marks it finished, then wakes the UI thread to take it.
+    /// Never dereferences the loader: `landed` only carries its address.
     ///
     /// - `self`: the batch.
     /// - `io`: the task's IO, asked whether it was canceled.
     /// - `fetch`: the app's fetch.
     /// - `max_side`: the largest side kept.
-    fn work(self: *Self, io: std.Io, fetch: ImageLoaderFetch, max_side: u32) void {
+    /// - `landed`: the loader's callback taking the batch, run on the UI thread.
+    fn work(self: *Self, io: std.Io, fetch: ImageLoaderFetch, max_side: u32, landed: mod.Callback) void {
         // Nothing to decode with (headless, in tests): nothing fetched.
         const decodes = mod.ImageDecoder.hasBackend();
         for (self.keys, self.images) |key, *slot| {
@@ -95,15 +98,11 @@ const ImageLoaderBatch = struct {
             defer self.allocator.free(bytes);
             slot.* = mod.ImageDecoder.decode(self.allocator, bytes, max_side);
         }
-        task.Task.main(.{ .payload = self, .function = Self.adopt });
-    }
-
-    /// The batch lands on the UI thread: its loader takes the images.
-    ///
-    /// - `self`: the batch; freed.
-    fn adopt(self: *Self) void {
-        self.loader.take(self);
-        self.deinit();
+        // The last touch of the batch: the loader may take and free it from here on.
+        self.finished.store(true, .release);
+        // Dropped when the loader is forgotten (its context), with nothing to
+        // free; dropped for want of room, the loader's next ask takes the batch.
+        task.Task.main(landed);
     }
 };
 
@@ -114,6 +113,8 @@ const ImageLoaderBatch = struct {
 /// stable address. `image` answers what is loaded and asks for what is not;
 /// the loop wakes as a batch lands, so a view asking each frame draws the
 /// image once it comes. A key that fails is not asked again while it is kept.
+/// The batch out is the loader's own: its task touches the batch alone,
+/// never the loader, and `deinit` frees the batch once the task has ended.
 pub const ImageLoader = struct {
     const Self = @This();
 
@@ -132,10 +133,9 @@ pub const ImageLoader = struct {
     entries: std.StringHashMapUnmanaged(ImageLoaderEntry) = .empty,
     /// Keys asked for and not yet in a batch (borrowed from `entries`).
     waiting: std.ArrayList([]const u8) = .empty,
-    /// Whether a batch is out; atomic, as a batch the queue drops ends it on
-    /// the task's thread.
-    loading: std.atomic.Value(bool) = .init(false),
-    /// The batch out, to wait for as the loader goes.
+    /// The batch out, owned, until the loader takes it; null when none is.
+    out: ?*ImageLoaderBatch = null,
+    /// The task filling the batch out, to wait for as the loader goes.
     task: task.Task = .{},
     /// The most images kept decoded.
     capacity: usize = 256,
@@ -150,19 +150,28 @@ pub const ImageLoader = struct {
     /// - `max_side`: the largest side an image is kept at, in pixels.
     /// - Returns: the loader.
     pub fn init(allocator: std.mem.Allocator, io: std.Io, fetch: ImageLoaderFetch, max_side: u32) Self {
+        log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         const self = Self{ .allocator = allocator, .io = io, .fetch = fetch, .max_side = max_side };
         return self;
     }
 
-    /// Cancels a batch that is out and waits for it to end (it fetches nothing
-    /// more once canceled; its result is freed unread), so the app's fetch is
-    /// never called after; then frees every image. Called off the loop (an
-    /// app's `deinit` after `App.run`), as the wait blocks.
+    /// Cancels a batch that is out and waits for its task to end (it fetches
+    /// nothing more once canceled), so the app's fetch is never called after;
+    /// drops the callback that would land it (`Task.forget` on the loader,
+    /// its context); then frees the batch, unread, and every image. Called
+    /// off the loop (an app's `deinit` after `App.run`), as the wait blocks.
     ///
     /// - `self`: the loader.
     pub fn deinit(self: *Self) void {
+        log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         task.Task.forget(self);
         self.task.wait();
+        if (self.out) |batch| {
+            // Unfinished only when the wait gave up (logged): left, never
+            // freed under a task that may still write it.
+            if (batch.finished.load(.acquire)) batch.deinit() else log.warn("an image batch is left to its task", .{});
+            self.out = null;
+        }
         var entries = self.entries.iterator();
         while (entries.next()) |entry| {
             if (entry.value_ptr.image) |kept| mod.ImageDecoder.free(self.allocator, kept);
@@ -179,6 +188,8 @@ pub const ImageLoader = struct {
     /// - Returns: the image, or null while it loads or when it failed.
     pub fn image(self: *Self, key: []const u8) ?renderer.Image {
         if (key.len == 0) return null;
+        // A batch whose wake was lost lands here; keys left waiting go out.
+        self.land();
         self.asks += 1;
         if (self.entries.getPtr(key)) |entry| {
             entry.used = self.asks;
@@ -209,22 +220,39 @@ pub const ImageLoader = struct {
     /// - `self`: the loader.
     /// - Returns: true while images load.
     pub fn busy(self: *const Self) bool {
-        return self.loading.load(.acquire) or self.waiting.items.len > 0;
+        return self.out != null or self.waiting.items.len > 0;
+    }
+
+    /// Takes the batch out once its task has finished it, then sends the
+    /// next; with none out, sends the next. Run by the batch's callback on
+    /// the UI thread, and at each ask, so a batch whose callback the queue
+    /// dropped still lands.
+    ///
+    /// - `self`: the loader.
+    fn land(self: *Self) void {
+        if (self.out) |batch| {
+            if (!batch.finished.load(.acquire)) return;
+            self.out = null;
+            self.take(batch);
+            batch.deinit();
+        }
+        self.next();
     }
 
     /// Sends out the next batch, unless one is out.
     ///
     /// - `self`: the loader.
     fn next(self: *Self) void {
-        if (self.loading.load(.acquire) or self.waiting.items.len == 0) return;
+        if (self.out != null or self.waiting.items.len == 0) return;
         const count = @min(batch_limit, self.waiting.items.len);
         const batch = self.makeBatch(self.waiting.items[0..count]) catch |err| {
             log.warn("images not loaded: {s}", .{@errorName(err)});
             return;
         };
         self.waiting.replaceRangeAssumeCapacity(0, count, &.{});
-        self.loading.store(true, .release);
-        self.task = task.Task.init(self.io, self, ImageLoaderBatch.work, .{ batch, self.io, self.fetch, self.max_side });
+        // Out before the task starts, as with no thread to be had it runs here.
+        self.out = batch;
+        self.task = task.Task.init(self.io, self, ImageLoaderBatch.work, .{ batch, self.io, self.fetch, self.max_side, mod.Callback.init(Self, self, Self.land) });
     }
 
     /// A batch of keys, copied for the task.
@@ -247,16 +275,16 @@ pub const ImageLoader = struct {
         }
         const images = try self.allocator.alloc(?renderer.Image, keys.len);
         @memset(images, null);
-        batch.* = .{ .allocator = self.allocator, .loader = self, .keys = copies, .images = images };
+        batch.* = .{ .allocator = self.allocator, .keys = copies, .images = images };
         return batch;
     }
 
-    /// Takes a landed batch's images (moved out of it) and sends the next.
+    /// Takes a finished batch's images (moved out of it); `land` frees the
+    /// batch and sends the next.
     ///
     /// - `self`: the loader.
     /// - `batch`: the batch.
     fn take(self: *Self, batch: *ImageLoaderBatch) void {
-        self.loading.store(false, .release);
         for (batch.keys, batch.images) |key, *slot| {
             const entry = self.entries.getPtr(key) orelse continue;
             if (slot.*) |decoded| {
@@ -268,7 +296,6 @@ pub const ImageLoader = struct {
             } else entry.state = .failed;
         }
         self.evict();
-        self.next();
     }
 
     /// Lets go of the least recently asked-for images past `capacity` (a key
@@ -311,8 +338,6 @@ pub const ImageLoader = struct {
 
 test {
     std.testing.refAllDecls(@This());
-    // Nothing here does I/O to trace.
-    _ = log;
 }
 
 /// The tests' fetch and decoder: every key but "missing" fetches its own
@@ -323,7 +348,8 @@ const TestImages = struct {
     /// The decoder's backend.
     const backend: mod.ImageDecoderBackend = .{ .decode = Self.decodeOf };
 
-    /// How many keys were fetched.
+    /// How many keys were fetched; `.monotonic`, a count the test reads
+    /// only after the batches landed (`finished`'s release and acquire).
     fetched: std.atomic.Value(usize) = .init(0),
 
     /// Fetches a key.
@@ -336,7 +362,10 @@ const TestImages = struct {
         const self: *Self = @ptrCast(@alignCast(context));
         _ = self.fetched.fetchAdd(1, .monotonic);
         if (std.mem.eql(u8, key, "missing")) return null;
-        return allocator.dupe(u8, key) catch null;
+        return allocator.dupe(u8, key) catch |err| {
+            log.warn("test image not fetched: {s}", .{@errorName(err)});
+            return null;
+        };
     }
 
     /// Decodes bytes to a 1 × 1 image of the first byte.
@@ -345,7 +374,10 @@ const TestImages = struct {
     /// - `bytes`: the bytes.
     /// - Returns: the image.
     fn decodeOf(allocator: std.mem.Allocator, bytes: []const u8) ?renderer.Image {
-        const pixels = allocator.alloc(u8, 4) catch return null;
+        const pixels = allocator.alloc(u8, 4) catch |err| {
+            log.warn("test image not decoded: {s}", .{@errorName(err)});
+            return null;
+        };
         @memset(pixels, bytes[0]);
         return .{ .width = 1, .height = 1, .pixels = pixels };
     }
@@ -416,7 +448,7 @@ test "image loader keeps an image that just landed over older ones" {
     try std.testing.expect(loader.entries.get("c").?.state == .ready);
 }
 
-test "image loader fetches nothing it could not decode, and a dropped batch frees it for the next" {
+test "image loader fetches nothing it could not decode" {
     mod.ImageDecoder.setBackend(null);
     var images = TestImages{};
     var loader = ImageLoader.init(std.testing.allocator, std.testing.io, .{ .context = &images, .function = TestImages.fetchOf }, 64);
@@ -431,9 +463,64 @@ test "image loader fetches nothing it could not decode, and a dropped batch free
     }
     try std.testing.expectEqual(@as(usize, 0), images.fetched.load(.monotonic));
     try std.testing.expect(loader.entries.get("logo").?.state == .failed);
-    // A batch the queue drops, never adopted, ends the loader's wait for it.
+}
+
+test "image loader freed while its batch's callback is queued leaves a later drain nothing of it" {
+    mod.ImageDecoder.setBackend(&TestImages.backend);
+    defer mod.ImageDecoder.setBackend(null);
+    var images = TestImages{};
+    const loader = try std.testing.allocator.create(ImageLoader);
+    loader.* = ImageLoader.init(std.testing.allocator, std.testing.io, .{ .context = &images, .function = TestImages.fetchOf }, 64);
+    _ = loader.image("a");
+    // The task returns once its callback is queued, before any drain.
+    loader.task.wait();
+    try std.testing.expect(task.Task.pending());
+    loader.deinit();
+    std.testing.allocator.destroy(loader);
+    // The callback on the freed loader was dropped with it: the drain runs
+    // nothing on it, and the batch was freed with the loader.
+    task.Task.drain();
+    try std.testing.expect(!task.Task.pending());
+    try std.testing.expectEqual(@as(usize, 1), images.fetched.load(.monotonic));
+}
+
+test "image loader takes a batch whose callback was dropped at the next ask, and sends keys left waiting" {
+    mod.ImageDecoder.setBackend(&TestImages.backend);
+    defer mod.ImageDecoder.setBackend(null);
+    const allocator = std.testing.allocator;
+    var images = TestImages{};
+    var loader = ImageLoader.init(allocator, std.testing.io, .{ .context = &images, .function = TestImages.fetchOf }, 64);
+    defer loader.deinit();
+    _ = loader.image("a");
+    var polls: usize = 0;
+    while (loader.busy()) : (polls += 1) {
+        if (polls == 5000) return error.Timeout;
+        try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+        task.Task.drain();
+    }
+    // A finished batch whose callback the queue dropped (no room for it),
+    // and a key waiting behind it, which nothing new asked for sends.
+    for ([_][]const u8{ "poster", "late" }) |key| {
+        const owned = try allocator.dupe(u8, key);
+        loader.entries.put(allocator, owned, .{}) catch |err| {
+            allocator.free(owned);
+            return err;
+        };
+    }
+    try loader.waiting.append(allocator, loader.entries.getKey("late").?);
     const batch = try loader.makeBatch(&.{"poster"});
-    loader.loading.store(true, .release);
-    batch.deinit();
-    try std.testing.expect(!loader.loading.load(.acquire));
+    batch.images[0] = TestImages.decodeOf(allocator, "poster");
+    batch.finished.store(true, .release);
+    loader.out = batch;
+    // An ask for a key already loaded lands the batch and sends the next.
+    try std.testing.expectEqual(@as(u8, 'a'), loader.image("a").?.pixels[0]);
+    try std.testing.expectEqual(@as(u8, 'p'), loader.entries.get("poster").?.image.?.pixels[0]);
+    try std.testing.expect(loader.out != null and loader.waiting.items.len == 0);
+    polls = 0;
+    while (loader.busy()) : (polls += 1) {
+        if (polls == 5000) return error.Timeout;
+        try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+        task.Task.drain();
+    }
+    try std.testing.expectEqual(@as(u8, 'l'), loader.image("late").?.pixels[0]);
 }

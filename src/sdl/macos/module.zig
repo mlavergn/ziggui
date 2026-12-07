@@ -59,6 +59,8 @@ pub const SecItemKeychainBackend = @import("sec_item_keychain_backend.zig").SecI
 pub const UnUserNotificationBackend = @import("un_user_notification_backend.zig").UnUserNotificationBackend;
 /// The documents macOS hands the app to open: its own `aevt/odoc` handler, answered at once.
 pub const OpenDocuments = @import("open_documents.zig").OpenDocuments;
+/// The macOS Reduce Motion: NSWorkspace's accessibility display options, followed as they change.
+pub const NsWorkspaceAccessibility = @import("ns_workspace_accessibility.zig").NsWorkspaceAccessibility;
 
 // -----------------------------------------------------------------------------
 // From the sdl module

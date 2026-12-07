@@ -134,6 +134,9 @@ pub const Modifiers = struct {
     /// The most lines a `WrappedText` shows, the last ending in an ellipsis
     /// when the text runs on, or null for all of them. See `.lineLimit()`.
     line_limit: ?u16 = null,
+    /// How the cells of this cell's `Grid` column line up across, or null to
+    /// leave it to the grid. See `.gridColumnAlignment()`.
+    grid_column_alignment: ?renderer.HorizontalAlignment = null,
     /// How the `TextEditor`s in this subtree draw their chrome, or null to
     /// inherit. See `.textEditorStyle()`.
     text_editor_style: ?mod.TextEditorStyle = null,

@@ -17,6 +17,15 @@ pub const StackNode = struct {
     alignment: mod.Alignment = .center,
     /// The children, in order.
     children: []const mod.Node,
+
+    /// A grid's gap between neighbouring columns (its `spacing` is the gap
+    /// between rows); unused by other stacks.
+    column_spacing: f32 = 0,
+
+    /// A grid's columns' horizontal alignments, by column (`.gridColumnAlignment`);
+    /// a column with none, or past the end, aligns by `alignment`. Unused by
+    /// other stacks.
+    column_alignments: []const ?mod.HorizontalAlignment = &.{},
 };
 
 // -----------------------------------------------------------------------------

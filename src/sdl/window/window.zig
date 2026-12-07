@@ -28,11 +28,14 @@ pub const Window = struct {
     }
 
     /// Shows the window and brings it to the front with the keyboard (a tray
-    /// "Open" entry, another launch coming forward).
+    /// "Open" entry, another launch coming forward); a minimized window is
+    /// restored first, as AppKit's deminiaturizes it, since raising alone
+    /// leaves it in the Dock or taskbar.
     ///
     /// - `self`: the window.
     pub fn makeKeyAndOrderFront(self: *const Self) void {
         const sdl_window = self.sdlWindow() orelse return;
+        if ((sdl_c.SDL_GetWindowFlags(sdl_window) & sdl_c.SDL_WINDOW_MINIMIZED) != 0) _ = sdl_c.SDL_RestoreWindow(sdl_window);
         _ = sdl_c.SDL_ShowWindow(sdl_window);
         _ = sdl_c.SDL_RaiseWindow(sdl_window);
     }

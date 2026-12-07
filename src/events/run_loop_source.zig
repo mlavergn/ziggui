@@ -28,6 +28,9 @@ pub const RunLoopSource = enum(u5) {
     /// one to come forward, documents macOS handed the app to open, or a
     /// quit signal (`SignalPipe`).
     window,
+    /// The system's accessibility settings: Reduce Motion turned on or off
+    /// (`App.accessibilityReduceMotion`).
+    accessibility,
 
     /// The source's bit in `RunLoop`'s word.
     ///

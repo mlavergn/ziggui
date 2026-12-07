@@ -967,6 +967,8 @@ pub fn EventLoop(comptime AppState: type) type {
             mod.backends.SdlTimeZone.install();
             // `ImageDecoder` decodes PNG and JPEG through SDL's stb_image.
             mod.backends.SdlImageDecoder.install();
+            // `App.accessibilityReduceMotion` reads the system's Reduce Motion, kept current.
+            mod.backends.AccessibilityReduceMotion.start();
             app.hide_on_close = config.hide_on_close;
             // Windows opened at run time draw with the loop's caches and workers.
             self.window_resources = .{
@@ -1067,6 +1069,7 @@ pub fn EventLoop(comptime AppState: type) type {
             mod.backends.SdlFileDialog.uninstall();
             mod.backends.SdlTimeZone.uninstall();
             mod.backends.SdlImageDecoder.uninstall();
+            mod.backends.AccessibilityReduceMotion.stop();
             // And the app's platform views leave it; the app still owns them.
             mod.backends.NativeBackend.detachAll();
             app.window = null;
@@ -1135,7 +1138,8 @@ pub fn EventLoop(comptime AppState: type) type {
                 mod.window.StatusItem.shared().takeLinuxClick();
                 // The on-screen keyboard follows the focused field (tvOS).
                 mod.ScreenKeyboard.shared().follow(self.window);
-                // Another launch of the app asked this one to come forward (`AppInstance`).
+                // Another launch of the app asked this one to come forward
+                // (`AppInstance`): the main window shows, restored when minimized.
                 if (app.takeActivationRequest()) app.mainWindow().makeKeyAndOrderFront();
                 // SIGINT or SIGTERM (`App.quitOnSignals`): the quit handler is told, then the loop ends.
                 if (app.takeQuitSignal()) {

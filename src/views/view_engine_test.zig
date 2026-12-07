@@ -1172,6 +1172,150 @@ test "view: LazyHGrid lays items into ceil(n/rows) columns of vertical stacks" {
     try std.testing.expectEqual(renderer.Direction.vertical, tree.kind.stack.children[0].kind.stack.direction);
 }
 
+test "view: a Grid lines its rows' cells up in columns, a Divider across them all" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    const grid = mod.GridBuilder.make(.{ .alignment = .leading, .horizontal_spacing = 16, .vertical_spacing = 6 }, .{
+        mod.GridRow(.{ mod.Text("Name").fontWeight(.semibold), mod.Text("Size").fontWeight(.semibold).gridColumnAlignment(.trailing) }),
+        mod.Divider(),
+        mod.GridRow(.{ mod.Text("alpha"), mod.Text("1") }),
+        mod.GridRow(.{ mod.Text("a much longer name"), mod.Text("12,345") }),
+        mod.GridRow(.{mod.Text("only one cell")}),
+    });
+    const name_width = (try mod.ViewRenderer.measure(&context, mod.Text("a much longer name"), .unspecified)).width;
+    const size_width = (try mod.ViewRenderer.measure(&context, mod.Text("12,345"), .unspecified)).width;
+    const line_height = (try mod.ViewRenderer.measure(&context, mod.Text("alpha"), .unspecified)).height;
+    // Open, the grid is its columns: the widest name, the widest size, a gap.
+    const natural = try mod.ViewRenderer.measure(&context, grid, .unspecified);
+    try std.testing.expectApproxEqAbs(name_width + 16 + size_width, natural.width, 0.01);
+    try std.testing.expectApproxEqAbs(4 * line_height + context.theme.metrics.hairline + 4 * 6, natural.height, 0.01);
+    // Offered more, the divider takes it and the columns share it equally.
+    const node = try mod.ViewLowering.buildNode(&context, grid);
+    const layout = try renderer.LayoutEngine.shared().arrange(context.arena, node, .{ .x = 0, .y = 0, .width = 400, .height = natural.height });
+    try std.testing.expectEqual(@as(f32, 400), layout.children[1].frame.width);
+    // Leading in the first column, trailing in the second.
+    try std.testing.expectEqual(@as(f32, 0), layout.children[2].children[0].frame.x);
+    try std.testing.expectApproxEqAbs(@as(f32, 400), layout.children[3].children[1].frame.maxX(), 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 400), layout.children[0].children[1].frame.maxX(), 0.01);
+    try std.testing.expectApproxEqAbs(400 - size_width, layout.children[3].children[1].frame.x, 0.01);
+    // A cell's row spans the grid.
+    try std.testing.expectEqual(@as(f32, 400), layout.children[3].frame.width);
+    // A row of one cell fills only the first column.
+    try std.testing.expectEqual(@as(usize, 1), layout.children[4].children.len);
+    try std.testing.expectEqual(@as(f32, 0), layout.children[4].children[0].frame.x);
+}
+
+test "view: a Grid offered too little width wraps the text of its widest column" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    const long = "a cell with far more words in it than the narrow grid has room for";
+    const grid = mod.GridBuilder.make(.{ .alignment = .leading, .horizontal_spacing = 16, .vertical_spacing = 6 }, .{
+        mod.GridRow(.{ mod.Text("Key"), mod.Text("Value") }),
+        mod.GridRow(.{ mod.Text("k"), mod.RichText(&.{.{ .text = long }}) }),
+    });
+    const key_width = (try mod.ViewRenderer.measure(&context, mod.Text("Key"), .unspecified)).width;
+    const line_height = (try mod.ViewRenderer.measure(&context, mod.Text("Key"), .unspecified)).height;
+    const narrow = try mod.ViewRenderer.measure(&context, grid, .{ .width = 200 });
+    try std.testing.expect(narrow.width <= 200);
+    // The rigid key column keeps its width; the text wraps onto more lines.
+    const node = try mod.ViewLowering.buildNode(&context, grid);
+    const layout = try renderer.LayoutEngine.shared().arrange(context.arena, node, .{ .x = 0, .y = 0, .width = 200, .height = narrow.height });
+    try std.testing.expectApproxEqAbs(key_width + 16, layout.children[1].children[1].frame.x, 0.01);
+    try std.testing.expect(layout.children[1].frame.height > 2 * line_height);
+    try std.testing.expect(narrow.height > 2 * line_height + 6 + line_height);
+}
+
+test "view: a Grid gives a column holding a filler the width the others leave, as an HStack does" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    const grid = mod.GridBuilder.make(.{ .alignment = .leading, .horizontal_spacing = 16, .vertical_spacing = 6 }, .{
+        mod.GridRow(.{ mod.Text("Name"), mod.Text("value").frameMaxWidth().frameAlign(.leading) }),
+        mod.GridRow(.{ mod.Text("Longer key"), mod.Text("1") }),
+    });
+    const key_width = (try mod.ViewRenderer.measure(&context, mod.Text("Longer key"), .unspecified)).width;
+    const value_width = (try mod.ViewRenderer.measure(&context, mod.Text("value"), .unspecified)).width;
+    // Open, each column is its ideal; offered 400, the filler's column takes
+    // what the key column leaves.
+    try std.testing.expectApproxEqAbs(key_width + 16 + value_width, (try mod.ViewRenderer.measure(&context, grid, .unspecified)).width, 0.01);
+    const offered = try mod.ViewRenderer.measure(&context, grid, .{ .width = 400 });
+    try std.testing.expectEqual(@as(f32, 400), offered.width);
+    const node = try mod.ViewLowering.buildNode(&context, grid);
+    const layout = try renderer.LayoutEngine.shared().arrange(context.arena, node, .{ .x = 0, .y = 0, .width = 400, .height = offered.height });
+    try std.testing.expectApproxEqAbs(key_width + 16, layout.children[0].children[1].frame.x, 0.01);
+    try std.testing.expectApproxEqAbs(400 - key_width - 16, layout.children[0].children[1].frame.width, 0.01);
+    // The rigid cell below it keeps its own width.
+    try std.testing.expectApproxEqAbs(key_width + 16, layout.children[1].children[1].frame.x, 0.01);
+    try std.testing.expect(layout.children[1].children[1].frame.width < 400 - key_width - 16);
+}
+
+test "view: a GridRow with a padding is a row of its own, its cells aligning no column" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    const padded = mod.GridRow(.{ mod.Text("a"), mod.Text("b").gridColumnAlignment(.trailing) }).padding(4);
+    const bare = mod.GridRow(.{ mod.Text("x"), mod.Text("y") });
+    try std.testing.expect(!mod.ViewLowering.isGridRow(padded));
+    try std.testing.expect(mod.ViewLowering.isGridRow(bare));
+    const grid = mod.GridBuilder.make(.{}, .{ padded, bare });
+    const node = try mod.ViewLowering.buildNode(&context, grid);
+    // Lowered, the padded row is a padding node, laid out across the grid;
+    // the columns are the bare row's, aligned as the grid is.
+    try std.testing.expect(node.stack.children[0] == .padding);
+    try std.testing.expectEqual(@as(usize, 2), node.stack.column_alignments.len);
+    try std.testing.expectEqual(@as(?renderer.HorizontalAlignment, null), node.stack.column_alignments[1]);
+    // Unpadded, its alignment is its column's.
+    const aligned = mod.GridBuilder.make(.{}, .{ mod.GridRow(.{ mod.Text("a"), mod.Text("b").gridColumnAlignment(.trailing) }), bare });
+    const aligned_node = try mod.ViewLowering.buildNode(&context, aligned);
+    try std.testing.expectEqual(@as(?renderer.HorizontalAlignment, .trailing), aligned_node.stack.column_alignments[1]);
+}
+
+test "view: a Grid's cells select, read out and tap as a stack's do" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    var a11y: std.ArrayList(mod.A11yNode) = .empty;
+    context.a11y = &a11y;
+    var display_list = renderer.DisplayList.init(std.testing.allocator);
+    defer display_list.deinit();
+    Counter.value = 0;
+    const tree = mod.GridBuilder.make(.{ .alignment = .topLeading }, .{
+        mod.GridRow(.{ mod.RichText(&.{.{ .text = "left cell" }}).textSelection(.enabled), mod.RichText(&.{.{ .text = "right cell" }}).textSelection(.enabled) }),
+        mod.Divider(),
+        mod.GridRow(.{ mod.Text("Title"), mod.Button("Increment", mod.Callback.action(Counter.increment)) }),
+    });
+    const root = renderer.Rect{ .x = 0, .y = 0, .width = 400, .height = 100 };
+    try mod.ViewRenderer.render(&context, tree, root, &display_list);
+    var has_title = false;
+    var has_button = false;
+    for (a11y.items) |node| {
+        has_title = has_title or (node.role == .staticText and std.mem.eql(u8, node.label, "Title"));
+        has_button = has_button or (node.role == .button and std.mem.eql(u8, node.label, "Increment"));
+    }
+    try std.testing.expect(has_title and has_button);
+    // A drag across the first cell selects its text alone.
+    const node = try mod.ViewLowering.buildNode(&context, tree);
+    const layout = try renderer.LayoutEngine.shared().arrange(context.arena, node, root);
+    const left = layout.children[0].children[0].frame;
+    try std.testing.expect(mod.PointerInput.shared().tap(context.hit_regions.items, .{ .x = left.x + 1, .y = left.y + left.height / 2 }));
+    mod.PointerInput.shared().drag(context.hit_regions.items, .{ .x = left.maxX() + 2, .y = left.y + left.height / 2 });
+    mod.PointerInput.shared().endDrag();
+    try mod.ViewRenderer.render(&context, tree, root, &display_list);
+    try std.testing.expectEqualStrings("left cell", mod.TextSelection.shared().selectedText().?);
+    _ = mod.PointerInput.shared().tap(&.{}, .{ .x = 500, .y = 500 });
+    // The button in its cell takes the tap.
+    const button = layout.children[2].children[1].frame;
+    try std.testing.expect(mod.PointerInput.shared().tap(context.hit_regions.items, .{ .x = button.x + button.width / 2, .y = button.y + button.height / 2 }));
+    try std.testing.expectEqual(@as(u32, 1), Counter.value);
+}
+
 test "view: NavigationLink pushes its route, NavigationBackButton pops" {
     var environment = mod.TestEnvironment.init();
     environment.setup();

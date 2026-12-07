@@ -34,8 +34,11 @@ pub const Span = struct {
     /// Painted behind the run (inline code ground).
     background: ?renderer.Color = null,
 
-    /// Tappable target; also underlined.
+    /// Tappable target; also underlined, unless `link_underline` is false.
     link: ?[]const u8 = null,
+    /// Whether a link is underlined; false draws it in its colour alone, as
+    /// SwiftUI's `Text` draws an `AttributedString`'s link.
+    link_underline: bool = true,
 
     /// Multiplies the paragraph's base size (inline code is a touch smaller).
     size_scale: f32 = 1,

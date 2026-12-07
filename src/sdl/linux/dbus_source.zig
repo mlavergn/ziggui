@@ -50,17 +50,58 @@ pub const DbusSource = struct {
     /// libdbus's timeouts.
     timers: [max_timers]DbusTimer = @splat(.{}),
 
-    /// Watches the connection from the next wait on: keeps libdbus's
-    /// timeouts and registers with the `DescriptorWatcher`.
+    /// Opens a private connection to the session bus for this source: one
+    /// that never ends the process when the bus goes, and its socket, which
+    /// the watcher will poll. Synchronous, on the UI thread: libdbus connects
+    /// and says `Hello` to the bus before it returns (at once on a desktop),
+    /// the one wait on the bus a client makes; everything after goes through
+    /// the watcher. A step that fails is logged and the connection let go.
+    /// The client then adds its match rules and filters, and `watch`es.
     ///
     /// - `self`: the source, at its lasting address, `name` set.
     /// - `api`: libdbus's entry points.
-    /// - `connection`: the connection.
-    /// - `socket`: its socket (`dbus_connection_get_unix_fd`).
-    pub fn watch(self: *Self, api: *const mod.LibdbusApi, connection: *mod.DbusConnection, socket: c_int) void {
+    /// - Returns: the connection, also kept in `connection`; null without a session bus.
+    pub fn connect(self: *Self, api: *const mod.LibdbusApi) ?*mod.DbusConnection {
         self.api = api;
+        var dbus_error: mod.DbusError = .{};
+        api.dbus_error_init(&dbus_error);
+        defer api.dbus_error_free(&dbus_error);
+        const connection = api.dbus_bus_get_private(mod.Dbus.bus_session, &dbus_error) orelse {
+            log.info("{s} unavailable: no session bus", .{self.name});
+            return null;
+        };
+        api.dbus_connection_set_exit_on_disconnect(connection, 0);
+        var socket: c_int = -1;
+        if (api.dbus_connection_get_unix_fd(connection, &socket) == 0) {
+            log.info("{s} unavailable: the session bus has no socket to wait on", .{self.name});
+            api.dbus_connection_close(connection);
+            api.dbus_connection_unref(connection);
+            return null;
+        }
         self.connection = connection;
         self.socket = socket;
+        return connection;
+    }
+
+    /// Lets go of a connection `connect` opened that the client gave up on
+    /// before it `watch`ed it: closed, then released, as libdbus asks of a
+    /// private connection.
+    ///
+    /// - `self`: the source.
+    pub fn abandon(self: *Self) void {
+        const connection = self.connection orelse return;
+        self.connection = null;
+        self.socket = -1;
+        self.api.dbus_connection_close(connection);
+        self.api.dbus_connection_unref(connection);
+    }
+
+    /// Watches the connection `connect` opened from the next wait on: keeps
+    /// libdbus's timeouts and registers with the `DescriptorWatcher`.
+    ///
+    /// - `self`: the source, at its lasting address, connected.
+    pub fn watch(self: *Self) void {
+        const connection = self.connection orelse return;
         if (self.api.dbus_connection_set_timeout_functions(connection, Self.addTimer, Self.removeTimer, Self.toggleTimer, self, null) == 0)
             log.warn("{s}: libdbus took no timeout functions; a call no one answers waits for ever", .{self.name});
         mod.DescriptorWatcher.shared().register(.{ .context = self, .prepare = Self.prepare, .dispatch = Self.serve });

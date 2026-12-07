@@ -1,7 +1,10 @@
 //! Markdown: `MarkdownView` draws a `MarkdownDocument`, GitHub Flavored
-//! Markdown parsed once by `zigmarkgfm`. Built only when the build asks for
-//! it (`-Dmarkdown`, `.markdown = true`), over the lazy `zigmarkgfm`
-//! dependency; the root `ziggui` barrel re-exports these names then.
+//! Markdown parsed once by `zigmarkgfm`; `MarkdownInlineParser` reads
+//! inline-only Markdown as Apple's `AttributedString(markdown:)` does with
+//! `.inlineOnlyPreservingWhitespace`, and `MarkdownInlineText` draws its runs.
+//! Built only when the build asks for it (`-Dmarkdown`, `.markdown = true`),
+//! over the lazy `zigmarkgfm` dependency; the root `ziggui` barrel re-exports
+//! these names then.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_markdown_module);
@@ -15,12 +18,24 @@ pub const MarkdownDocument = @import("markdown_document.zig").MarkdownDocument;
 /// One block of a document: paragraph, heading, code, quote, list, rule or table.
 pub const MarkdownBlock = @import("markdown_document.zig").MarkdownBlock;
 /// A run of inline text in one style (bold, italic, code, struck, a link).
-pub const MarkdownInline = @import("markdown_document.zig").MarkdownInline;
+pub const MarkdownInline = @import("markdown_inline.zig").MarkdownInline;
+/// Reads inline-only Markdown into runs, as Apple's `.inlineOnlyPreservingWhitespace`.
+pub const MarkdownInlineParser = @import("markdown_inline_parser.zig").MarkdownInlineParser;
+/// The one walk over a parsed node's inlines both readers make their runs with.
+pub const MarkdownInlineWalker = @import("markdown_inline_walker.zig").MarkdownInlineWalker;
+/// What the two readers draw differently: soft breaks and images.
+pub const MarkdownInlineWalkerOptions = @import("markdown_inline_walker.zig").MarkdownInlineWalkerOptions;
+/// A zigmarkgfm parser with GitHub's extensions attached, set up one way for both readers.
+pub const MarkdownGfmParser = @import("markdown_gfm_parser.zig").MarkdownGfmParser;
+/// Runs as the spans a `RichText` draws, styled as `MarkdownView`'s prose.
+pub const MarkdownInlineSpans = @import("markdown_inline_spans.zig").MarkdownInlineSpans;
+/// Runs drawn as one paragraph, as SwiftUI's `Text` draws Markdown.
+pub const MarkdownInlineText = @import("markdown_inline_text.zig").MarkdownInlineText;
 /// One item of a list: its marker and its blocks.
 pub const MarkdownItem = @import("markdown_document.zig").MarkdownItem;
 /// A heading: its level and its runs.
 pub const MarkdownHeading = @import("markdown_document.zig").MarkdownHeading;
-/// A table: its rows of plain-text cells and how many are headers.
+/// A table: its rows of cells as runs, how many are headers, and how its columns align.
 pub const MarkdownTable = @import("markdown_document.zig").MarkdownTable;
 /// A parsed document drawn as views.
 pub const MarkdownView = @import("markdown_view.zig").MarkdownView;
@@ -32,6 +47,12 @@ test {
     std.testing.refAllDecls(@This());
     _ = @import("markdown_document.zig");
     _ = @import("markdown_view.zig");
+    _ = @import("markdown_inline.zig");
+    _ = @import("markdown_inline_parser.zig");
+    _ = @import("markdown_inline_spans.zig");
+    _ = @import("markdown_inline_text.zig");
+    _ = @import("markdown_inline_walker.zig");
+    _ = @import("markdown_gfm_parser.zig");
     // Nothing here does I/O to trace.
     _ = log;
 }

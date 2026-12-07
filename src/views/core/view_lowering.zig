@@ -412,6 +412,8 @@ pub const ViewLowering = struct {
                     .spacing = stack.spacing,
                     .alignment = stack.alignment,
                     .children = nodes,
+                    .column_spacing = stack.column_spacing,
+                    .column_alignments = if (stack.direction == .grid) try Self.gridColumnAlignments(context.arena, stack.children) else &.{},
                 } };
             },
             .group => |group| {
@@ -423,11 +425,42 @@ pub const ViewLowering = struct {
         }
     }
 
-    /// A button's size: its label (and glyph) plus padding, at least a control tall.
+    /// A grid's columns' alignments, from its rows' cells: the first
+    /// `.gridColumnAlignment` down each column, null for a column with none.
     ///
-    /// - `context`: the context.
-    /// - `button`: the button.
-    /// - Returns: the size.
+    /// - `arena`: the frame arena.
+    /// - `rows`: the grid's children; only the cells of its rows that lower
+    ///   to a grid row (`isGridRow`) count.
+    /// - Returns: the alignments, by column; propagates allocation failure.
+    pub fn gridColumnAlignments(arena: std.mem.Allocator, rows: []const mod.View) std.mem.Allocator.Error![]const ?renderer.HorizontalAlignment {
+        var count: usize = 0;
+        for (rows) |row| {
+            if (Self.isGridRow(row)) count = @max(count, row.kind.stack.children.len);
+        }
+        const alignments = try arena.alloc(?renderer.HorizontalAlignment, count);
+        @memset(alignments, null);
+        for (rows) |row| {
+            if (!Self.isGridRow(row)) continue;
+            for (row.kind.stack.children, 0..) |cell, column| {
+                if (alignments[column] == null) alignments[column] = cell.modifiers.grid_column_alignment;
+            }
+        }
+        return alignments;
+    }
+
+    /// Whether a grid's child lowers to a row of cells in the grid's columns:
+    /// a `GridRow` with no modifier that wraps its node (a padding, a frame,
+    /// `.fixedSize()`, a form label). A wrapped one is laid out as a row of its
+    /// own across the grid (`GridLayout`), its cells side by side as an
+    /// `HStack`'s, so its cells' `.gridColumnAlignment` aligns no column.
+    ///
+    /// - `view`: the grid's child.
+    /// - Returns: true for a bare `GridRow`.
+    pub fn isGridRow(view: mod.View) bool {
+        if (view.kind != .stack or view.kind.stack.direction != .gridRow) return false;
+        return view.modifiers.padding == null and view.modifiers.frame == null and !view.modifiers.fixed_width and !view.modifiers.form_label;
+    }
+
     /// The height of a view's first row: a vertical stack's first child's,
     /// another stack's tallest child's, else the view's own (a form row's
     /// content, whose label sits level with it).
@@ -439,7 +472,7 @@ pub const ViewLowering = struct {
         switch (view.kind) {
             .stack => |stack| {
                 if (stack.children.len == 0) return 0;
-                if (stack.direction == .vertical) return Self.firstRowHeight(context, stack.children[0]);
+                if (stack.direction.mainAxis() == .vertical) return Self.firstRowHeight(context, stack.children[0]);
                 var tallest: f32 = 0;
                 for (stack.children) |child| tallest = @max(tallest, try Self.firstRowHeight(context, child));
                 return tallest;

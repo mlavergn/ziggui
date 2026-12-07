@@ -1,6 +1,6 @@
-//! Layout: stacks, spacers, dividers, the empty view, grids, scroll views,
-//! the overlay scrollbars a scroll view draws, the geometry reader and split
-//! views.
+//! Layout: stacks, spacers, dividers, the empty view, grids (`Grid`, the
+//! lazy grids), scroll views, the overlay scrollbars a scroll view draws, the
+//! geometry reader and split views.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_layout_module);
@@ -36,6 +36,10 @@ pub const ScrollViewState = @import("scroll_view.zig").ScrollViewState;
 pub const ScrollViewStateBoth = @import("scroll_view.zig").ScrollViewStateBoth;
 /// Content built from the size it is laid out at.
 pub const GeometryReader = @import("geometry_reader.zig").GeometryReader;
+/// Rows whose cells share columns, as SwiftUI's `Grid`.
+pub const Grid = @import("grid.zig").Grid;
+/// A `Grid`'s row of cells, as SwiftUI's `GridRow`.
+pub const GridRow = @import("grid.zig").GridRow;
 /// A grid that fills rows of a fixed column count.
 pub const LazyVGrid = @import("grid.zig").LazyVGrid;
 /// A grid that fills columns of a fixed row count.
@@ -68,6 +72,10 @@ pub const ScrollMemory = mod.ScrollMemory;
 pub const ScrollState = mod.ScrollState;
 /// Builds stack views (from the views module).
 pub const StackBuilder = mod.StackBuilder;
+/// Builds grid views (from the views module).
+pub const GridBuilder = mod.GridBuilder;
+/// Builds grid rows (from the views module).
+pub const GridRowBuilder = mod.GridRowBuilder;
 /// A headless window for the unit tests (from the views module).
 pub const TestWindow = mod.TestWindow;
 /// A node of the view tree (from the views module).

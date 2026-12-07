@@ -685,7 +685,7 @@ const SingleInstance = struct {
             .claimed => return false,
             .running => |pid| {
                 log.warn("the gallery is already running (process {?d}); bringing it forward", .{pid});
-                if (pid) |id| ziggui.AppInstance.activate(id);
+                held.activateRunning(pid);
                 return true;
             },
         }

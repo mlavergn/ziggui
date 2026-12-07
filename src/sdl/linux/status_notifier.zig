@@ -105,24 +105,32 @@ pub const StatusNotifier = struct {
         // The pixmap is sent as `width` x `height`; other bytes would misdraw.
         if (!mod.window.WindowIcon.pixelsMatch(rgba, width, height)) return false;
         self.api = mod.Libdbus.load() orelse return false;
+        const connection = self.source.connect(self.api) orelse return false;
+        // A connection given up before it is watched is let go.
+        var kept = false;
+        defer if (!kept) self.source.abandon();
         var dbus_error: mod.DbusError = .{};
         self.api.dbus_error_init(&dbus_error);
         defer self.api.dbus_error_free(&dbus_error);
-        const connection = self.api.dbus_bus_get_private(mod.Dbus.bus_session, &dbus_error) orelse return false;
-        // A private connection given up is closed, then released, as libdbus asks of one.
-        var kept = false;
-        defer if (!kept) {
-            self.api.dbus_connection_close(connection);
-            self.api.dbus_connection_unref(connection);
-        };
-        self.api.dbus_connection_set_exit_on_disconnect(connection, 0);
 
-        _ = std.mem.printSentinel(&self.bus_name, "org.kde.StatusNotifierItem-{d}-1", .{std.os.linux.getpid()}, 0) catch return false;
-        if (self.api.dbus_bus_request_name(connection, &self.bus_name, Self.name_do_not_queue, &dbus_error) != 1) return false;
-        if (self.api.dbus_connection_try_register_object_path(connection, Self.item_path, @ptrCast(&Self.vtable), null, &dbus_error) == 0) return false;
+        _ = std.mem.printSentinel(&self.bus_name, "org.kde.StatusNotifierItem-{d}-1", .{std.os.linux.getpid()}, 0) catch |err| {
+            log.info("no tray item: no bus name [{t}]", .{err});
+            return false;
+        };
+        if (self.api.dbus_bus_request_name(connection, &self.bus_name, Self.name_do_not_queue, &dbus_error) != 1) {
+            log.info("no tray item: its bus name was refused", .{});
+            return false;
+        }
+        if (self.api.dbus_connection_try_register_object_path(connection, Self.item_path, @ptrCast(&Self.vtable), null, &dbus_error) == 0) {
+            log.info("no tray item: its object path was refused", .{});
+            return false;
+        }
 
         // Pixmap first: the watcher asks for properties as soon as we register.
-        self.argb = allocator.alloc(u8, rgba.len) catch return false;
+        self.argb = allocator.alloc(u8, rgba.len) catch |err| {
+            log.info("no tray item: no icon copy [{t}]", .{err});
+            return false;
+        };
         var index: usize = 0;
         while (index + 3 < rgba.len) : (index += 4) {
             self.argb[index] = rgba[index + 3];
@@ -136,19 +144,23 @@ pub const StatusNotifier = struct {
         self.title = @splat(0);
         @memcpy(self.title[0..title.len], title);
 
-        const register = self.registerMessage() orelse return false;
+        const register = self.registerMessage() orelse {
+            log.info("no tray item: no registration to send", .{});
+            return false;
+        };
         defer self.api.dbus_message_unref(register);
-        const reply = self.api.dbus_connection_send_with_reply_and_block(connection, register, 2000, &dbus_error) orelse return false;
+        const reply = self.api.dbus_connection_send_with_reply_and_block(connection, register, 2000, &dbus_error) orelse {
+            log.info("no tray item: no tray host registered it", .{});
+            return false;
+        };
         self.api.dbus_message_unref(reply);
 
         // A restarted tray host (the panel reloading) forgets the item: register
         // again when the watcher's name gets a new owner.
-        self.api.dbus_bus_add_match(connection, "type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='" ++ Self.watcher ++ "'", null);
-        _ = self.api.dbus_connection_add_filter(connection, Self.watcherChanged, null, null);
+        self.api.dbus_bus_add_match(connection, "type='signal',interface='" ++ mod.Dbus.service_dbus ++ "',member='NameOwnerChanged',arg0='" ++ Self.watcher ++ "'", null);
+        if (self.api.dbus_connection_add_filter(connection, Self.watcherChanged, null, null) == 0) log.info("the tray item is not registered again when the tray host restarts: libdbus took no filter", .{});
 
-        var socket: c_int = -1;
-        if (self.api.dbus_connection_get_unix_fd(connection, &socket) == 0) return false;
-        self.source.watch(self.api, connection, socket);
+        self.source.watch();
         kept = true;
         return true;
     }
@@ -183,7 +195,7 @@ pub const StatusNotifier = struct {
     /// - Returns: whether the signal was handled.
     fn watcherChanged(connection: *mod.DbusConnection, message: *mod.DbusMessage, _: ?*anyopaque) callconv(.c) mod.DbusHandlerResult {
         const self = Self.shared();
-        if (self.api.dbus_message_is_signal(message, "org.freedesktop.DBus", "NameOwnerChanged") == 0) return .notYetHandled;
+        if (self.api.dbus_message_is_signal(message, mod.Dbus.service_dbus, "NameOwnerChanged") == 0) return .notYetHandled;
         // Arguments: name, old owner, new owner; an empty new owner means it left.
         var iterator: mod.DbusMessageIter = .{};
         var new_owner: [*:0]const u8 = "";

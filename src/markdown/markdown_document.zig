@@ -3,26 +3,10 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_markdown_document);
+const mod = @import("module.zig");
+const renderer = @import("renderer");
 const views = @import("views");
 const zigmarkgfm = @import("zigmarkgfm");
-
-/// A run of inline text in one style.
-pub const MarkdownInline = struct {
-    const Self = @This();
-
-    /// The text.
-    text: []const u8,
-    /// Strong emphasis (`**…**`).
-    bold: bool = false,
-    /// Emphasis (`*…*`).
-    italic: bool = false,
-    /// Inline code (`` `…` ``).
-    code: bool = false,
-    /// Struck through (`~~…~~`).
-    strike: bool = false,
-    /// Where a link goes; null for text that is not one.
-    link: ?[]const u8 = null,
-};
 
 /// One item of a list: its marker and its blocks.
 pub const MarkdownItem = struct {
@@ -34,14 +18,31 @@ pub const MarkdownItem = struct {
     blocks: []const MarkdownBlock,
 };
 
-/// A table: its rows of cells as plain text, the first `header_rows` its headers.
+/// A table: its rows of cells as styled runs, the first `header_rows` its
+/// headers, and how each column aligns.
 pub const MarkdownTable = struct {
     const Self = @This();
 
     /// How many of the rows, from the top, are headers.
     header_rows: usize,
-    /// Each row's cells, every row as wide as the table.
-    rows: []const []const []const u8,
+    /// How each column aligns, from the delimiter row: `---` and `:--`
+    /// leading, `:-:` centred, `--:` trailing; one per column.
+    alignments: []const renderer.HorizontalAlignment,
+    /// Each row's cells, each cell's runs, every row as wide as the table (a
+    /// missing cell has no runs).
+    rows: []const []const []const mod.MarkdownInline,
+
+    /// A column's alignment as zigmarkgfm marks it.
+    ///
+    /// - `mark`: 0 or `l` for leading, `c` for centred, `r` for trailing.
+    /// - Returns: the alignment.
+    pub fn alignmentOf(mark: u8) renderer.HorizontalAlignment {
+        return switch (mark) {
+            'c' => .center,
+            'r' => .trailing,
+            else => .leading,
+        };
+    }
 };
 
 /// A heading: its level and its runs.
@@ -51,7 +52,7 @@ pub const MarkdownHeading = struct {
     /// 1 for `#` to 6 for `######`.
     level: u8,
     /// Its text.
-    runs: []const MarkdownInline,
+    runs: []const mod.MarkdownInline,
 };
 
 /// One block of a document.
@@ -59,7 +60,7 @@ pub const MarkdownBlock = union(enum) {
     const Self = @This();
 
     /// A paragraph: styled runs.
-    paragraph: []const MarkdownInline,
+    paragraph: []const mod.MarkdownInline,
     /// A heading.
     heading: MarkdownHeading,
     /// Fenced or indented code, or raw HTML, drawn as code.
@@ -85,6 +86,15 @@ pub const MarkdownDocument = struct {
 
     /// The GFM extensions a text is parsed with.
     const extensions = [_][]const u8{ "table", "strikethrough", "autolink" };
+
+    /// How deep quotes and lists nest as blocks: a container deeper than
+    /// this is one paragraph of its text, so a hostile `>>>>…` neither
+    /// recurses here nor builds a view thousands of levels deep.
+    pub const max_depth = 32;
+
+    /// How a document's inlines read: a soft break as a space, an image as
+    /// `[image: description]`.
+    const walker_options = mod.MarkdownInlineWalkerOptions{ .soft_break = " ", .image_marks = true };
 
     /// Owns the blocks and every string in them.
     arena: std.heap.ArenaAllocator,
@@ -130,29 +140,26 @@ pub const MarkdownDocument = struct {
     /// - `text`: the Markdown.
     /// - Returns: the blocks; propagates parser and allocation failures.
     fn parseTree(arena: std.mem.Allocator, scratch: std.mem.Allocator, text: []const u8) ![]const MarkdownBlock {
-        var registry = try zigmarkgfm.Registry.init(scratch);
-        defer registry.deinit();
-        try zigmarkgfm.CoreExtensions.ensureRegistered(&registry);
-        var parser = try zigmarkgfm.Parser.init(scratch, zigmarkgfm.Options.default);
-        defer parser.deinit();
-        for (extensions) |name| {
-            if (registry.findSyntaxExtension(name)) |extension| _ = try parser.attachSyntaxExtension(extension);
-        }
-        try parser.feed(text);
-        const document = (try parser.finish()) orelse return error.NotParsed;
+        const gfm_parser = try mod.MarkdownGfmParser.create(scratch, &extensions);
+        defer gfm_parser.destroy();
+        try gfm_parser.parser.feed(text);
+        const document = (try gfm_parser.parser.finish()) orelse return error.NotParsed;
         // Freed before the parser and the registry its extensions live in.
         defer document.free();
-        return Self.blocksOf(arena, scratch, document);
+        const walker = mod.MarkdownInlineWalker.init(arena, scratch, walker_options);
+        return Self.blocksOf(&walker, document, 0);
     }
 
-    /// A text as one plain paragraph, its line breaks kept.
+    /// A text as one plain paragraph, its line breaks kept, made valid UTF-8.
     ///
     /// - `arena`: owns the copy.
     /// - `text`: the text.
     /// - Returns: the blocks; propagates allocation failure.
     fn plain(arena: std.mem.Allocator, text: []const u8) ![]const MarkdownBlock {
-        const runs = try arena.alloc(MarkdownInline, 1);
-        runs[0] = .{ .text = try arena.dupe(u8, std.mem.trim(u8, text, "\n")) };
+        const trimmed = std.mem.trim(u8, text, "\n");
+        const cleaned = try views.DisplayText.cleanAlloc(arena, trimmed);
+        const runs = try arena.alloc(mod.MarkdownInline, 1);
+        runs[0] = .{ .text = if (cleaned.ptr == trimmed.ptr) try arena.dupe(u8, trimmed) else cleaned };
         const blocks = try arena.alloc(MarkdownBlock, 1);
         blocks[0] = .{ .paragraph = runs };
         return blocks;
@@ -160,55 +167,95 @@ pub const MarkdownDocument = struct {
 
     /// A container's children as blocks.
     ///
-    /// - `arena`: owns the blocks.
-    /// - `scratch`: holds the list as it grows; only its items are copied to `arena`.
+    /// - `walker`: owns the blocks in its arena, grows lists in its scratch,
+    ///   and reads inlines.
     /// - `container`: the parent node.
+    /// - `depth`: how many quotes and list items hold the container.
     /// - Returns: the blocks; propagates failures.
-    fn blocksOf(arena: std.mem.Allocator, scratch: std.mem.Allocator, container: *zigmarkgfm.Node) anyerror![]const MarkdownBlock {
+    fn blocksOf(walker: *const mod.MarkdownInlineWalker, container: *zigmarkgfm.Node, depth: usize) anyerror![]const MarkdownBlock {
         var blocks: std.ArrayList(MarkdownBlock) = .empty;
         var child = container.first_child;
         while (child) |node| : (child = node.next) {
-            if (try Self.blockOf(arena, scratch, node)) |block| try blocks.append(scratch, block);
+            if (try Self.blockOf(walker, node, depth)) |block| try blocks.append(walker.scratch, block);
         }
-        return arena.dupe(MarkdownBlock, blocks.items);
+        return walker.arena.dupe(MarkdownBlock, blocks.items);
     }
 
     /// One block node as a block.
     ///
-    /// - `arena`: owns it.
-    /// - `scratch`: holds lists as they grow.
+    /// - `walker`: owns the block and reads inlines.
     /// - `node`: the node.
+    /// - `depth`: how many quotes and list items hold the node.
     /// - Returns: the block, or null for one with nothing to show; propagates failures.
-    fn blockOf(arena: std.mem.Allocator, scratch: std.mem.Allocator, node: *zigmarkgfm.Node) anyerror!?MarkdownBlock {
+    fn blockOf(walker: *const mod.MarkdownInlineWalker, node: *zigmarkgfm.Node, depth: usize) anyerror!?MarkdownBlock {
         switch (node.node_type) {
-            .paragraph => return .{ .paragraph = try Self.inlinesOf(arena, scratch, node) },
-            .heading => return .{ .heading = .{ .level = @intCast(std.math.clamp(node.getHeadingLevel(), 1, 6)), .runs = try Self.inlinesOf(arena, scratch, node) } },
-            .codeBlock, .htmlBlock => return .{ .code = std.mem.trimEnd(u8, try Self.literalOf(arena, node), "\n") },
+            .paragraph => return .{ .paragraph = try Self.inlinesOf(walker, node) },
+            .heading => return .{ .heading = .{ .level = @intCast(std.math.clamp(node.getHeadingLevel(), 1, 6)), .runs = try Self.inlinesOf(walker, node) } },
+            .codeBlock, .htmlBlock => return .{ .code = std.mem.trimEnd(u8, try walker.literalOf(node), "\n") },
             .thematicBreak => return .rule,
-            .blockQuote => return .{ .quote = try Self.blocksOf(arena, scratch, node) },
-            .list => return .{ .list = try Self.listOf(arena, scratch, node) },
+            .blockQuote => {
+                if (depth >= max_depth) return try Self.flattened(walker, node);
+                return .{ .quote = try Self.blocksOf(walker, node, depth + 1) };
+            },
+            .list => {
+                if (depth >= max_depth) return try Self.flattened(walker, node);
+                return .{ .list = try Self.listOf(walker, node, depth) };
+            },
             else => {
-                if (std.mem.eql(u8, node.getTypeString(), "table")) return try Self.tableOf(arena, scratch, node);
+                if (std.mem.eql(u8, node.getTypeString(), "table")) return try Self.tableOf(walker, node);
                 // A block this layout does not know: its children, else its text.
-                if (node.first_child != null) return .{ .quote = try Self.blocksOf(arena, scratch, node) };
-                const literal = try Self.literalOf(arena, node);
+                if (node.first_child != null) {
+                    if (depth >= max_depth) return try Self.flattened(walker, node);
+                    return .{ .quote = try Self.blocksOf(walker, node, depth + 1) };
+                }
+                const literal = try walker.literalOf(node);
                 if (literal.len == 0) return null;
-                const runs = try arena.alloc(MarkdownInline, 1);
+                const runs = try walker.arena.alloc(mod.MarkdownInline, 1);
                 runs[0] = .{ .text = literal };
                 return .{ .paragraph = runs };
             },
         }
     }
 
+    /// A container nested past `max_depth` as one paragraph of its text:
+    /// every leaf's literal in order, a newline between blocks, read without
+    /// recursing.
+    ///
+    /// - `walker`: owns the paragraph, made valid UTF-8, and grows the text in its scratch.
+    /// - `container`: the quote, list or other block.
+    /// - Returns: the paragraph, or null when it holds no text; propagates failures.
+    fn flattened(walker: *const mod.MarkdownInlineWalker, container: *zigmarkgfm.Node) anyerror!?MarkdownBlock {
+        var text: std.ArrayList(u8) = .empty;
+        var iterator = zigmarkgfm.Iterator.init(container);
+        while (true) {
+            const event = iterator.nextEvent();
+            if (event == .done) break;
+            const node = iterator.getNode() orelse break;
+            if (event != .enter) continue;
+            switch (node.node_type) {
+                .paragraph, .heading, .codeBlock, .htmlBlock, .item => if (text.items.len > 0 and text.items[text.items.len - 1] != '\n') try text.append(walker.scratch, '\n'),
+                .softbreak => try text.append(walker.scratch, ' '),
+                .linebreak => try text.append(walker.scratch, '\n'),
+                else => {},
+            }
+            if (try node.getLiteral()) |literal| try text.appendSlice(walker.scratch, literal);
+        }
+        const trimmed = std.mem.trim(u8, text.items, "\n");
+        if (trimmed.len == 0) return null;
+        const runs = try walker.arena.alloc(mod.MarkdownInline, 1);
+        runs[0] = .{ .text = try walker.arena.dupe(u8, try views.DisplayText.cleanAlloc(walker.scratch, trimmed)) };
+        return .{ .paragraph = runs };
+    }
+
     /// A list's items with their markers.
     ///
-    /// - `arena`: owns them.
-    /// - `scratch`: holds lists as they grow.
+    /// - `walker`: owns them and reads inlines.
     /// - `node`: the list.
+    /// - `depth`: how many quotes and list items hold the list.
     /// - Returns: the items; propagates failures.
-    fn listOf(arena: std.mem.Allocator, scratch: std.mem.Allocator, node: *zigmarkgfm.Node) anyerror![]const MarkdownItem {
+    fn listOf(walker: *const mod.MarkdownInlineWalker, node: *zigmarkgfm.Node, depth: usize) anyerror![]const MarkdownItem {
         const ordered = node.getListType() == .orderedList;
-        const paren = node.getListDelim() == .parenDelim;
+        const parenthesized = node.getListDelim() == .parenDelim;
         var number = node.getListStart();
         var items: std.ArrayList(MarkdownItem) = .empty;
         var item = node.first_child;
@@ -216,27 +263,30 @@ pub const MarkdownDocument = struct {
             item = entry.next;
             number += 1;
         }) {
-            const marker = if (ordered) try arena.print("{d}{s}", .{ number, if (paren) ")" else "." }) else "•";
-            try items.append(scratch, .{ .marker = marker, .blocks = try Self.blocksOf(arena, scratch, entry) });
+            const marker = if (ordered) try walker.arena.print("{d}{s}", .{ number, if (parenthesized) ")" else "." }) else "•";
+            try items.append(walker.scratch, .{ .marker = marker, .blocks = try Self.blocksOf(walker, entry, depth + 1) });
         }
-        return arena.dupe(MarkdownItem, items.items);
+        return walker.arena.dupe(MarkdownItem, items.items);
     }
 
-    /// A table's cells as plain text, its header rows counted.
+    /// A table's cells as styled runs, its header rows counted and its
+    /// columns' alignments read.
     ///
-    /// - `arena`: owns them.
-    /// - `scratch`: holds lists as they grow.
+    /// - `walker`: owns them and reads each cell's inlines.
     /// - `node`: the table.
     /// - Returns: the block, or null for a table with no columns; propagates failures.
-    fn tableOf(arena: std.mem.Allocator, scratch: std.mem.Allocator, node: *zigmarkgfm.Node) anyerror!?MarkdownBlock {
+    fn tableOf(walker: *const mod.MarkdownInlineWalker, node: *zigmarkgfm.Node) anyerror!?MarkdownBlock {
         const columns: usize = zigmarkgfm.Table.getTableColumns(node);
         if (columns == 0) return null;
-        var rows: std.ArrayList([]const []const u8) = .empty;
+        const marks = zigmarkgfm.Table.getTableAlignments(node);
+        const alignments = try walker.arena.alloc(renderer.HorizontalAlignment, columns);
+        for (alignments, 0..) |*alignment, column| alignment.* = MarkdownTable.alignmentOf(if (column < marks.len) marks[column] else 0);
+        var rows: std.ArrayList([]const []const mod.MarkdownInline) = .empty;
         var header_rows: usize = 0;
         var row = node.first_child;
         while (row) |entry| : (row = entry.next) {
-            const cells = try arena.alloc([]const u8, columns);
-            @memset(cells, "");
+            const cells = try walker.arena.alloc([]const mod.MarkdownInline, columns);
+            @memset(cells, &.{});
             var cell = entry.first_child;
             var column: usize = 0;
             while (cell) |value| : ({
@@ -244,102 +294,23 @@ pub const MarkdownDocument = struct {
                 column += 1;
             }) {
                 if (column >= columns) break;
-                var text: std.ArrayList(u8) = .empty;
-                for (try Self.inlinesOf(arena, scratch, value)) |run| try text.appendSlice(scratch, run.text);
-                cells[column] = try arena.dupe(u8, text.items);
+                cells[column] = try Self.inlinesOf(walker, value);
             }
             if (zigmarkgfm.Table.getTableRowIsHeader(entry)) header_rows += 1;
-            try rows.append(scratch, cells);
+            try rows.append(walker.scratch, cells);
         }
-        return .{ .table = .{ .header_rows = header_rows, .rows = try arena.dupe([]const []const u8, rows.items) } };
+        return .{ .table = .{ .header_rows = header_rows, .alignments = alignments, .rows = try walker.arena.dupe([]const []const mod.MarkdownInline, rows.items) } };
     }
 
     /// A node's inline children as styled runs.
     ///
-    /// - `arena`: owns them.
-    /// - `scratch`: holds the list as it grows.
+    /// - `walker`: owns them.
     /// - `node`: the paragraph, heading or cell.
-    /// - Returns: the runs; propagates failures.
-    fn inlinesOf(arena: std.mem.Allocator, scratch: std.mem.Allocator, node: *zigmarkgfm.Node) anyerror![]const MarkdownInline {
-        var runs: std.ArrayList(MarkdownInline) = .empty;
-        try Self.collect(arena, scratch, &runs, node, .{ .text = "" });
-        return arena.dupe(MarkdownInline, runs.items);
-    }
-
-    /// Appends a node's inline children as runs, each styled as `style` plus its own.
-    ///
-    /// - `arena`: owns the runs' text.
-    /// - `scratch`: holds `runs` as it grows.
-    /// - `runs`: gets each run.
-    /// - `node`: the parent.
-    /// - `style`: the style inherited.
-    /// - Returns: nothing; propagates failures.
-    fn collect(arena: std.mem.Allocator, scratch: std.mem.Allocator, runs: *std.ArrayList(MarkdownInline), node: *zigmarkgfm.Node, style: MarkdownInline) anyerror!void {
-        var child = node.first_child;
-        while (child) |inline_node| : (child = inline_node.next) {
-            var inner = style;
-            switch (inline_node.node_type) {
-                .text, .htmlInline, .footnoteReference => {
-                    inner.text = try Self.literalOf(arena, inline_node);
-                    try runs.append(scratch, inner);
-                },
-                .code => {
-                    inner.text = try Self.literalOf(arena, inline_node);
-                    inner.code = true;
-                    try runs.append(scratch, inner);
-                },
-                .softbreak => {
-                    inner.text = " ";
-                    try runs.append(scratch, inner);
-                },
-                .linebreak => {
-                    inner.text = "\n";
-                    try runs.append(scratch, inner);
-                },
-                .emph => {
-                    inner.italic = true;
-                    try Self.collect(arena, scratch, runs, inline_node, inner);
-                },
-                .strong => {
-                    inner.bold = true;
-                    try Self.collect(arena, scratch, runs, inline_node, inner);
-                },
-                .link => {
-                    if (try inline_node.getUrl()) |url| inner.link = try arena.dupe(u8, url);
-                    try Self.collect(arena, scratch, runs, inline_node, inner);
-                },
-                .image => {
-                    inner.text = "[image: ";
-                    try runs.append(scratch, inner);
-                    try Self.collect(arena, scratch, runs, inline_node, style);
-                    inner.text = "]";
-                    try runs.append(scratch, inner);
-                },
-                else => {
-                    if (std.mem.eql(u8, inline_node.getTypeString(), "strikethrough")) inner.strike = true;
-                    if (inline_node.first_child != null) {
-                        try Self.collect(arena, scratch, runs, inline_node, inner);
-                    } else {
-                        inner.text = try Self.literalOf(arena, inline_node);
-                        if (inner.text.len > 0) try runs.append(scratch, inner);
-                    }
-                },
-            }
-        }
-    }
-
-    /// A node's literal text, copied and made valid UTF-8 (`DisplayText.clean`:
-    /// an invalid byte as U+FFFD), once, so the view draws it as it is each
-    /// frame.
-    ///
-    /// - `arena`: owns the copy.
-    /// - `node`: the node.
-    /// - Returns: the text, empty for none; propagates failures.
-    fn literalOf(arena: std.mem.Allocator, node: *zigmarkgfm.Node) anyerror![]const u8 {
-        const literal = (try node.getLiteral()) orelse return "";
-        const cleaned = try views.DisplayText.cleanAlloc(arena, literal);
-        // Valid as it was: still the parser's, so copied out of its scratch.
-        return if (cleaned.ptr == literal.ptr) arena.dupe(u8, literal) else cleaned;
+    /// - Returns: the runs; propagates allocation failure.
+    fn inlinesOf(walker: *const mod.MarkdownInlineWalker, node: *zigmarkgfm.Node) std.mem.Allocator.Error![]const mod.MarkdownInline {
+        var runs: std.ArrayList(mod.MarkdownInline) = .empty;
+        try walker.append(&runs, node, .{ .text = "" });
+        return walker.arena.dupe(mod.MarkdownInline, runs.items);
     }
 };
 
@@ -365,9 +336,9 @@ test "markdown document: a text parses into its blocks, a heading, styled prose,
         \\
         \\> quoted
         \\
-        \\| a | b |
-        \\|---|---|
-        \\| 1 | 2 |
+        \\| a | b | c |
+        \\|---|:-:|--:|
+        \\| 1 | **2** |
         \\
         \\---
     ;
@@ -389,8 +360,13 @@ test "markdown document: a text parses into its blocks, a heading, styled prose,
     try std.testing.expectEqualStrings("2.", document.blocks[2].list[1].marker);
     try std.testing.expectEqualStrings("const x = 1;", document.blocks[3].code);
     try std.testing.expect(document.blocks[4] == .quote);
-    try std.testing.expectEqual(@as(usize, 1), document.blocks[5].table.header_rows);
-    try std.testing.expectEqualStrings("2", document.blocks[5].table.rows[1][1]);
+    const table = document.blocks[5].table;
+    try std.testing.expectEqual(@as(usize, 1), table.header_rows);
+    try std.testing.expectEqualStrings("2", table.rows[1][1][0].text);
+    try std.testing.expect(table.rows[1][1][0].bold);
+    // A row short of cells has none past its last.
+    try std.testing.expectEqual(@as(usize, 0), table.rows[1][2].len);
+    try std.testing.expectEqualSlices(renderer.HorizontalAlignment, &.{ .leading, .center, .trailing }, table.alignments);
     try std.testing.expect(document.blocks[6] == .rule);
 }
 
@@ -412,8 +388,9 @@ test "markdown document: the parser's scratch is not kept with the document" {
     var document = try MarkdownDocument.init(std.testing.allocator, text.items);
     defer document.deinit();
     try std.testing.expectEqual(@as(usize, 400), document.blocks.len);
-    // About ten times the text: each styled run is a slice and five flags.
-    try std.testing.expect(document.arena.queryCapacity() < text.items.len * 12);
+    // About thirteen times the text: each styled run is a slice and five
+    // flags, each block as large as a table's (its runs and alignments).
+    try std.testing.expect(document.arena.queryCapacity() < text.items.len * 15);
 }
 
 test "markdown document: invalid UTF-8 is made valid as it is parsed" {
@@ -422,4 +399,57 @@ test "markdown document: invalid UTF-8 is made valid as it is parsed" {
     const text = document.blocks[0].paragraph[0].text;
     try std.testing.expect(std.unicode.utf8ValidateSlice(text));
     try std.testing.expectEqualStrings("caf\u{FFFD}", text);
+}
+
+test "markdown document: dangerous links keep their text and link nowhere" {
+    var document = try MarkdownDocument.init(std.testing.allocator, "[a](javascript:alert(1)) [b](JavaScript:x) [c](file:///etc/passwd) <vbscript:x> [d](https://ok.example) [e](mailto:me@ok.example) [f](notes.md)");
+    defer document.deinit();
+    var linked: std.ArrayList([]const u8) = .empty;
+    defer linked.deinit(std.testing.allocator);
+    for (document.blocks[0].paragraph) |run| if (run.link) |link| try linked.append(std.testing.allocator, link);
+    try std.testing.expectEqual(@as(usize, 3), linked.items.len);
+    try std.testing.expectEqualStrings("https://ok.example", linked.items[0]);
+    try std.testing.expectEqualStrings("mailto:me@ok.example", linked.items[1]);
+    try std.testing.expectEqualStrings("notes.md", linked.items[2]);
+}
+
+test "markdown document: inlines nested ten thousand deep read without recursing" {
+    const depth = 10_000;
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(std.testing.allocator);
+    for (0..depth) |_| try text.appendSlice(std.testing.allocator, "**![");
+    try text.append(std.testing.allocator, 'a');
+    for (0..depth) |_| try text.appendSlice(std.testing.allocator, "](u)**");
+    var document = try MarkdownDocument.init(std.testing.allocator, text.items);
+    defer document.deinit();
+    var images: usize = 0;
+    for (document.blocks[0].paragraph) |run| {
+        if (std.mem.eql(u8, run.text, "[image: ")) images += 1;
+    }
+    try std.testing.expectEqual(@as(usize, depth), images);
+}
+
+test "markdown document: quotes and lists nested ten thousand deep stop nesting at max_depth" {
+    const depth = 10_000;
+    inline for (.{ "> ", "- " }) |marker| {
+        var text: std.ArrayList(u8) = .empty;
+        defer text.deinit(std.testing.allocator);
+        for (0..depth) |_| try text.appendSlice(std.testing.allocator, marker);
+        try text.appendSlice(std.testing.allocator, "deep *text*");
+        var document = try MarkdownDocument.init(std.testing.allocator, text.items);
+        defer document.deinit();
+        var blocks = document.blocks;
+        var levels: usize = 0;
+        while (true) : (levels += 1) {
+            switch (blocks[0]) {
+                .quote => |quoted| blocks = quoted,
+                .list => |items| blocks = items[0].blocks,
+                else => break,
+            }
+        }
+        try std.testing.expectEqual(@as(usize, MarkdownDocument.max_depth), levels);
+        // The text past the cap, flat (zigmarkgfm stops opening lists at
+        // 100 deep, so the rest of a list's markers are text).
+        try std.testing.expect(std.mem.endsWith(u8, blocks[0].paragraph[0].text, "deep text"));
+    }
 }

@@ -32,6 +32,8 @@ pub const Scratch = @import("scratch.zig").Scratch;
 pub const SpaceDistributor = @import("space_distributor.zig").SpaceDistributor;
 /// Measures and arranges layout trees.
 pub const LayoutEngine = @import("layout_engine.zig").LayoutEngine;
+/// Measures and arranges a grid's rows and columns.
+pub const GridLayout = @import("grid_layout.zig").GridLayout;
 
 /// A 2D point (from the renderer).
 pub const Point = mod.Point;
@@ -45,6 +47,8 @@ pub const EdgeInsets = mod.EdgeInsets;
 pub const Alignment = mod.Alignment;
 /// The two layout axes (from the renderer).
 pub const Axis = mod.Axis;
+/// A horizontal alignment guide (from the renderer).
+pub const HorizontalAlignment = mod.HorizontalAlignment;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -67,4 +71,5 @@ test {
     _ = @import("scratch.zig");
     _ = @import("space_distributor.zig");
     _ = @import("layout_engine.zig");
+    _ = @import("grid_layout.zig");
 }

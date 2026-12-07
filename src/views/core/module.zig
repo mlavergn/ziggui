@@ -127,6 +127,12 @@ pub const SystemColors = @import("build_tokens.zig").SystemColors;
 pub const WrapCache = @import("wrap_cache.zig").WrapCache;
 /// Builds stack views from tuples or slices of children.
 pub const StackBuilder = @import("stack_builder.zig").StackBuilder;
+/// Builds `Grid` views from tuples or slices of rows.
+pub const GridBuilder = @import("grid_builder.zig").GridBuilder;
+/// A grid's alignment and gaps (`GridBuilder`).
+pub const GridOptions = @import("grid_builder.zig").GridOptions;
+/// Builds `GridRow` views from slices of cells.
+pub const GridRowBuilder = @import("grid_row_builder.zig").GridRowBuilder;
 /// The built-in controls' geometry.
 pub const ControlMetrics = @import("control_metrics.zig").ControlMetrics;
 /// What a checkbox measures in one style (`ControlMetrics.checkbox`).
@@ -304,6 +310,8 @@ test {
     _ = @import("build_tokens.zig");
     _ = @import("wrap_cache.zig");
     _ = @import("stack_builder.zig");
+    _ = @import("grid_builder.zig");
+    _ = @import("grid_row_builder.zig");
     _ = @import("control_metrics.zig");
     _ = @import("view_lowering.zig");
     _ = @import("view_painter.zig");

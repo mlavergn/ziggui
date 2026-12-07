@@ -178,6 +178,8 @@ pub const Scratch = renderer.Scratch;
 pub const SpaceDistributor = renderer.SpaceDistributor;
 /// Measures and arranges layout trees (`LayoutEngine.shared()`).
 pub const LayoutEngine = renderer.LayoutEngine;
+/// Measures and arranges a grid's rows and columns (a `Grid`'s layout).
+pub const GridLayout = renderer.GridLayout;
 
 // -----------------------------------------------------------------------------
 // State and animation
@@ -479,6 +481,12 @@ pub const SystemColors = views.SystemColors;
 pub const WrapCache = views.WrapCache;
 /// Builds stack views from tuples or slices (`StackBuilder.fromSlice` keeps its slice).
 pub const StackBuilder = views.StackBuilder;
+/// Builds `Grid` views from tuples or slices of rows (`GridBuilder.fromSlice` keeps its slice).
+pub const GridBuilder = views.GridBuilder;
+/// A grid's alignment and gaps, SwiftUI's `Grid(alignment:horizontalSpacing:verticalSpacing:)`.
+pub const GridOptions = views.GridOptions;
+/// Builds `GridRow` views from slices of cells (`GridRowBuilder.fromSlice` keeps its slice).
+pub const GridRowBuilder = views.GridRowBuilder;
 /// The built-in controls' geometry.
 pub const ControlMetrics = views.ControlMetrics;
 /// What a checkbox measures in one style (`ControlMetrics.checkbox`).
@@ -834,6 +842,10 @@ pub const ScrollViewStateBoth = views.ScrollViewStateBoth;
 pub const GeometryReader = views.GeometryReader;
 /// A scrolling list of divider-separated rows.
 pub const List = views.List;
+/// Rows whose cells share columns, as SwiftUI's `Grid`.
+pub const Grid = views.Grid;
+/// A `Grid`'s row of cells, as SwiftUI's `GridRow`.
+pub const GridRow = views.GridRow;
 /// A grid that fills rows of a fixed column count.
 pub const LazyVGrid = views.LazyVGrid;
 /// A grid that fills columns of a fixed row count.
@@ -1078,8 +1090,10 @@ pub const WindowButtons = views.WindowButtons;
 /// The running app, after AppKit's `NSApplication`. In both builds its
 /// statics are what app code asks of the loop and its clock
 /// (`App.timestamp()`, `App.setWindowsNeedUpdate(ms)`, `App.postEvent()`,
-/// `App.waker(Hook)`, `App.setFrameRateLimit(n)`, `App.isRunning()`, and for
-/// tests `App.setTimestamp(ms)`, `App.frameDueIn(now)` and `App.nextEvent()`);
+/// `App.waker(Hook)`, `App.setFrameRateLimit(n)`, `App.isRunning()`,
+/// `App.accessibilityReduceMotion()`, and for tests `App.setTimestamp(ms)`,
+/// `App.frameDueIn(now)`, `App.nextEvent()` and
+/// `App.setAccessibilityReduceMotion(on)`);
 /// in the app build `App.shared()` is NSApp: the windows (`mainWindow`,
 /// `keyWindow`, `windows`, `openWindow`), `terminate`, handlers and `run`.
 pub const App = if (config.with_sdl) sdl.App else app.AppRuntime;
@@ -1496,13 +1510,19 @@ pub const MarkdownDocument = if (config.with_markdown) markdown.MarkdownDocument
 pub const MarkdownBlock = if (config.with_markdown) markdown.MarkdownBlock else void;
 /// A run of Markdown inline text in one style (bold, italic, code, struck, a link).
 pub const MarkdownInline = if (config.with_markdown) markdown.MarkdownInline else void;
+/// Reads inline-only Markdown into `MarkdownInline` runs, as Apple's `AttributedString(markdown:)` with `.inlineOnlyPreservingWhitespace`.
+pub const MarkdownInlineParser = if (config.with_markdown) markdown.MarkdownInlineParser else void;
+/// `MarkdownInline` runs as the `RichText` spans `MarkdownView` draws prose with.
+pub const MarkdownInlineSpans = if (config.with_markdown) markdown.MarkdownInlineSpans else void;
+/// `MarkdownInline` runs drawn as one wrapping paragraph, as SwiftUI's `Text` draws Markdown: unlike `MarkdownView`'s prose, inline code at the text's own size on no fill and links not underlined.
+pub const MarkdownInlineText = if (config.with_markdown) markdown.MarkdownInlineText else void;
 /// One item of a Markdown list: its marker and its blocks.
 pub const MarkdownItem = if (config.with_markdown) markdown.MarkdownItem else void;
 /// A Markdown heading: its level and its runs.
 pub const MarkdownHeading = if (config.with_markdown) markdown.MarkdownHeading else void;
-/// A Markdown table: rows of plain-text cells, the first ones headers.
+/// A Markdown table: its rows of cells as inline runs, how many are headers, and how each column aligns.
 pub const MarkdownTable = if (config.with_markdown) markdown.MarkdownTable else void;
-/// A parsed `MarkdownDocument` drawn as views: headings, wrapped selectable prose, code, quotes, lists, tables.
+/// A parsed `MarkdownDocument` drawn as views: headings, wrapped selectable prose, code, quotes, lists, tables on a `Grid`.
 pub const MarkdownView = if (config.with_markdown) markdown.MarkdownView else void;
 
 // -----------------------------------------------------------------------------

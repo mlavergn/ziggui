@@ -141,6 +141,8 @@ pub const Scratch = @import("layout/module.zig").Scratch;
 pub const SpaceDistributor = @import("layout/module.zig").SpaceDistributor;
 /// Measures and arranges layout trees.
 pub const LayoutEngine = @import("layout/module.zig").LayoutEngine;
+/// Measures and arranges a grid's rows and columns.
+pub const GridLayout = @import("layout/module.zig").GridLayout;
 
 // -----------------------------------------------------------------------------
 // Text
