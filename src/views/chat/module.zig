@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_chat_module);
+const mod = @import("../module.zig");
 
 /// A round mark for a row's state.
 pub const StatusMark = @import("chat.zig").StatusMark;
@@ -21,27 +22,27 @@ pub const StatusMarkState = @import("status_mark_state.zig").StatusMarkState;
 // From the views module
 
 /// The build arena (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// A type-erased tap handler (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// A filled circle (from the views module).
-pub const Circle = @import("../module.zig").Circle;
+pub const Circle = mod.Circle;
 /// Children side by side (from the views module).
-pub const HStack = @import("../module.zig").HStack;
+pub const HStack = mod.HStack;
 /// An icon from the icon font (from the views module).
-pub const Icon = @import("../module.zig").Icon;
+pub const Icon = mod.Icon;
 /// The icon font's glyph names (from the views module).
-pub const IconName = @import("../module.zig").IconName;
+pub const IconName = mod.IconName;
 /// A filled rectangle (from the views module).
-pub const Rectangle = @import("../module.zig").Rectangle;
+pub const Rectangle = mod.Rectangle;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// One line of text (from the views module).
-pub const Text = @import("../module.zig").Text;
+pub const Text = mod.Text;
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// Text that wraps to the width it is given (from the views module).
-pub const WrappedText = @import("../module.zig").WrappedText;
+pub const WrappedText = mod.WrappedText;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

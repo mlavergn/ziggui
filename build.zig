@@ -22,6 +22,9 @@ const Config = struct {
     /// Whether `TerminalView` is built, over the lazy `zigtty` dependency
     /// (`-Dterminal`; on by default only when ziggui is the root build).
     terminal: bool,
+    /// Whether `MarkdownView` is built, over the lazy `zigmarkgfm` dependency
+    /// (`-Dmarkdown`; on by default only when ziggui is the root build).
+    markdown: bool,
 };
 
 /// What `linkApp` builds the SDL runtime for.
@@ -61,6 +64,12 @@ const Modules = struct {
 
     /// The name the events module is registered under, for `linkApp`.
     const events_name = "ziggui_events";
+    /// The name zigtask's module is registered under here, for `linkApp`.
+    const task_name = "ziggui_task";
+    /// The name the observable module is registered under, for `linkApp`.
+    const observable_name = "ziggui_observable";
+    /// The name the app module (`App`'s half both builds have) is registered under, for `linkApp`.
+    const app_runtime_name = "ziggui_app";
     /// The name the renderer module is registered under, for `linkApp`.
     const renderer_name = "ziggui_renderer";
     /// The name the scenes module is registered under, for `linkApp`.
@@ -71,6 +80,8 @@ const Modules = struct {
     const charts_name = "ziggui_charts";
     /// The name the terminal module is registered under, for `linkApp`.
     const terminal_name = "ziggui_terminal";
+    /// The name the markdown module is registered under, for `linkApp`.
+    const markdown_name = "ziggui_markdown";
     /// The name the app barrel is memoized under, so `linkApp` builds it once.
     const app_name = "ziggui_app_barrel";
     /// The name the SDL runtime module is memoized under, beside the app barrel.
@@ -83,22 +94,32 @@ const Modules = struct {
 
     /// The `events` module: the event loop's signal, below every other.
     events: *std.Build.Module,
+    /// The `task` module: zigtask's (`../zigtask`), the UI's end of a thread
+    /// pipeline, which ziggui's loop wakes itself for (`Task.setWaker`).
+    task: *std.Build.Module,
+    /// The `observable` module: values any thread sets and the UI reads, over `events`.
+    observable: *std.Build.Module,
     /// The `renderer` module.
     renderer: *std.Build.Module,
     /// The `scenes` module.
     scenes: *std.Build.Module,
     /// The `views` module.
     views: *std.Build.Module,
+    /// The `app` module: `App`'s statics both builds have (`AppRuntime`), over `events` and `views`.
+    app_runtime: *std.Build.Module,
     /// The `charts` module.
     charts: *std.Build.Module,
     /// The `terminal` module (`TerminalView` over zigtty), or null when the
     /// build did not ask for it or zigtty is not fetched yet.
     terminal: ?*std.Build.Module,
+    /// The `markdown` module (`MarkdownView` over zigmarkgfm), or null when
+    /// the build did not ask for it or zigmarkgfm is not fetched yet.
+    markdown: ?*std.Build.Module,
     /// The core `ziggui` barrel, without the SDL runtime.
     core: *std.Build.Module,
 
-    /// Declare the events, renderer, scenes, views, charts, terminal (when
-    /// asked for) and core `ziggui` modules.
+    /// Declare the events, task, observable, renderer, scenes, views, app, charts, terminal
+    /// (when asked for) and core `ziggui` modules.
     ///
     /// - `b`: ziggui's build graph.
     /// - `config`: the build's configuration.
@@ -108,6 +129,19 @@ const Modules = struct {
             .root_source_file = b.path("src/events/module.zig"),
             .target = config.target,
             .optimize = config.optimize,
+        });
+
+        // zigtask, with the target and optimize mode zigtui passes it too,
+        // so a graph holding both resolves one copy; registered here so
+        // `Modules.app` finds it as it finds ziggui's own.
+        const task = b.dependency("zigtask", .{ .target = config.target, .optimize = config.optimize }).module("zigtask");
+        b.modules.put(b.allocator, Self.task_name, task) catch @panic("oom");
+
+        const observable = b.addModule(Self.observable_name, .{
+            .root_source_file = b.path("src/observable/module.zig"),
+            .target = config.target,
+            .optimize = config.optimize,
+            .imports = &.{.{ .name = "events", .module = events }},
         });
 
         const renderer = b.addModule(Self.renderer_name, .{
@@ -130,8 +164,19 @@ const Modules = struct {
             .optimize = config.optimize,
             .imports = &.{
                 .{ .name = "events", .module = events },
+                .{ .name = "task", .module = task },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
+            },
+        });
+
+        const app_runtime = b.addModule(Self.app_runtime_name, .{
+            .root_source_file = b.path("src/app/module.zig"),
+            .target = config.target,
+            .optimize = config.optimize,
+            .imports = &.{
+                .{ .name = "events", .module = events },
+                .{ .name = "views", .module = views },
             },
         });
 
@@ -146,6 +191,7 @@ const Modules = struct {
         });
 
         const terminal = if (config.terminal) Self.terminalModule(b, config, renderer, views) else null;
+        const markdown = if (config.markdown) Self.markdownModule(b, config, renderer, views) else null;
 
         const core = b.addModule(config.name, .{
             .root_source_file = b.path("src/module.zig"),
@@ -153,16 +199,20 @@ const Modules = struct {
             .optimize = config.optimize,
             .imports = &.{
                 .{ .name = "events", .module = events },
+                .{ .name = "task", .module = task },
+                .{ .name = "observable", .module = observable },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
                 .{ .name = "views", .module = views },
+                .{ .name = "app", .module = app_runtime },
                 .{ .name = "charts", .module = charts },
             },
         });
         if (terminal) |module| core.addImport("terminal", module);
-        core.addOptions("config", Self.barrelOptions(b, false, terminal != null));
+        if (markdown) |module| core.addImport("markdown", module);
+        core.addOptions("config", Self.barrelOptions(b, false, terminal != null, markdown != null));
 
-        const self = Self{ .events = events, .renderer = renderer, .scenes = scenes, .views = views, .charts = charts, .terminal = terminal, .core = core };
+        const self = Self{ .events = events, .task = task, .observable = observable, .renderer = renderer, .scenes = scenes, .views = views, .app_runtime = app_runtime, .charts = charts, .terminal = terminal, .markdown = markdown, .core = core };
         return self;
     }
 
@@ -189,6 +239,31 @@ const Modules = struct {
         });
     }
 
+    /// The `markdown` module: `MarkdownView` and `MarkdownDocument`, parsed
+    /// by zigmarkgfm. zigmarkgfm is a lazy dependency, fetched only here,
+    /// with the target and optimize mode an app passes it too, so a graph
+    /// holds one copy; on the configure that fetches it the module is left
+    /// out and the build reruns.
+    ///
+    /// - `b`: ziggui's build graph.
+    /// - `config`: the build's configuration.
+    /// - `renderer`: the renderer module.
+    /// - `views`: the views module.
+    /// - Returns: the module, or null until zigmarkgfm is fetched.
+    fn markdownModule(b: *std.Build, config: Config, renderer: *std.Build.Module, views: *std.Build.Module) ?*std.Build.Module {
+        const zigmarkgfm = (b.dependencyLazy("zigmarkgfm", .{ .target = config.target, .optimize = config.optimize }) catch null) orelse return null;
+        return b.addModule(Self.markdown_name, .{
+            .root_source_file = b.path("src/markdown/module.zig"),
+            .target = config.target,
+            .optimize = config.optimize,
+            .imports = &.{
+                .{ .name = "renderer", .module = renderer },
+                .{ .name = "views", .module = views },
+                .{ .name = "zigmarkgfm", .module = zigmarkgfm.module("zigmarkgfm") },
+            },
+        });
+    }
+
     /// The app `ziggui`: the core barrel plus the SDL runtime, built once per
     /// build graph and memoized there. Panics when `options` builds for
     /// another target or optimize mode than the graph's renderer, or differs
@@ -199,11 +274,15 @@ const Modules = struct {
     /// - Returns: the app `ziggui` module.
     fn app(b: *std.Build, options: AppOptions) *std.Build.Module {
         const events = b.modules.get(Self.events_name).?;
+        const task = b.modules.get(Self.task_name).?;
+        const observable = b.modules.get(Self.observable_name).?;
         const renderer = b.modules.get(Self.renderer_name).?;
         const scenes = b.modules.get(Self.scenes_name).?;
         const views = b.modules.get(Self.views_name).?;
+        const app_runtime = b.modules.get(Self.app_runtime_name).?;
         const charts = b.modules.get(Self.charts_name).?;
         const terminal = b.modules.get(Self.terminal_name);
+        const markdown = b.modules.get(Self.markdown_name);
         Self.expectSameBuild(renderer.resolved_target.?, renderer.optimize.?, options);
         if (b.modules.get(Self.app_name)) |built| {
             // The first call passed the renderer's check too, so target and
@@ -236,9 +315,11 @@ const Modules = struct {
             .link_libc = true,
             .imports = &.{
                 .{ .name = "events", .module = events },
+                .{ .name = "task", .module = task },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
                 .{ .name = "views", .module = views },
+                .{ .name = "app", .module = app_runtime },
                 .{ .name = "sdl_c", .module = sdl_c.createModule() },
                 .{ .name = "vulkan_c", .module = vulkan_c.createModule() },
             },
@@ -281,15 +362,19 @@ const Modules = struct {
             .optimize = options.optimize,
             .imports = &.{
                 .{ .name = "events", .module = events },
+                .{ .name = "task", .module = task },
+                .{ .name = "observable", .module = observable },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
                 .{ .name = "views", .module = views },
+                .{ .name = "app", .module = app_runtime },
                 .{ .name = "charts", .module = charts },
                 .{ .name = "sdl", .module = sdl },
             },
         });
         if (terminal) |module| barrel.addImport("terminal", module);
-        barrel.addOptions("config", Self.barrelOptions(b, true, terminal != null));
+        if (markdown) |module| barrel.addImport("markdown", module);
+        barrel.addOptions("config", Self.barrelOptions(b, true, terminal != null, markdown != null));
         b.modules.put(b.graph.arena, Self.runtime_name, sdl) catch @panic("oom");
         b.modules.put(b.graph.arena, Self.app_name, barrel) catch @panic("oom");
         Self.app_options.put(b.graph.arena, b, options) catch @panic("oom");
@@ -363,12 +448,14 @@ const Modules = struct {
     /// - `b`: ziggui's build graph.
     /// - `with_sdl`: whether this is the app barrel.
     /// - `with_terminal`: whether the barrel imports the `terminal` module.
+    /// - `with_markdown`: whether the barrel imports the `markdown` module.
     /// - Returns: the options step.
-    fn barrelOptions(b: *std.Build, with_sdl: bool, with_terminal: bool) *std.Build.Step.Options {
+    fn barrelOptions(b: *std.Build, with_sdl: bool, with_terminal: bool, with_markdown: bool) *std.Build.Step.Options {
         const options = b.addOptions();
         options.addOption([]const u8, "version", zon.version);
         options.addOption(bool, "with_sdl", with_sdl);
         options.addOption(bool, "with_terminal", with_terminal);
+        options.addOption(bool, "with_markdown", with_markdown);
         return options;
     }
 
@@ -614,6 +701,8 @@ const Gallery = struct {
             .imports = &.{.{ .name = config.name, .module = app_module }},
         });
         gallery_module.addOptions("gallery_config", Self.configOptions(b, data));
+        // The ImageLoader card's image: the gallery's own icon, as an app's fetch would hand it bytes.
+        gallery_module.addAnonymousImport("gallery_icon_png", .{ .root_source_file = b.path("assets/icon/zigz.png") });
 
         const gallery = b.addExecutable(.{
             .name = config.gallery_name,
@@ -740,7 +829,7 @@ const Docs = struct {
     /// named for the module, or failing that at whichever of its files comes
     /// first. ZIGSTYLE names every barrel `module.zig`, so the site starts at
     /// `src/root.zig`, which re-exports the barrel (as zigstorage's does). The
-    /// barrel re-exports from the `events`, `renderer`, `scenes`, `views` and `charts` modules, whose own
+    /// barrel re-exports from the `events`, `task` (zigtask's), `observable`, `renderer`, `scenes`, `views`, `app` and `charts` modules, whose own
     /// barrels autodoc would miss the same way and resolve `views.View`
     /// against an arbitrary file; so the docs build those from a staged
     /// copy of their sources with each barrel also saved as `root.zig`. The
@@ -756,6 +845,14 @@ const Docs = struct {
             .root_source_file = Self.stage(b, staged, "events"),
             .target = config.target,
             .optimize = config.optimize,
+        });
+        // zigtask's module as is: its docs are zigtask's own.
+        const task = b.dependency("zigtask", .{ .target = config.target, .optimize = config.optimize }).module("zigtask");
+        const observable = b.createModule(.{
+            .root_source_file = Self.stage(b, staged, "observable"),
+            .target = config.target,
+            .optimize = config.optimize,
+            .imports = &.{.{ .name = "events", .module = events }},
         });
         const renderer = b.createModule(.{
             .root_source_file = Self.stage(b, staged, "renderer"),
@@ -775,8 +872,18 @@ const Docs = struct {
             .optimize = config.optimize,
             .imports = &.{
                 .{ .name = "events", .module = events },
+                .{ .name = "task", .module = task },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
+            },
+        });
+        const app_runtime = b.createModule(.{
+            .root_source_file = Self.stage(b, staged, "app"),
+            .target = config.target,
+            .optimize = config.optimize,
+            .imports = &.{
+                .{ .name = "events", .module = events },
+                .{ .name = "views", .module = views },
             },
         });
         const charts = b.createModule(.{
@@ -794,13 +901,16 @@ const Docs = struct {
             .optimize = config.optimize,
             .imports = &.{
                 .{ .name = "events", .module = events },
+                .{ .name = "task", .module = task },
+                .{ .name = "observable", .module = observable },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
                 .{ .name = "views", .module = views },
+                .{ .name = "app", .module = app_runtime },
                 .{ .name = "charts", .module = charts },
             },
         });
-        root.addOptions("config", Modules.barrelOptions(b, false, false));
+        root.addOptions("config", Modules.barrelOptions(b, false, false, false));
 
         const library = b.addLibrary(.{ .name = config.name, .root_module = root, .linkage = .static });
         if (b.graph.host.result.os.tag == .macos) {
@@ -855,6 +965,8 @@ pub fn build(b: *std.Build) !void {
         .version = try std.SemanticVersion.parse(zon.version),
         // A dependent asks with `b.dependency("ziggui", .{ ..., .terminal = true })`.
         .terminal = b.option(bool, "terminal", "Build TerminalView over the lazy zigtty dependency (default: only when ziggui is the root build)") orelse (b.dep_prefix.len == 0),
+        // Likewise `.markdown = true`.
+        .markdown = b.option(bool, "markdown", "Build MarkdownView over the lazy zigmarkgfm dependency (default: only when ziggui is the root build)") orelse (b.dep_prefix.len == 0),
     };
 
     const test_filter = b.option([]const u8, "test-filter", "Run unit tests that match filter");
@@ -896,6 +1008,7 @@ pub fn build(b: *std.Build) !void {
         .imports = &.{.{ .name = config.name, .module = modules.core }},
     });
     gallery_module.addOptions("gallery_config", Gallery.configOptions(b, null));
+    gallery_module.addAnonymousImport("gallery_icon_png", .{ .root_source_file = b.path("assets/icon/zigz.png") });
 
     const filters: []const []const u8 = if (test_filter) |filter| b.graph.dupeStrings(&.{filter}) else &.{};
     if (b.dep_prefix.len == 0) try AppSteps.declare(b, config, filters);
@@ -908,7 +1021,8 @@ pub fn build(b: *std.Build) !void {
     // separate `test-sdl` step (`SdlTests`).
 
     const tests_step = b.step("test", "Run unit tests");
-    const tested = [_]?*std.Build.Module{ modules.events, modules.renderer, modules.scenes, modules.views, modules.charts, modules.terminal, modules.core, gallery_module };
+    // zigtask's tests are zigtask's (`make validate` there).
+    const tested = [_]?*std.Build.Module{ modules.events, modules.observable, modules.renderer, modules.scenes, modules.views, modules.app_runtime, modules.charts, modules.terminal, modules.markdown, modules.core, gallery_module };
     for (tested) |optional| {
         const module = optional orelse continue;
         const tests = b.addTest(.{ .root_module = module, .filters = filters });

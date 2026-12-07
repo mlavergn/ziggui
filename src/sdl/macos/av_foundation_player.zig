@@ -153,7 +153,7 @@ pub const AvFoundationPlayer = struct {
 
     /// The content view's resizes, after which the pictures are placed (and
     /// SDL's surface made clear) again until a transition has settled.
-    var settle: mod.ResizeSettle = .{};
+    var resize_settle: mod.window.ResizeSettle = .{};
 
     /// The audio session is set to play media (tvOS): done once, at the
     /// first player.
@@ -182,7 +182,7 @@ pub const AvFoundationPlayer = struct {
         const content = Self.contentOf(window);
         if (content == null) return;
         const size = mod.ObjectiveC.send(mod.CGRect, content, "bounds", .{}).size;
-        const settling = settle.note(size.width, size.height, views.FrameClock.shared().time());
+        const settling = resize_settle.note(size.width, size.height, views.FrameClock.shared().time());
         // A full-screen transition can make SDL's surface opaque again, which
         // would cover the pictures with black.
         if (settling and regions.len > 0) Self.clearSurfaces(content);
@@ -522,7 +522,7 @@ pub const AvFoundationPlayer = struct {
 
     /// Has the shared observer watch a player (`observed_paths`), so its
     /// loading, failing, playing and pausing signal the loop
-    /// (`LoopSignal`, `.player`) rather than being read on a timer.
+    /// (`RunLoop`, `.player`) rather than being read on a timer.
     ///
     /// - `player`: the `AVPlayer`.
     /// - Returns: true when it is watched, false when the observer could not be made.
@@ -579,7 +579,7 @@ pub const AvFoundationPlayer = struct {
         _ = object;
         _ = change;
         _ = context;
-        events.LoopSignal.shared().post(.player);
+        events.RunLoop.main.wake(.player);
     }
 
     /// The view the pictures go in: the window's content view (macOS), or

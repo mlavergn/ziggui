@@ -41,10 +41,10 @@ pub const StatusItem = struct {
         mod.App.shared().beforeSdlInit();
         _ = sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO);
         switch (mod.os_tag) {
-            .macos => return mod.Cocoa.shared().createStatusItem(rgba, width, height, tooltip, on_click),
-            .windows => return mod.Win32.shared().createStatusItem(rgba, width, height, tooltip, on_click),
+            .macos => return mod.macos.Cocoa.shared().createStatusItem(rgba, width, height, tooltip, on_click),
+            .windows => return mod.windows.Win32.shared().createStatusItem(rgba, width, height, tooltip, on_click),
             .linux => {
-                if (!mod.StatusNotifier.shared().create(std.heap.c_allocator, rgba, width, height, tooltip)) return false;
+                if (!mod.linux.StatusNotifier.shared().create(std.heap.c_allocator, rgba, width, height, tooltip)) return false;
                 self.linux_callback = on_click;
                 return true;
             },
@@ -58,8 +58,8 @@ pub const StatusItem = struct {
     pub fn destroy(self: *const Self) void {
         _ = self;
         switch (mod.os_tag) {
-            .macos => mod.Cocoa.shared().destroyStatusItem(),
-            .windows => mod.Win32.shared().destroyStatusItem(),
+            .macos => mod.macos.Cocoa.shared().destroyStatusItem(),
+            .windows => mod.windows.Win32.shared().destroyStatusItem(),
             else => {},
         }
     }
@@ -71,7 +71,7 @@ pub const StatusItem = struct {
     /// - `self`: the status item.
     pub fn takeLinuxClick(self: *const Self) void {
         if (mod.os_tag != .linux) return;
-        const at = mod.StatusNotifier.shared().takeClick() orelse return;
+        const at = mod.linux.StatusNotifier.shared().takeClick() orelse return;
         const callback = self.linux_callback orelse return;
         const popover_window = mod.PopoverWindow.shared();
         if (!popover_window.statusClickCounts()) return;

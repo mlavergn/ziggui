@@ -139,7 +139,7 @@ pub const CoreAudioOutputs = struct {
     var watched: bool = false;
 
     /// Listens for the devices coming and going and the default output
-    /// changing, each signalling the loop (`LoopSignal`, `.sound`) so a list
+    /// changing, each signalling the loop (`RunLoop`, `.sound`) so a list
     /// of outputs shown is read again; once for the process. A listener Core
     /// Audio refuses is logged.
     pub fn watch() void {
@@ -180,7 +180,7 @@ pub const CoreAudioOutputs = struct {
         _ = count;
         _ = addresses;
         _ = client;
-        events.LoopSignal.shared().post(.sound);
+        events.RunLoop.main.wake(.sound);
         return 0;
     }
 

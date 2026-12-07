@@ -19,9 +19,9 @@ pub const SystemNotificationBackend = struct {
 
     /// The platform's notifications, or null where there are none.
     const platform: ?*const views.UserNotificationBackend = switch (mod.os_tag) {
-        .macos => &mod.UnUserNotificationBackend.backend,
-        .linux => &mod.FreedesktopNotificationBackend.backend,
-        .windows => &mod.ShellNotificationBackend.backend,
+        .macos => &mod.macos.UnUserNotificationBackend.backend,
+        .linux => &mod.linux.FreedesktopNotificationBackend.backend,
+        .windows => &mod.windows.ShellNotificationBackend.backend,
         else => null,
     };
 
@@ -29,7 +29,7 @@ pub const SystemNotificationBackend = struct {
     /// finishes launching the app: the center's delegate must be in place by
     /// then, or a click that launched the app is lost.
     pub fn prepare() void {
-        if (mod.os_tag == .macos) mod.UnUserNotificationBackend.prepare();
+        if (mod.os_tag == .macos) mod.macos.UnUserNotificationBackend.prepare();
     }
 
     /// Installs this OS's notifications as the ones `UserNotifications` shows through.
@@ -47,7 +47,7 @@ pub const SystemNotificationBackend = struct {
     /// which would otherwise stay until the pointer passes over it. A
     /// notification shown by the system itself (macOS, Linux) stays.
     pub fn withdraw() void {
-        if (mod.os_tag == .windows) mod.ShellNotificationBackend.withdraw();
+        if (mod.os_tag == .windows) mod.windows.ShellNotificationBackend.withdraw();
     }
 };
 

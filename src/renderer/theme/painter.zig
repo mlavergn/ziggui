@@ -22,7 +22,7 @@ pub const Painter = struct {
     /// - `role`: plain, prominent, destructive and so on.
     /// - `state`: hover, press, focus, disabled.
     /// - Returns: the label's color; propagates allocation failure.
-    button: *const fn (surface: mod.Surface, rect: mod.Rect, role: mod.Role, state: mod.ControlState) std.mem.Allocator.Error!mod.Color,
+    button: *const fn (surface: mod.Surface, rect: mod.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!mod.Color,
     /// Draw a text-input surface (background + border) with the given corner
     /// `radius`; `state.focused` selects the focused appearance, `state.disabled`
     /// an inert well (the view layer fades the text in it).

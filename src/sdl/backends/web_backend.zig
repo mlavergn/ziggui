@@ -15,10 +15,10 @@ pub const WebBackend = struct {
     /// on Windows; none on tvOS, which has no web view (`WebPage`s there
     /// fail to load).
     const platform: ?*const views.WebPageBackend = switch (mod.os_tag) {
-        .macos => &mod.WkWebViewBackend.backend,
-        .windows => &mod.WebView2Backend.backend,
+        .macos => &mod.macos.WkWebViewBackend.backend,
+        .windows => &mod.windows.WebView2Backend.backend,
         .tvos => null,
-        else => &mod.WebKitGtkBackend.backend,
+        else => &mod.linux.WebKitGtkBackend.backend,
     };
 
     /// Installs this OS's web view as the one `WebPage`s are made with.

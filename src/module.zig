@@ -1,11 +1,12 @@
-//! The ziggui barrel: the event loop's signal, the renderer, the 3D scenes,
-//! the views, the charts and, in an app build, the SDL runtime, behind one import.
+//! The ziggui barrel: the event loop's signal, background tasks, the
+//! renderer, the 3D scenes, the views, the charts and, in an app build, the
+//! SDL runtime, behind one import.
 //!
 //! Consumers import `ziggui` and write `ziggui.X`. Two builds share this file:
 //! the core one (`config.with_sdl = false`, for tests and libraries) and the
 //! app one `linkApp` returns, which adds the SDL runtime as `ziggui.sdl` and
 //! its app-facing types (`App`, `AppConfig`, `MenuBarExtra`, ...) at the top
-//! level (`void` in the core build). Both sit on the same `events`,
+//! level (`void` in the core build). Both sit on the same `events`, `task`, `observable`,
 //! `renderer`, `scenes`, `views` and `charts` modules, so their types agree.
 //!
 //! Every public name of the two is re-exported here flat, each from the module
@@ -17,7 +18,9 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_module);
 const builtin = @import("builtin");
 const config = @import("config");
-const events = @import("events");
+const task = @import("task");
+const app = @import("app");
+const observable = @import("observable");
 const renderer = @import("renderer");
 const scenes = @import("scenes");
 const views = @import("views");
@@ -43,6 +46,14 @@ pub const terminal = if (config.with_terminal) @import("terminal") else struct {
 /// Whether this build has the terminal (`TerminalView`), so code built either
 /// way can ask.
 pub const has_terminal = config.with_terminal;
+
+/// Markdown (`MarkdownView` over zigmarkgfm): present only when the build
+/// asks for it (`-Dmarkdown`, `b.dependency("ziggui", .{ .markdown = true })`);
+/// empty otherwise. Its names are also below under "Markdown" (`void` without it).
+pub const markdown = if (config.with_markdown) @import("markdown") else struct {};
+
+/// Whether this build has Markdown (`MarkdownView`), so code built either way can ask.
+pub const has_markdown = config.with_markdown;
 
 // -----------------------------------------------------------------------------
 // Geometry
@@ -227,8 +238,6 @@ pub const ColorScheme = renderer.ColorScheme;
 pub const FontWeight = renderer.FontWeight;
 /// A point size, weight and line-height multiple.
 pub const TextStyle = renderer.TextStyle;
-/// The semantic appearance of a control.
-pub const Role = renderer.Role;
 /// What a floating panel is for.
 pub const PanelKind = renderer.PanelKind;
 /// The interaction state of a control.
@@ -282,7 +291,7 @@ pub const ScrollMemory = views.ScrollMemory;
 // Icons
 
 /// The icon font's glyph names (the renderer's `Icon`; the root `Icon` is the view).
-pub const IconName = renderer.Icon;
+pub const IconName = renderer.IconName;
 
 // -----------------------------------------------------------------------------
 // View engine
@@ -517,14 +526,10 @@ pub const MoveCommandCallback = views.MoveCommandCallback;
 pub const FocusModifiers = views.FocusModifiers;
 /// How a focusable view takes the keyboard focus (SwiftUI's `FocusInteractions`): `.automatic`, `.activate`, `.edit`.
 pub const FocusInteractions = views.FocusInteractions;
-/// The app's millisecond clock: `FrameClock.shared().setTime(ms)`, `time()`, `scrollbarsAnimating(now)`.
-pub const FrameClock = views.FrameClock;
-/// The event loop's signal: `post` from any thread says something changed, the loop `take`s it.
-pub const LoopSignal = events.LoopSignal;
-/// Who asked the event loop to run (`LoopSignal.post`); apps post `.app`.
-pub const LoopSignalSource = events.LoopSignalSource;
-/// The sources the loop takes from `LoopSignal`: who signalled since it last looked.
-pub const LoopSignalSources = events.LoopSignalSources;
+/// Work started from the UI on a background thread (`Task.init`, canceled with its owner; `Task.detached`), and work scheduled back onto the UI thread (`Task.main`).
+pub const Task = task.Task;
+/// A value the UI reads that any thread may set, the latest one kept, a change waking the loop: `Observable(u32).init(0)`, `set`, `get`; over data that owns memory, `Observable(*Lines)` with `set` and `borrow`.
+pub const Observable = observable.Observable;
 /// The live selection in selectable rich text: `TextSelection.shared().selectedText()`.
 pub const TextSelection = views.TextSelection;
 /// A selection's byte range in a selectable view.
@@ -597,12 +602,32 @@ pub const TextEditor = views.TextEditor;
 pub const Label = views.Label;
 /// An image of RGBA pixels (`.scaledToFit()` to draw it at a frame's size).
 pub const Image = views.Image;
+/// Encoded images (PNG, JPEG, through SDL's stb_image; none headless) into RGBA pixels, scaled down to a largest side: `decode`, `free`.
+pub const ImageDecoder = views.ImageDecoder;
+/// An encoded image's size, as its header gives it (`ImageDecoder.headerSize`, PNG and BMP).
+pub const ImageDecoderSize = views.ImageDecoderSize;
+/// The platform's image decoder, installed by the SDL runtime.
+pub const ImageDecoderBackend = views.ImageDecoderBackend;
+/// Images by key (a URL), fetched by the app's function and decoded off the UI thread in batches, kept once loaded: SwiftUI's `AsyncImage`, the fetching the app's.
+pub const ImageLoader = views.ImageLoader;
+/// How an `ImageLoader` gets an image's bytes: the app's function, run off the UI thread.
+pub const ImageLoaderFetch = views.ImageLoaderFetch;
 /// An icon from the icon font.
 pub const Icon = views.Icon;
 /// A borderless icon button.
 pub const IconButton = views.IconButton;
 /// A view that paints itself through a callback.
 pub const Canvas = views.Canvas;
+/// A view that redraws on a schedule, its content built with the entry its frame falls in (SwiftUI's `TimelineView`): `TimelineView(.{ .periodic = .{ .by_ms = 1000 } }, Self, self, Self.clock)`.
+pub const TimelineView = views.TimelineView;
+/// When a `TimelineView` redraws: `.{ .periodic = .{ .by_ms = … } }`, `.everyMinute`, `.{ .animation = .{} }`, `.{ .explicit = &times }`.
+pub const TimelineSchedule = views.TimelineSchedule;
+/// A periodic `TimelineSchedule`'s start and period.
+pub const TimelinePeriod = views.TimelinePeriod;
+/// An animation `TimelineSchedule`'s least interval and pause.
+pub const TimelineAnimation = views.TimelineAnimation;
+/// What a `TimelineView` hands its content: `time_ms`, the entry its frame falls in.
+pub const TimelineContext = views.TimelineContext;
 /// A picture that zooms and pans, with an overlay drawn through its geometry.
 pub const ZoomableImage = views.ZoomableImage;
 /// The picture a `ZoomableImage` shows.
@@ -904,12 +929,12 @@ pub const WindowChrome = views.WindowChrome;
 /// What a window's top bar holds besides its title: side views and drawer toggles.
 pub const TopBarOptions = views.TopBarOptions;
 /// Where a window was and how big: what an app saves to reopen it there
-/// (`App.windowPlace`, `AppConfig.restoring`).
+/// (`App.shared().mainWindow().place()`, `AppConfig.restoring`).
 pub const WindowPlace = views.WindowPlace;
 /// Which of the app's windows: `.main` (`App.run`'s) or one `App.openWindow` opened.
 pub const WindowId = views.WindowId;
 /// Holds a window's place and its dragged dividers for the app to save once
-/// they rest (`noteWindow`, `notePanes`, `due`, `restore`).
+/// they rest (`noteWindow`, `notePanes`, `due`, `flush` as the loop ends, `restore`).
 pub const WindowMemory = views.WindowMemory;
 /// One row of a `Sidebar`.
 pub const SidebarItem = views.SidebarItem;
@@ -1047,10 +1072,19 @@ pub const TitleBar = views.TitleBar;
 pub const WindowButtons = views.WindowButtons;
 
 // -----------------------------------------------------------------------------
-// App runtime (the SDL runtime's app-facing types; `void` in the core build)
+// App runtime (the SDL runtime's app-facing types; `void` in the core build,
+// but `App`, whose statics both builds have)
 
-/// The running app: its window, loop flag, handlers, and `run` (app build only).
-pub const App = if (config.with_sdl) sdl.App else void;
+/// The running app, after AppKit's `NSApplication`. In both builds its
+/// statics are what app code asks of the loop and its clock
+/// (`App.timestamp()`, `App.setWindowsNeedUpdate(ms)`, `App.postEvent()`,
+/// `App.waker(Hook)`, `App.setFrameRateLimit(n)`, `App.isRunning()`, and for
+/// tests `App.setTimestamp(ms)`, `App.frameDueIn(now)` and `App.nextEvent()`);
+/// in the app build `App.shared()` is NSApp: the windows (`mainWindow`,
+/// `keyWindow`, `windows`, `openWindow`), `terminate`, handlers and `run`.
+pub const App = if (config.with_sdl) sdl.App else app.AppRuntime;
+/// One of the app's windows, as AppKit's `NSWindow`: `App.shared().mainWindow()`, `keyWindow()`, `windows()`, `openWindow(...)` hand them out (app build only).
+pub const Window = if (config.with_sdl) sdl.window.Window else void;
 /// How `App.run` opens the window and renders (app build only).
 pub const AppConfig = if (config.with_sdl) sdl.AppConfig else void;
 /// Why the runtime could not start (app build only).
@@ -1060,39 +1094,37 @@ pub const AppInstance = if (config.with_sdl) sdl.AppInstance else void;
 /// What `AppInstance.claim` found (app build only).
 pub const AppInstanceClaim = if (config.with_sdl) sdl.AppInstanceClaim else void;
 /// A window or tray icon as RGBA8 pixels (app build only).
-pub const WindowIcon = if (config.with_sdl) sdl.WindowIcon else void;
+pub const WindowIcon = if (config.with_sdl) sdl.window.WindowIcon else void;
 /// The main window's position and size, in points (app build only).
-pub const WindowFrame = if (config.with_sdl) sdl.WindowFrame else void;
-/// The event loop `App.run` drives for one app state type (app build only).
-pub const EventLoop = if (config.with_sdl) sdl.EventLoop else void;
+pub const WindowFrame = if (config.with_sdl) sdl.window.WindowFrame else void;
 /// A main-window mouse event in points, as `App.setMouseHandler` sees it (app build only).
 pub const MouseEvent = if (config.with_sdl) sdl.MouseEvent else void;
 /// What a `MouseEvent` reports: a press, a release, a move or a wheel turn (app build only).
 pub const MouseEventKind = if (config.with_sdl) sdl.MouseEventKind else void;
 /// The OS light/dark preference (app build only).
-pub const SystemTheme = if (config.with_sdl) sdl.SystemTheme else void;
+pub const SystemTheme = if (config.with_sdl) sdl.backends.SystemTheme else void;
 /// The popover window a status-item click opens (app build only).
-pub const PopoverWindow = if (config.with_sdl) sdl.PopoverWindow else void;
+pub const PopoverWindow = if (config.with_sdl) sdl.window.PopoverWindow else void;
 /// How `App.openWindow` opens a window at run time, and its handlers (app build only).
-pub const WindowSpecification = if (config.with_sdl) sdl.WindowSpecification else void;
+pub const WindowSpecification = if (config.with_sdl) sdl.window.WindowSpecification else void;
 /// What the popover window shows and how big it is (app build only).
-pub const PopoverWindowSpecification = if (config.with_sdl) sdl.PopoverWindowSpecification else void;
+pub const PopoverWindowSpecification = if (config.with_sdl) sdl.window.PopoverWindowSpecification else void;
 /// Shows a local file in the system's file manager (app build only).
-pub const FileManager = if (config.with_sdl) sdl.FileManager else void;
+pub const FileManager = if (config.with_sdl) sdl.backends.FileManager else void;
 /// A system-tray icon with an OS-drawn menu (app build only).
-pub const MenuBarExtra = if (config.with_sdl) sdl.MenuBarExtra else void;
+pub const MenuBarExtra = if (config.with_sdl) sdl.window.MenuBarExtra else void;
 /// A `MenuBarExtra` menu or submenu (app build only).
-pub const MenuBarExtraMenu = if (config.with_sdl) sdl.MenuBarExtraMenu else void;
+pub const MenuBarExtraMenu = if (config.with_sdl) sdl.window.MenuBarExtraMenu else void;
 /// One `MenuBarExtra` menu entry (app build only).
-pub const MenuBarExtraEntry = if (config.with_sdl) sdl.MenuBarExtraEntry else void;
+pub const MenuBarExtraEntry = if (config.with_sdl) sdl.window.MenuBarExtraEntry else void;
 /// A plain status icon whose click runs a callback, no menu (app build only).
-pub const StatusItem = if (config.with_sdl) sdl.StatusItem else void;
+pub const StatusItem = if (config.with_sdl) sdl.window.StatusItem else void;
 /// The Linux freedesktop entry for the running executable (app build only).
-pub const DesktopInstall = if (config.with_sdl) sdl.DesktopInstall else void;
+pub const DesktopInstall = if (config.with_sdl) sdl.linux.DesktopInstall else void;
 /// This OS's keychain for `Keychain`: the loop installs it, and `install()` before `App.run` lets an app read a key sooner (app build only).
-pub const SystemKeychainBackend = if (config.with_sdl) sdl.SystemKeychainBackend else void;
+pub const SystemKeychainBackend = if (config.with_sdl) sdl.backends.SystemKeychainBackend else void;
 /// The SDL_GPU backend (app build only).
-pub const Gpu = if (config.with_sdl) sdl.Gpu else void;
+pub const Gpu = if (config.with_sdl) sdl.gpu.Gpu else void;
 
 // -----------------------------------------------------------------------------
 // Chat
@@ -1145,6 +1177,16 @@ pub const ListOutline = views.ListOutline;
 pub const ListSelection = views.ListSelection;
 /// A `VirtualList` that also scrolls sideways, as wide as its widest row.
 pub const VirtualListBoth = views.VirtualListBoth;
+/// A grid of items along a timeline, a row each, as a television guide lays out channels and programmes; only what is in view is built.
+pub const TimeGrid = views.TimeGrid;
+/// What a `TimeGrid` draws: `.items`, `.label`, `.block`, `.empty`, `.tick`, `.corner`, `.now`, `.on_select`, `.on_activate`.
+pub const TimeGridOptions = views.TimeGridOptions;
+/// A `TimeGrid`'s scroll, timeline, measures and cursor, app-owned: `setTimeline`, `setRows`, `setMetrics`, `select`, `moveItem`, `moveRow`, `movePage`, `jumpTo`, `reveal`, `visibleSpan`, `visibleRows`.
+pub const TimeGridState = views.TimeGridState;
+/// How large a `TimeGrid` draws: row height, column width, ruler height, points a minute, tick and step minutes; `scaled`.
+pub const TimeGridMetrics = views.TimeGridMetrics;
+/// A span of time `[start, stop)`, an item of a `TimeGrid` row: `contains`, `overlaps`.
+pub const TimeGridSpan = views.TimeGridSpan;
 /// A unified diff over a `VirtualList`.
 pub const DiffView = views.DiffView;
 /// A `DiffView` whose lines can be selected and copied (`DiffSelection`).
@@ -1313,6 +1355,14 @@ pub const WebPageDownloadState = views.WebPageDownloadState;
 pub const WebPageDownload = views.WebPageDownload;
 /// What `WebPage.onDownload` calls with each report.
 pub const WebPageDownloadCallback = views.WebPageDownloadCallback;
+/// A script's outcome: its value as JSON, or why it failed.
+pub const WebPageScriptResult = views.WebPageScriptResult;
+/// What `WebPage.evaluate` calls with the script's result.
+pub const WebPageScriptCallback = views.WebPageScriptCallback;
+/// A picture of a page as it shows (PNG), or why there is none.
+pub const WebPageSnapshot = views.WebPageSnapshot;
+/// What `WebPage.snapshot` calls with the picture.
+pub const WebPageSnapshotCallback = views.WebPageSnapshotCallback;
 /// A web page modeled on SwiftUI's `WebPage` (`load`, navigation, bridges, `onChange`).
 pub const WebPage = views.WebPage;
 /// A platform web view's operations, installed by the SDL runtime.
@@ -1407,6 +1457,12 @@ pub const ClipboardBackend = views.ClipboardBackend;
 pub const Clipboard = views.Clipboard;
 /// A fake clipboard backend for tests.
 pub const TestClipboard = views.TestClipboard;
+/// The platform's time zone and clock style, installed by the SDL runtime.
+pub const TimeZoneBackend = views.TimeZoneBackend;
+/// The device's time zone, after Foundation's `TimeZone.current` (UTC on a 24-hour clock headless): `secondsFromGmt`, `components`, `startOfDay`, `uses24HourClock`, `shortTime` ("9:30pm" or "21:30").
+pub const TimeZone = views.TimeZone;
+/// A moment as a calendar and a clock show it, after Foundation's `DateComponents`: year, month, day, weekday, hour, minute, `day_number`.
+pub const DateComponents = views.DateComponents;
 /// The platform's keychain (generic-password items by service and account), installed by the SDL runtime.
 pub const KeychainBackend = views.KeychainBackend;
 /// One service's secrets in the system keychain: read one only after `AuthenticationContext` succeeds (none kept headless).
@@ -1427,6 +1483,27 @@ pub const UserNotificationResponse = views.UserNotificationResponse;
 pub const UserNotifications = views.UserNotifications;
 /// A fake notifications backend for tests, never the system's.
 pub const TestUserNotifications = views.TestUserNotifications;
+
+// -----------------------------------------------------------------------------
+// Markdown (`void` unless the build asks for it: `has_markdown`)
+
+/// The zigmarkgfm library `MarkdownDocument` parses with: an app reaches it
+/// here so the build holds one copy (empty without Markdown).
+pub const zigmarkgfm = if (config.with_markdown) markdown.zigmarkgfm else struct {};
+/// A Markdown text parsed once (GitHub Flavored Markdown) into the blocks a `MarkdownView` draws.
+pub const MarkdownDocument = if (config.with_markdown) markdown.MarkdownDocument else void;
+/// One block of a `MarkdownDocument`: paragraph, heading, code, quote, list, rule or table.
+pub const MarkdownBlock = if (config.with_markdown) markdown.MarkdownBlock else void;
+/// A run of Markdown inline text in one style (bold, italic, code, struck, a link).
+pub const MarkdownInline = if (config.with_markdown) markdown.MarkdownInline else void;
+/// One item of a Markdown list: its marker and its blocks.
+pub const MarkdownItem = if (config.with_markdown) markdown.MarkdownItem else void;
+/// A Markdown heading: its level and its runs.
+pub const MarkdownHeading = if (config.with_markdown) markdown.MarkdownHeading else void;
+/// A Markdown table: rows of plain-text cells, the first ones headers.
+pub const MarkdownTable = if (config.with_markdown) markdown.MarkdownTable else void;
+/// A parsed `MarkdownDocument` drawn as views: headings, wrapped selectable prose, code, quotes, lists, tables.
+pub const MarkdownView = if (config.with_markdown) markdown.MarkdownView else void;
 
 // -----------------------------------------------------------------------------
 // Terminal (`void` unless the build asks for it: `has_terminal`)

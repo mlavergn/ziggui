@@ -492,7 +492,7 @@ pub const WebKitGtkBackend = struct {
             log.warn("bridge ignored a message without its sender's address", .{});
             return;
         };
-        if (!mod.WebOrigin.same(trusted, message.sender)) {
+        if (!mod.backends.WebOrigin.same(trusted, message.sender)) {
             log.warn("bridge ignored a message from outside the loaded origin", .{});
             return;
         }

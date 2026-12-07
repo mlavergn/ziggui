@@ -838,7 +838,7 @@ pub const WebView2Backend = struct {
             log.warn("bridge message before any trusted origin", .{});
             return;
         };
-        if (!mod.WebOrigin.same(trusted, source)) {
+        if (!mod.backends.WebOrigin.same(trusted, source)) {
             log.warn("bridge message from an untrusted origin dropped", .{});
             return;
         }

@@ -4,7 +4,7 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_window_place);
 
 /// Where a window was and how big, in points (desktop coordinates): the
-/// value an app keeps in its settings, read by `App.windowPlace` and given
+/// value an app keeps in its settings, read by `Window.place` and given
 /// back at launch through `AppConfig.restoring`.
 pub const WindowPlace = struct {
     const Self = @This();

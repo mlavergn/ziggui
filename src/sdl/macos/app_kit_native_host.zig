@@ -84,7 +84,7 @@ pub const AppKitNativeHost = struct {
 
     /// The content view's resizes, after which frames keep coming until a
     /// transition has settled.
-    var settle: mod.ResizeSettle = .{};
+    var resize_settle: mod.window.ResizeSettle = .{};
 
     /// Every container is hidden for an open overlay.
     var suppressed: bool = false;
@@ -140,7 +140,7 @@ pub const AppKitNativeHost = struct {
         // A full-screen transition moves the views as it animates: frames
         // keep coming until it has settled, so they are placed after it.
         const size = mod.ObjectiveC.send(mod.CGRect, content, "bounds", .{}).size;
-        _ = settle.note(size.width, size.height, views.FrameClock.shared().time());
+        _ = resize_settle.note(size.width, size.height, views.FrameClock.shared().time());
 
         // An overlay opening takes the keyboard from the view, to give back
         // when it closes.

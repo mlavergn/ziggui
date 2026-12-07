@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_presentations_module);
+const mod = @import("../module.zig");
 
 /// A question an app asks before something it cannot undo.
 pub const Confirm = @import("confirm.zig").Confirm;
@@ -19,37 +20,37 @@ pub const HelpTip = @import("help_tip.zig").HelpTip;
 // From the views module
 
 /// The build arena (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// A push button with a role (from the views module).
-pub const ButtonRoled = @import("../module.zig").ButtonRoled;
+pub const ButtonRoled = mod.ButtonRoled;
 /// A type-erased tap handler (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// Text made safe to draw: each invalid UTF-8 byte becomes U+FFFD (from the views module).
-pub const DisplayText = @import("../module.zig").DisplayText;
+pub const DisplayText = mod.DisplayText;
 /// Nothing, taking no room (from the views module).
-pub const Empty = @import("../module.zig").Empty;
+pub const Empty = mod.Empty;
 /// The app's millisecond clock and scrollbar fade timing (`FrameClock.shared()`) (from the views module).
-pub const FrameClock = @import("../module.zig").FrameClock;
+pub const FrameClock = mod.FrameClock;
 /// Children side by side (from the views module).
-pub const HStack = @import("../module.zig").HStack;
+pub const HStack = mod.HStack;
 /// Flexible space in a stack (from the views module).
-pub const Spacer = @import("../module.zig").Spacer;
+pub const Spacer = mod.Spacer;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// One line of text (from the views module).
-pub const Text = @import("../module.zig").Text;
+pub const Text = mod.Text;
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// Children stacked vertically (from the views module).
-pub const VStack = @import("../module.zig").VStack;
+pub const VStack = mod.VStack;
 /// Text that wraps to the width it is given (from the views module).
-pub const WrappedText = @import("../module.zig").WrappedText;
+pub const WrappedText = mod.WrappedText;
 /// What a frame is painted with (from the views module).
-pub const Context = @import("../module.zig").Context;
+pub const Context = mod.Context;
 /// A headless frame for the view engine's unit tests (from the views module).
-pub const TestEnvironment = @import("../module.zig").TestEnvironment;
+pub const TestEnvironment = mod.TestEnvironment;
 /// Measures and renders view trees, drawing their overlays (`render`, `renderScaled`, `measure`) (from the views module).
-pub const ViewRenderer = @import("../module.zig").ViewRenderer;
+pub const ViewRenderer = mod.ViewRenderer;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

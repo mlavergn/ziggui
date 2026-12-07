@@ -38,8 +38,10 @@ pub const App = struct {
     /// The running window, set for the duration of `run`.
     window: ?*sdl_c.SDL_Window = null,
 
-    /// The running loop's flag, set for the duration of `run`.
-    running: ?*bool = null,
+    /// Whether the loop runs: set as `run`'s loop starts, cleared by a quit
+    /// (`quit`, a quit request the quit handler accepts) and as the loop ends.
+    /// Atomic, so a quit from any thread is safe; apps read it with `isRunning`.
+    running: std.atomic.Value(bool) = .init(false),
 
     /// Whether a window-close request hides to the tray (true) or quits (false).
     hide_on_close: bool = false,
@@ -144,14 +146,18 @@ pub const App = struct {
     pointer_style: views.PointerStyle = .default,
 
     /// The main window's frame when it was last neither maximized, minimized
-    /// nor full screen (`noteWindowFrame`); what `windowFrame` reports while
+    /// nor full screen (`noteWindowFrame`); what `Window.frame` reports while
     /// it is maximized. Null until the window opens.
-    restored_frame: ?mod.WindowFrame = null,
+    restored_frame: ?mod.window.WindowFrame = null,
 
     /// Set from a signal handler when another launch of the app asked this
     /// one to come forward (`AppInstance.activate`); the loop shows the
     /// window on its next wake (`takeActivationRequest`).
     activation_requested: std.atomic.Value(bool) = .init(false),
+
+    /// Set from a signal handler when SIGINT or SIGTERM came, with
+    /// `quitOnSignals` on; the loop quits on its next wake (`takeQuitSignal`).
+    quit_signalled: std.atomic.Value(bool) = .init(false),
 
     /// The SDL event type `postWakeEvent` pushes (`SDL_RegisterEvents`), so
     /// a wake is never taken for an app's own `SDL_EVENT_USER`; 0 before the
@@ -160,13 +166,13 @@ pub const App = struct {
 
     /// The windows `openWindow` opened that are still open (or closing until
     /// the loop's next pass), oldest first; empty outside `run`.
-    windows: std.ArrayList(*mod.AppWindow) = .empty,
+    opened_windows: std.ArrayList(*mod.window.AppWindow) = .empty,
 
     /// What a window opened at run time draws with, lent by the loop for
     /// the duration of `run`; null outside it.
-    window_resources: ?*mod.WindowResources = null,
+    window_resources: ?*mod.window.WindowResources = null,
 
-    /// The window that last took the keyboard (`focusedWindow`).
+    /// The window that last took the keyboard (`keyWindow`).
     focused_window: views.WindowId = .main,
 
     /// The process's app.
@@ -177,6 +183,73 @@ pub const App = struct {
     /// - Returns: the shared app.
     pub fn shared() *Self {
         return &shared_app;
+    }
+
+    /// The frame's time in milliseconds, as the pass began (`AppRuntime.timestamp`).
+    ///
+    /// - Returns: the time.
+    pub fn timestamp() u64 {
+        return mod.AppRuntime.timestamp();
+    }
+
+    /// Sets the frame's time and the timers' clock, for a test
+    /// (`AppRuntime.setTimestamp`).
+    ///
+    /// - `milliseconds`: the time.
+    pub fn setTimestamp(milliseconds: u64) void {
+        mod.AppRuntime.setTimestamp(milliseconds);
+    }
+
+    /// Asks for a frame at a time, however far ahead (`AppRuntime.setWindowsNeedUpdate`).
+    ///
+    /// - `milliseconds`: when, on the frame's clock (`timestamp`).
+    pub fn setWindowsNeedUpdate(milliseconds: u64) void {
+        mod.AppRuntime.setWindowsNeedUpdate(milliseconds);
+    }
+
+    /// How long until the frame asked for, clearing one that is due, for a
+    /// test (`AppRuntime.frameDueIn`).
+    ///
+    /// - `now_ms`: the time now, on the frame's clock.
+    /// - Returns: the wait in milliseconds (0 when due), or null for none.
+    pub fn frameDueIn(now_ms: u64) ?u64 {
+        return mod.AppRuntime.frameDueIn(now_ms);
+    }
+
+    /// Caps how many frames a second the loop draws; 0 for no cap
+    /// (`AppRuntime.setFrameRateLimit`).
+    ///
+    /// - `frames_per_second`: the cap.
+    pub fn setFrameRateLimit(frames_per_second: u32) void {
+        mod.AppRuntime.setFrameRateLimit(frames_per_second);
+    }
+
+    /// The frame-rate cap set; 0 for none (`AppRuntime.frameRateLimit`).
+    ///
+    /// - Returns: frames a second.
+    pub fn frameRateLimit() u32 {
+        return mod.AppRuntime.frameRateLimit();
+    }
+
+    /// Wakes the loop from any thread: something the app keeps changed
+    /// (`AppRuntime.postEvent`).
+    pub fn postEvent() void {
+        mod.AppRuntime.postEvent();
+    }
+
+    /// A library's change hook that wakes the loop (`AppRuntime.waker`).
+    ///
+    /// - `Hook`: the library's hook type, with `context` and `function`.
+    /// - Returns: the hook, its function waking the loop.
+    pub fn waker(comptime Hook: type) Hook {
+        return mod.AppRuntime.waker(Hook);
+    }
+
+    /// Takes who woke the loop since the last take, for a test (`AppRuntime.nextEvent`).
+    ///
+    /// - Returns: the sources (`contains(.app)`, `isEmpty()`).
+    pub fn nextEvent() events.RunLoopSources {
+        return mod.AppRuntime.nextEvent();
     }
 
     /// Runs the app until the loop ends. `body` is invoked each frame to
@@ -202,7 +275,7 @@ pub const App = struct {
         state: *AppState,
         config: mod.AppConfig,
         body: *const fn (*AppState) views.View,
-        popover_window: ?mod.PopoverWindowSpecification(AppState),
+        popover_window: ?mod.window.PopoverWindowSpecification(AppState),
     ) !void {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         _ = self;
@@ -211,17 +284,7 @@ pub const App = struct {
         event_loop.run();
     }
 
-    /// Wakes the event loop from any thread (a worker finished something the
-    /// UI should show): `LoopSignal.post(.app)`. Safe before and after `run`,
-    /// when the post is only recorded.
-    ///
-    /// - `self`: the app.
-    pub fn wake(self: *const Self) void {
-        _ = self;
-        events.LoopSignal.shared().post(.app);
-    }
-
-    /// `LoopSignal`'s poster while the loop runs: pushes the wake event
+    /// `RunLoop`'s poster while the loop runs: pushes the wake event
     /// (`wake_event_type`), which ends the loop's wait. From any thread.
     pub fn postWakeEvent() void {
         const event_type = Self.shared().wake_event_type.load(.acquire);
@@ -288,15 +351,52 @@ pub const App = struct {
         };
     }
 
-    /// Asks the run loop to exit (e.g. from a tray "Quit" entry): flips the
-    /// flag and signals the loop (`LoopSignal`, `.tray`), which then ends,
+    /// Ends the app (AppKit's `terminate`; e.g. a tray "Quit" entry): flips the
+    /// flag and signals the loop (`RunLoop`, `.tray`), which then ends,
     /// window hidden or not. Inside macOS's menu tracking SDL's wake event
     /// waits in AppKit's queue until the menu closes, then ends the wait.
     ///
     /// - `self`: the app.
-    pub fn quit(self: *const Self) void {
-        if (self.running) |running| running.* = false;
-        events.LoopSignal.shared().post(.tray);
+    pub fn terminate(self: *Self) void {
+        self.running.store(false, .release);
+        events.RunLoop.main.wake(.tray);
+    }
+
+    /// Whether the loop runs (AppKit's `isRunning`; `AppRuntime.isRunning`
+    /// in the core build): from the moment `run`'s loop starts until a quit
+    /// ends it or it ends; false before `run`, and at once after `terminate`,
+    /// while the loop finishes its pass (after `terminate`). From any thread.
+    ///
+    /// - Returns: true while the loop runs and no quit has ended it.
+    pub fn isRunning() bool {
+        return Self.shared().running.load(.acquire);
+    }
+
+    /// Quits the app on SIGINT (Ctrl-C) and SIGTERM (POSIX), as SDL would
+    /// were there no quit handler: the loop wakes at once (`SignalPipe`), the
+    /// quit handler, if any, is told (it may save) but cannot refuse, and the
+    /// loop ends. For an app with a quit handler, which turns SDL's own signal
+    /// handling off (`setQuitHandler`); call it before `run`. Windows has no
+    /// such signals: it does nothing there.
+    ///
+    /// - `self`: the app.
+    pub fn quitOnSignals(self: *Self) void {
+        _ = self;
+        if (mod.os_tag == .windows) return;
+        log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
+        mod.SignalPipe.open();
+        // std.Io catches no signals, so the handlers go in through std.posix (ZIGSTYLE B.4.c).
+        const action: std.posix.Sigaction = .{ .handler = .{ .handler = Self.onQuitSignal }, .mask = std.posix.sigemptyset(), .flags = std.posix.SA.RESTART };
+        std.posix.sigaction(.INT, &action, null);
+        std.posix.sigaction(.TERM, &action, null);
+    }
+
+    /// Takes a quit signal (`quit_signalled`), clearing it.
+    ///
+    /// - `self`: the app.
+    /// - Returns: true when one came.
+    pub fn takeQuitSignal(self: *Self) bool {
+        return self.quit_signalled.swap(false, .acq_rel);
     }
 
     /// Takes a request from another launch to come forward
@@ -308,23 +408,6 @@ pub const App = struct {
         return self.activation_requested.swap(false, .acq_rel);
     }
 
-    /// Shows and raises the window (e.g. from a tray "Open" entry).
-    ///
-    /// - `self`: the app.
-    pub fn showWindow(self: *const Self) void {
-        if (self.window) |window| {
-            _ = sdl_c.SDL_ShowWindow(window);
-            _ = sdl_c.SDL_RaiseWindow(window);
-        }
-    }
-
-    /// Hides the window without quitting (the app keeps running in the tray).
-    ///
-    /// - `self`: the app.
-    pub fn hideWindow(self: *const Self) void {
-        if (self.window) |window| _ = sdl_c.SDL_HideWindow(window);
-    }
-
     /// Swaps the entries of a native menu-bar submenu built `replaceable`
     /// (`views.CommandItem.replaceable`), as a recent list changes; macOS
     /// only, since the bar elsewhere is the app's own drawn `MenuBar`.
@@ -334,89 +417,7 @@ pub const App = struct {
     /// - `items`: the new entries; titles copied, actions kept until the next swap.
     pub fn replaceSubmenu(self: *const Self, title: []const u8, items: []const views.CommandItem) void {
         _ = self;
-        if (mod.os_tag == .macos) mod.Cocoa.shared().replaceSubmenu(title, items);
-    }
-
-    /// Minimizes the main window (a custom title bar's minimize button).
-    ///
-    /// - `self`: the app.
-    pub fn minimizeWindow(self: *const Self) void {
-        if (self.window) |window| _ = sdl_c.SDL_MinimizeWindow(window);
-    }
-
-    /// Maximizes the main window, or restores it when it is maximized (a custom
-    /// title bar's maximize button).
-    ///
-    /// - `self`: the app.
-    pub fn toggleMaximized(self: *const Self) void {
-        const window = self.window orelse return;
-        if (self.isMaximized()) _ = sdl_c.SDL_RestoreWindow(window) else _ = sdl_c.SDL_MaximizeWindow(window);
-    }
-
-    /// Reports whether the main window is maximized (a custom title bar draws
-    /// restore rather than maximize).
-    ///
-    /// - `self`: the app.
-    /// - Returns: true when it is; false with no window.
-    pub fn isMaximized(self: *const Self) bool {
-        const window = self.window orelse return false;
-        return (sdl_c.SDL_GetWindowFlags(window) & sdl_c.SDL_WINDOW_MAXIMIZED) != 0;
-    }
-
-    /// Puts the main window in full screen, or takes it out (a video player's
-    /// ⌃⌘F). On macOS it is the system's full-screen space, as the green
-    /// button gives.
-    ///
-    /// - `self`: the app.
-    pub fn toggleFullScreen(self: *const Self) void {
-        self.setFullScreen(!self.isFullScreen());
-    }
-
-    /// Puts the main window in full screen or takes it out, whichever state
-    /// it is in now: a view that fills the window asks for the state it
-    /// wants, so a window the user moved some other way does not go wrong.
-    ///
-    /// - `self`: the app.
-    /// - `full_screen`: true for full screen.
-    pub fn setFullScreen(self: *const Self, full_screen: bool) void {
-        const window = self.window orelse return;
-        if (self.isFullScreen() == full_screen) return;
-        _ = sdl_c.SDL_SetWindowFullscreen(window, full_screen);
-    }
-
-    /// Reports whether the main window is in full screen.
-    ///
-    /// - `self`: the app.
-    /// - Returns: true when it is; false with no window.
-    pub fn isFullScreen(self: *const Self) bool {
-        const window = self.window orelse return false;
-        return (sdl_c.SDL_GetWindowFlags(window) & sdl_c.SDL_WINDOW_FULLSCREEN) != 0;
-    }
-
-    /// The main window's frame to remember, in points: where it is and how
-    /// big, or, while it is maximized, minimized or full screen, where it was
-    /// and how big before (the frame `AppConfig.x`/`y`/`width`/`height` take
-    /// with `maximized`), so a quit from full screen never saves the screen.
-    ///
-    /// - `self`: the app.
-    /// - Returns: the frame; null with no window.
-    pub fn windowFrame(self: *const Self) ?mod.WindowFrame {
-        const window = self.window orelse return null;
-        const flags = sdl_c.SDL_GetWindowFlags(window);
-        if ((flags & (sdl_c.SDL_WINDOW_MAXIMIZED | sdl_c.SDL_WINDOW_MINIMIZED | sdl_c.SDL_WINDOW_FULLSCREEN)) != 0) {
-            if (self.restored_frame) |restored| return restored;
-        }
-        return Self.currentFrame(window);
-    }
-
-    /// The main window's place to save: `windowFrame` and whether it is
-    /// maximized, given back at launch through `AppConfig.restoring`.
-    ///
-    /// - `self`: the app.
-    /// - Returns: the place; null with no window.
-    pub fn windowPlace(self: *const Self) ?views.WindowPlace {
-        const frame = self.windowFrame() orelse return null;
-        return .{ .x = frame.x, .y = frame.y, .width = frame.width, .height = frame.height, .maximized = self.isMaximized() };
+        if (mod.os_tag == .macos) mod.macos.Cocoa.shared().replaceSubmenu(title, items);
     }
 
     /// Records `window`'s frame as its restored one, unless it is maximized,
@@ -428,19 +429,7 @@ pub const App = struct {
     pub fn noteWindowFrame(self: *Self, window: *sdl_c.SDL_Window) void {
         const flags = sdl_c.SDL_GetWindowFlags(window);
         if ((flags & (sdl_c.SDL_WINDOW_MAXIMIZED | sdl_c.SDL_WINDOW_MINIMIZED | sdl_c.SDL_WINDOW_FULLSCREEN)) != 0) return;
-        self.restored_frame = Self.currentFrame(window) orelse return;
-    }
-
-    /// Asks to close the main window, as its OS close button does: with
-    /// `AppConfig.hide_on_close` it hides to the tray, else the quit handler
-    /// (`setQuitHandler`) may refuse (a custom title bar's close button).
-    ///
-    /// - `self`: the app.
-    pub fn requestClose(self: *const Self) void {
-        if (self.hide_on_close) return self.hideWindow();
-        // While windows `openWindow` opened are open, closing the main one hides it: the app runs on.
-        if (self.openWindowCount() > 0) return self.hideWindow();
-        if (self.running) |running| self.hooks.requestQuit(running);
+        self.restored_frame = mod.window.WindowFrame.current(window) orelse return;
     }
 
     /// Opens a window beside the main one, at run time (from a tap, a menu
@@ -449,219 +438,100 @@ pub const App = struct {
     /// hover, scroll and frames. The app runs while any of its windows is
     /// open; closing the last one quits (`setQuitHandler` asked), unless the
     /// app hides to the tray. The main window's close button only hides it
-    /// while others are open (`showWindow` brings it back).
+    /// while others are open (`mainWindow().makeKeyAndOrderFront()` brings it back).
     ///
     /// - `self`: the app.
     /// - `AppState`: the window's state type.
     /// - `state`: its state, app-owned at a stable address until `closed` is told.
     /// - `specification`: its title, size, place, chrome and handlers.
     /// - `body`: builds its view tree, each frame.
-    /// - Returns: the window's identifier; `AppError.NotRunning` outside
+    /// - Returns: the window; `AppError.NotRunning` outside
     ///   `run`, `AppError.SdlInit` when SDL cannot make the window, and
     ///   allocation failure.
     pub fn openWindow(
         self: *Self,
         comptime AppState: type,
         state: *AppState,
-        specification: mod.WindowSpecification(AppState),
+        specification: mod.window.WindowSpecification(AppState),
         body: *const fn (*AppState) views.View,
-    ) !views.WindowId {
+    ) !mod.window.Window {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         const resources = self.window_resources orelse return mod.AppError.NotRunning;
         const allocator = resources.allocator;
-        try self.windows.ensureUnusedCapacity(allocator, 1);
-        const Binding = mod.AppWindowBinding(AppState);
+        try self.opened_windows.ensureUnusedCapacity(allocator, 1);
+        const Binding = mod.window.AppWindowBinding(AppState);
         const binding = try allocator.create(Binding);
         binding.* = .{ .state = state, .body = body, .specification = specification };
         // This runtime decides when the last window's close quits, so SDL must not.
         _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
         // `create` frees the binding when it fails.
-        const window = try mod.AppWindow.create(resources, binding.shape(resources.config), binding, &Binding.vtable);
-        self.windows.appendAssumeCapacity(window);
-        return window.id;
+        const window = try mod.window.AppWindow.create(resources, binding.shape(resources.config), binding, &Binding.vtable);
+        self.opened_windows.appendAssumeCapacity(window);
+        return mod.window.Window.init(window.id);
     }
 
-    /// Closes a window without asking (the app's own Close, after its
-    /// question): it hides at once, its `closed` handler is told and it is
-    /// freed on the loop's next pass. The main window hides instead (its
-    /// loop owns it). Closing the last window quits, as its close button does.
-    /// A drag under way in it ends at once.
-    ///
-    /// - `self`: the app.
-    /// - `window`: the window; an unknown or closed one is ignored.
-    pub fn dismissWindow(self: *Self, window: views.WindowId) void {
-        if (window == .main) return self.hideWindow();
-        const opened = self.windowOf(window) orelse return;
-        if (opened.closing) return;
-        // A press under way there (a drag) ends now, its `end` told while the
-        // window's state still lives: its release would come after `closed`.
-        if (opened.press_point != null) {
-            opened.press_point = null;
-            views.PointerInput.shared().endDrag();
-        }
-        opened.closing = true;
-        _ = sdl_c.SDL_HideWindow(opened.window);
-    }
-
-    /// Asks to close a window, as its close button does: the window's
-    /// `should_close` may keep it open; the main window goes through
-    /// `requestClose`.
-    ///
-    /// - `self`: the app.
-    /// - `window`: the window.
-    pub fn requestWindowClose(self: *Self, window: views.WindowId) void {
-        if (window == .main) return self.requestClose();
-        const opened = self.windowOf(window) orelse return;
-        if (opened.closing) return;
-        if (!opened.vtable.should_close(opened.binding, window)) return;
-        self.dismissWindow(window);
-    }
-
-    /// Shows a window and brings it to the front with the keyboard.
-    ///
-    /// - `self`: the app.
-    /// - `window`: the window.
-    pub fn focusWindow(self: *const Self, window: views.WindowId) void {
-        const sdl_window = self.sdlWindowOf(window) orelse return;
-        _ = sdl_c.SDL_ShowWindow(sdl_window);
-        _ = sdl_c.SDL_RaiseWindow(sdl_window);
-    }
-
-    /// Changes a window's title.
-    ///
-    /// - `self`: the app.
-    /// - `window`: the window.
-    /// - `title`: the title (copied; cut at 1023 bytes for the main window).
-    pub fn setWindowTitle(self: *Self, window: views.WindowId, title: []const u8) void {
-        if (window != .main) {
-            const opened = self.windowOf(window) orelse return;
-            return opened.setTitle(title);
-        }
-        const sdl_window = self.window orelse return;
-        var buffer: [1024]u8 = undefined;
-        const length = @min(title.len, buffer.len - 1);
-        @memcpy(buffer[0..length], title[0..length]);
-        buffer[length] = 0;
-        _ = sdl_c.SDL_SetWindowTitle(sdl_window, @ptrCast(&buffer));
-    }
-
-    /// The window in front: the one that last took the keyboard while it is
-    /// still open and shown, else the main window when it shows, else the
-    /// newest open window. A macOS menu command acts on it.
+    /// The window in front, as AppKit's `keyWindow`: the one that last took
+    /// the keyboard while it is still open and shown, else the main window
+    /// when it shows, else the newest open window. A macOS menu command acts
+    /// on it.
     ///
     /// - `self`: the app.
     /// - Returns: the window, or null with none shown.
-    pub fn focusedWindow(self: *const Self) ?views.WindowId {
+    pub fn keyWindow(self: *const Self) ?mod.window.Window {
         if (self.focused_window != .main) {
-            if (self.windowOf(self.focused_window)) |opened| if (opened.isVisible()) return opened.id;
+            if (self.windowOf(self.focused_window)) |opened| if (opened.isVisible()) return mod.window.Window.init(opened.id);
         }
-        if (self.window) |main| if ((sdl_c.SDL_GetWindowFlags(main) & sdl_c.SDL_WINDOW_HIDDEN) == 0) return .main;
-        var index = self.windows.items.len;
+        if (self.window) |main| if ((sdl_c.SDL_GetWindowFlags(main) & sdl_c.SDL_WINDOW_HIDDEN) == 0) return mod.window.Window.init(.main);
+        var index = self.opened_windows.items.len;
         while (index > 0) {
             index -= 1;
-            if (self.windows.items[index].isVisible()) return self.windows.items[index].id;
+            if (self.opened_windows.items[index].isVisible()) return mod.window.Window.init(self.opened_windows.items[index].id);
         }
         return null;
     }
 
-    /// A window's place to save (`WindowSpecification.place` reopens it
-    /// there; for the main window `windowPlace`).
+    /// The window `run` opens, as AppKit's `mainWindow`.
     ///
     /// - `self`: the app.
-    /// - `window`: the window.
-    /// - Returns: the place; null for an unknown window.
-    pub fn windowPlaceOf(self: *const Self, window: views.WindowId) ?views.WindowPlace {
-        if (window == .main) return self.windowPlace();
-        const opened = self.windowOf(window) orelse return null;
-        return opened.place();
+    /// - Returns: the main window (it does nothing before `run` opens it).
+    pub fn mainWindow(self: *const Self) mod.window.Window {
+        _ = self;
+        return mod.window.Window.init(.main);
     }
 
-    /// Reports whether a window is open: the main window while the loop
-    /// runs and it shows, another until it is closed.
-    ///
-    /// - `self`: the app.
-    /// - `window`: the window.
-    /// - Returns: true when it is open.
-    pub fn isWindowOpen(self: *const Self, window: views.WindowId) bool {
-        if (window == .main) {
-            const main = self.window orelse return false;
-            return (sdl_c.SDL_GetWindowFlags(main) & sdl_c.SDL_WINDOW_HIDDEN) == 0;
-        }
-        const opened = self.windowOf(window) orelse return false;
-        return !opened.closing;
-    }
-
-    /// How many windows `openWindow` opened are open (the main window aside).
+    /// How many windows `openWindow` opened are open and shown (the main
+    /// window aside): one ordered out (`Window.orderOut`) does not count, so
+    /// closing the main window beside only hidden ones asks to quit rather
+    /// than leave nothing on screen.
     ///
     /// - `self`: the app.
     /// - Returns: the count.
     pub fn openWindowCount(self: *const Self) usize {
         var count: usize = 0;
-        for (self.windows.items) |opened| {
-            if (!opened.closing) count += 1;
+        for (self.opened_windows.items) |opened| {
+            if (opened.isVisible()) count += 1;
         }
         return count;
     }
 
-    /// The windows `openWindow` opened that are open, oldest first.
+    /// The app's shown windows, as AppKit's `windows`: the main window while
+    /// it shows, then those `openWindow` opened that show, oldest first.
     ///
     /// - `self`: the app.
-    /// - `buffer`: where the identifiers go.
-    /// - Returns: the identifiers, a prefix of `buffer` (as many as fit).
-    pub fn openWindows(self: *const Self, buffer: []views.WindowId) []views.WindowId {
+    /// - `buffer`: where the windows go.
+    /// - Returns: the windows, a prefix of `buffer` (as many as fit).
+    pub fn windows(self: *const Self, buffer: []mod.window.Window) []mod.window.Window {
         var count: usize = 0;
-        for (self.windows.items) |opened| {
-            if (opened.closing or count == buffer.len) continue;
-            buffer[count] = opened.id;
+        if (self.mainWindow().isVisible() and count < buffer.len) {
+            buffer[count] = mod.window.Window.init(.main);
+            count += 1;
+        }
+        for (self.opened_windows.items) |opened| {
+            if (!opened.isVisible() or count == buffer.len) continue;
+            buffer[count] = mod.window.Window.init(opened.id);
             count += 1;
         }
         return buffer[0..count];
-    }
-
-    /// Minimizes a window (a drawn title bar's minimize button).
-    ///
-    /// - `self`: the app.
-    /// - `window`: the window.
-    pub fn minimizeWindowOf(self: *const Self, window: views.WindowId) void {
-        const sdl_window = self.sdlWindowOf(window) orelse return;
-        _ = sdl_c.SDL_MinimizeWindow(sdl_window);
-    }
-
-    /// Maximizes a window, or restores it when maximized.
-    ///
-    /// - `self`: the app.
-    /// - `window`: the window.
-    pub fn toggleMaximizedOf(self: *const Self, window: views.WindowId) void {
-        const sdl_window = self.sdlWindowOf(window) orelse return;
-        if (self.isMaximizedOf(window)) _ = sdl_c.SDL_RestoreWindow(sdl_window) else _ = sdl_c.SDL_MaximizeWindow(sdl_window);
-    }
-
-    /// Reports whether a window is maximized.
-    ///
-    /// - `self`: the app.
-    /// - `window`: the window.
-    /// - Returns: true when it is; false for an unknown window.
-    pub fn isMaximizedOf(self: *const Self, window: views.WindowId) bool {
-        const sdl_window = self.sdlWindowOf(window) orelse return false;
-        return (sdl_c.SDL_GetWindowFlags(sdl_window) & sdl_c.SDL_WINDOW_MAXIMIZED) != 0;
-    }
-
-    /// Moves and resizes a window (a refit after the displays changed): moved
-    /// first, then sized, so the system fits the new size to the display the
-    /// window lands on rather than the one it leaves. Two requests, not one:
-    /// a window manager may apply them a frame apart, and this does not wait
-    /// for it (a Wayland compositor never applies the move). A maximized,
-    /// minimized or full-screen window is left as it is.
-    ///
-    /// - `self`: the app.
-    /// - `window`: the window; an unknown or closed one is ignored.
-    /// - `frame`: where it goes and how big, in points (desktop coordinates).
-    pub fn setWindowFrameOf(self: *const Self, window: views.WindowId, frame: mod.WindowFrame) void {
-        const sdl_window = self.sdlWindowOf(window) orelse return;
-        const flags = sdl_c.SDL_GetWindowFlags(sdl_window);
-        if ((flags & (sdl_c.SDL_WINDOW_MAXIMIZED | sdl_c.SDL_WINDOW_MINIMIZED | sdl_c.SDL_WINDOW_FULLSCREEN)) != 0) return;
-        _ = sdl_c.SDL_SetWindowPosition(sdl_window, frame.x, frame.y);
-        _ = sdl_c.SDL_SetWindowSize(sdl_window, @intCast(@min(frame.width, std.math.maxInt(c_int))), @intCast(@min(frame.height, std.math.maxInt(c_int))));
     }
 
     /// Every display's usable area (its bounds less the menu bar, Dock or
@@ -672,7 +542,7 @@ pub const App = struct {
     /// - `buffer`: where the areas go.
     /// - Returns: the areas, a prefix of `buffer` (as many as fit); empty
     ///   before SDL's video starts or with no display.
-    pub fn displayUsableBounds(self: *const Self, buffer: []mod.WindowFrame) []mod.WindowFrame {
+    pub fn displayUsableBounds(self: *const Self, buffer: []mod.window.WindowFrame) []mod.window.WindowFrame {
         _ = self;
         var count: c_int = 0;
         const displays = sdl_c.SDL_GetDisplays(&count) orelse return buffer[0..0];
@@ -698,8 +568,8 @@ pub const App = struct {
     /// - `self`: the app.
     /// - `window`: the identifier.
     /// - Returns: the window, or null.
-    pub fn windowOf(self: *const Self, window: views.WindowId) ?*mod.AppWindow {
-        for (self.windows.items) |opened| {
+    pub fn windowOf(self: *const Self, window: views.WindowId) ?*mod.window.AppWindow {
+        for (self.opened_windows.items) |opened| {
             if (opened.id == window) return opened;
         }
         return null;
@@ -737,12 +607,11 @@ pub const App = struct {
     /// The loop calls it at the top of each pass.
     ///
     /// - `self`: the app.
-    /// - `running`: the loop's flag.
-    pub fn reapClosedWindows(self: *Self, running: *bool) void {
+    pub fn reapClosedWindows(self: *Self) void {
         var reaped = false;
         var index: usize = 0;
-        while (index < self.windows.items.len) {
-            const opened = self.windows.items[index];
+        while (index < self.opened_windows.items.len) {
+            const opened = self.opened_windows.items[index];
             if (!opened.closing) {
                 index += 1;
                 continue;
@@ -750,11 +619,11 @@ pub const App = struct {
             // Told while it is still listed, so its place still answers.
             opened.vtable.closed(opened.binding, opened.id);
             // The handler may have opened or closed windows: find it again.
-            const at = std.mem.findScalar(*mod.AppWindow, self.windows.items, opened) orelse {
+            const at = std.mem.findScalar(*mod.window.AppWindow, self.opened_windows.items, opened) orelse {
                 index += 1;
                 continue;
             };
-            _ = self.windows.orderedRemove(at);
+            _ = self.opened_windows.orderedRemove(at);
             // The keyboard was its: the main window's focus is the one in hand
             // until another window takes the keyboard (`noteFocusedWindow`).
             if (self.focused_window == opened.id) {
@@ -764,11 +633,11 @@ pub const App = struct {
             opened.destroy();
             reaped = true;
         }
-        if (reaped and !self.hide_on_close and self.focusedWindow() == null) {
-            self.hooks.requestQuit(running);
+        if (reaped and !self.hide_on_close and self.keyWindow() == null) {
+            self.hooks.requestQuit(&self.running);
             // Refused (the app asks first, in the main window): bring that
             // window back, or the app runs on with nothing on screen.
-            if (running.*) self.showWindow();
+            if (Self.isRunning()) self.mainWindow().makeKeyAndOrderFront();
         }
     }
 
@@ -781,15 +650,15 @@ pub const App = struct {
         // The loop is ending: a `closed` handler's `openWindow` is refused
         // (`AppError.NotRunning`) rather than opening a window no one frees.
         self.window_resources = null;
-        while (self.windows.items.len > 0) {
-            const opened = self.windows.items[self.windows.items.len - 1];
+        while (self.opened_windows.items.len > 0) {
+            const opened = self.opened_windows.items[self.opened_windows.items.len - 1];
             opened.vtable.closed(opened.binding, opened.id);
             // Removed by identity: the handler may have closed others.
-            if (std.mem.findScalar(*mod.AppWindow, self.windows.items, opened)) |at| _ = self.windows.orderedRemove(at);
+            if (std.mem.findScalar(*mod.window.AppWindow, self.opened_windows.items, opened)) |at| _ = self.opened_windows.orderedRemove(at);
             opened.destroy();
         }
-        self.windows.deinit(allocator);
-        self.windows = .empty;
+        self.opened_windows.deinit(allocator);
+        self.opened_windows = .empty;
         self.focused_window = .main;
     }
 
@@ -953,7 +822,7 @@ pub const App = struct {
     ///
     /// - `self`: the app.
     /// - Returns: the preference, `.unknown` when the platform reports none.
-    pub fn systemTheme(self: *const Self) mod.SystemTheme {
+    pub fn systemTheme(self: *const Self) mod.backends.SystemTheme {
         _ = self;
         return switch (sdl_c.SDL_GetSystemTheme()) {
             sdl_c.SDL_SYSTEM_THEME_LIGHT => .light,
@@ -962,15 +831,26 @@ pub const App = struct {
         };
     }
 
-    /// The OS color scheme as a `renderer.ColorScheme`, ready to hand to
-    /// `family.forScheme(App.shared().colorScheme())`. Falls back to `.light`
+    /// The system's light or dark appearance (AppKit's `effectiveAppearance`)
+    /// as a `renderer.ColorScheme`, ready to hand to
+    /// `family.forScheme(App.shared().effectiveAppearance())`. Falls back to `.light`
     /// when the platform can't report a preference. Re-query it each frame (or
     /// in a theme provider) to follow the OS live.
     ///
     /// - `self`: the app.
     /// - Returns: the color scheme.
-    pub fn colorScheme(self: *const Self) renderer.ColorScheme {
+    pub fn effectiveAppearance(self: *const Self) renderer.ColorScheme {
         return if (self.systemTheme() == .dark) .dark else .light;
+    }
+
+    /// The SIGINT and SIGTERM handler (`quitOnSignals`): sets the flag and
+    /// wakes the loop through the `SignalPipe`, both safe in a handler.
+    ///
+    /// - `signal`: the signal caught.
+    fn onQuitSignal(signal: std.posix.SIG) callconv(.c) void {
+        _ = signal;
+        Self.shared().quit_signalled.store(true, .release);
+        mod.SignalPipe.notify();
     }
 
     /// Prepares what every `SDL_Init` here needs first, since SDL reads it only
@@ -992,8 +872,8 @@ pub const App = struct {
         if (mod.os_tag == .tvos) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_TV_REMOTE_AS_JOYSTICK, "0");
         if (mod.os_tag == .macos) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "1");
         // The macOS family's automatic look follows this Mac's (flat from macOS 27).
-        if (mod.os_tag == .macos) if (mod.MacosVersion.major()) |major| renderer.MacosSystemLook.shared().set(renderer.MacosSystemLook.forVersion(major));
-        mod.SystemNotificationBackend.prepare();
+        if (mod.os_tag == .macos) if (mod.macos.MacosVersion.major()) |major| renderer.MacosSystemLook.shared().set(renderer.MacosSystemLook.forVersion(major));
+        mod.backends.SystemNotificationBackend.prepare();
         Self.useUtf8Locale();
     }
 
@@ -1075,18 +955,6 @@ pub const App = struct {
         self.pointer_style = .default;
     }
 
-    /// The SDL window behind an identifier.
-    ///
-    /// - `self`: the app.
-    /// - `window`: the identifier.
-    /// - Returns: the SDL window, or null for an unknown or closed one.
-    fn sdlWindowOf(self: *const Self, window: views.WindowId) ?*sdl_c.SDL_Window {
-        if (window == .main) return self.window;
-        const opened = self.windowOf(window) orelse return null;
-        if (opened.closing) return null;
-        return opened.window;
-    }
-
     /// The cursor for a pointer look: SDL's system cursor, or on macOS
     /// AppKit's open and closed hands, which SDL lacks (elsewhere the pointing
     /// hand and the move cursor stand in for them).
@@ -1095,7 +963,7 @@ pub const App = struct {
     /// - Returns: the cursor, which `releaseCursors` destroys, or null when none can be made.
     fn makeCursor(style: views.PointerStyle) ?*sdl_c.SDL_Cursor {
         if (mod.os_tag == .macos) switch (style) {
-            .grabIdle, .grabActive => if (mod.Cocoa.handCursor(style == .grabActive)) |cursor| return cursor,
+            .grabIdle, .grabActive => if (mod.macos.Cocoa.handCursor(style == .grabActive)) |cursor| return cursor,
             else => {},
         };
         return sdl_c.SDL_CreateSystemCursor(switch (style) {
@@ -1106,20 +974,6 @@ pub const App = struct {
             .grabIdle => sdl_c.SDL_SYSTEM_CURSOR_POINTER,
             .grabActive => sdl_c.SDL_SYSTEM_CURSOR_MOVE,
         });
-    }
-
-    /// `window`'s frame as it is now, in points.
-    ///
-    /// - `window`: the window.
-    /// - Returns: the frame; null when SDL cannot say.
-    fn currentFrame(window: *sdl_c.SDL_Window) ?mod.WindowFrame {
-        var x: c_int = 0;
-        var y: c_int = 0;
-        var width: c_int = 0;
-        var height: c_int = 0;
-        if (!sdl_c.SDL_GetWindowPosition(window, &x, &y)) return null;
-        if (!sdl_c.SDL_GetWindowSize(window, &width, &height)) return null;
-        return .{ .x = x, .y = y, .width = @intCast(@max(width, 0)), .height = @intCast(@max(height, 0)) };
     }
 
     /// UIKit's launch calls this (`SDL_RunApp`, tvOS) on the main thread
@@ -1145,14 +999,17 @@ pub const App = struct {
     /// Xlib's locale conversion: in "C" the UTF-8 bytes of a title such as
     /// "Notes — Draft" are stored as Latin-1 and the title bar shows
     /// "Notes â\u{80}\u{94} Draft".
-    /// Only LC_CTYPE is touched (as GTK/Qt apps do), so number formatting and
-    /// collation stay "C". Uses the user's locale, else C.UTF-8. No-op off
-    /// Linux/BSD.
+    /// LC_CTYPE is set (as GTK/Qt apps do), and LC_TIME from the environment,
+    /// so SDL reads the user's clock style (12- or 24-hour, `TimeZone`);
+    /// number formatting and collation stay "C". Uses the user's locale, else
+    /// C.UTF-8. No-op off Linux/BSD.
     fn useUtf8Locale() void {
         switch (mod.os_tag) {
             .linux, .freebsd, .openbsd, .netbsd, .dragonfly => {},
             else => return,
         }
+        // The user's clock style; left "C" (24-hour) when the environment names no locale.
+        _ = std.c.setlocale(.TIME, "");
         if (std.c.setlocale(.CTYPE, "")) |name| {
             const locale = std.mem.span(name);
             if (std.ascii.findIgnoreCase(locale, "utf-8") != null or std.ascii.findIgnoreCase(locale, "utf8") != null) return;
@@ -1169,7 +1026,83 @@ test {
     std.testing.refAllDecls(App);
 }
 
-test "a window opened outside the loop is refused, and an unknown window answers nothing" {
+test "app: every static of the core build's App is the SDL App's too, of the same type" {
+    // App code calls `ziggui.App.timestamp()` in both builds: a static on
+    // `AppRuntime` that `App` does not forward would compile in the tests
+    // (the core build) and fail only in the app build.
+    inline for (comptime std.meta.declarations(mod.AppRuntime)) |name| {
+        if (!@hasDecl(App, name)) @compileError("App does not forward AppRuntime." ++ name);
+        try std.testing.expect(@TypeOf(@field(App, name)) == @TypeOf(@field(mod.AppRuntime, name)));
+    }
+}
+
+test "quit on signals: SIGTERM becomes a quit the loop takes, woken at once" {
+    if (comptime mod.os_tag == .windows) return error.SkipZigTest;
+    // The test process's own handlers come back as it ends.
+    var old_int: std.posix.Sigaction = undefined;
+    var old_term: std.posix.Sigaction = undefined;
+    std.posix.sigaction(.INT, null, &old_int);
+    std.posix.sigaction(.TERM, null, &old_term);
+    defer std.posix.sigaction(.INT, &old_int, null);
+    defer std.posix.sigaction(.TERM, &old_term, null);
+    const app = App.shared();
+    app.quitOnSignals();
+    _ = app.takeQuitSignal();
+    _ = events.RunLoop.main.take();
+    try std.posix.raise(.TERM);
+    try std.testing.expect(app.takeQuitSignal());
+    try std.testing.expect(!app.takeQuitSignal());
+    // The pipe's wake reaches the loop's signal; on Linux the loop's own wait
+    // reads it (the `SignalPipe` test drains it there), elsewhere its thread.
+    if (comptime mod.os_tag == .linux) return;
+    var tries: usize = 0;
+    while (!events.RunLoop.main.isPending()) : (tries += 1) {
+        if (tries > 2000) return error.Timeout;
+        try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+    }
+    try std.testing.expect(events.RunLoop.main.take().contains(.window));
+}
+
+test "isRunning: false with no loop, true while it runs, false once a quit from any thread ends it" {
+    const Asker = struct {
+        const Self = @This();
+
+        /// Refuses the quit, as an app with unsaved work asks first.
+        ///
+        /// - Returns: false.
+        fn refuse() bool {
+            return false;
+        }
+
+        /// Quits the app, from a thread of its own.
+        ///
+        /// - `app`: the app.
+        fn quitFrom(app: *App) void {
+            app.terminate();
+        }
+    };
+    const app = App.shared();
+    try std.testing.expect(!App.isRunning());
+    // As `run`'s loop starts.
+    app.running.store(true, .release);
+    defer app.running.store(false, .release);
+    try std.testing.expect(App.isRunning());
+
+    // A close the quit handler refuses keeps the loop running.
+    app.setQuitHandler(Asker.refuse);
+    defer app.setQuitHandler(null);
+    app.mainWindow().performClose();
+    try std.testing.expect(App.isRunning());
+
+    // A quit ends it whatever the handler says, from any thread, and wakes the loop.
+    _ = events.RunLoop.main.take();
+    const thread = try std.Thread.spawn(.{}, Asker.quitFrom, .{app});
+    thread.join();
+    try std.testing.expect(!App.isRunning());
+    try std.testing.expect(events.RunLoop.main.take().contains(.tray));
+}
+
+test "a window opened outside the loop is refused, and none shows without a loop" {
     const Project = struct {
         const Self = @This();
 
@@ -1198,17 +1131,9 @@ test "a window opened outside the loop is refused, and an unknown window answers
     var project: Project = .{};
     const app = App.shared();
     try std.testing.expectError(mod.AppError.NotRunning, app.openWindow(Project, &project, .{ .title = "Project", .should_close = Project.shouldClose }, Project.body));
-    const unknown = views.WindowId.fromNumber(99);
-    try std.testing.expect(!app.isWindowOpen(unknown));
-    try std.testing.expectEqual(@as(?views.WindowPlace, null), app.windowPlaceOf(unknown));
     try std.testing.expectEqual(@as(usize, 0), app.openWindowCount());
-    try std.testing.expect(!app.isMaximizedOf(unknown));
     // Without a loop no window shows.
-    try std.testing.expectEqual(@as(?views.WindowId, null), app.focusedWindow());
-    app.dismissWindow(unknown);
-    app.requestWindowClose(unknown);
-    app.setWindowTitle(unknown, "nothing");
-    var buffer: [4]views.WindowId = undefined;
-    try std.testing.expectEqual(@as(usize, 0), app.openWindows(&buffer).len);
-    app.setWindowFrameOf(unknown, .{ .x = 0, .y = 0, .width = 100, .height = 100 });
+    try std.testing.expectEqual(@as(?mod.window.Window, null), app.keyWindow());
+    var buffer: [4]mod.window.Window = undefined;
+    try std.testing.expectEqual(@as(usize, 0), app.windows(&buffer).len);
 }

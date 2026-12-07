@@ -25,7 +25,7 @@ const AudioControls = struct {
     /// - `seconds`: the skip's length, drawn inside.
     /// - `action`: what a tap does.
     /// - Returns: the button.
-    fn skip(icon: renderer.Icon, seconds: f64, action: mod.Callback) mod.View {
+    fn skip(icon: renderer.IconName, seconds: f64, action: mod.Callback) mod.View {
         const allocator = mod.BuildScope.shared().allocator();
         // Clamped, and 0 for a non-finite length, which would trap the cast.
         const whole: u32 = if (std.math.isFinite(seconds)) @intFromFloat(std.math.clamp(seconds, 0, 999)) else 0;
@@ -112,7 +112,7 @@ pub fn AudioPlayerControls(player: *mod.Player, state: *mod.AudioPlayerControlsS
     parts.append(allocator, AudioControls.volume(state, player)) catch @panic("oom");
     // While it plays or seeks (as a `VideoPlayer` does), a frame now and then
     // keeps the times moving; loading and its end signal the loop
-    // (`LoopSignal`, `.player`) from the player.
+    // (`RunLoop`, `.player`) from the player.
     if (observation.has_item and (playing or observation.seeking)) mod.FrameClock.shared().requestFrameAt(mod.FrameClock.shared().time() + mod.Player.refresh_interval_ms);
     return mod.MediaControlStyle.group(mod.StackBuilder.fromSlice(.horizontal, 8, .center, parts.items).frameMaxWidth()).frameMaxWidth();
 }

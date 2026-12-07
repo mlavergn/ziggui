@@ -20,7 +20,7 @@ pub const AppHooks = struct {
 
     /// Asked when a quit is requested (`SDL_EVENT_QUIT`: ⌘Q, the app menu's
     /// Quit, a logout; or the main window's close button): true lets it end
-    /// the loop, false keeps it running. `App.quit()` never asks.
+    /// the loop, false keeps it running. `App.shared().terminate()` never asks.
     ///
     /// - Returns: true to end the loop, false to keep running.
     quit: ?*const fn () bool = null,
@@ -38,9 +38,9 @@ pub const AppHooks = struct {
     ///
     /// - `self`: the hooks.
     /// - `running`: the event loop's run flag.
-    pub fn requestQuit(self: *const Self, running: *bool) void {
+    pub fn requestQuit(self: *const Self, running: *std.atomic.Value(bool)) void {
         if (self.quit) |handler| if (!handler()) return;
-        running.* = false;
+        running.store(false, .release);
     }
 };
 
@@ -97,15 +97,15 @@ test "app hooks: a refusing quit handler keeps the loop running" {
             return true;
         }
     };
-    var running = true;
+    var running: std.atomic.Value(bool) = .init(true);
     (AppHooks{ .quit = Probe.refuse }).requestQuit(&running);
-    try std.testing.expect(running);
+    try std.testing.expect(running.load(.acquire));
     try std.testing.expectEqual(@as(u32, 1), Probe.asked);
     (AppHooks{ .quit = Probe.accept }).requestQuit(&running);
-    try std.testing.expect(!running);
+    try std.testing.expect(!running.load(.acquire));
     try std.testing.expectEqual(@as(u32, 2), Probe.asked);
     // None set: a quit ends the loop.
-    running = true;
+    running.store(true, .release);
     (AppHooks{}).requestQuit(&running);
-    try std.testing.expect(!running);
+    try std.testing.expect(!running.load(.acquire));
 }

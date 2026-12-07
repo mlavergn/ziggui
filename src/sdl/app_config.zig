@@ -71,7 +71,7 @@ pub const AppConfig = struct {
     /// Optional window/taskbar icon, set via `SDL_SetWindowIcon` after the window
     /// is created. `rgba` is row-major RGBA8 (`width * height * 4` bytes); the
     /// surface is copied by SDL, so the caller may free `rgba` after `run` sets it.
-    icon: ?mod.WindowIcon = null,
+    icon: ?mod.window.WindowIcon = null,
 
     /// Optional window/taskbar icon as PNG bytes (e.g. `@embedFile` of a
     /// 256 px PNG), decoded with SDL's built-in loader: the icon on macOS
@@ -105,15 +105,15 @@ pub const AppConfig = struct {
     /// the app draws its own title bar in the top `drag_band`, whose empty
     /// space drags the window, and the window's edges resize it
     /// (`WindowHitTest.custom_resize_edge` points in, unless maximized). The
-    /// app's window buttons call `App.minimizeWindow`, `App.toggleMaximized`
-    /// and `App.requestClose`. On Windows the window keeps the system shadow,
+    /// app's window buttons call the main window's `Window.miniaturize`, `Window.zoom`
+    /// and `Window.performClose`. On Windows the window keeps the system shadow,
     /// rounded corners (11) and Aero Snap; Linux window managers draw no shadow
     /// for it. Ignored on macOS.
     custom_titlebar: bool = false,
 
     /// macOS menu bar menus, after the application menu (ignored elsewhere:
     /// there is no menu bar to put them in).
-    menus: []const mod.CommandMenu = &.{},
+    menus: []const views.CommandMenu = &.{},
 
     /// macOS: a "Settings… ⌘," entry in the application menu (after About)
     /// that runs this on the UI thread. Elsewhere there is no application
@@ -133,7 +133,7 @@ pub const AppConfig = struct {
     /// `min_width`/`min_height` and `max_restored_size`), unchanged with none.
     ///
     /// - `self`: the configuration, its minimums set.
-    /// - `place`: the saved place (`App.windowPlace`); null for the defaults.
+    /// - `place`: the saved place (`App.shared().mainWindow().place()`); null for the defaults.
     /// - Returns: the configuration to run with.
     pub fn restoring(self: *const Self, place: ?views.WindowPlace) Self {
         var placed = self.*;

@@ -52,6 +52,16 @@ pub const RecentMenus = @import("recent_menus.zig").RecentMenus;
 pub const RecentMenuAction = @import("recent_menus.zig").RecentMenuAction;
 /// The Terminal section's card: a `TerminalView` over a toy shell.
 pub const TerminalDemo = @import("terminal_demo.zig").TerminalDemo;
+/// The Markdown section: a live editor, the source typed and drawn with `MarkdownView` as it changes.
+pub const MarkdownDemo = @import("markdown_demo.zig").MarkdownDemo;
+/// The Concurrency section's card: a task started on a background thread, its progress on the UI thread, and Cancel.
+pub const TaskDemo = @import("task_demo.zig").TaskDemo;
+/// The Lists section's time grid card: a guide's evening of programmes.
+pub const GuideDemo = @import("guide_demo.zig").GuideDemo;
+/// The Lists section's TimeZone card: one fixed moment in the device's zone and clock.
+pub const TimeZoneDemo = @import("time_zone_demo.zig").TimeZoneDemo;
+/// The Images & Drawing section's ImageLoader card: images by key, fetched and decoded off the UI thread.
+pub const ImageLoaderDemo = @import("image_loader_demo.zig").ImageLoaderDemo;
 /// The Pickers panel: menu-style pickers in a form, and outside one.
 pub const Pickers = @import("pickers.zig").Pickers;
 /// The Media Audio section's voice memos card: record, keep as WAV, play back.

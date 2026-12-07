@@ -1,0 +1,126 @@
+//! What an app asks of the running loop and its clock: the frame's time, a
+//! frame at a time, a wake from any thread, whether it runs. `ziggui.App` in the core build,
+//! and forwarded by the SDL `App`, so app code reads `ziggui.App.timestamp()` in
+//! both builds and never reaches `FrameClock` or `RunLoop` itself.
+
+const std = @import("std");
+const log = std.log.scoped(.ziggui_app_runtime);
+const events = @import("events");
+const views = @import("views");
+
+/// What an app asks of the running loop and its clock, as static calls:
+/// `timestamp`, `setWindowsNeedUpdate`, `setFrameRateLimit`, `postEvent`, `waker`, `isRunning`, and for
+/// tests `setTimestamp`, `frameDueIn` and `nextEvent`. The core build exports it as `ziggui.App`; the
+/// SDL `App` forwards each call, so the same app code compiles in both.
+pub const AppRuntime = struct {
+    const Self = @This();
+
+    /// The frame's time in milliseconds, as the pass began (0 headless until
+    /// a test sets it): what an app stamps and compares against. After
+    /// `NSEvent.timestamp`, as NSApp's `currentEvent` gives it.
+    ///
+    /// - Returns: the time.
+    pub fn timestamp() u64 {
+        return views.FrameClock.shared().time();
+    }
+
+    /// Sets the frame's time, and the timers' clock with it: a test moving
+    /// time on (the loop sets it itself as each pass begins).
+    ///
+    /// - `milliseconds`: the time.
+    pub fn setTimestamp(milliseconds: u64) void {
+        views.FrameClock.shared().setTime(milliseconds);
+    }
+
+    /// Asks for a frame at a time, however far ahead: the loop sleeps no
+    /// longer. A display that changes with time alone is a `TimelineView`,
+    /// and work due later a `Task.main` with `.after_ms`. NSApplication's
+    /// `setWindowsNeedUpdate`, with a time.
+    ///
+    /// - `milliseconds`: when, on the frame's clock (`timestamp`).
+    pub fn setWindowsNeedUpdate(milliseconds: u64) void {
+        views.FrameClock.shared().requestFrameAt(milliseconds);
+    }
+
+    /// How long until the frame asked for (`setWindowsNeedUpdate`), clearing one
+    /// that is due: for a test that checks a frame was asked for, or none
+    /// (`frameDueIn(maxInt)` clears any).
+    ///
+    /// - `now_ms`: the time now, on the frame's clock.
+    /// - Returns: the wait in milliseconds (0 when due), or null for none.
+    pub fn frameDueIn(now_ms: u64) ?u64 {
+        return views.FrameClock.shared().frameDueIn(now_ms);
+    }
+
+    /// Caps how many frames a second the loop draws, however often it is
+    /// woken; 0 for no cap.
+    ///
+    /// - `frames_per_second`: the cap.
+    pub fn setFrameRateLimit(frames_per_second: u32) void {
+        views.FrameClock.shared().setFrameRateLimit(frames_per_second);
+    }
+
+    /// The cap `setFrameRateLimit` set; 0 for none.
+    ///
+    /// - Returns: frames a second.
+    pub fn frameRateLimit() u32 {
+        return views.FrameClock.shared().frame_rate_limit;
+    }
+
+    /// Wakes the loop from any thread: something the app keeps changed and
+    /// the next pass should read it. Headless it is only recorded.
+    /// NSApplication's `postEvent`, its way to wake its loop from another
+    /// thread.
+    pub fn postEvent() void {
+        events.RunLoop.main.wake(.app);
+    }
+
+    /// A library's change hook that wakes the loop, for state a library
+    /// keeps on its own threads: any struct with a `context` (`?*anyopaque`)
+    /// and a `function` taking it.
+    ///
+    /// - `Hook`: the library's hook type.
+    /// - Returns: the hook, its function waking the loop.
+    pub fn waker(comptime Hook: type) Hook {
+        return events.RunLoop.waker(Hook);
+    }
+
+    /// Takes who woke the loop since the last take, leaving none: for a test
+    /// that checks what woke it, or that nothing did (after NSApplication's
+    /// `nextEvent`).
+    ///
+    /// - Returns: the sources (`contains(.app)`, `isEmpty()`).
+    pub fn nextEvent() events.RunLoopSources {
+        return events.RunLoop.main.take();
+    }
+
+    /// Whether the loop runs (AppKit's `isRunning`): never in the core
+    /// build, which has no loop; the SDL `App` answers from its own.
+    ///
+    /// - Returns: false.
+    pub fn isRunning() bool {
+        return false;
+    }
+};
+
+// -----------------------------------------------------------------------------
+// Unit Tests
+
+test {
+    std.testing.refAllDecls(@This());
+    // Nothing here does I/O to trace.
+    _ = log;
+}
+
+test "app runtime: a wake is taken, and the clock is the frame's" {
+    _ = AppRuntime.nextEvent();
+    AppRuntime.postEvent();
+    try std.testing.expect(AppRuntime.nextEvent().contains(.app));
+    try std.testing.expect(AppRuntime.nextEvent().isEmpty());
+    AppRuntime.setTimestamp(250);
+    defer AppRuntime.setTimestamp(0);
+    try std.testing.expectEqual(@as(u64, 250), AppRuntime.timestamp());
+    try std.testing.expectEqual(@as(u64, 250), views.FrameClock.shared().time());
+    // The core build runs no loop.
+    try std.testing.expect(!AppRuntime.isRunning());
+}

@@ -6,9 +6,9 @@ const log = std.log.scoped(.ziggui_window_id);
 /// Names one of the app's windows: `.main`, the window `App.run` opens, or
 /// one `App.openWindow` opened (its number is the platform's window number,
 /// never reused while the app runs, and never 0). A plain value: an app keeps
-/// it in its own state to address the window later (`App.dismissWindow`,
-/// `App.focusWindow`, `App.setWindowTitle`, `App.windowPlaceOf`) and compares
-/// it with `App.focusedWindow` to act on the window in front. A window's
+/// it in its own state to address the window later (`Window.init(id)`, then
+/// `close`, `makeKeyAndOrderFront`, `setTitle`, `place`) and compares it with
+/// `App.shared().keyWindow()`'s to act on the window in front. A window's
 /// number is also the one its frames are built under (`BuildScope.window`).
 pub const WindowId = enum(u32) {
     const Self = @This();

@@ -18,9 +18,9 @@ pub const VideoBackend = struct {
     /// the surface), Media Foundation on Windows (its frames drawn under the
     /// surface, `VideoUnderlay`), GStreamer on Linux (its frames drawn in it).
     const Platform = switch (mod.os_tag) {
-        .macos, .tvos => mod.AvFoundationPlayer,
-        .windows => mod.MediaFoundationPlayer,
-        else => mod.GstreamerPlayer,
+        .macos, .tvos => mod.macos.AvFoundationPlayer,
+        .windows => mod.windows.MediaFoundationPlayer,
+        else => mod.linux.GstreamerPlayer,
     };
 
     /// Whether this OS shows pictures behind the window's surface: the loop

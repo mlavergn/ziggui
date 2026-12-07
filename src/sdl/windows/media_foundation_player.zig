@@ -235,7 +235,7 @@ const Notify = extern struct {
 
     /// `IMFMediaEngineNotify::EventNotify`: the engine loaded, played,
     /// paused, ended or failed, on its own thread; signals the loop
-    /// (`LoopSignal`, `.player`), which reads the engine again as it draws.
+    /// (`RunLoop`, `.player`), which reads the engine again as it draws.
     ///
     /// - `self`: the callback; unused.
     /// - `event`: the `MF_MEDIA_ENGINE_EVENT`; unused.
@@ -247,7 +247,7 @@ const Notify = extern struct {
         _ = event;
         _ = first;
         _ = second;
-        events.LoopSignal.shared().post(.player);
+        events.RunLoop.main.wake(.player);
         return mod.Com.ok;
     }
 };
@@ -560,7 +560,7 @@ pub const MediaFoundationPlayer = struct {
     /// The WIC factory frames are copied with, made once.
     var wic_factory: ?*anyopaque = null;
     /// This frame's underlays, for the renderer.
-    var frame_underlays: std.ArrayList(mod.VideoUnderlay) = .empty;
+    var frame_underlays: std.ArrayList(mod.backends.VideoUnderlay) = .empty;
 
     /// The generation the last frame taken by any player got, so each new
     /// frame's is unique in the process: a player made where a freed one was
@@ -600,7 +600,7 @@ pub const MediaFoundationPlayer = struct {
     /// This frame's frames to draw under the surface.
     ///
     /// - Returns: the underlays `present` listed, valid until its next call.
-    pub fn underlays() []const mod.VideoUnderlay {
+    pub fn underlays() []const mod.backends.VideoUnderlay {
         return frame_underlays.items;
     }
 

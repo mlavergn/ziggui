@@ -5,7 +5,7 @@ const log = std.log.scoped(.ziggui_window_actions);
 const mod = @import("module.zig");
 
 /// What `WindowButtons` do: minimize, maximize or restore, and close (the
-/// app's runtime calls: `minimizeWindow`, `toggleMaximized`, `requestClose`).
+/// app's runtime calls: `Window.miniaturize`, `Window.zoom`, `Window.performClose`).
 pub const WindowActions = struct {
     const Self = @This();
 

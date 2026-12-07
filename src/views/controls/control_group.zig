@@ -38,7 +38,7 @@ const Cells = struct {
     /// - `action`: what a tap calls.
     /// - `on`: a toggle that is on, or the selected choice.
     /// - Returns: the item.
-    fn item(icon: renderer.Icon, title: []const u8, action: mod.Callback, on: bool) mod.View {
+    fn item(icon: renderer.IconName, title: []const u8, action: mod.Callback, on: bool) mod.View {
         const base = mod.IconButton(icon, Self.iconSize(), action)
             .buttonStyle(.accessoryBar)
             .frame(Self.itemWidth(), Self.itemHeight())
@@ -170,7 +170,7 @@ pub fn ControlGroup(options: mod.ControlGroupOptions, content: anytype) mod.View
 /// - `title`: what it does: its hover hint and accessibility label.
 /// - `action`: what a tap calls.
 /// - Returns: the item.
-pub fn ControlButton(icon: renderer.Icon, title: []const u8, action: mod.Callback) mod.View {
+pub fn ControlButton(icon: renderer.IconName, title: []const u8, action: mod.Callback) mod.View {
     return Cells.item(icon, title, action, false);
 }
 
@@ -181,7 +181,7 @@ pub fn ControlButton(icon: renderer.Icon, title: []const u8, action: mod.Callbac
 /// - `title`: what it turns on: its hover hint and accessibility label.
 /// - `binding`: the flag.
 /// - Returns: the item.
-pub fn ControlToggle(icon: renderer.Icon, title: []const u8, binding: mod.Binding(bool)) mod.View {
+pub fn ControlToggle(icon: renderer.IconName, title: []const u8, binding: mod.Binding(bool)) mod.View {
     const context = mod.BuildScope.shared().allocator().create(ToggleContext) catch @panic("oom");
     context.* = .{ .binding = binding };
     var action = mod.Callback{ .context = context, .function = ToggleContext.apply };
@@ -197,7 +197,7 @@ pub fn ControlToggle(icon: renderer.Icon, title: []const u8, binding: mod.Bindin
 /// - `binding`: the choice.
 /// - `value`: what this item sets it to.
 /// - Returns: the item.
-pub fn ControlChoice(icon: renderer.Icon, title: []const u8, binding: mod.Binding(i64), value: i64) mod.View {
+pub fn ControlChoice(icon: renderer.IconName, title: []const u8, binding: mod.Binding(i64), value: i64) mod.View {
     var action = mod.Callback.select(binding, value);
     action.identity = Cells.identity(binding.context, value, title);
     return Cells.item(icon, title, action, binding.get() == value);

@@ -28,7 +28,7 @@ pub const WindowPlacement = struct {
     /// - `unified_titlebar`: whether it takes the macOS unified title bar.
     /// - `remembered`: where it was and how big, in points; null for none.
     pub fn place(window: *sdl_c.SDL_Window, unified_titlebar: bool, remembered: ?mod.WindowFrame) void {
-        if (unified_titlebar and mod.os_tag == .macos) mod.Cocoa.unifyTitlebar(window);
+        if (unified_titlebar and mod.os_tag == .macos) mod.macos.Cocoa.unifyTitlebar(window);
         const frame = remembered orelse return;
         if (!Self.onSomeDisplay(frame)) return;
         _ = sdl_c.SDL_SetWindowPosition(window, frame.x, frame.y);
@@ -62,7 +62,7 @@ pub const WindowPlacement = struct {
             return;
         }
         const bytes = config.icon_png orelse return;
-        if (mod.Win32.hasIconResource()) return;
+        if (mod.windows.Win32.hasIconResource()) return;
         const io = sdl_c.SDL_IOFromConstMem(bytes.ptr, bytes.len);
         if (sdl_c.SDL_LoadPNG_IO(io, true)) |surface| {
             _ = sdl_c.SDL_SetWindowIcon(window, surface);

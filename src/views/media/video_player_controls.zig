@@ -144,7 +144,7 @@ pub fn VideoPlayerControlsWith(player: *mod.Player, state: *mod.VideoPlayerContr
 /// - `icon`: the symbol.
 /// - `action`: what a tap does.
 /// - Returns: the button.
-pub fn VideoPlayerControlButton(icon: renderer.Icon, action: mod.Callback) mod.View {
+pub fn VideoPlayerControlButton(icon: renderer.IconName, action: mod.Callback) mod.View {
     return mod.MediaControlStyle.symbol(icon, 16, action);
 }
 
@@ -155,7 +155,7 @@ pub fn VideoPlayerControlButton(icon: renderer.Icon, action: mod.Callback) mod.V
 /// - `open`: whether the menu is shown; app-owned.
 /// - `items`: the menu's entries.
 /// - Returns: the button.
-pub fn VideoPlayerControlMenu(icon: renderer.Icon, open: *renderer.State(bool), items: []const mod.View) mod.View {
+pub fn VideoPlayerControlMenu(icon: renderer.IconName, open: *renderer.State(bool), items: []const mod.View) mod.View {
     const content = mod.VStack(items).padding(6);
     return mod.MediaControlStyle.symbol(icon, 16, mod.Callback.init(renderer.State(bool), open, ControlMenuToggle.flip)).popover(open.binding(), content);
 }

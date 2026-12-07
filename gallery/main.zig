@@ -400,6 +400,9 @@ pub fn main(init: std.process.Init) !void {
     defer allocator.destroy(shown);
     shown.* = try gallery.Gallery.init(allocator);
     defer shown.deinit();
+    // The Concurrency section's tasks run on the process's scheduler.
+    shown.task_demo.io = init.io;
+    shown.image_loader_demo.io = init.io;
     // The Files section's path bar takes `~` for the user's home (the map lives as long as the process).
     shown.kit.files.home = init.environ_map.get("HOME") orelse init.environ_map.get("USERPROFILE");
 
@@ -465,7 +468,7 @@ const Frame = struct {
     scene_arena: std.heap.ArenaAllocator,
 
     /// The offscreen GPU backend once `useGpu` started it (SDL's video is up while it is set).
-    gpu: ?ziggui.sdl.Gpu = null,
+    gpu: ?ziggui.sdl.gpu.Gpu = null,
 
     /// The software path's workers once `useWorkers` made them; null draws
     /// on this thread alone.
@@ -545,7 +548,7 @@ const Frame = struct {
             log.err("--gpu: SDL_Init failed: {s}", .{ziggui.sdl.sdl_c.SDL_GetError()});
             return error.NoGpuBackend;
         }
-        self.gpu = ziggui.sdl.Gpu.init(self.allocator, null) orelse {
+        self.gpu = ziggui.sdl.gpu.Gpu.init(self.allocator, null) orelse {
             log.err("--gpu: no GPU backend: {s}", .{ziggui.sdl.sdl_c.SDL_GetError()});
             ziggui.sdl.sdl_c.SDL_Quit();
             return error.NoGpuBackend;
@@ -776,19 +779,16 @@ const WindowSettings = struct {
     }
 
     /// The frame hook: notes where the window is, and saves it once it has
-    /// rested `WindowMemory.settle_ms`, asking for the frame that saves it.
+    /// rested `WindowMemory.settle_ms` (the note asks for the frame that saves it).
     fn note() void {
-        const clock = ziggui.FrameClock.shared();
-        const now = clock.time();
-        Self.memory.noteWindow(&Self.saved, ziggui.App.shared().windowPlace(), now);
-        if (Self.memory.due(now)) Self.write();
-        if (Self.memory.dueAt()) |at| clock.requestFrameAt(at);
+        Self.memory.noteWindow(&Self.saved, ziggui.App.shared().mainWindow().place());
+        if (Self.memory.due()) Self.write();
     }
 
     /// Saves a change that has not rested yet, as the loop ends. The window
     /// is gone by then, so only what `note` saw last frame is left to write.
     fn flush() void {
-        if (Self.memory.due(null)) Self.write();
+        if (Self.memory.flush()) Self.write();
     }
 
     /// Writes the saved place to the file, making the folder if need be;
@@ -949,7 +949,7 @@ const EditorSettings = struct {
     /// they have rested.
     fn note() void {
         const target = Self.editor orelse return;
-        const now = ziggui.FrameClock.shared().time();
+        const now = ziggui.App.timestamp();
         if (!std.meta.eql(target.settings, Self.pending)) {
             Self.pending = target.settings;
             Self.changed_at = now;
@@ -957,7 +957,7 @@ const EditorSettings = struct {
         const since = Self.changed_at orelse return;
         if (now -| since >= ziggui.WindowMemory.settle_ms) return Self.write();
         // The frame that writes it, as no event may come.
-        ziggui.FrameClock.shared().requestFrameAt(since + ziggui.WindowMemory.settle_ms);
+        ziggui.App.setWindowsNeedUpdate(since + ziggui.WindowMemory.settle_ms);
     }
 
     /// Writes a change that has not rested yet, as the loop ends.
@@ -1050,7 +1050,7 @@ const ExtraWindow = struct {
         // Holds the title with any `u32`.
         var title_buffer: [64]u8 = undefined;
         const title = std.mem.print(&title_buffer, "Gallery Window {d}", .{self.number}) catch unreachable;
-        self.id = ziggui.App.shared().openWindow(Self, self, .{
+        const window = ziggui.App.shared().openWindow(Self, self, .{
             .title = title,
             .width = 420,
             .height = 260,
@@ -1063,6 +1063,7 @@ const ExtraWindow = struct {
             self.free();
             return;
         };
+        self.id = window.id;
     }
 
     /// How many are open.
@@ -1079,7 +1080,7 @@ const ExtraWindow = struct {
     fn body(self: *Self) ziggui.View {
         const scope = ziggui.BuildScope.shared();
         const theme = scope.theme();
-        const place = ziggui.App.shared().windowPlaceOf(self.id);
+        const place = ziggui.Window.init(self.id).place();
         const where = if (place) |at| scope.print("At {d}, {d}, {d} × {d}.", .{ at.x, at.y, at.width, at.height }) else "Not placed yet.";
         const question = ziggui.VStack(.{
             ziggui.Text("Close with a note?").font(.headline),
@@ -1111,7 +1112,7 @@ const ExtraWindow = struct {
     ///
     /// - `self`: the window's state.
     fn closeTapped(self: *Self) void {
-        ziggui.App.shared().requestWindowClose(self.id);
+        ziggui.Window.init(self.id).performClose();
     }
 
     /// The close question's Keep Open.
@@ -1126,7 +1127,7 @@ const ExtraWindow = struct {
     /// - `self`: the window's state.
     fn closeNow(self: *Self) void {
         self.asking.set(false);
-        ziggui.App.shared().dismissWindow(self.id);
+        ziggui.Window.init(self.id).close();
     }
 
     /// Whether the window may close: not while its note has text, which asks first.
@@ -1239,6 +1240,7 @@ const Window = struct {
         }
 
         const app = ziggui.App.shared();
+
         app.setThemeProvider(Self.theme);
         app.setKeyHandler(Self.onKey);
         app.setKeyUpHandler(Self.onKeyUp);
@@ -1326,25 +1328,25 @@ const Window = struct {
     ///
     /// - Returns: the view, owned by the caller.
     fn makeAppKitSample() ?*anyopaque {
-        const pool = ziggui.sdl.ObjectiveC.pushPool();
-        defer ziggui.sdl.ObjectiveC.popPool(pool);
-        const layer = ziggui.sdl.ObjectiveC.new("CALayer");
-        ziggui.sdl.ObjectiveC.send(void, layer, "setBackgroundColor:", .{ziggui.sdl.ObjectiveC.send(ziggui.sdl.Id, ziggui.sdl.ObjectiveC.send(ziggui.sdl.Id, ziggui.sdl.ObjectiveC.class("NSColor"), "systemTealColor", .{}), "CGColor", .{})});
-        const label = ziggui.sdl.ObjectiveC.new("CATextLayer");
-        ziggui.sdl.ObjectiveC.send(void, label, "setString:", .{ziggui.sdl.ObjectiveC.string("An AppKit NSView, placed by ziggui")});
-        ziggui.sdl.ObjectiveC.send(void, label, "setFontSize:", .{@as(f64, 15)});
-        ziggui.sdl.ObjectiveC.send(void, label, "setContentsScale:", .{@as(f64, 2)});
-        ziggui.sdl.ObjectiveC.send(void, label, "setAlignmentMode:", .{ziggui.sdl.ObjectiveC.string("center")});
-        ziggui.sdl.ObjectiveC.send(void, label, "setForegroundColor:", .{ziggui.sdl.ObjectiveC.send(ziggui.sdl.Id, ziggui.sdl.ObjectiveC.send(ziggui.sdl.Id, ziggui.sdl.ObjectiveC.class("NSColor"), "whiteColor", .{}), "CGColor", .{})});
+        const pool = ziggui.sdl.macos.ObjectiveC.pushPool();
+        defer ziggui.sdl.macos.ObjectiveC.popPool(pool);
+        const layer = ziggui.sdl.macos.ObjectiveC.new("CALayer");
+        ziggui.sdl.macos.ObjectiveC.send(void, layer, "setBackgroundColor:", .{ziggui.sdl.macos.ObjectiveC.send(ziggui.sdl.macos.Id, ziggui.sdl.macos.ObjectiveC.send(ziggui.sdl.macos.Id, ziggui.sdl.macos.ObjectiveC.class("NSColor"), "systemTealColor", .{}), "CGColor", .{})});
+        const label = ziggui.sdl.macos.ObjectiveC.new("CATextLayer");
+        ziggui.sdl.macos.ObjectiveC.send(void, label, "setString:", .{ziggui.sdl.macos.ObjectiveC.string("An AppKit NSView, placed by ziggui")});
+        ziggui.sdl.macos.ObjectiveC.send(void, label, "setFontSize:", .{@as(f64, 15)});
+        ziggui.sdl.macos.ObjectiveC.send(void, label, "setContentsScale:", .{@as(f64, 2)});
+        ziggui.sdl.macos.ObjectiveC.send(void, label, "setAlignmentMode:", .{ziggui.sdl.macos.ObjectiveC.string("center")});
+        ziggui.sdl.macos.ObjectiveC.send(void, label, "setForegroundColor:", .{ziggui.sdl.macos.ObjectiveC.send(ziggui.sdl.macos.Id, ziggui.sdl.macos.ObjectiveC.send(ziggui.sdl.macos.Id, ziggui.sdl.macos.ObjectiveC.class("NSColor"), "whiteColor", .{}), "CGColor", .{})});
         // Width- and height-sizable, so it follows the view's size.
-        ziggui.sdl.ObjectiveC.send(void, label, "setAutoresizingMask:", .{@as(u32, 2 | 16)});
-        ziggui.sdl.ObjectiveC.send(void, layer, "addSublayer:", .{label});
-        ziggui.sdl.ObjectiveC.release(label);
-        const view = ziggui.sdl.ObjectiveC.send(ziggui.sdl.Id, ziggui.sdl.ObjectiveC.send(ziggui.sdl.Id, ziggui.sdl.ObjectiveC.class("NSView"), "alloc", .{}), "initWithFrame:", .{ziggui.sdl.CGRect{}});
+        ziggui.sdl.macos.ObjectiveC.send(void, label, "setAutoresizingMask:", .{@as(u32, 2 | 16)});
+        ziggui.sdl.macos.ObjectiveC.send(void, layer, "addSublayer:", .{label});
+        ziggui.sdl.macos.ObjectiveC.release(label);
+        const view = ziggui.sdl.macos.ObjectiveC.send(ziggui.sdl.macos.Id, ziggui.sdl.macos.ObjectiveC.send(ziggui.sdl.macos.Id, ziggui.sdl.macos.ObjectiveC.class("NSView"), "alloc", .{}), "initWithFrame:", .{ziggui.sdl.macos.CGRect{}});
         // Layer-hosting: the layer is set before `wantsLayer`.
-        ziggui.sdl.ObjectiveC.send(void, view, "setLayer:", .{layer});
-        ziggui.sdl.ObjectiveC.send(void, view, "setWantsLayer:", .{@as(u8, 1)});
-        ziggui.sdl.ObjectiveC.release(layer);
+        ziggui.sdl.macos.ObjectiveC.send(void, view, "setLayer:", .{layer});
+        ziggui.sdl.macos.ObjectiveC.send(void, view, "setWantsLayer:", .{@as(u8, 1)});
+        ziggui.sdl.macos.ObjectiveC.release(layer);
         return view;
     }
 
@@ -1352,7 +1354,7 @@ const Window = struct {
     ///
     /// - `view`: the view `makeNativeSample` made, or null.
     fn releaseNativeSample(view: ?*anyopaque) void {
-        if (comptime gallery.is_macos) ziggui.sdl.ObjectiveC.release(view);
+        if (comptime gallery.is_macos) ziggui.sdl.macos.ObjectiveC.release(view);
     }
 
     /// Takes the window into full screen or out of it (the Media Video panel's
@@ -1360,7 +1362,7 @@ const Window = struct {
     ///
     /// - `full_screen`: true for full screen.
     fn setFullScreen(full_screen: bool) void {
-        ziggui.App.shared().setFullScreen(full_screen);
+        ziggui.App.shared().mainWindow().setFullScreen(full_screen);
     }
 
     /// Reports whether the window is in full screen (the Media Video panel's
@@ -1368,24 +1370,24 @@ const Window = struct {
     ///
     /// - Returns: true in full screen.
     fn isFullScreen() bool {
-        return ziggui.App.shared().isFullScreen();
+        return ziggui.App.shared().mainWindow().isFullScreen();
     }
 
     /// Minimizes the window (the Windows section's minimize button).
     fn minimize() void {
-        ziggui.App.shared().minimizeWindow();
+        ziggui.App.shared().mainWindow().miniaturize();
     }
 
     /// Maximizes or restores the window (the Windows section's maximize button).
     fn toggleMaximized() void {
-        ziggui.App.shared().toggleMaximized();
+        ziggui.App.shared().mainWindow().zoom();
     }
 
     /// Whether the window is maximized.
     ///
     /// - Returns: true when it is.
     fn isMaximized() bool {
-        return ziggui.App.shared().isMaximized();
+        return ziggui.App.shared().mainWindow().isZoomed();
     }
 
     /// Each display's usable area, primary first (the displays card).
@@ -1409,21 +1411,21 @@ const Window = struct {
     /// Counts a display change and draws the card again (`App.setDisplayHandler`).
     fn onDisplaysChanged() void {
         Self.display_changes +%= 1;
-        ziggui.FrameClock.shared().wake();
+        ziggui.App.postEvent();
     }
 
     /// Centers the window on the primary display's usable area, keeping its
     /// size, as far as it fits (the displays card's button).
     fn centerWindow() void {
         const app = ziggui.App.shared();
-        const place = app.windowPlaceOf(.main) orelse return;
+        const place = app.mainWindow().place() orelse return;
         var frames: [1]ziggui.WindowFrame = undefined;
         const found = app.displayUsableBounds(&frames);
         if (found.len == 0) return;
         const display = found[0];
         const width = @min(place.width, display.width);
         const height = @min(place.height, display.height);
-        app.setWindowFrameOf(.main, .{
+        app.mainWindow().setFrame(.{
             .x = display.x + @as(i32, @intCast((display.width - width) / 2)),
             .y = display.y + @as(i32, @intCast((display.height - height) / 2)),
             .width = width,
@@ -1433,12 +1435,12 @@ const Window = struct {
 
     /// Asks to close the window, as its own close button does.
     fn requestClose() void {
-        ziggui.App.shared().requestClose();
+        ziggui.App.shared().mainWindow().performClose();
     }
 
     /// Ends the loop without asking.
     fn quit() void {
-        ziggui.App.shared().quit();
+        ziggui.App.shared().terminate();
     }
 
     /// The running loop's animator.
@@ -1492,7 +1494,7 @@ const Window = struct {
     fn onKey(keycode: u32, modifiers: u16) bool {
         const target = Self.shown orelse return false;
         // A key in a window the Windows card opened is that window's.
-        if (ziggui.App.shared().focusedWindow()) |window| if (window != .main) return false;
+        if (ziggui.App.shared().keyWindow()) |window| if (window.id != .main) return false;
         return target.keyDown(keycode, modifiers);
     }
 
@@ -1564,7 +1566,7 @@ const Window = struct {
         const target = Self.shown orelse return ziggui.Theme.default;
         if (Self.follow_os) {
             // SDL is up by the time the loop asks, so the OS can answer.
-            target.dark.set(ziggui.App.shared().colorScheme() == .dark);
+            target.dark.set(ziggui.App.shared().effectiveAppearance() == .dark);
             Self.follow_os = false;
         }
         return target.theme();

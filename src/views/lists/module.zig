@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_lists_module);
+const mod = @import("../module.zig");
 
 /// A scrolling list of divider-separated rows.
 pub const List = @import("list.zig").List;
@@ -47,6 +48,16 @@ pub const ListKeys = @import("list_keys.zig").ListKeys;
 pub const ListSelection = @import("list_selection.zig").ListSelection;
 /// The rows a `VirtualList` builds (`visible` says which are in view).
 pub const RowRange = @import("row_range.zig").RowRange;
+/// A grid of items along a timeline, a row each (a television guide).
+pub const TimeGrid = @import("time_grid.zig").TimeGrid;
+/// What a `TimeGrid` draws, through its host's builders.
+pub const TimeGridOptions = @import("time_grid_options.zig").TimeGridOptions;
+/// A `TimeGrid`'s scroll, timeline, measures and cursor; app-owned.
+pub const TimeGridState = @import("time_grid_state.zig").TimeGridState;
+/// How large a `TimeGrid` draws (`scaled` for a larger screen).
+pub const TimeGridMetrics = @import("time_grid_metrics.zig").TimeGridMetrics;
+/// A span of time: an item of a `TimeGrid` row.
+pub const TimeGridSpan = @import("time_grid_span.zig").TimeGridSpan;
 /// A header that folds content away, like SwiftUI's `DisclosureGroup`.
 pub const DisclosureGroup = @import("disclosure_group.zig").DisclosureGroup;
 /// A `DisclosureGroup` with an accessory at its header row's trailing edge.
@@ -60,71 +71,79 @@ pub const EditableText = @import("editable_text.zig").EditableText;
 // From the views module
 
 /// A read/write handle on a `State` (from the views module).
-pub const Binding = @import("../module.zig").Binding;
+pub const Binding = mod.Binding;
 /// The build arena (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// A type-erased tap handler (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// A full-width rule (from the views module).
-pub const Divider = @import("../module.zig").Divider;
+pub const Divider = mod.Divider;
 /// What `View.onDrag` calls (from the views module).
-pub const DragCallback = @import("../module.zig").DragCallback;
+pub const DragCallback = mod.DragCallback;
 /// Nothing, taking no room (from the views module).
-pub const Empty = @import("../module.zig").Empty;
+pub const Empty = mod.Empty;
 /// The keyboard focus (from the views module).
-pub const Focus = @import("../module.zig").Focus;
+pub const Focus = mod.Focus;
 /// Children side by side (from the views module).
-pub const HStack = @import("../module.zig").HStack;
+pub const HStack = mod.HStack;
 /// An icon from the icon font (from the views module).
-pub const Icon = @import("../module.zig").Icon;
+pub const Icon = mod.Icon;
 /// The icon font's glyph names (from the views module).
-pub const IconName = @import("../module.zig").IconName;
+pub const IconName = mod.IconName;
 /// A callback that takes a row's position (from the views module).
-pub const IndexCallback = @import("../module.zig").IndexCallback;
+pub const IndexCallback = mod.IndexCallback;
 /// A key typed, for an outline's arrow keys (from the views module).
-pub const Key = @import("../module.zig").Key;
+pub const Key = mod.Key;
 /// What `View.onKeyPress` calls (from the views module).
-pub const KeyPressCallback = @import("../module.zig").KeyPressCallback;
+pub const KeyPressCallback = mod.KeyPressCallback;
 /// What a key press handler did with the key (from the views module).
-pub const KeyPressResult = @import("../module.zig").KeyPressResult;
+pub const KeyPressResult = mod.KeyPressResult;
 /// Routes pointer events to a frame's regions (from the views module).
-pub const PointerInput = @import("../module.zig").PointerInput;
+pub const PointerInput = mod.PointerInput;
 /// A filled rectangle (from the views module).
-pub const Rectangle = @import("../module.zig").Rectangle;
+pub const Rectangle = mod.Rectangle;
 /// Where a list's selection goes for a motion key (from the views module).
-pub const RowMotion = @import("../module.zig").RowMotion;
+pub const RowMotion = mod.RowMotion;
 /// A scroll view's app-owned offsets (from the views module).
-pub const ScrollState = @import("../module.zig").ScrollState;
+pub const ScrollState = mod.ScrollState;
 /// The row a list's keys moved to, waiting to be scrolled into sight (from the views module).
-pub const ScrollTarget = @import("../module.zig").ScrollTarget;
+pub const ScrollTarget = mod.ScrollTarget;
+/// A view that paints itself, for a `TimeGrid`'s now-line (from the views module).
+pub const Canvas = mod.Canvas;
+/// What a `Canvas` paints with (from the views module).
+pub const GraphicsContext = mod.GraphicsContext;
+/// Children layered on each other (from the views module).
+pub const ZStack = mod.ZStack;
+/// A scrolling viewport at a fixed offset, for a `TimeGrid`'s column and ruler (from the views module).
+pub const ScrollViewOffset = mod.ScrollViewOffset;
 /// A scrolling viewport at the top (from the views module).
-pub const ScrollView = @import("../module.zig").ScrollView;
+pub const ScrollView = mod.ScrollView;
 /// A scrolling viewport whose offset lives in a `ScrollState` (from the views module).
-pub const ScrollViewState = @import("../module.zig").ScrollViewState;
+pub const ScrollViewState = mod.ScrollViewState;
 /// A viewport that scrolls both ways, its offsets in a `ScrollState` (from the views module).
-pub const ScrollViewStateBoth = @import("../module.zig").ScrollViewStateBoth;
+pub const ScrollViewStateBoth = mod.ScrollViewStateBoth;
 /// Flexible space in a stack (from the views module).
-pub const Spacer = @import("../module.zig").Spacer;
+pub const Spacer = mod.Spacer;
 /// Builds stack views (from the views module).
-pub const StackBuilder = @import("../module.zig").StackBuilder;
+pub const StackBuilder = mod.StackBuilder;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// One line of text (from the views module).
-pub const Text = @import("../module.zig").Text;
+pub const Text = mod.Text;
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// Children stacked vertically (from the views module).
-pub const VStack = @import("../module.zig").VStack;
+pub const VStack = mod.VStack;
 /// The built-in controls' geometry (from the views module).
-pub const ControlMetrics = @import("../module.zig").ControlMetrics;
+pub const ControlMetrics = mod.ControlMetrics;
 /// The frame clock the recorder and the clip player ask frames of (from the views module).
-pub const FrameClock = @import("../module.zig").FrameClock;
+pub const FrameClock = mod.FrameClock;
 /// SDL3 keycodes and modifier bits as named constants (from the views module).
-pub const SdlKey = @import("../module.zig").SdlKey;
+pub const SdlKey = mod.SdlKey;
 /// A one-line text field (from the views module).
-pub const TextField = @import("../module.zig").TextField;
+pub const TextField = mod.TextField;
 /// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = @import("../module.zig").TextFieldState;
+pub const TextFieldState = mod.TextFieldState;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -150,4 +169,9 @@ test {
     _ = @import("disclosure_group.zig");
     _ = @import("editable_text_state.zig");
     _ = @import("editable_text.zig");
+    _ = @import("time_grid.zig");
+    _ = @import("time_grid_options.zig");
+    _ = @import("time_grid_state.zig");
+    _ = @import("time_grid_metrics.zig");
+    _ = @import("time_grid_span.zig");
 }

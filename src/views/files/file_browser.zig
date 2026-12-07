@@ -81,7 +81,7 @@ const FileRows = struct {
         const node = self.state.nodes[index];
         const selected = self.state.selection == index;
         const text = mod.SelectableRowStyle.selectionText(selected, self.focused);
-        const glyph: renderer.Icon = if (node.kind == .directory) .folder else .file;
+        const glyph: renderer.IconName = if (node.kind == .directory) .folder else .file;
         const detail: []const u8 = if (node.kind == .directory) "" else FileBrowserActions.size(node.size);
         const content = mod.StackBuilder.make(.horizontal, 8, .center, .{
             mod.Icon(glyph, 14, if (selected and self.focused) text else self.tokens.secondary_label),

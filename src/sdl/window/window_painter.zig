@@ -44,7 +44,7 @@ pub fn WindowPainter(comptime AppState: type) type {
         /// The window's SDL renderer, or null when it draws through `gpu_backend`.
         sdl_renderer: ?*sdl_c.SDL_Renderer,
         /// The window's GPU backend, or null for the software path.
-        gpu_backend: ?*mod.Gpu,
+        gpu_backend: ?*mod.gpu.Gpu,
         /// The text glyphs, shared by the windows.
         cache: *renderer.GlyphCache,
         /// The icon glyphs, shared by the windows.
@@ -129,7 +129,7 @@ pub fn WindowPainter(comptime AppState: type) type {
 
         /// Build, rasterize and present one frame into `frame_arena`, recording
         /// hit/scroll regions into the given lists. Returns false (no present) if
-        /// the window is hidden or has a degenerate size.
+        /// the window is hidden, minimized, wholly covered or has a degenerate size.
         ///
         /// - `self`: the window's frame.
         /// - `frame_arena`: the frame's arena, reset here.
@@ -143,7 +143,13 @@ pub fn WindowPainter(comptime AppState: type) type {
             scrolls: *std.ArrayList(views.ScrollRegion),
         ) bool {
             const app = mod.App.shared();
-            if ((sdl_c.SDL_GetWindowFlags(self.window) & sdl_c.SDL_WINDOW_HIDDEN) != 0) return false;
+            // Hidden, minimized or wholly covered (another window over it,
+            // another Space), nothing shows: no frame is built, as an opened
+            // window's (`AppWindow.draw`), so views that ask for their next
+            // frame as they build (`Spinner`, `TimelineView`) ask nothing
+            // until the window shows again, which its restore or expose event
+            // draws (video and native views placed again with it).
+            if ((sdl_c.SDL_GetWindowFlags(self.window) & (sdl_c.SDL_WINDOW_HIDDEN | sdl_c.SDL_WINDOW_MINIMIZED | sdl_c.SDL_WINDOW_OCCLUDED)) != 0) return false;
             // Logical size (points) drives layout; pixel size drives the
             // framebuffer so output is crisp on Retina. Their ratio is the scale.
             var logical_width: c_int = 0;
@@ -193,8 +199,12 @@ pub fn WindowPainter(comptime AppState: type) type {
             // Frame clock for time-based UI (auto-hiding scrollbars, etc.), and
             // the display's refresh, which animating views keep pace with. The
             // loop began the frame (`beginFrame`, once a pass, so a second
-            // window's draw never clears a request the first made).
-            views.FrameClock.shared().setTime(sdl_c.SDL_GetTicks());
+            // window's draw never clears a request the first made), maybe
+            // moving its time up to a request met early: this only moves it
+            // on (a frame from the live-resize watch, between passes), never
+            // back, or the views would draw the moment before the one asked for.
+            const frame_clock = views.FrameClock.shared();
+            frame_clock.setTime(@max(frame_clock.time(), sdl_c.SDL_GetTicks()));
             if (sdl_c.SDL_GetCurrentDisplayMode(sdl_c.SDL_GetDisplayForWindow(self.window))) |mode| {
                 if (mode.*.refresh_rate > 1) views.FrameClock.shared().setFrameInterval(@intFromFloat(@floor(1000.0 / mode.*.refresh_rate)));
             }
@@ -318,13 +328,13 @@ pub fn WindowPainter(comptime AppState: type) type {
             // draws this window again at once.
             const width_request = views.BuildScope.shared().windowWidthRequest();
             // The pictures move with the frame that erased their holes.
-            if (self.presents_video) mod.VideoBackend.present(self.window, video_regions.items);
+            if (self.presents_video) mod.backends.VideoBackend.present(self.window, video_regions.items);
             // Frames the renderer draws under those holes (Windows), where the
             // player cannot show its picture behind the window.
-            const underlays: []const mod.VideoUnderlay = if (self.presents_video) mod.VideoBackend.underlays() else &.{};
+            const underlays: []const mod.backends.VideoUnderlay = if (self.presents_video) mod.backends.VideoBackend.underlays() else &.{};
             // The platform views sit over the surface, so nothing ziggui draws
             // can cover them: an overlay (or the text menu) hides them instead.
-            if (self.presents_native) mod.NativeBackend.present(self.window, native_regions.items, overlays.items.len > 0 or views.TextContextMenu.shared().isOpenIn(self.window_number));
+            if (self.presents_native) mod.backends.NativeBackend.present(self.window, native_regions.items, overlays.items.len > 0 or views.TextContextMenu.shared().isOpenIn(self.window_number));
             // Holes must reach the window's compositor as transparency.
             const see_through = self.transparent or video_regions.items.len > 0;
 

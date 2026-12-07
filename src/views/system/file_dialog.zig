@@ -1,8 +1,9 @@
 //! The system's open and save panels (NSOpenPanel / NSSavePanel, IFileDialog,
 //! the XDG portal), through the installed `FileDialogBackend`. Asynchronous:
 //! the panel runs alongside the loop and the backend reports its outcome
-//! later, possibly on another thread (`finish` copies the path and publishes
-//! it atomically); the app polls `takeResult` from its per-frame hook or body.
+//! later, possibly on another thread (`finish` copies the path, publishes
+//! it atomically and wakes the loop); the app takes it with `takeResult` from
+//! its per-frame hook or body.
 //! One panel at a time. With no backend (headless, in tests, unless a test
 //! installs `TestFileDialog`) nothing is shown: opening returns false.
 //!
@@ -14,6 +15,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_file_dialog);
 const mod = @import("module.zig");
+const events = @import("events");
 
 /// What an open panel offers and where it starts (`FileDialog.open`).
 pub const FileDialogOptions = struct {
@@ -213,8 +215,8 @@ pub const FileDialog = struct {
 
     /// Records a finished panel's outcome for `takeResult`: a whole copy of
     /// the picked path (never a cut one, which would name another file), or a
-    /// cancel. A backend calls it once per panel it showed, from any thread;
-    /// the backend then wakes the window.
+    /// cancel, and wakes the loop (`RunLoop`, `.app`) so the next pass
+    /// takes it. A backend calls it once per panel it showed, from any thread.
     ///
     /// - `self`: the dialog state.
     /// - `picked`: the chosen path, or null when canceled or failed.
@@ -227,6 +229,7 @@ pub const FileDialog = struct {
             };
         }
         self.done.store(true, .release);
+        events.RunLoop.main.wake(.app);
     }
 
     /// Hands a request to the backend, unless a panel is up or there is none.
@@ -294,6 +297,18 @@ test "file dialog: a path longer than any fixed buffer is handed over whole" {
     defer allocator.free(result.picked);
     try std.testing.expectEqualStrings(long_path, result.picked);
     try std.testing.expect(dialog.takeResult(allocator) == .none);
+}
+
+test "file dialog: a finished panel wakes the loop" {
+    const allocator = std.testing.allocator;
+    var dialog = FileDialog{ .showing = true };
+    // Headless there is no poster: a post is only recorded.
+    _ = events.RunLoop.main.take();
+    dialog.finish("/tmp/picked.txt");
+    try std.testing.expect(events.RunLoop.main.take().contains(.app));
+    const result = dialog.takeResult(allocator);
+    defer allocator.free(result.picked);
+    try std.testing.expectEqualStrings("/tmp/picked.txt", result.picked);
 }
 
 test "file dialog: a cancel is reported once" {

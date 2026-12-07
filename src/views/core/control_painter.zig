@@ -666,7 +666,7 @@ pub const ControlPainter = struct {
     /// - `display_list`: where it is painted.
     /// - Returns: nothing; propagates allocation failure.
     fn paintMenuPickerMark(context: *const mod.Context, indicator: renderer.MenuPickerIndicator, box: renderer.Rect, color: renderer.Color, display_list: *renderer.DisplayList) !void {
-        const icon: renderer.Icon = switch (indicator) {
+        const icon: renderer.IconName = switch (indicator) {
             .chevronsUpDown => .chevronsUpDown,
             .chevronDown => .chevronDown,
             .triangle => {
@@ -788,7 +788,7 @@ pub const ControlPainter = struct {
     /// - `display_list`: where it is painted.
     fn paintCheck(context: *const mod.Context, box: renderer.Rect, color: renderer.Color, display_list: *renderer.DisplayList) void {
         const cache = context.icon_cache orelse return;
-        renderer.TextPainter.shared().drawIcon(display_list, cache, renderer.Icon.check.codepoint(), box.insetBy(2, 2), context.scale, color) catch |err| log.debug("check not drawn [{t}]", .{err});
+        renderer.TextPainter.shared().drawIcon(display_list, cache, renderer.IconName.check.codepoint(), box.insetBy(2, 2), context.scale, color) catch |err| log.debug("check not drawn [{t}]", .{err});
     }
 
     /// Paints a slider flat in one color, as media controls draw theirs over

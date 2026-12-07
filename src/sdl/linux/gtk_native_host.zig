@@ -30,6 +30,7 @@ const log = std.log.scoped(.ziggui_gtk_native_host);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 const views = @import("views");
+const events = @import("events");
 const sdl_c = @import("sdl_c");
 
 /// How many platform views one window places at once.
@@ -300,7 +301,7 @@ pub const GtkNativeHost = struct {
                 Self.claim(api, host);
                 // The press never reached ziggui, so its field would keep a caret.
                 views.Focus.shared().clear();
-                mod.App.shared().wake();
+                events.RunLoop.main.wake(.app);
             } else if (any.type == mod.Gtk.event_key_press) {
                 const key: *const mod.GdkEventKey = @ptrCast(@alignCast(event));
                 if (Self.offerKey(key)) return;
@@ -319,7 +320,7 @@ pub const GtkNativeHost = struct {
         const handler = mod.App.shared().key_handler orelse return false;
         const keycode = Self.keycodeOf(key.keyval) orelse return false;
         if (!handler(keycode, Self.modifiersOf(key.state))) return false;
-        mod.App.shared().wake();
+        events.RunLoop.main.wake(.app);
         return true;
     }
 
@@ -384,9 +385,9 @@ pub const GtkNativeHost = struct {
     /// - `listening`: true to receive keys.
     fn listenForKeys(api: *const mod.GtkApi, host: *Host, listening: bool) void {
         const gdk_window = api.gtk_widget_get_window(host.window) orelse return;
-        const events = api.gdk_window_get_events(gdk_window);
-        const wanted = if (listening) events | mod.Gtk.key_masks else events & ~mod.Gtk.key_masks;
-        if (wanted != events) api.gdk_window_set_events(gdk_window, wanted);
+        const event_mask = api.gdk_window_get_events(gdk_window);
+        const wanted = if (listening) event_mask | mod.Gtk.key_masks else event_mask & ~mod.Gtk.key_masks;
+        if (wanted != event_mask) api.gdk_window_set_events(gdk_window, wanted);
     }
 
     /// Tells a host's window it gained or lost the focus: a window the window

@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_theme_module);
+const mod = @import("../module.zig");
 
 /// Light or dark.
 pub const ColorScheme = @import("color_scheme.zig").ColorScheme;
@@ -11,7 +12,7 @@ pub const FontWeight = @import("font_weight.zig").FontWeight;
 /// A point size, weight and line-height multiple.
 pub const TextStyle = @import("text_style.zig").TextStyle;
 /// The semantic appearance of a control.
-pub const Role = @import("role.zig").Role;
+pub const ButtonRole = @import("button_role.zig").ButtonRole;
 /// What a floating panel is for.
 pub const PanelKind = @import("panel_kind.zig").PanelKind;
 /// The interaction state of a control.
@@ -56,17 +57,17 @@ pub const KdeTheme = @import("kde_theme.zig").KdeTheme;
 pub const MuiTheme = @import("mui_theme.zig").MuiTheme;
 
 /// A 2D point (from the renderer).
-pub const Point = @import("../module.zig").Point;
+pub const Point = mod.Point;
 /// An axis-aligned rectangle (from the renderer).
-pub const Rect = @import("../module.zig").Rect;
+pub const Rect = mod.Rect;
 /// An RGBA color (from the renderer).
-pub const Color = @import("../module.zig").Color;
+pub const Color = mod.Color;
 /// A retained list of draw commands (from the renderer).
-pub const DisplayList = @import("../module.zig").DisplayList;
+pub const DisplayList = mod.DisplayList;
 /// A CPU pixel buffer (from the renderer).
-pub const Framebuffer = @import("../module.zig").Framebuffer;
+pub const Framebuffer = mod.Framebuffer;
 /// The CPU rasterizer (from the renderer).
-pub const Rasterizer = @import("../module.zig").Rasterizer;
+pub const Rasterizer = mod.Rasterizer;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -78,7 +79,7 @@ test {
     _ = @import("color_scheme.zig");
     _ = @import("font_weight.zig");
     _ = @import("text_style.zig");
-    _ = @import("role.zig");
+    _ = @import("button_role.zig");
     _ = @import("panel_kind.zig");
     _ = @import("control_state.zig");
     _ = @import("palette.zig");

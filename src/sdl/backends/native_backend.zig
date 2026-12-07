@@ -20,9 +20,9 @@ pub const NativeBackend = struct {
     /// The platform host: AppKit on macOS, GTK on Linux, child windows on
     /// Windows; a stub on any other OS.
     const Platform = switch (mod.os_tag) {
-        .macos => mod.AppKitNativeHost,
-        .linux => mod.GtkNativeHost,
-        .windows => mod.Win32NativeHost,
+        .macos => mod.macos.AppKitNativeHost,
+        .linux => mod.linux.GtkNativeHost,
+        .windows => mod.windows.Win32NativeHost,
         else => mod.NativeHostStub,
     };
 

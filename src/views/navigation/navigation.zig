@@ -39,7 +39,7 @@ const NavigationPush = struct {
     /// - `route`: the route pushed.
     /// - `navigation`: the route stack; app-owned.
     /// - Returns: the row.
-    fn row(icon: ?renderer.Icon, label: []const u8, route: i64, navigation: *mod.NavigationPath) mod.View {
+    fn row(icon: ?renderer.IconName, label: []const u8, route: i64, navigation: *mod.NavigationPath) mod.View {
         const scope = mod.BuildScope.shared();
         const tokens = scope.tokens();
         const push = scope.allocator().create(Self) catch @panic("oom");
@@ -149,7 +149,7 @@ pub fn NavigationLink(label: []const u8, route: i64, navigation: *mod.Navigation
 /// - `route`: the route pushed.
 /// - `navigation`: the route stack; app-owned.
 /// - Returns: the row.
-pub fn NavigationLinkIcon(label: []const u8, icon: renderer.Icon, route: i64, navigation: *mod.NavigationPath) mod.View {
+pub fn NavigationLinkIcon(label: []const u8, icon: renderer.IconName, route: i64, navigation: *mod.NavigationPath) mod.View {
     return NavigationPush.row(icon, label, route, navigation);
 }
 

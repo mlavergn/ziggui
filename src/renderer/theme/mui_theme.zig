@@ -122,7 +122,7 @@ pub const MuiTheme = struct {
     /// - `role`: the button's role.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the label is drawn in; propagates allocation failure.
-    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.Role, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
         // A "text button": label-only, no container.
         if (role == .plain) return surface.palette.accent;
         const radius = surface.metrics.control_corner_radius;

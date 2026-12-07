@@ -127,7 +127,7 @@ const FindCells = struct {
     /// - `title`: the title, stretched to the cell.
     /// - `tokens`: the frame's colors.
     /// - Returns: the cell.
-    fn leading(icon: renderer.Icon, title: mod.View, tokens: *const mod.BuildTokens) mod.View {
+    fn leading(icon: renderer.IconName, title: mod.View, tokens: *const mod.BuildTokens) mod.View {
         return mod.StackBuilder.make(.horizontal, 6, .center, .{ mod.Icon(icon, glyph_size, tokens.secondary_label), title })
             .paddingInsets(.{ .leading = 8, .trailing = 2 })
             .frameWidth(mode_width);

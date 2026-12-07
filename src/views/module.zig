@@ -442,12 +442,32 @@ pub const Ellipse = @import("drawing/module.zig").Ellipse;
 pub const LinearGradient = @import("drawing/module.zig").LinearGradient;
 /// An image of RGBA pixels (`.scaledToFit()` to draw it at a frame's size).
 pub const Image = @import("drawing/module.zig").Image;
+/// Encoded images (PNG, JPEG) into RGBA pixels, scaled to a largest side.
+pub const ImageDecoder = @import("drawing/module.zig").ImageDecoder;
+/// An encoded image's size, as its header gives it (`ImageDecoder.headerSize`).
+pub const ImageDecoderSize = @import("drawing/module.zig").ImageDecoderSize;
+/// The platform's image decoder, installed by the runtime.
+pub const ImageDecoderBackend = @import("drawing/module.zig").ImageDecoderBackend;
+/// Images by key, fetched by the app and decoded off the UI thread (`AsyncImage`).
+pub const ImageLoader = @import("drawing/module.zig").ImageLoader;
+/// How an `ImageLoader` gets an image's bytes.
+pub const ImageLoaderFetch = @import("drawing/module.zig").ImageLoaderFetch;
 /// An icon from the icon font.
 pub const Icon = @import("drawing/module.zig").Icon;
 /// A borderless icon button.
 pub const IconButton = @import("drawing/module.zig").IconButton;
 /// A view that paints itself through a callback.
 pub const Canvas = @import("drawing/module.zig").Canvas;
+/// A view that redraws on a schedule (SwiftUI's `TimelineView`).
+pub const TimelineView = @import("drawing/module.zig").TimelineView;
+/// When a `TimelineView` redraws.
+pub const TimelineSchedule = @import("drawing/module.zig").TimelineSchedule;
+/// A periodic `TimelineSchedule`'s start and period.
+pub const TimelinePeriod = @import("drawing/module.zig").TimelinePeriod;
+/// An animation `TimelineSchedule`'s least interval and pause.
+pub const TimelineAnimation = @import("drawing/module.zig").TimelineAnimation;
+/// What a `TimelineView` hands its content.
+pub const TimelineContext = @import("drawing/module.zig").TimelineContext;
 /// A picture that zooms and pans, with an overlay drawn through its geometry.
 pub const ZoomableImage = @import("drawing/module.zig").ZoomableImage;
 /// The picture a `ZoomableImage` shows.
@@ -578,6 +598,16 @@ pub const ListOutline = @import("lists/module.zig").ListOutline;
 pub const ListSelection = @import("lists/module.zig").ListSelection;
 /// A `VirtualList` that also scrolls sideways, as wide as its widest row.
 pub const VirtualListBoth = @import("lists/module.zig").VirtualListBoth;
+/// A grid of items along a timeline, a row each (a television guide).
+pub const TimeGrid = @import("lists/module.zig").TimeGrid;
+/// What a `TimeGrid` draws, through its host's builders.
+pub const TimeGridOptions = @import("lists/module.zig").TimeGridOptions;
+/// A `TimeGrid`'s scroll, timeline, measures and cursor; app-owned.
+pub const TimeGridState = @import("lists/module.zig").TimeGridState;
+/// How large a `TimeGrid` draws (`scaled` for a larger screen).
+pub const TimeGridMetrics = @import("lists/module.zig").TimeGridMetrics;
+/// A span of time: an item of a `TimeGrid` row.
+pub const TimeGridSpan = @import("lists/module.zig").TimeGridSpan;
 /// A header that folds content away, like SwiftUI's `DisclosureGroup`.
 pub const DisclosureGroup = @import("lists/module.zig").DisclosureGroup;
 /// A `DisclosureGroup` with an accessory at its header row's trailing edge.
@@ -954,6 +984,14 @@ pub const WebPageDownloadState = @import("web/module.zig").WebPageDownloadState;
 pub const WebPageDownload = @import("web/module.zig").WebPageDownload;
 /// What `WebPage.onDownload` calls with each report.
 pub const WebPageDownloadCallback = @import("web/module.zig").WebPageDownloadCallback;
+/// A script's outcome: its value as JSON, or why it failed.
+pub const WebPageScriptResult = @import("web/module.zig").WebPageScriptResult;
+/// What `WebPage.evaluate` calls with the script's result.
+pub const WebPageScriptCallback = @import("web/module.zig").WebPageScriptCallback;
+/// A picture of a page as it shows (PNG), or why there is none.
+pub const WebPageSnapshot = @import("web/module.zig").WebPageSnapshot;
+/// What `WebPage.snapshot` calls with the picture.
+pub const WebPageSnapshotCallback = @import("web/module.zig").WebPageSnapshotCallback;
 /// A web page modeled on SwiftUI's `WebPage` (`load`, navigation, bridges, `onChange`).
 pub const WebPage = @import("web/module.zig").WebPage;
 /// A platform web view's operations, installed by the SDL runtime.
@@ -1054,6 +1092,12 @@ pub const ClipboardBackend = @import("system/module.zig").ClipboardBackend;
 pub const Clipboard = @import("system/module.zig").Clipboard;
 /// A fake clipboard backend for tests.
 pub const TestClipboard = @import("system/module.zig").TestClipboard;
+/// The platform's time zone and clock style, installed by the runtime.
+pub const TimeZoneBackend = @import("system/module.zig").TimeZoneBackend;
+/// The device's time zone (UTC headless): offsets, local parts, the clock style.
+pub const TimeZone = @import("system/module.zig").TimeZone;
+/// A moment broken into its calendar's and clock's parts.
+pub const DateComponents = @import("system/module.zig").DateComponents;
 /// The platform's keychain (generic-password items by service and account), installed by the runtime.
 pub const KeychainBackend = @import("system/module.zig").KeychainBackend;
 /// One service's secrets in the system keychain (none kept headless).

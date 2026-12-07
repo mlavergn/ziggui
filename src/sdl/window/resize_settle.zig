@@ -35,7 +35,7 @@ pub const ResizeSettle = struct {
     /// Notes the content's size this frame, and while settling asks the
     /// frame clock for a frame at its end.
     ///
-    /// - `self`: the settle.
+    /// - `self`: the resize settle.
     /// - `width`: the content's width.
     /// - `height`: the content's height.
     /// - `now_ms`: the frame clock's time.
@@ -73,15 +73,15 @@ test {
 }
 
 test "a resize settles over settle_ms, asking for its last frame each frame until then" {
-    var settle: ResizeSettle = .{};
+    var resize_settle: ResizeSettle = .{};
     // The window's first size is not a resize.
-    try std.testing.expect(!settle.note(700, 500, 900));
-    try std.testing.expect(settle.note(800, 600, 1000));
-    try std.testing.expect(settle.note(800, 600, 1300));
+    try std.testing.expect(!resize_settle.note(700, 500, 900));
+    try std.testing.expect(resize_settle.note(800, 600, 1000));
+    try std.testing.expect(resize_settle.note(800, 600, 1300));
     // Another change restarts it.
-    try std.testing.expect(settle.note(900, 600, 1400));
-    try std.testing.expectEqual(@as(u64, 2000), settle.until_ms);
+    try std.testing.expect(resize_settle.note(900, 600, 1400));
+    try std.testing.expectEqual(@as(u64, 2000), resize_settle.until_ms);
     // Its end: one last frame, then nothing.
-    try std.testing.expect(settle.note(900, 600, 2000));
-    try std.testing.expect(!settle.note(900, 600, 2100));
+    try std.testing.expect(resize_settle.note(900, 600, 2000));
+    try std.testing.expect(!resize_settle.note(900, 600, 2100));
 }

@@ -66,10 +66,6 @@ const marker_spots = [_]struct { ziggui.Point, []const u8 }{
     .{ .{ .x = 0.8, .y = 0.6 }, "ring" },
 };
 
-/// How often the Progress indicators card asks for a frame while shown, in
-/// milliseconds: the spinner moves a dot each 100.
-const progress_frame_ms: u64 = 100;
-
 /// The FlowStack card's tags, of every width.
 const flow_tags = [_][]const u8{ "SwiftUI", "Zig", "layout", "wraps into rows", "tags", "chips", "a longer tag than most", "GPU", "macOS", "Windows", "Linux", "themes" };
 
@@ -189,6 +185,49 @@ const navigation_messages = [_]NavigationEntry{
     .{ .title = "Welcome to ziggui", .icon = .mail, .route = 1 },
     .{ .title = "Build passed", .icon = .mail, .route = 2 },
     .{ .title = "Weekly notes", .icon = .mail, .route = 3 },
+};
+
+/// The TimelineView card's contents, each built for its schedule's entry.
+const ShowcaseTimeline = struct {
+    const Self = @This();
+
+    /// The track the animation's dot crosses, in points.
+    const track_width: f32 = 240;
+    /// How long the dot takes to cross, in milliseconds.
+    const crossing_ms: u64 = 2000;
+
+    /// The seconds on the frame clock, redrawn each second.
+    ///
+    /// - `theme`: the theme the card draws with.
+    /// - `timeline`: the entry.
+    /// - Returns: the row.
+    fn seconds(theme: *ziggui.Theme, timeline: ziggui.TimelineContext) ziggui.View {
+        const words = ziggui.BuildScope.shared().print(".periodic every second: {d} s", .{timeline.time_ms / std.time.ms_per_s});
+        return ziggui.Text(words).monospaced().foregroundStyle(theme.colors.label);
+    }
+
+    /// The minute on the frame clock, redrawn as each minute starts.
+    ///
+    /// - `theme`: the theme the card draws with.
+    /// - `timeline`: the entry.
+    /// - Returns: the row.
+    fn minutes(theme: *ziggui.Theme, timeline: ziggui.TimelineContext) ziggui.View {
+        const words = ziggui.BuildScope.shared().print(".everyMinute: minute {d}", .{timeline.time_ms / std.time.ms_per_min});
+        return ziggui.Text(words).monospaced().foregroundStyle(theme.colors.secondary_label);
+    }
+
+    /// A dot crossing its track, redrawn every frame (30 a second at most).
+    ///
+    /// - `theme`: the theme the card draws with.
+    /// - `timeline`: the entry.
+    /// - Returns: the track.
+    fn dot(theme: *ziggui.Theme, timeline: ziggui.TimelineContext) ziggui.View {
+        const fraction = @as(f32, @floatFromInt(timeline.time_ms % Self.crossing_ms)) / @as(f32, @floatFromInt(Self.crossing_ms));
+        return ziggui.HStack(.{
+            ziggui.Circle(theme.colors.accent).frame(12, 12).paddingInsets(.{ .leading = fraction * (Self.track_width - 12) }),
+            ziggui.Spacer(),
+        }).frameWidth(Self.track_width).frameHeight(12);
+    }
 };
 
 /// The panels folded in from zigui's showcase: controls, text and icons,
@@ -644,21 +683,18 @@ pub const Showcase = struct {
         }).spacing(12));
     }
 
-    /// The Progress indicators card: a spinner and loading dots, turning with
-    /// the frame clock, which they ask frames of while shown.
+    /// The Progress indicators card: a spinner and loading dots, each reading
+    /// the frame clock and asking it for its next frame while shown.
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn progressCard(self: *const Self, theme: ziggui.Theme) ziggui.View {
         _ = self;
-        const clock = ziggui.FrameClock.shared();
-        const now = clock.time();
-        clock.requestFrameAt(now + progress_frame_ms);
         return gallery.Card.view(theme, "Progress indicators", "ziggui.Spinner · ziggui.LoadingDots", ziggui.HStack(.{
-            ziggui.Spinner(now, 18, theme.colors.secondary_label),
+            ziggui.Spinner(18, theme.colors.secondary_label),
             ziggui.Text("Spinner").foregroundStyle(theme.colors.secondary_label),
-            ziggui.LoadingDots(now, theme.colors.accent),
+            ziggui.LoadingDots(theme.colors.accent),
             ziggui.Text("LoadingDots").foregroundStyle(theme.colors.secondary_label),
             ziggui.Spacer(),
         }).spacing(10));
@@ -908,6 +944,24 @@ pub const Showcase = struct {
             ziggui.Ellipse(swatches[6]).frame(80, 56),
             ziggui.Spacer(),
         }).spacing(12));
+    }
+
+    /// The TimelineView card: a seconds count on a periodic schedule, the
+    /// minute on an every-minute one, and a dot crossing its track on an
+    /// animation schedule, each built with the entry its frame falls in.
+    ///
+    /// - `self`: the showcase.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    pub fn timelineCard(self: *const Self, theme: ziggui.Theme) ziggui.View {
+        _ = self;
+        const shown = ziggui.BuildScope.shared().allocator().create(ziggui.Theme) catch @panic("oom");
+        shown.* = theme;
+        return gallery.Card.view(theme, "TimelineView: redraws on a schedule while shown", "ziggui.TimelineView · ziggui.TimelineSchedule · ziggui.TimelineContext", ziggui.VStack(.{
+            ziggui.TimelineView(.{ .periodic = .{ .by_ms = 1000 } }, ziggui.Theme, shown, ShowcaseTimeline.seconds),
+            ziggui.TimelineView(.everyMinute, ziggui.Theme, shown, ShowcaseTimeline.minutes),
+            ziggui.TimelineView(.{ .animation = .{ .minimum_interval_ms = 33 } }, ziggui.Theme, shown, ShowcaseTimeline.dot),
+        }).spacing(10).alignment(.leading).frameMaxWidth().frameAlign(.leading));
     }
 
     /// The LinearGradient card.

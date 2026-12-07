@@ -35,7 +35,7 @@ pub fn ButtonRoled(label: []const u8, role: mod.ButtonRole, on_tap: mod.Callback
 /// - `icon`: its glyph.
 /// - `on_tap`: what a tap calls.
 /// - Returns: the view.
-pub fn ButtonIcon(label: []const u8, icon: renderer.Icon, on_tap: mod.Callback) mod.View {
+pub fn ButtonIcon(label: []const u8, icon: renderer.IconName, on_tap: mod.Callback) mod.View {
     return mod.ControlKeys.button(.{ .kind = .{ .button = .{ .label = label, .action = on_tap, .icon = icon } } }, on_tap);
 }
 
@@ -46,7 +46,7 @@ pub fn ButtonIcon(label: []const u8, icon: renderer.Icon, on_tap: mod.Callback) 
 /// - `role`: its semantic appearance.
 /// - `on_tap`: what a tap calls.
 /// - Returns: the view.
-pub fn ButtonIconRoled(label: []const u8, icon: renderer.Icon, role: mod.ButtonRole, on_tap: mod.Callback) mod.View {
+pub fn ButtonIconRoled(label: []const u8, icon: renderer.IconName, role: mod.ButtonRole, on_tap: mod.Callback) mod.View {
     return mod.ControlKeys.button(.{ .kind = .{ .button = .{ .label = label, .action = on_tap, .role = role, .icon = icon } } }, on_tap);
 }
 

@@ -5,6 +5,7 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_test_window);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
+const task = @import("task");
 
 /// A headless window for the unit tests: builds a view tree, draws it with
 /// ziggui's software rasterizer, and replays taps on what it drew.
@@ -91,11 +92,14 @@ pub const TestWindow = struct {
         self.allocator.destroy(self);
     }
 
-    /// Starts building a frame in `theme`: publishes its tokens and opens the build arena.
+    /// Starts building a frame in `theme`, as a pass of the loop does: runs
+    /// the work tasks scheduled on the UI thread (`Task.drain`), publishes
+    /// the theme's tokens and opens the build arena.
     ///
     /// - `self`: the window.
     /// - `theme`: the theme to build and draw with.
     pub fn begin(self: *Self, theme: renderer.Theme) void {
+        task.Task.drain();
         _ = self.arena.reset(.retain_capacity);
         self.hits = .empty;
         self.hovers = .empty;

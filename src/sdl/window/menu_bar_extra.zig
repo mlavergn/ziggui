@@ -169,7 +169,7 @@ pub const MenuBarExtra = struct {
             sdl_c.SDL_DestroySurface(surface);
             return mod.AppError.TrayInit;
         };
-        if (mod.os_tag == .macos) mod.Cocoa.templateStatusIcons();
+        if (mod.os_tag == .macos) mod.macos.Cocoa.templateStatusIcons();
         const self = Self{ .handle = handle, .root = root, .icon = surface, .allocator = allocator };
         return self;
     }
@@ -224,7 +224,7 @@ pub const MenuBarExtra = struct {
         sdl_c.SDL_SetTrayIcon(self.handle, surface);
         if (self.icon) |old| sdl_c.SDL_DestroySurface(old);
         self.icon = surface;
-        if (mod.os_tag == .macos) mod.Cocoa.templateStatusIcons();
+        if (mod.os_tag == .macos) mod.macos.Cocoa.templateStatusIcons();
     }
 
     /// Boxes `callback` so it outlives this call (SDL keeps the userdata
@@ -248,7 +248,7 @@ pub const MenuBarExtra = struct {
     }
 
     /// SDL's entry callback: runs the boxed callback, then signals the loop
-    /// (`LoopSignal`, `.tray`), which may sleep through it otherwise (a tray
+    /// (`RunLoop`, `.tray`), which may sleep through it otherwise (a tray
     /// menu fires inside the system's menu tracking, posting no event).
     ///
     /// - `userdata`: the boxed callback.
@@ -257,7 +257,7 @@ pub const MenuBarExtra = struct {
         _ = entry;
         const callback: *views.Callback = @ptrCast(@alignCast(userdata orelse return));
         callback.call();
-        events.LoopSignal.shared().post(.tray);
+        events.RunLoop.main.wake(.tray);
     }
 };
 

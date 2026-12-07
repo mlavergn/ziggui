@@ -311,9 +311,9 @@ pub const Win32 = struct {
             // opens the popover window, which carries everything the menu did.
             switch (@as(u16, @truncate(@as(usize, @bitCast(lparam))))) {
                 Self.NIN_SELECT, Self.NIN_KEYSELECT, Self.WM_CONTEXTMENU => if (self.status_callback) |callback| {
-                    if (!mod.PopoverWindow.shared().statusClickCounts()) return 0;
+                    if (!mod.window.PopoverWindow.shared().statusClickCounts()) return 0;
                     callback.call();
-                    events.LoopSignal.shared().post(.tray);
+                    events.RunLoop.main.wake(.tray);
                 },
                 else => {},
             }
@@ -343,7 +343,7 @@ pub const Win32 = struct {
     fn makeIcon(rgba: []const u8, width: c_int, height: c_int) ?*anyopaque {
         // The DIB holds exactly width * height pixels; the copy below fills it
         // from `rgba`, so a longer buffer would write past it.
-        if (!mod.WindowIcon.pixelsMatch(rgba, width, height)) return null;
+        if (!mod.window.WindowIcon.pixelsMatch(rgba, width, height)) return null;
         var bits: ?*anyopaque = null;
         const color = CreateDIBSection(null, &.{ .biWidth = width, .biHeight = -height }, 0, &bits, null, 0) orelse return null;
         defer _ = DeleteObject(color);

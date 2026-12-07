@@ -98,6 +98,22 @@ pub const WebPageBackend = struct {
     ///
     /// - `handle`: the native page.
     show_inspector: ?*const fn (handle: *anyopaque) void = null,
+    /// Runs `script` as the body of an async function in the main frame, in
+    /// a script world of the app's own that the page's scripts cannot see,
+    /// and calls `callback` once with the string it returns (`WebPage.evaluate`
+    /// wraps a script so it returns its value as JSON); null where scripts cannot run.
+    ///
+    /// - `handle`: the native page.
+    /// - `script`: the function body.
+    /// - `callback`: called once, on the UI thread, by the time `destroy` frees the page at the latest.
+    evaluate_script: ?*const fn (handle: *anyopaque, script: [:0]const u8, callback: mod.WebPageScriptCallback) void = null,
+    /// Pictures the page as it shows, at most `max_width` pixels wide (0 for
+    /// its own size), and calls `callback` once with it as PNG; null where it cannot.
+    ///
+    /// - `handle`: the native page.
+    /// - `max_width`: the widest picture wanted, in pixels; 0 for no limit.
+    /// - `callback`: called once, on the UI thread, by the time `destroy` frees the page at the latest.
+    take_snapshot: ?*const fn (handle: *anyopaque, max_width: u32, callback: mod.WebPageSnapshotCallback) void = null,
 };
 
 // -----------------------------------------------------------------------------

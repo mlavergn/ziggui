@@ -1154,8 +1154,7 @@ test "the Lists section's rename card selects a row on a click, renames it on a 
     var kit = try Kit.init(std.testing.allocator);
     defer kit.deinit();
     defer ziggui.Focus.shared().clear();
-    const clock = ziggui.FrameClock.shared();
-    defer clock.setTime(0);
+    defer ziggui.App.setTimestamp(0);
     const window = try ziggui.TestWindow.create(std.testing.allocator);
     defer window.destroy();
 
@@ -1165,13 +1164,13 @@ test "the Lists section's rename card selects a row on a click, renames it on a 
     kit.renameTapped(1);
 
     // Drawn selected, a later click with the pointer resting arms the edit, which starts after the delay.
-    clock.setTime(500);
+    ziggui.App.setTimestamp(500);
     window.begin(ziggui.MacosTheme.light);
     _ = kit.editablePanel(ziggui.MacosTheme.light);
     window.end();
     ziggui.EditableTextState.hoverChanged(&kit.rename_items[1], true);
     kit.rename_items[1].press();
-    clock.setTime(500 + ziggui.EditableTextState.edit_delay_ms);
+    ziggui.App.setTimestamp(500 + ziggui.EditableTextState.edit_delay_ms);
     window.begin(ziggui.MacosTheme.light);
     _ = kit.editablePanel(ziggui.MacosTheme.light);
     window.end();

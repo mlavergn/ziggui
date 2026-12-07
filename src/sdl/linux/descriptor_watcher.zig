@@ -8,7 +8,7 @@
 //! source's timer is due) posts an SDL event of its own (`isWake`), which
 //! ends the wait without asking for a frame. Every source's work runs on
 //! the UI thread; a source that changed something the window shows
-//! signals the loop itself (`LoopSignal`).
+//! signals the loop itself (`RunLoop`).
 //!
 //! The two threads hand over through eventfds: `go` (the descriptors are
 //! the watcher's), `done` (they are the loop's again) and `interrupt` (stop

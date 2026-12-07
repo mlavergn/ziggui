@@ -28,7 +28,7 @@ pub fn WindowSpecification(comptime AppState: type) type {
         min_width: u32 = 0,
         /// The shortest it may be made (0 for no minimum).
         min_height: u32 = 0,
-        /// Where it was when last closed (`App.windowPlaceOf`), to reopen it
+        /// Where it was when last closed (`Window.place`), to reopen it
         /// there: its size (kept at least the minimums), its position while
         /// some display still shows it, and maximized. Null opens it centred
         /// at `width` × `height`.
@@ -43,9 +43,9 @@ pub fn WindowSpecification(comptime AppState: type) type {
         drag_band: ?f32 = null,
 
         /// Asked when the person closes the window (its close button,
-        /// `App.requestWindowClose`): returning false keeps it open, as for
+        /// `Window.performClose`): returning false keeps it open, as for
         /// an unsaved-changes question the app then asks in it. Null closes it.
-        /// Never asked for `App.dismissWindow` or when the app quits.
+        /// Never asked for `Window.close` or when the app quits.
         ///
         /// - `state`: the window's state.
         /// - `window`: the window.
@@ -53,7 +53,7 @@ pub fn WindowSpecification(comptime AppState: type) type {
         should_close: ?*const fn (state: *AppState, window: views.WindowId) bool = null,
 
         /// Told the window is closing, once, before its frame is gone:
-        /// `App.windowPlaceOf` still answers (to save its place) and its
+        /// `Window.place` still answers (to save its place) and its
         /// state may be freed once this returns. Also told for each window
         /// open when the app quits.
         ///

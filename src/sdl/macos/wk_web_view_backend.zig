@@ -17,6 +17,17 @@
 //! other INTERNAL API used here: the context menu's Download Linked File
 //! (`_webView:contextMenuDidCreateDownload:`) and the in-app developer tools
 //! (`_setDeveloperExtrasEnabled:`, `_inspector`).
+//!
+//! An app's scripts (`WebPage.evaluate`) run through the public
+//! `callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:`
+//! (macOS 11) in the content world `ZigguiScripts`, apart from the page's own
+//! scripts; snapshots (`WebPage.snapshot`) through
+//! `takeSnapshotWithConfiguration:completionHandler:`, encoded as PNG. Each
+//! completion handler reaches its callback through a small heap record
+//! (`PendingCall`), kept on its page's list until answered: destroying the
+//! page answers what is still waiting at once ("The page was closed."), so
+//! no caller waits on a page that is gone, and WebKit's own late answer is
+//! then dropped, only freeing the record.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_wk_web_view_backend);
@@ -56,6 +67,8 @@ const NativePage = struct {
     next: ?*Self = null,
     /// The previous live page.
     previous: ?*Self = null,
+    /// The scripts and snapshots asked of the page and not yet answered.
+    pending: ?*PendingCall = null,
 
     /// Tells the page what it shows now: its address, title, history and
     /// failure. Called from WebKit's notifications only, inside the run
@@ -74,7 +87,62 @@ const NativePage = struct {
             .failure = self.failure[0..self.failure_length],
             .can_go_back = mod.ObjectiveC.send(u8, self.view, "canGoBack", .{}) != 0,
             .can_go_forward = mod.ObjectiveC.send(u8, self.view, "canGoForward", .{}) != 0,
+            .loading = mod.ObjectiveC.send(u8, self.view, "isLoading", .{}) != 0,
         });
+    }
+};
+
+/// A script or snapshot waiting on WebKit's completion handler, on its
+/// page's list while the page lives: what to call with the outcome.
+const PendingCall = struct {
+    const Self = @This();
+
+    /// The page it was asked of; null once that page was destroyed, the call answered then.
+    native: ?*NativePage,
+    /// Called once with a script's result; null for a snapshot.
+    script: ?views.WebPageScriptCallback = null,
+    /// Called once with a snapshot; null for a script.
+    snapshot: ?views.WebPageSnapshotCallback = null,
+    /// The page's next pending call.
+    next: ?*Self = null,
+    /// The page's previous pending call.
+    previous: ?*Self = null,
+
+    /// What a call still waiting hears when its page is destroyed.
+    const closed: []const u8 = "The page was closed.";
+
+    /// A call put on `native`'s list; the completion handler frees it.
+    ///
+    /// - `native`: the page asked.
+    /// - `script`: the script's callback, or null.
+    /// - `snapshot`: the snapshot's callback, or null.
+    /// - Returns: the call, or null when it cannot be made.
+    fn create(native: *NativePage, script: ?views.WebPageScriptCallback, snapshot: ?views.WebPageSnapshotCallback) ?*Self {
+        const self = std.heap.c_allocator.create(Self) catch return null;
+        self.* = .{ .native = native, .script = script, .snapshot = snapshot, .next = native.pending };
+        if (native.pending) |head| head.previous = self;
+        native.pending = self;
+        return self;
+    }
+
+    /// Takes the call off its page's list, as its completion handler answers it.
+    ///
+    /// - `self`: the call; its page still lives.
+    fn unlink(self: *Self) void {
+        const native = self.native orelse return;
+        if (self.previous) |previous| previous.next = self.next else native.pending = self.next;
+        if (self.next) |next| next.previous = self.previous;
+        self.native = null;
+        self.next = null;
+        self.previous = null;
+    }
+
+    /// Answers the call with `closed`, its page going; the record stays for WebKit's handler to free.
+    ///
+    /// - `self`: the call, already off its page's list.
+    fn answerClosed(self: *Self) void {
+        if (self.script) |callback| callback.call(.{ .failure = closed });
+        if (self.snapshot) |callback| callback.call(.{ .failure = closed });
     }
 };
 
@@ -97,6 +165,8 @@ pub const WkWebViewBackend = struct {
         .set_inspectable = Self.setInspectable,
         .set_developer_tools = if (mod.has_webkit_private_api) Self.setDeveloperTools else null,
         .show_inspector = if (mod.has_webkit_private_api) Self.showInspector else null,
+        .evaluate_script = Self.evaluateScript,
+        .take_snapshot = Self.takeSnapshot,
     };
 
     /// The navigation delegate's methods: failures and commits, and what
@@ -126,7 +196,16 @@ pub const WkWebViewBackend = struct {
     const DecisionInvoke = fn (*anyopaque, i64) callconv(.c) void;
 
     /// The view properties key-value observing reports.
-    const watched_key_paths = [_][*:0]const u8{ "URL", "title", "canGoBack", "canGoForward" };
+    const watched_key_paths = [_][*:0]const u8{ "URL", "title", "canGoBack", "canGoForward", "loading" };
+
+    /// The content world an app's scripts run in, apart from the page's.
+    const script_world_name = "ZigguiScripts";
+
+    /// `NSBitmapImageFileTypePNG`.
+    const bitmap_file_type_png: u64 = 4;
+
+    /// The `NSError` user-info key WebKit puts a script exception's message under.
+    const exception_message_key = "WKJavaScriptExceptionMessage";
 
     // Inside the struct, as Cocoa's are, so a file-level `refAllDecls` on
     // another OS never asks the linker for them.
@@ -211,6 +290,7 @@ pub const WkWebViewBackend = struct {
     fn destroy(handle: *anyopaque) void {
         const native = Self.nativeOf(handle);
         Self.detach(native);
+        Self.answerPending(native);
         mod.WkDownloadDelegate.forget(native.page);
         // Inside a WebKit notification (the app freed the page from a
         // callback), WebKit is still using these: the run loop's pool frees
@@ -377,6 +457,153 @@ pub const WkWebViewBackend = struct {
         // Detached, never docked: docked, WebKit would share the view's
         // superview with it and resize the view, which the native host places each frame.
         if (mod.ObjectiveC.send(u8, inspector, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed("detach")}) != 0) mod.ObjectiveC.send(void, inspector, "detach", .{});
+    }
+
+    /// Runs `script` as an async function body in the main frame, in the
+    /// `ZigguiScripts` content world; `onScriptDone` hands back its result.
+    ///
+    /// - `handle`: the page.
+    /// - `script`: the function body.
+    /// - `callback`: called once with the result.
+    fn evaluateScript(handle: *anyopaque, script: [:0]const u8, callback: views.WebPageScriptCallback) void {
+        const native = Self.nativeOf(handle);
+        const pool = mod.ObjectiveC.pushPool();
+        defer mod.ObjectiveC.popPool(pool);
+        const selector = "callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:";
+        const world_class = mod.ObjectiveC.class("WKContentWorld");
+        if (world_class == null or mod.ObjectiveC.send(u8, native.view, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed(selector)}) == 0) {
+            return callback.call(.{ .failure = "This macOS cannot run an app's scripts." });
+        }
+        const world = mod.ObjectiveC.send(mod.Id, world_class, "worldWithName:", .{mod.ObjectiveC.string(script_world_name)});
+        const source = mod.ObjectiveC.string(script.ptr);
+        if (world == null or source == null) return callback.call(.{ .failure = "The script could not be handed to WebKit." });
+        const pending = PendingCall.create(native, callback, null) orelse return callback.call(.{ .failure = "Out of memory." });
+        // `void (^)(id result, NSError *error)`.
+        var block = mod.ObjectiveCBlock(fn (*anyopaque, mod.Id, mod.Id) callconv(.c) void).init(&Self.onScriptDone, pending);
+        // Five arguments, past `send`: no arguments, the main frame (nil), the world, the handler.
+        mod.ObjectiveC.messenger(fn (mod.Id, mod.Id, mod.Id, mod.Id, mod.Id, mod.Id, *anyopaque) callconv(.c) void)(native.view, mod.ObjectiveC.selectorNamed(selector), source, null, null, world, @ptrCast(&block));
+    }
+
+    /// Pictures the view as it shows, scaled down to `max_width` pixels when
+    /// wider; `onSnapshotDone` hands back the PNG.
+    ///
+    /// - `handle`: the page.
+    /// - `max_width`: the widest picture wanted, in pixels; 0 for no limit.
+    /// - `callback`: called once with the picture.
+    fn takeSnapshot(handle: *anyopaque, max_width: u32, callback: views.WebPageSnapshotCallback) void {
+        const native = Self.nativeOf(handle);
+        const pool = mod.ObjectiveC.pushPool();
+        defer mod.ObjectiveC.popPool(pool);
+        const configuration = mod.ObjectiveC.new("WKSnapshotConfiguration");
+        if (configuration == null) return callback.call(.{ .failure = "This macOS cannot picture a page." });
+        defer mod.ObjectiveC.release(configuration);
+        if (max_width > 0) {
+            // `snapshotWidth` is in points; the picture is that times the screen's scale.
+            const window = mod.ObjectiveC.send(mod.Id, native.view, "window", .{});
+            const scale: f64 = if (window != null) mod.ObjectiveC.send(f64, window, "backingScaleFactor", .{}) else 2;
+            const widest = @as(f64, @floatFromInt(max_width)) / @max(scale, 1);
+            const bounds = mod.ObjectiveC.send(mod.CGRect, native.view, "bounds", .{});
+            if (bounds.size.width > widest) {
+                const width = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSNumber"), "numberWithDouble:", .{widest});
+                mod.ObjectiveC.send(void, configuration, "setSnapshotWidth:", .{width});
+            }
+        }
+        const pending = PendingCall.create(native, null, callback) orelse return callback.call(.{ .failure = "Out of memory." });
+        // `void (^)(NSImage *image, NSError *error)`.
+        var block = mod.ObjectiveCBlock(fn (*anyopaque, mod.Id, mod.Id) callconv(.c) void).init(&Self.onSnapshotDone, pending);
+        mod.ObjectiveC.send(void, native.view, "takeSnapshotWithConfiguration:completionHandler:", .{ configuration, @as(*anyopaque, @ptrCast(&block)) });
+    }
+
+    /// The completion handler of `evaluateScript`: the string the script
+    /// returned (its value as JSON), nil as `null`, or the exception.
+    ///
+    /// - `block`: the handler block, holding the `PendingCall`.
+    /// - `result`: what the script returned, or nil.
+    /// - `error_object`: the `NSError`, or nil.
+    fn onScriptDone(block: *anyopaque, result: mod.Id, error_object: mod.Id) callconv(.c) void {
+        const callback = Self.takePending(block).script orelse return;
+        delivering += 1;
+        defer delivering -= 1;
+        // No pool of its own: see `NativePage.report`.
+        if (error_object != null) return callback.call(.{ .failure = Self.scriptFailure(error_object) });
+        if (result == null) return callback.call(.{ .json = "null" });
+        if (mod.ObjectiveC.send(u8, result, "isKindOfClass:", .{mod.ObjectiveC.class("NSString")}) == 0) {
+            return callback.call(.{ .failure = "The script returned something other than text." });
+        }
+        callback.call(.{ .json = mod.ObjectiveC.utf8(result) });
+    }
+
+    /// The completion handler of `takeSnapshot`: the picture as PNG, or why
+    /// there is none.
+    ///
+    /// - `block`: the handler block, holding the `PendingCall`.
+    /// - `image`: the `NSImage`, or nil.
+    /// - `error_object`: the `NSError`, or nil.
+    fn onSnapshotDone(block: *anyopaque, image: mod.Id, error_object: mod.Id) callconv(.c) void {
+        const callback = Self.takePending(block).snapshot orelse return;
+        delivering += 1;
+        defer delivering -= 1;
+        if (error_object != null) {
+            const description = mod.ObjectiveC.utf8(mod.ObjectiveC.send(mod.Id, error_object, "localizedDescription", .{}));
+            return callback.call(.{ .failure = if (description.len > 0) description else "The page could not be pictured." });
+        }
+        if (image == null) return callback.call(.{ .failure = "The page could not be pictured." });
+        const tiff = mod.ObjectiveC.send(mod.Id, image, "TIFFRepresentation", .{});
+        const bitmap = if (tiff != null) mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSBitmapImageRep"), "imageRepWithData:", .{tiff}) else null;
+        const properties = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSDictionary"), "dictionary", .{});
+        const png = if (bitmap != null) mod.ObjectiveC.send(mod.Id, bitmap, "representationUsingType:properties:", .{ bitmap_file_type_png, properties }) else null;
+        if (png == null) return callback.call(.{ .failure = "The picture could not be encoded." });
+        const length = mod.ObjectiveC.send(u64, png, "length", .{});
+        const bytes = mod.ObjectiveC.send(?[*]const u8, png, "bytes", .{}) orelse return callback.call(.{ .failure = "The picture could not be encoded." });
+        callback.call(.{ .png = bytes[0..@intCast(length)] });
+    }
+
+    /// Frees a completion handler's `PendingCall`, handing back what to answer.
+    ///
+    /// - `block`: the handler block, holding the call.
+    /// - Returns: the call's callbacks, both null when its page's destruction answered it already.
+    fn takePending(block: *anyopaque) PendingCall {
+        const pending: *PendingCall = @ptrCast(@alignCast(mod.ObjectiveCBlock(fn (*anyopaque, mod.Id, mod.Id) callconv(.c) void).contextOf(block).?));
+        defer std.heap.c_allocator.destroy(pending);
+        if (pending.native == null) return .{ .native = null };
+        pending.unlink();
+        return pending.*;
+    }
+
+    /// Answers every call still waiting on a page being destroyed, so no
+    /// caller waits on a page that is gone; their records stay for WebKit's
+    /// handlers, which then answer nothing.
+    ///
+    /// - `native`: the page.
+    fn answerPending(native: *NativePage) void {
+        var waiting = native.pending;
+        native.pending = null;
+        while (waiting) |pending| {
+            // Read before the callback runs: it is the app's code.
+            waiting = pending.next;
+            pending.native = null;
+            pending.next = null;
+            pending.previous = null;
+            pending.answerClosed();
+        }
+    }
+
+    /// Why a script failed: the exception's message WebKit passes along,
+    /// else the error's description.
+    ///
+    /// - `error_object`: the `NSError`.
+    /// - Returns: the text, valid while the error lives.
+    fn scriptFailure(error_object: mod.Id) []const u8 {
+        const info = mod.ObjectiveC.send(mod.Id, error_object, "userInfo", .{});
+        if (info != null) {
+            const message = mod.ObjectiveC.send(mod.Id, info, "objectForKey:", .{mod.ObjectiveC.string(exception_message_key)});
+            if (message != null and mod.ObjectiveC.send(u8, message, "isKindOfClass:", .{mod.ObjectiveC.class("NSString")}) != 0) {
+                const text = mod.ObjectiveC.utf8(message);
+                if (text.len > 0) return text;
+            }
+        }
+        const description = mod.ObjectiveC.utf8(mod.ObjectiveC.send(mod.Id, error_object, "localizedDescription", .{}));
+        return if (description.len > 0) description else "The script failed.";
     }
 
     /// The view's Web Inspector (`_WKInspector`), when this WebKit has one.
@@ -672,7 +899,7 @@ pub const WkWebViewBackend = struct {
         if (first_url == null or second_url == null) return false;
         const first_address = mod.ObjectiveC.utf8(mod.ObjectiveC.send(mod.Id, first_url, "absoluteString", .{}));
         const second_address = mod.ObjectiveC.utf8(mod.ObjectiveC.send(mod.Id, second_url, "absoluteString", .{}));
-        return mod.WebOrigin.same(first_address, second_address);
+        return mod.backends.WebOrigin.same(first_address, second_address);
     }
 
     /// A new instance (+1) of an `NSObject` subclass answering `methods`,
@@ -827,4 +1054,97 @@ test "wk web view backend finds WebKit's internal developer tools on this macOS"
     try std.testing.expect(mod.ObjectiveC.send(u8, preferences, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed("_setDeveloperExtrasEnabled:")}) != 0);
     const web_view = mod.ObjectiveC.class("WKWebView");
     try std.testing.expect(mod.ObjectiveC.send(u8, web_view, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed("_inspector")}) != 0);
+}
+
+test "wk web view backend answers what an app's scripts and snapshots need" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const pool = mod.ObjectiveC.pushPool();
+    defer mod.ObjectiveC.popPool(pool);
+    const web_view = mod.ObjectiveC.class("WKWebView");
+    for ([_][*:0]const u8{ "callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:", "takeSnapshotWithConfiguration:completionHandler:", "isLoading" }) |name| {
+        try std.testing.expect(mod.ObjectiveC.send(u8, web_view, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed(name)}) != 0);
+    }
+    const world = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("WKContentWorld"), "worldWithName:", .{mod.ObjectiveC.string(WkWebViewBackend.script_world_name)});
+    try std.testing.expect(world != null);
+    // The same name is the same world, so every script shares it.
+    try std.testing.expect(world == mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("WKContentWorld"), "worldWithName:", .{mod.ObjectiveC.string(WkWebViewBackend.script_world_name)}));
+    const configuration = mod.ObjectiveC.new("WKSnapshotConfiguration");
+    defer mod.ObjectiveC.release(configuration);
+    try std.testing.expect(configuration != null);
+    try std.testing.expect(mod.ObjectiveC.send(u8, configuration, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed("setSnapshotWidth:")}) != 0);
+}
+
+test "wk web view backend reads a script exception's message before the error's description" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const pool = mod.ObjectiveC.pushPool();
+    defer mod.ObjectiveC.popPool(pool);
+    const info = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSDictionary"), "dictionaryWithObject:forKey:", .{ mod.ObjectiveC.string("ReferenceError: nope"), mod.ObjectiveC.string(WkWebViewBackend.exception_message_key) });
+    const with_message = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSError"), "errorWithDomain:code:userInfo:", .{ mod.ObjectiveC.string("WKErrorDomain"), @as(i64, 4), info });
+    try std.testing.expectEqualStrings("ReferenceError: nope", WkWebViewBackend.scriptFailure(with_message));
+    const bare = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSError"), "errorWithDomain:code:userInfo:", .{ mod.ObjectiveC.string("WKErrorDomain"), @as(i64, 4), @as(mod.Id, null) });
+    try std.testing.expect(WkWebViewBackend.scriptFailure(bare).len > 0);
+}
+
+/// What the pending-call test's callbacks heard.
+const TestAnswers = struct {
+    const Self = @This();
+
+    /// How many answers arrived.
+    count: u32 = 0,
+    /// How many were the page-closed failure.
+    closed: u32 = 0,
+    /// How many were a script's `null`.
+    nulls: u32 = 0,
+
+    /// Counts a script's result.
+    ///
+    /// - `self`: the record.
+    /// - `result`: the result.
+    fn script(self: *Self, result: views.WebPageScriptResult) void {
+        self.count += 1;
+        if (std.mem.eql(u8, result.failure, PendingCall.closed)) self.closed += 1;
+        if (std.mem.eql(u8, result.json, "null")) self.nulls += 1;
+    }
+
+    /// Counts a snapshot.
+    ///
+    /// - `self`: the record.
+    /// - `picture`: the snapshot.
+    fn snapshot(self: *Self, picture: views.WebPageSnapshot) void {
+        self.count += 1;
+        if (std.mem.eql(u8, picture.failure, PendingCall.closed)) self.closed += 1;
+    }
+};
+
+test "wk web view backend answers a page's waiting calls as it goes, and drops WebKit's late answers" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const Block = mod.ObjectiveCBlock(fn (*anyopaque, mod.Id, mod.Id) callconv(.c) void);
+    var page = views.WebPage.init(std.testing.allocator);
+    defer page.deinit();
+    var native: NativePage = .{ .page = &page, .view = null, .controller = null, .handler = null, .observer = null, .navigation = null, .ui = null };
+    var answers: TestAnswers = .{};
+    const script_callback = views.WebPageScriptCallback.init(TestAnswers, &answers, TestAnswers.script);
+    const snapshot_callback = views.WebPageSnapshotCallback.init(TestAnswers, &answers, TestAnswers.snapshot);
+
+    // One answered by WebKit while the page lives: off the list, answered once.
+    const answered = PendingCall.create(&native, script_callback, null).?;
+    const kept_script = PendingCall.create(&native, script_callback, null).?;
+    const kept_snapshot = PendingCall.create(&native, null, snapshot_callback).?;
+    var block = Block.init(&WkWebViewBackend.onScriptDone, answered);
+    WkWebViewBackend.onScriptDone(&block, null, null);
+    try std.testing.expectEqual(@as(u32, 1), answers.nulls);
+    try std.testing.expect(native.pending == kept_snapshot and kept_snapshot.next == kept_script and kept_script.next == null);
+
+    // The page goes: both still waiting hear so at once.
+    WkWebViewBackend.answerPending(&native);
+    try std.testing.expect(native.pending == null);
+    try std.testing.expectEqual(@as(u32, 2), answers.closed);
+    try std.testing.expectEqual(@as(u32, 3), answers.count);
+
+    // WebKit answers later: nothing more is heard, and the records are freed.
+    var late_script = Block.init(&WkWebViewBackend.onScriptDone, kept_script);
+    WkWebViewBackend.onScriptDone(&late_script, null, null);
+    var late_snapshot = Block.init(&WkWebViewBackend.onSnapshotDone, kept_snapshot);
+    WkWebViewBackend.onSnapshotDone(&late_snapshot, null, null);
+    try std.testing.expectEqual(@as(u32, 3), answers.count);
 }

@@ -117,7 +117,7 @@ pub const SceneDemo = struct {
     pub fn card(self: *Self, theme: ziggui.Theme) ziggui.View {
         if (self.scene.node(self.cube)) |cube| {
             // Whole turns dropped in f64, so the spin never jumps as the clock grows.
-            const angle = @as(f64, @floatFromInt(ziggui.FrameClock.shared().time())) * spin_per_ms;
+            const angle = @as(f64, @floatFromInt(ziggui.App.timestamp())) * spin_per_ms;
             const turn: f32 = @floatCast(@mod(angle, 2 * std.math.pi));
             cube.transform.rotation = ziggui.Quaternion.fromAxisAngle(ziggui.Vec3.init(0.3, 1, 0.1), turn);
         }

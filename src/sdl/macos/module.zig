@@ -9,6 +9,7 @@
 //! loop, so their builds never link the Objective-C runtime.
 const std = @import("std");
 const log = std.log.scoped(.ziggui_macos_module);
+const mod = @import("../module.zig");
 
 /// The typed `objc_msgSend` bridge and the runtime calls around it.
 pub const ObjectiveC = @import("objective_c.zig").ObjectiveC;
@@ -56,38 +57,28 @@ pub const NsOpenPanel = @import("ns_open_panel.zig").NsOpenPanel;
 pub const SecItemKeychainBackend = @import("sec_item_keychain_backend.zig").SecItemKeychainBackend;
 /// The macOS notifications: UserNotifications' `UNUserNotificationCenter`, through the Objective-C runtime.
 pub const UnUserNotificationBackend = @import("un_user_notification_backend.zig").UnUserNotificationBackend;
+/// The documents macOS hands the app to open: its own `aevt/odoc` handler, answered at once.
+pub const OpenDocuments = @import("open_documents.zig").OpenDocuments;
 
 // -----------------------------------------------------------------------------
 // From the sdl module
 
 /// The app and its window (`Cocoa` reaches the window), from the sdl module.
-pub const App = @import("../module.zig").App;
-/// The native app menu's data (`Cocoa` installs it), from the sdl module.
-pub const CommandMenu = @import("../module.zig").CommandMenu;
-/// One entry of a `CommandMenu`, a submenu's included.
-pub const CommandItem = @import("../module.zig").CommandItem;
-/// The window's icon (`Cocoa` sets the Dock's), from the sdl module.
-pub const WindowIcon = @import("../module.zig").WindowIcon;
-/// Frames for a moment after a resize (the video and native-view hosts), from the sdl module.
-pub const ResizeSettle = @import("../module.zig").ResizeSettle;
-/// The origin rule the web view's bridges apply, from the sdl module.
-pub const WebOrigin = @import("../module.zig").WebOrigin;
-/// An opaque shape rays meet (the Metal ray tracer takes them), from the sdl module.
-pub const SceneRayShape = @import("../module.zig").SceneRayShape;
-/// A directional light's cookie (the Metal ray tracer binds it), from the sdl module.
-pub const SceneRayCookie = @import("../module.zig").SceneRayCookie;
-/// A texture on a plane (the Metal ray tracer binds a cookie's and overlays'), from the sdl module.
-pub const SceneRayPlane = @import("../module.zig").SceneRayPlane;
-/// A scene's environment (the Metal ray tracer binds it), from the sdl module.
-pub const SceneRayEnvironment = @import("../module.zig").SceneRayEnvironment;
-/// The target OS, from the sdl module.
-pub const os_tag = @import("../module.zig").os_tag;
+pub const App = mod.App;
 /// The target CPU, from the sdl module.
-pub const cpu_arch = @import("../module.zig").cpu_arch;
+pub const cpu_arch = mod.cpu_arch;
 /// Whether SDL was built with `metal_interop.m` (`MetalInterop`), from the sdl module.
-pub const has_metal_interop = @import("../module.zig").has_metal_interop;
+pub const has_metal_interop = mod.has_metal_interop;
 /// Whether the app opted into WebKit's INTERNAL API (`AppOptions.webkit_private_api`): never for the Mac App Store.
-pub const has_webkit_private_api = @import("../module.zig").has_webkit_private_api;
+pub const has_webkit_private_api = mod.has_webkit_private_api;
+/// The target OS, from the sdl module.
+pub const os_tag = mod.os_tag;
+/// The platform backends (`VideoBackend`, `NativeBackend`, `WebOrigin`, …), from the sdl module.
+pub const backends = mod.backends;
+/// The GPU code (`Gpu`, `SceneRenderer`, the ray tracers' scene types, …), from the sdl module.
+pub const gpu = mod.gpu;
+/// The windows' code (`WindowPainter`, `PopoverWindow`, `WindowIcon`, …), from the sdl module.
+pub const window = mod.window;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

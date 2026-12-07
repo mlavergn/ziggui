@@ -88,7 +88,7 @@ pub const StatusNotifier = struct {
 
     /// Publishes the item and registers it with the desktop's
     /// StatusNotifierWatcher, then has the `DescriptorWatcher` watch its
-    /// connection. A click signals the loop (`LoopSignal`, `.tray`), which
+    /// connection. A click signals the loop (`RunLoop`, `.tray`), which
     /// picks it up through `takeClick`.
     ///
     /// - `self`: the status notifier.
@@ -103,7 +103,7 @@ pub const StatusNotifier = struct {
     pub fn create(self: *Self, allocator: std.mem.Allocator, rgba: []const u8, width: c_int, height: c_int, tooltip: []const u8) bool {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         // The pixmap is sent as `width` x `height`; other bytes would misdraw.
-        if (!mod.WindowIcon.pixelsMatch(rgba, width, height)) return false;
+        if (!mod.window.WindowIcon.pixelsMatch(rgba, width, height)) return false;
         self.api = mod.Libdbus.load() orelse return false;
         var dbus_error: mod.DbusError = .{};
         self.api.dbus_error_init(&dbus_error);
@@ -217,7 +217,7 @@ pub const StatusNotifier = struct {
             self.click_x.store(x, .monotonic);
             self.click_y.store(y, .monotonic);
             self.click_pending.store(true, .release);
-            events.LoopSignal.shared().post(.tray);
+            events.RunLoop.main.wake(.tray);
             return self.replyEmpty(connection, message);
         }
         if (self.api.dbus_message_is_method_call(message, Self.item_interface, "Scroll") != 0 or

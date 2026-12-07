@@ -38,5 +38,5 @@ test "a web view with no platform page is a placeholder with a globe" {
     defer page.deinit();
     const view = WebView(&page);
     try std.testing.expect(view.kind.nativeView.handle == null);
-    try std.testing.expectEqual(renderer.Icon.globe, view.kind.nativeView.placeholder);
+    try std.testing.expectEqual(renderer.IconName.globe, view.kind.nativeView.placeholder);
 }

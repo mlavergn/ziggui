@@ -27,6 +27,9 @@ pub const WebPageState = struct {
 
     /// The history has a page after this one.
     can_go_forward: bool = false,
+
+    /// A load is under way.
+    loading: bool = false,
 };
 
 /// A message a page posted to one of its bridges, borrowed from the platform
@@ -148,6 +151,9 @@ pub const WebPage = struct {
 
     /// The history has a page after this one.
     can_go_forward: bool = false,
+
+    /// A load is under way, as the platform last reported it.
+    loading: bool = false,
 
     /// The media playback volume asked for (0 to 1), which a page made later gets too.
     media_volume: f32 = 1,
@@ -371,6 +377,72 @@ pub const WebPage = struct {
         show(handle);
     }
 
+    /// Runs `script` in the page showing — the body of an async function, so
+    /// it may `await` and must `return` its value — and calls `callback` once
+    /// with that value as JSON. It runs in a script world of the app's own:
+    /// it sees the page's document, never the page's variables, and the
+    /// page's scripts cannot see or change it. Before the page is first
+    /// shown, or where scripts cannot run (`scriptsSupported`), `callback` is
+    /// called at once with the failure.
+    ///
+    /// - `self`: the page.
+    /// - `script`: the function body.
+    /// - `callback`: called once, on the UI thread, at the latest as the page is freed (then with a failure); its context must outlive that call.
+    /// - Returns: nothing; propagates allocation failure, having called nothing.
+    pub fn evaluate(self: *Self, script: []const u8, callback: mod.WebPageScriptCallback) std.mem.Allocator.Error!void {
+        const handle = self.handle orelse return callback.call(.{ .failure = "The page has not been shown yet." });
+        const run = self.backend.?.evaluate_script orelse return callback.call(.{ .failure = "Scripts cannot run on this platform." });
+        // The script's value comes back as JSON text whatever it is, so every
+        // backend hands over one string (undefined, a function: `null`).
+        const head = "const zigguiValue = await (async () => {\n";
+        const tail = "\n})();\nreturn JSON.stringify(zigguiValue === undefined ? null : zigguiValue);";
+        const wrapped = try self.allocator.allocSentinel(u8, head.len + script.len + tail.len, 0);
+        defer self.allocator.free(wrapped);
+        @memcpy(wrapped[0..head.len], head);
+        @memcpy(wrapped[head.len..][0..script.len], script);
+        @memcpy(wrapped[head.len + script.len ..], tail);
+        run(handle, wrapped, callback);
+    }
+
+    /// Pictures the page as it shows, at most `max_width` pixels wide, and
+    /// calls `callback` once with the PNG. Before the page is first shown, or
+    /// where it cannot be pictured (`snapshotsSupported`), `callback` is
+    /// called at once with the failure. A page the window is not showing may
+    /// come back blank.
+    ///
+    /// - `self`: the page.
+    /// - `max_width`: the widest picture wanted, in pixels; 0 for the page's own size.
+    /// - `callback`: called once, on the UI thread, at the latest as the page is freed (then with a failure); its context must outlive that call.
+    pub fn snapshot(self: *Self, max_width: u32, callback: mod.WebPageSnapshotCallback) void {
+        const handle = self.handle orelse return callback.call(.{ .failure = "The page has not been shown yet." });
+        const take = self.backend.?.take_snapshot orelse return callback.call(.{ .failure = "Pages cannot be pictured on this platform." });
+        take(handle, max_width, callback);
+    }
+
+    /// Whether this platform's web view runs an app's scripts (`evaluate`).
+    ///
+    /// - Returns: true when the installed backend runs them.
+    pub fn scriptsSupported() bool {
+        const backend = installed_backend orelse return false;
+        return backend.evaluate_script != null;
+    }
+
+    /// Whether this platform's web view pictures its page (`snapshot`).
+    ///
+    /// - Returns: true when the installed backend pictures it.
+    pub fn snapshotsSupported() bool {
+        const backend = installed_backend orelse return false;
+        return backend.take_snapshot != null;
+    }
+
+    /// Whether a load is under way.
+    ///
+    /// - `self`: the page.
+    /// - Returns: true while the platform reports one.
+    pub fn isLoading(self: *const Self) bool {
+        return self.loading;
+    }
+
     /// Whether this platform's web view has developer tools an app can turn
     /// on (`setDeveloperTools`), so it offers them only where they work.
     ///
@@ -440,7 +512,7 @@ pub const WebPage = struct {
     /// - `report`: the report, borrowed for the call.
     pub fn reportDownload(self: *Self, report: mod.WebPageDownload) void {
         if (self.on_download) |callback| callback.call(report);
-        events.LoopSignal.shared().post(.web);
+        events.RunLoop.main.wake(.web);
     }
 
     /// Takes the platform's report that the page asked to open `url` in a new
@@ -453,7 +525,7 @@ pub const WebPage = struct {
         if (self.on_open_request) |callback| {
             callback.call(address);
         } else self.load(address) catch |err| log.warn("the address asked for was not loaded [{t}]", .{err});
-        events.LoopSignal.shared().post(.web);
+        events.RunLoop.main.wake(.web);
     }
 
     /// The address of the page showing now; before the platform reports one,
@@ -545,6 +617,7 @@ pub const WebPage = struct {
         Self.keep(self.allocator, &self.current_failure, state.failure);
         self.can_go_back = state.can_go_back;
         self.can_go_forward = state.can_go_forward;
+        self.loading = state.loading;
         self.notify();
     }
 
@@ -555,7 +628,7 @@ pub const WebPage = struct {
     /// - `message`: the message, borrowed for the call.
     pub fn receive(self: *Self, message: WebPageMessage) void {
         if (self.on_message) |callback| callback.call(message);
-        events.LoopSignal.shared().post(.web);
+        events.RunLoop.main.wake(.web);
     }
 
     /// Asks the platform page to load `url`; a refusal becomes the failure
@@ -587,7 +660,7 @@ pub const WebPage = struct {
     /// - `self`: the page.
     fn notify(self: *Self) void {
         if (self.on_change) |callback| callback.function(callback.context);
-        events.LoopSignal.shared().post(.web);
+        events.RunLoop.main.wake(.web);
     }
 
     /// Replaces `slot`'s text with a copy of `text`, unless it is the same; a
@@ -654,8 +727,51 @@ const TestBackend = struct {
         .set_media_volume = Self.setMediaVolume,
     };
 
+    /// The backend, able to run scripts and picture its page.
+    const script_backend: mod.WebPageBackend = .{
+        .create = Self.create,
+        .destroy = Self.destroy,
+        .view = Self.view,
+        .trust = Self.trust,
+        .load = Self.load,
+        .go_back = Self.goBack,
+        .go_forward = Self.goForward,
+        .reload = Self.reload,
+        .add_bridge = Self.addBridge,
+        .evaluate_script = Self.evaluateScript,
+        .take_snapshot = Self.takeSnapshot,
+    };
+
     /// The last media volume set, or null when none was.
     var media_volume: ?f32 = null;
+
+    /// The last script run, copied.
+    var script: [512]u8 = undefined;
+
+    /// How many bytes of `script` are used.
+    var script_length: usize = 0;
+
+    /// The widest picture last asked for.
+    var snapshot_width: u32 = 0;
+
+    /// Records the script and answers with `"ran"` as its value.
+    ///
+    /// - `body`: the function body.
+    /// - `callback`: called at once.
+    fn evaluateScript(_: *anyopaque, body: [:0]const u8, callback: mod.WebPageScriptCallback) void {
+        script_length = @min(body.len, script.len);
+        @memcpy(script[0..script_length], body[0..script_length]);
+        callback.call(.{ .json = "\"ran\"" });
+    }
+
+    /// Records the width and answers with a PNG signature as the picture.
+    ///
+    /// - `max_width`: the widest picture wanted.
+    /// - `callback`: called at once.
+    fn takeSnapshot(_: *anyopaque, max_width: u32, callback: mod.WebPageSnapshotCallback) void {
+        snapshot_width = max_width;
+        callback.call(.{ .png = "\x89PNG" });
+    }
 
     /// Forgets what was asked.
     fn reset() void {
@@ -759,6 +875,33 @@ const TestBackend = struct {
 const TestListener = struct {
     const Self = @This();
 
+    /// Copies a script's result.
+    ///
+    /// - `self`: the listener.
+    /// - `result`: the result.
+    fn ran(self: *Self, result: mod.WebPageScriptResult) void {
+        self.keepAnswer(if (result.failure.len > 0) result.failure else result.json, result.failure.len > 0);
+    }
+
+    /// Copies a snapshot.
+    ///
+    /// - `self`: the listener.
+    /// - `picture`: the snapshot.
+    fn pictured(self: *Self, picture: mod.WebPageSnapshot) void {
+        self.keepAnswer(if (picture.failure.len > 0) picture.failure else picture.png, picture.failure.len > 0);
+    }
+
+    /// Keeps `text` as the answer.
+    ///
+    /// - `self`: the listener.
+    /// - `text`: the answer.
+    /// - `failed`: whether it is a failure.
+    fn keepAnswer(self: *Self, text: []const u8, failed: bool) void {
+        @memcpy(self.answer[0..text.len], text);
+        self.answer_length = text.len;
+        self.answer_failed = failed;
+    }
+
     /// How many changes were reported.
     changes: u32 = 0,
 
@@ -767,6 +910,15 @@ const TestListener = struct {
 
     /// How many bytes of `body` are used.
     body_length: usize = 0,
+
+    /// The last script result or snapshot, copied (its failure, else its value).
+    answer: [64]u8 = undefined,
+
+    /// How many bytes of `answer` are used.
+    answer_length: usize = 0,
+
+    /// Whether the last answer was a failure.
+    answer_failed: bool = false,
 
     /// Counts a change.
     ///
@@ -1029,4 +1181,72 @@ test "web page: developer tools are kept, and the inspector shows only while the
     try std.testing.expect(page.developer_tools);
     try std.testing.expect(page.nativeView() != null);
     page.showInspector();
+}
+
+test "web page: a script runs wrapped to return JSON, only once the page is shown and where scripts run" {
+    TestBackend.reset();
+    var listener: TestListener = .{};
+    const callback = mod.WebPageScriptCallback.init(TestListener, &listener, TestListener.ran);
+
+    // A backend that runs none: refused at once, even once shown.
+    WebPage.setBackend(&TestBackend.backend);
+    try std.testing.expect(!WebPage.scriptsSupported());
+    var plain = WebPage.init(std.testing.allocator);
+    defer plain.deinit();
+    _ = plain.nativeView();
+    try plain.evaluate("return 1;", callback);
+    try std.testing.expect(listener.answer_failed);
+    try std.testing.expectEqualStrings("Scripts cannot run on this platform.", listener.answer[0..listener.answer_length]);
+
+    WebPage.setBackend(&TestBackend.script_backend);
+    defer WebPage.setBackend(null);
+    try std.testing.expect(WebPage.scriptsSupported());
+    var page = WebPage.init(std.testing.allocator);
+    defer page.deinit();
+    // Not shown yet: no platform page to run it in.
+    try page.evaluate("return 1;", callback);
+    try std.testing.expectEqualStrings("The page has not been shown yet.", listener.answer[0..listener.answer_length]);
+
+    _ = page.nativeView();
+    try page.evaluate("return document.title;", callback);
+    try std.testing.expect(!listener.answer_failed);
+    try std.testing.expectEqualStrings("\"ran\"", listener.answer[0..listener.answer_length]);
+    const ran = TestBackend.script[0..TestBackend.script_length];
+    try std.testing.expect(std.mem.find(u8, ran, "return document.title;") != null);
+    try std.testing.expect(std.mem.endsWith(u8, ran, "return JSON.stringify(zigguiValue === undefined ? null : zigguiValue);"));
+}
+
+test "web page: a snapshot is asked of the platform page with its width, only once shown and where supported" {
+    TestBackend.reset();
+    var listener: TestListener = .{};
+    const callback = mod.WebPageSnapshotCallback.init(TestListener, &listener, TestListener.pictured);
+
+    WebPage.setBackend(&TestBackend.backend);
+    try std.testing.expect(!WebPage.snapshotsSupported());
+    WebPage.setBackend(&TestBackend.script_backend);
+    defer WebPage.setBackend(null);
+    try std.testing.expect(WebPage.snapshotsSupported());
+    var page = WebPage.init(std.testing.allocator);
+    defer page.deinit();
+    page.snapshot(800, callback);
+    try std.testing.expect(listener.answer_failed);
+    _ = page.nativeView();
+    page.snapshot(800, callback);
+    try std.testing.expect(!listener.answer_failed);
+    try std.testing.expectEqualStrings("\x89PNG", listener.answer[0..listener.answer_length]);
+    try std.testing.expectEqual(@as(u32, 800), TestBackend.snapshot_width);
+}
+
+test "web page: loading follows the platform's report" {
+    TestBackend.reset();
+    WebPage.setBackend(&TestBackend.backend);
+    defer WebPage.setBackend(null);
+    var page = WebPage.init(std.testing.allocator);
+    defer page.deinit();
+    _ = page.nativeView();
+    try std.testing.expect(!page.isLoading());
+    TestBackend.page.?.update(.{ .url = "https://example.com/", .loading = true });
+    try std.testing.expect(page.isLoading());
+    TestBackend.page.?.update(.{ .url = "https://example.com/" });
+    try std.testing.expect(!page.isLoading());
 }

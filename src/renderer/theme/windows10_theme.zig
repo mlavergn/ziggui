@@ -117,7 +117,7 @@ pub const Windows10Theme = struct {
     /// - `role`: the button's role.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the label is drawn in; propagates allocation failure.
-    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.Role, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
         const radius = surface.metrics.control_corner_radius;
         if (role == .plain) return surface.palette.accent;
         if (state.disabled) {

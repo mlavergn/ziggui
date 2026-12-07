@@ -7,6 +7,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_window_module);
+const mod = @import("../module.zig");
 
 /// The key-up and quit handlers the SDL runtime's `App` forwards SDL's events to.
 pub const AppHooks = @import("app_hooks.zig").AppHooks;
@@ -42,61 +43,63 @@ pub const TitleBar = @import("title_bar.zig").TitleBar;
 pub const WindowButtons = @import("title_bar.zig").WindowButtons;
 
 /// Where a split view's divider sits (from the views module).
-pub const SplitState = @import("../module.zig").SplitState;
+pub const SplitState = mod.SplitState;
+/// The frame clock `WindowMemory` asks for the frame a change falls due in (from the views module).
+pub const FrameClock = mod.FrameClock;
 /// A tap region registered while painting (from the views module).
-pub const HitRegion = @import("../module.zig").HitRegion;
+pub const HitRegion = mod.HitRegion;
 /// A read/write handle on a `State` (from the views module).
-pub const Binding = @import("../module.zig").Binding;
+pub const Binding = mod.Binding;
 /// The round button that shows and hides a drawer (from the views module).
-pub const DrawerToggle = @import("../module.zig").DrawerToggle;
+pub const DrawerToggle = mod.DrawerToggle;
 /// The leading or trailing side of a view (from the views module).
-pub const HorizontalEdge = @import("../module.zig").HorizontalEdge;
+pub const HorizontalEdge = mod.HorizontalEdge;
 /// The measures every control shares (from the views module).
-pub const ControlMetrics = @import("../module.zig").ControlMetrics;
+pub const ControlMetrics = mod.ControlMetrics;
 /// The build arena, published theme and tokens (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// A tap handler (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// A view that paints itself through a callback (from the views module).
-pub const Canvas = @import("../module.zig").Canvas;
+pub const Canvas = mod.Canvas;
 /// A view that draws nothing (from the views module).
-pub const Empty = @import("../module.zig").Empty;
+pub const Empty = mod.Empty;
 /// An image view of pixels (from the views module).
-pub const Image = @import("../module.zig").Image;
+pub const Image = mod.Image;
 /// Text made safe to draw (from the views module).
-pub const DisplayText = @import("../module.zig").DisplayText;
+pub const DisplayText = mod.DisplayText;
 /// Content built from the size it is laid out at (from the views module).
-pub const GeometryReader = @import("../module.zig").GeometryReader;
+pub const GeometryReader = mod.GeometryReader;
 /// Children side by side (from the views module).
-pub const HStack = @import("../module.zig").HStack;
+pub const HStack = mod.HStack;
 /// A segmented control of icons (from the views module).
-pub const IconSegmentedControl = @import("../module.zig").IconSegmentedControl;
+pub const IconSegmentedControl = mod.IconSegmentedControl;
 /// One segment of an `IconSegmentedControl` (from the views module).
-pub const IconSegment = @import("../module.zig").IconSegment;
+pub const IconSegment = mod.IconSegment;
 /// A menu bar drawn in the window (from the views module).
-pub const MenuBar = @import("../module.zig").MenuBar;
+pub const MenuBar = mod.MenuBar;
 /// One menu of a `MenuBar` (from the views module).
-pub const MenuBarMenu = @import("../module.zig").MenuBarMenu;
+pub const MenuBarMenu = mod.MenuBarMenu;
 /// A `MenuBar`'s state (from the views module).
-pub const MenuBarState = @import("../module.zig").MenuBarState;
+pub const MenuBarState = mod.MenuBarState;
 /// What a `Canvas` draws with (from the views module).
-pub const GraphicsContext = @import("../module.zig").GraphicsContext;
+pub const GraphicsContext = mod.GraphicsContext;
 /// A filled rectangle (from the views module).
-pub const Rectangle = @import("../module.zig").Rectangle;
+pub const Rectangle = mod.Rectangle;
 /// Flexible space in a stack (from the views module).
-pub const Spacer = @import("../module.zig").Spacer;
+pub const Spacer = mod.Spacer;
 /// Builds stack views from tuples or slices (from the views module).
-pub const StackBuilder = @import("../module.zig").StackBuilder;
+pub const StackBuilder = mod.StackBuilder;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// One line of text (from the views module).
-pub const Text = @import("../module.zig").Text;
+pub const Text = mod.Text;
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// Children stacked vertically (from the views module).
-pub const VStack = @import("../module.zig").VStack;
+pub const VStack = mod.VStack;
 /// Children layered front to back (from the views module).
-pub const ZStack = @import("../module.zig").ZStack;
+pub const ZStack = mod.ZStack;
 /// A platform view the app owns, placed where layout puts it.
 pub const NativeView = @import("native_view.zig").NativeView;
 

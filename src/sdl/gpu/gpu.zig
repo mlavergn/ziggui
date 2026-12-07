@@ -664,7 +664,7 @@ pub const Gpu = struct {
     ///   the caller falls back to the software rasterizer.
     pub fn init(allocator: std.mem.Allocator, window: ?*sdl_c.SDL_Window) ?Self {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
-        const warp_first = mod.D3d12Interop.available and sdl_c.SDL_getenv("ZIGGUI_D3D12_WARP") != null;
+        const warp_first = mod.windows.D3d12Interop.available and sdl_c.SDL_getenv("ZIGGUI_D3D12_WARP") != null;
         if (warp_first) if (Self.initOnWarp(allocator, window)) |gpu| return gpu;
         if (Self.initWith(allocator, window, shader_formats)) |gpu| return gpu;
         // If D3D12 was chosen but couldn't build its pipelines (say, HLSL
@@ -686,10 +686,10 @@ pub const Gpu = struct {
     /// - Returns: the backend, or null where WARP is not to be had (never
     ///   another device: only Direct3D 12 is asked for).
     pub fn initOnWarp(allocator: std.mem.Allocator, window: ?*sdl_c.SDL_Window) ?Self {
-        if (!mod.D3d12Interop.available) return null;
+        if (!mod.windows.D3d12Interop.available) return null;
         std.log.info("ziggui: trying Direct3D 12 on WARP (the CPU)", .{});
-        mod.D3d12Interop.useWarp(true);
-        defer mod.D3d12Interop.useWarp(false);
+        mod.windows.D3d12Interop.useWarp(true);
+        defer mod.windows.D3d12Interop.useWarp(false);
         // Direct3D's shaders only: offered SPIR-V too, SDL would fall through
         // to Vulkan on the real GPU when Direct3D 12 fails on WARP.
         return Self.initWith(allocator, window, sdl_c.SDL_GPU_SHADERFORMAT_DXBC);
@@ -768,7 +768,7 @@ pub const Gpu = struct {
         commands: []const renderer.DrawCommand,
         clear: renderer.Color,
         oversample: f32,
-        underlays: []const mod.VideoUnderlay,
+        underlays: []const mod.backends.VideoUnderlay,
         scale: f32,
     ) bool {
         const window = self.window orelse return false;
@@ -1546,7 +1546,7 @@ pub const Gpu = struct {
     /// - `scale`: device pixels per point.
     /// - `width`: the scene's width, in pixels.
     /// - `height`: the scene's height, in pixels.
-    fn drawUnderlays(self: *Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer, underlays: []const mod.VideoUnderlay, scale: f32, width: u32, height: u32) void {
+    fn drawUnderlays(self: *Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer, underlays: []const mod.backends.VideoUnderlay, scale: f32, width: u32, height: u32) void {
         const pipeline = self.under_pipeline orelse return;
         const video_sampler = self.linearSampler() orelse return;
         const count: usize = @min(underlays.len, max_underlays);

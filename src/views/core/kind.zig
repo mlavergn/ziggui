@@ -94,7 +94,7 @@ pub const ButtonData = struct {
     role: mod.ButtonRole = .normal,
 
     /// Optional leading glyph (the native `Label("…", systemImage:)` button).
-    icon: ?renderer.Icon = null,
+    icon: ?renderer.IconName = null,
 
     /// Optional keyboard shortcut drawn as a key cap after the label
     /// (`ButtonKeyed`: "Save ↩", "Cancel esc").
@@ -188,7 +188,7 @@ pub const IconData = struct {
     const Self = @This();
 
     /// The glyph.
-    icon: renderer.Icon,
+    icon: renderer.IconName,
 
     /// The square's side.
     size: f32,
@@ -202,7 +202,7 @@ pub const IconButtonData = struct {
     const Self = @This();
 
     /// The glyph.
-    icon: renderer.Icon,
+    icon: renderer.IconName,
 
     /// The glyph's side.
     size: f32,
@@ -357,7 +357,7 @@ pub const NativeViewData = struct {
     handle: ?*anyopaque,
 
     /// The glyph the placeholder shows (a `WebView`'s is a globe).
-    placeholder: renderer.Icon = .appWindow,
+    placeholder: renderer.IconName = .appWindow,
 };
 
 /// A `SceneView`: an app-owned 3D scene.

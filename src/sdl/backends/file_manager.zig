@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_file_manager);
 const mod = @import("module.zig");
+const views = @import("views");
 
 /// The system's file manager, asked to show a file.
 pub const FileManager = struct {
@@ -95,7 +96,7 @@ pub const FileManager = struct {
             return false;
         };
         defer allocator.free(url);
-        return mod.Clipboard.openUrl(url.ptr);
+        return views.Clipboard.openUrl(url.ptr);
     }
 
     /// Runs a tool that returns at once, and reaps it; its exit is not judged (Explorer answers 1 when it shows the file).

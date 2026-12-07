@@ -36,7 +36,7 @@ const FlatPainter = struct {
     /// - `role`: the button's role.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the label is drawn in; propagates allocation failure.
-    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.Role, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
         const radius = @min(surface.metrics.control_corner_radius, rect.height / 2);
         switch (role) {
             .plain => return surface.palette.secondary_label,
@@ -495,7 +495,7 @@ pub const MacosTheme = struct {
     /// - `role`: the button's role.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the label is drawn in; propagates allocation failure.
-    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.Role, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
         const dim = state.disabledOpacity(0.4);
         // In-content macOS 26 buttons are gently rounded rects (~5pt), not
         // capsules — capsules are the *toolbar pill* style (see `glassSurface`).

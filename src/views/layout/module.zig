@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_layout_module);
+const mod = @import("../module.zig");
 
 /// Children stacked vertically.
 pub const VStack = @import("stacks.zig").VStack;
@@ -54,27 +55,27 @@ pub const Thumb = @import("scrollbar.zig").Thumb;
 // From the views module
 
 /// The build arena (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// A type-erased tap handler (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// Routes pointer events to a frame's regions (from the views module).
-pub const PointerInput = @import("../module.zig").PointerInput;
+pub const PointerInput = mod.PointerInput;
 /// A filled rectangle (from the views module).
-pub const Rectangle = @import("../module.zig").Rectangle;
+pub const Rectangle = mod.Rectangle;
 /// Where stateless scroll views keep their positions (from the views module).
-pub const ScrollMemory = @import("../module.zig").ScrollMemory;
+pub const ScrollMemory = mod.ScrollMemory;
 /// A scroll view's app-owned offsets (from the views module).
-pub const ScrollState = @import("../module.zig").ScrollState;
+pub const ScrollState = mod.ScrollState;
 /// Builds stack views (from the views module).
-pub const StackBuilder = @import("../module.zig").StackBuilder;
+pub const StackBuilder = mod.StackBuilder;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// What a frame is painted with (from the views module).
-pub const Context = @import("../module.zig").Context;
+pub const Context = mod.Context;
 /// The frame clock the recorder and the clip player ask frames of (from the views module).
-pub const FrameClock = @import("../module.zig").FrameClock;
+pub const FrameClock = mod.FrameClock;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

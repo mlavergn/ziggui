@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_backends_module);
+const mod = @import("../module.zig");
 
 /// This OS's audio output listing for `AudioOutputs`.
 pub const AudioBackend = @import("audio_backend.zig").AudioBackend;
@@ -24,6 +25,10 @@ pub const SystemKeychainBackend = @import("system_keychain_backend.zig").SystemK
 pub const SystemNotificationBackend = @import("system_notification_backend.zig").SystemNotificationBackend;
 /// SDL's clipboard and URL handler for `Clipboard`, installed as the loop starts.
 pub const SdlClipboard = @import("sdl_clipboard.zig").SdlClipboard;
+/// SDL's local time and clock style for `TimeZone`, installed as the loop starts.
+pub const SdlTimeZone = @import("sdl_time_zone.zig").SdlTimeZone;
+/// SDL's image loading (PNG, JPEG) for `ImageDecoder`, installed as the loop starts.
+pub const SdlImageDecoder = @import("sdl_image_decoder.zig").SdlImageDecoder;
 /// SDL's open and save panels for `FileDialog` (and AppKit's for content types), installed as the loop starts.
 pub const SdlFileDialog = @import("sdl_file_dialog.zig").SdlFileDialog;
 /// SDL's audio devices for `AudioRecorder` and `AudioClipPlayer`.
@@ -41,47 +46,15 @@ pub const VideoUnderlay = @import("video_underlay.zig").VideoUnderlay;
 // From the sdl module
 
 /// The running app: its window, loop flag, handlers, and `run`, from the sdl module.
-pub const App = @import("../module.zig").App;
-/// The macOS native-view host: app `NSView`s above the Metal view, from the sdl module.
-pub const AppKitNativeHost = @import("../module.zig").AppKitNativeHost;
-/// The macOS media player: AVFoundation, its pictures behind the Metal view, from the sdl module.
-pub const AvFoundationPlayer = @import("../module.zig").AvFoundationPlayer;
-/// The system clipboard and the OS URL handler: the core's, which `SdlClipboard` backs, from the sdl module.
-pub const Clipboard = @import("../module.zig").Clipboard;
-/// The macOS audio outputs: Core Audio's output devices, by UID, from the sdl module.
-pub const CoreAudioOutputs = @import("../module.zig").CoreAudioOutputs;
-/// The Linux audio outputs: GStreamer's device monitor, and a device's sink for a player, from the sdl module.
-pub const GstreamerAudioOutputs = @import("../module.zig").GstreamerAudioOutputs;
-/// The Linux media player: GStreamer's `playbin`, its frames drawn by ziggui, from the sdl module.
-pub const GstreamerPlayer = @import("../module.zig").GstreamerPlayer;
-/// The Linux native-view host: app `GtkWidget`s in X11 child windows of SDL's, from the sdl module.
-pub const GtkNativeHost = @import("../module.zig").GtkNativeHost;
-/// The macOS device-owner authentication: LocalAuthentication's `LAContext` (Touch ID), from the sdl module.
-pub const LaContextBackend = @import("../module.zig").LaContextBackend;
-/// The Windows media player: Media Foundation, its frames drawn under the surface, from the sdl module.
-pub const MediaFoundationPlayer = @import("../module.zig").MediaFoundationPlayer;
-/// The Windows audio outputs: the active render endpoints, by endpoint id, from the sdl module.
-pub const MmDeviceAudioOutputs = @import("../module.zig").MmDeviceAudioOutputs;
-/// The macOS open panel for content types: AppKit's `NSOpenPanel`, which can offer packages (apps), from the sdl module.
-pub const NsOpenPanel = @import("../module.zig").NsOpenPanel;
-/// The macOS keychain: the login keychain's generic-password items through the Security framework, from the sdl module.
-pub const SecItemKeychainBackend = @import("../module.zig").SecItemKeychainBackend;
-/// The macOS notifications: UserNotifications' `UNUserNotificationCenter`, from the sdl module.
-pub const UnUserNotificationBackend = @import("../module.zig").UnUserNotificationBackend;
-/// The Linux notifications: the freedesktop notification service over D-Bus, from the sdl module.
-pub const FreedesktopNotificationBackend = @import("../module.zig").FreedesktopNotificationBackend;
-/// The Windows notifications: the notification area's balloons, from the sdl module.
-pub const ShellNotificationBackend = @import("../module.zig").ShellNotificationBackend;
-/// The Linux web view: a WebKitGTK `WebKitWebView` per `WebPage`, placed by the native-view host, from the sdl module.
-pub const WebKitGtkBackend = @import("../module.zig").WebKitGtkBackend;
-/// The Windows web view: a WebView2 controller per `WebPage`, placed by the native-view host, from the sdl module.
-pub const WebView2Backend = @import("../module.zig").WebView2Backend;
-/// The Windows native-view host: child windows above SDL's swapchain, from the sdl module.
-pub const Win32NativeHost = @import("../module.zig").Win32NativeHost;
-/// The macOS web view: a `WKWebView` per `WebPage`, placed by the native-view host, from the sdl module.
-pub const WkWebViewBackend = @import("../module.zig").WkWebViewBackend;
+pub const App = mod.App;
 /// The OS this runtime is built for (a compile-time invariant), from the sdl module.
-pub const os_tag = @import("../module.zig").os_tag;
+pub const os_tag = mod.os_tag;
+/// The Linux code (`Gtk`, `StatusNotifier`, `GstreamerPlayer`, …), from the sdl module.
+pub const linux = mod.linux;
+/// The macOS code (`Cocoa`, `AppKitNativeHost`, `AvFoundationPlayer`, …), from the sdl module.
+pub const macos = mod.macos;
+/// The Windows code (`Win32`, `Win32NativeHost`, `D3d12Interop`, …), from the sdl module.
+pub const windows = mod.windows;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -98,6 +71,8 @@ test {
     _ = @import("local_authentication_backend.zig");
     _ = @import("system_keychain_backend.zig");
     _ = @import("sdl_clipboard.zig");
+    _ = @import("sdl_time_zone.zig");
+    _ = @import("sdl_image_decoder.zig");
     _ = @import("sdl_file_dialog.zig");
     _ = @import("sdl_audio_devices.zig");
     _ = @import("file_manager.zig");

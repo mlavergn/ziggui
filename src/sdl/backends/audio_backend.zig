@@ -15,18 +15,18 @@ pub const AudioBackend = struct {
 
     /// The platform's listing, or null where there is none yet.
     const platform: ?*const views.AudioOutputBackend = switch (mod.os_tag) {
-        .macos => &mod.CoreAudioOutputs.backend,
-        .windows => &mod.MmDeviceAudioOutputs.backend,
-        .linux => &mod.GstreamerAudioOutputs.backend,
+        .macos => &mod.macos.CoreAudioOutputs.backend,
+        .windows => &mod.windows.MmDeviceAudioOutputs.backend,
+        .linux => &mod.linux.GstreamerAudioOutputs.backend,
         else => null,
     };
 
     /// Installs this OS's listing as the one `AudioOutputs` asks; on macOS
     /// a device coming or going, or the default output changing, signals the
-    /// loop (`LoopSignal`, `.sound`).
+    /// loop (`RunLoop`, `.sound`).
     pub fn install() void {
         views.AudioOutputs.setBackend(platform);
-        if (mod.os_tag == .macos) mod.CoreAudioOutputs.watch();
+        if (mod.os_tag == .macos) mod.macos.CoreAudioOutputs.watch();
     }
 
     /// Uninstalls it; the loop calls this as it ends.

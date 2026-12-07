@@ -53,18 +53,23 @@ const SpinnerFrame = struct {
     }
 };
 
-/// A ring of dots turning once per `cycle_ms`, `size` points square. `time_ms`
-/// is a monotonic millisecond clock (`FrameClock.shared().time()`); it reads
-/// no clock itself, so the app keeps drawing frames while it shows (a busy
-/// interval) for it to turn.
+/// A ring of dots turning once per `cycle_ms`, `size` points square, as
+/// SwiftUI's indeterminate `ProgressView` turns: on its own while drawn. It
+/// reads the frame's time from `FrameClock` (the loop sets it each pass; a
+/// headless frame or a test sets it, so it draws the same at the same time)
+/// and asks the clock for the frame its lead dot next moves in.
 ///
-/// - `time_ms`: the clock.
 /// - `size`: its side, in points.
 /// - `color`: the dots' color.
 /// - Returns: the view.
-pub fn Spinner(time_ms: u64, size: f32, color: renderer.Color) mod.View {
+pub fn Spinner(size: f32, color: renderer.Color) mod.View {
+    const clock = mod.FrameClock.shared();
+    const time_ms = clock.time();
     const frame = mod.BuildScope.shared().allocator().create(SpinnerFrame) catch @panic("oom");
     frame.* = .{ .lead = @intCast((time_ms % cycle_ms) * dot_count / cycle_ms), .color = color };
+    // The lead dot moves every `cycle_ms / dot_count`: the next frame is then.
+    const step = cycle_ms / dot_count;
+    clock.requestFrameAt(time_ms - time_ms % step + step);
     return mod.Canvas(SpinnerFrame, frame, SpinnerFrame.draw).frame(size, size);
 }
 
@@ -77,6 +82,19 @@ test {
     _ = log;
 }
 
+test "a spinner asks for the frame its lead dot next moves in, so it turns on its own" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const clock = mod.FrameClock.shared();
+    _ = clock.frameDueIn(std.math.maxInt(u64));
+    clock.setTime(1050);
+    defer clock.setTime(0);
+    window.begin(renderer.MacosTheme.light);
+    _ = Spinner(40, renderer.Color.black);
+    window.end();
+    try std.testing.expectEqual(@as(?u64, cycle_ms / dot_count - 50), clock.frameDueIn(1050));
+}
+
 test "a spinner's lead dot moves round the ring with the clock" {
     const window = try mod.TestWindow.create(std.testing.allocator);
     defer window.destroy();
@@ -86,8 +104,10 @@ test "a spinner's lead dot moves round the ring with the clock" {
     const right: [2]u32 = .{ 36, 20 };
     const bottom: [2]u32 = .{ 20, 36 };
     for ([_]u64{ 0, cycle_ms / 4 }, [_][2]u32{ top, right }) |time_ms, lead| {
+        mod.FrameClock.shared().setTime(time_ms);
+        defer mod.FrameClock.shared().setTime(0);
         window.begin(renderer.MacosTheme.light);
-        const view = Spinner(time_ms, 40, renderer.Color.black);
+        const view = Spinner(40, renderer.Color.black);
         window.end();
         var frame = try window.render(view, 40, 40);
         defer frame.deinit();

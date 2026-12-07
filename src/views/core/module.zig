@@ -7,6 +7,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_core_module);
+const mod = @import("../module.zig");
 const renderer = @import("renderer");
 
 // -----------------------------------------------------------------------------
@@ -71,9 +72,9 @@ pub const Modifiers = @import("modifiers.zig").Modifiers;
 /// A `.sheet`/`.alert`/`.popover` modifier.
 pub const OverlayModifier = @import("modifiers.zig").OverlayModifier;
 /// The semantic appearance of a button (the theme layer's role).
-pub const ButtonRole = renderer.Role;
+pub const ButtonRole = renderer.ButtonRole;
 /// The icon font's glyph names.
-pub const IconName = renderer.Icon;
+pub const IconName = renderer.IconName;
 /// A read/write handle on a `State`.
 pub const Binding = renderer.Binding;
 
@@ -151,131 +152,131 @@ pub const FrameClock = @import("frame_clock.zig").FrameClock;
 // From the views module
 
 /// Whether this is a debug build (from the views module).
-pub const is_debug = @import("../module.zig").is_debug;
+pub const is_debug = mod.is_debug;
 /// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = @import("../module.zig").TextFieldState;
+pub const TextFieldState = mod.TextFieldState;
 /// An app's fonts: the interface's family and size, the monospaced family and size (from the views module).
-pub const FontSettings = @import("../module.zig").FontSettings;
+pub const FontSettings = mod.FontSettings;
 /// One styled run of a `RichText` (from the views module).
-pub const Span = @import("../module.zig").Span;
+pub const Span = mod.Span;
 /// A laid-out piece of one span on one line (from the views module).
-pub const RichRun = @import("../module.zig").RichRun;
+pub const RichRun = mod.RichRun;
 /// One laid-out line of a rich paragraph (from the views module).
-pub const RichLine = @import("../module.zig").RichLine;
+pub const RichLine = mod.RichLine;
 /// A laid-out rich paragraph (from the views module).
-pub const RichLayout = @import("../module.zig").RichLayout;
+pub const RichLayout = mod.RichLayout;
 /// The faces a rich paragraph's spans are measured and drawn in (from the views module).
-pub const RichFaces = @import("../module.zig").RichFaces;
+pub const RichFaces = mod.RichFaces;
 /// Line and column geometry over a UTF-8 buffer (from the views module).
-pub const TextLines = @import("../module.zig").TextLines;
+pub const TextLines = mod.TextLines;
 /// Tab-aware widths of edited text (from the views module).
-pub const EditorMetrics = @import("../module.zig").EditorMetrics;
+pub const EditorMetrics = mod.EditorMetrics;
 /// A run of a text's bytes (from the views module), as a find marks its matches.
-pub const TextRange = @import("../module.zig").TextRange;
+pub const TextRange = mod.TextRange;
 /// A text editor's find and replace (from the views module), which `View.findNavigator` attaches.
-pub const TextFindState = @import("../module.zig").TextFindState;
+pub const TextFindState = mod.TextFindState;
 /// A media player modeled on `AVPlayer` (from the views module).
-pub const Player = @import("../module.zig").Player;
+pub const Player = mod.Player;
 /// One line of text (from the views module).
-pub const Text = @import("../module.zig").Text;
+pub const Text = mod.Text;
 /// A one-line text field (from the views module).
-pub const TextField = @import("../module.zig").TextField;
+pub const TextField = mod.TextField;
 /// Children side by side (from the views module).
-pub const HStack = @import("../module.zig").HStack;
+pub const HStack = mod.HStack;
 /// Flexible space in a stack (from the views module).
-pub const Spacer = @import("../module.zig").Spacer;
+pub const Spacer = mod.Spacer;
 /// One node of the accessibility tree (from the views module).
-pub const A11yNode = @import("../module.zig").A11yNode;
+pub const A11yNode = mod.A11yNode;
 /// An accessibility role (from the views module).
-pub const A11yRole = @import("../module.zig").A11yRole;
+pub const A11yRole = mod.A11yRole;
 /// A view's accessibility traits (`.isButton`, `.isSelected`), after SwiftUI's (from the views module).
-pub const AccessibilityTraits = @import("../module.zig").AccessibilityTraits;
+pub const AccessibilityTraits = mod.AccessibilityTraits;
 /// How a `Button` or `IconButton` draws its chrome (`.buttonStyle()`) (from the views module).
-pub const ButtonStyle = @import("../module.zig").ButtonStyle;
+pub const ButtonStyle = mod.ButtonStyle;
 /// How a checkbox `Toggle` draws its box (`.checkboxStyle()`) (from the views module).
-pub const CheckboxStyle = @import("../module.zig").CheckboxStyle;
+pub const CheckboxStyle = mod.CheckboxStyle;
 /// What a background or shape is filled with (from the views module).
-pub const Fill = @import("../module.zig").Fill;
+pub const Fill = mod.Fill;
 /// The keyboard focus and the caret's blink (`Focus.shared()`) (from the views module).
-pub const Focus = @import("../module.zig").Focus;
+pub const Focus = mod.Focus;
 /// The font a view draws in (SwiftUI's `Font`): a semantic size or `.custom(name, size)` (from the views module).
-pub const Font = @import("../module.zig").Font;
+pub const Font = mod.Font;
 /// Named typographic styles (from the views module).
-pub const FontToken = @import("../module.zig").FontToken;
+pub const FontToken = mod.FontToken;
 /// A `.frame(...)` modifier's sizes and alignment (from the views module).
-pub const FrameSpecification = @import("../module.zig").FrameSpecification;
+pub const FrameSpecification = mod.FrameSpecification;
 /// A tap region registered while painting (from the views module).
-pub const HitRegion = @import("../module.zig").HitRegion;
+pub const HitRegion = mod.HitRegion;
 /// An `onHover` region registered while painting (from the views module).
-pub const HoverRegion = @import("../module.zig").HoverRegion;
+pub const HoverRegion = mod.HoverRegion;
 /// A view that takes part in keyboard focus, as one frame drew it (from the views module).
-pub const FocusRegion = @import("../module.zig").FocusRegion;
+pub const FocusRegion = mod.FocusRegion;
 /// How a focusable view takes the keyboard focus (from the views module).
-pub const FocusInteractions = @import("../module.zig").FocusInteractions;
+pub const FocusInteractions = mod.FocusInteractions;
 /// Which arrow a move command is (from the views module).
-pub const MoveCommandDirection = @import("../module.zig").MoveCommandDirection;
+pub const MoveCommandDirection = mod.MoveCommandDirection;
 /// What a key press handler did with the key (from the views module).
-pub const KeyPressResult = @import("../module.zig").KeyPressResult;
+pub const KeyPressResult = mod.KeyPressResult;
 /// One key press as an app's screens read it (from the views module).
-pub const Key = @import("../module.zig").Key;
+pub const Key = mod.Key;
 /// A translucent, blurred background (from the views module).
-pub const Material = @import("../module.zig").Material;
+pub const Material = mod.Material;
 /// How a presented overlay is drawn (from the views module).
-pub const OverlayStyle = @import("../module.zig").OverlayStyle;
+pub const OverlayStyle = mod.OverlayStyle;
 /// How a `Picker` draws: segmented or a pop-up menu (`.pickerStyle()`) (from the views module).
-pub const PickerStyle = @import("../module.zig").PickerStyle;
+pub const PickerStyle = mod.PickerStyle;
 /// Routes pointer events to a frame's regions (`PointerInput.shared()`) (from the views module).
-pub const PointerInput = @import("../module.zig").PointerInput;
+pub const PointerInput = mod.PointerInput;
 /// What the pointer looks like over a view (`.pointerStyle()`) (from the views module).
-pub const PointerStyle = @import("../module.zig").PointerStyle;
+pub const PointerStyle = mod.PointerStyle;
 /// A drawer column's min, ideal and max widths (from the views module).
-pub const ColumnWidth = @import("../module.zig").ColumnWidth;
+pub const ColumnWidth = mod.ColumnWidth;
 /// A drawer beside its content, as `.inspector` lays it out (from the views module).
-pub const DrawerLayout = @import("../module.zig").DrawerLayout;
+pub const DrawerLayout = mod.DrawerLayout;
 /// How a `SceneView` draws its scene and takes gestures (from the views module).
-pub const SceneViewOptions = @import("../module.zig").SceneViewOptions;
+pub const SceneViewOptions = mod.SceneViewOptions;
 /// Whether scroll views draw their scrollbars (`.scrollIndicators()`) (from the views module).
-pub const ScrollIndicatorVisibility = @import("../module.zig").ScrollIndicatorVisibility;
+pub const ScrollIndicatorVisibility = mod.ScrollIndicatorVisibility;
 /// Where stateless scroll views keep their positions between frames (from the views module).
-pub const ScrollMemory = @import("../module.zig").ScrollMemory;
+pub const ScrollMemory = mod.ScrollMemory;
 /// A scroll view's frame and state, collected while painting (from the views module).
-pub const ScrollRegion = @import("../module.zig").ScrollRegion;
+pub const ScrollRegion = mod.ScrollRegion;
 /// A scroll view's app-owned offset and extents (from the views module).
-pub const ScrollState = @import("../module.zig").ScrollState;
+pub const ScrollState = mod.ScrollState;
 /// A selectable paragraph's geometry for one frame (from the views module).
-pub const SelectHit = @import("../module.zig").SelectHit;
+pub const SelectHit = mod.SelectHit;
 /// The outline a shape view fills (from the views module).
-pub const ShapeKind = @import("../module.zig").ShapeKind;
+pub const ShapeKind = mod.ShapeKind;
 /// How a `WrappedText` lines up its lines (`.multilineTextAlignment()`) (from the views module).
-pub const TextAlignment = @import("../module.zig").TextAlignment;
+pub const TextAlignment = mod.TextAlignment;
 /// Where a `Text` too long for its width is cut (`.truncationMode()`) (from the views module).
-pub const TruncationMode = @import("../module.zig").TruncationMode;
+pub const TruncationMode = mod.TruncationMode;
 /// The colors a `TextEditor` draws its caret, selection, gutter and matches in (from the views module).
-pub const TextEditorColors = @import("../module.zig").TextEditorColors;
+pub const TextEditorColors = mod.TextEditorColors;
 /// How a `TextEditor` draws its chrome (`.textEditorStyle()`) (from the views module).
-pub const TextEditorStyle = @import("../module.zig").TextEditorStyle;
+pub const TextEditorStyle = mod.TextEditorStyle;
 /// How a `TextField` draws its chrome (`.textFieldStyle()`) (from the views module).
-pub const TextFieldStyle = @import("../module.zig").TextFieldStyle;
+pub const TextFieldStyle = mod.TextFieldStyle;
 /// Whether a view's text can be selected (`.textSelection()`) (from the views module).
-pub const TextSelectability = @import("../module.zig").TextSelectability;
+pub const TextSelectability = mod.TextSelectability;
 /// The live selection in selectable rich text (`TextSelection.shared()`) (from the views module).
-pub const TextSelection = @import("../module.zig").TextSelection;
+pub const TextSelection = mod.TextSelection;
 /// How a `Toggle` draws: a switch or a checkbox (`.toggleStyle()`) (from the views module).
-pub const ToggleStyle = @import("../module.zig").ToggleStyle;
+pub const ToggleStyle = mod.ToggleStyle;
 /// What a `Canvas` draws with (SwiftUI's `GraphicsContext`) (from the views module).
-pub const GraphicsContext = @import("../module.zig").GraphicsContext;
+pub const GraphicsContext = mod.GraphicsContext;
 /// The hover hint a view's `.help(text)` shows (`HelpTip.shared()`) (from the views module).
-pub const HelpTip = @import("../module.zig").HelpTip;
+pub const HelpTip = mod.HelpTip;
 /// The open pop-up menu (from the views module).
-pub const PickerMenu = @import("../module.zig").PickerMenu;
+pub const PickerMenu = mod.PickerMenu;
 /// The overlay scrollbars a scroll view draws and drags (from the views module).
-pub const Scrollbar = @import("../module.zig").Scrollbar;
+pub const Scrollbar = mod.Scrollbar;
 /// A headless frame for the view engine's unit tests (from the views module).
-pub const TestEnvironment = @import("../module.zig").TestEnvironment;
+pub const TestEnvironment = mod.TestEnvironment;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// The right-click menu of text fields (from the views module).
-pub const TextContextMenu = @import("../module.zig").TextContextMenu;
+pub const TextContextMenu = mod.TextContextMenu;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

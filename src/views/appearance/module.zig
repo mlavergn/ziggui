@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_appearance_module);
+const mod = @import("../module.zig");
 
 /// An app's accent, a setting: the brand's orange or one of macOS's (`theme` applies it, the macOS Liquid Glass dark on black; `themeForLook` for a chosen `MacosLook`).
 pub const Accent = @import("accent.zig").Accent;
@@ -40,69 +41,69 @@ pub const TextEditorSettings = @import("text_editor_settings.zig").TextEditorSet
 // From the views module
 
 /// A read/write handle on a `State` (from the views module).
-pub const Binding = @import("../module.zig").Binding;
+pub const Binding = mod.Binding;
 /// The build arena, published theme and tokens, viewport, wrap cache and link handler (`BuildScope.shared()`) (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// A tap handler (`init` wraps a method, `action` a function, `select` a selection) (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// A view that paints itself through a callback (from the views module).
-pub const Canvas = @import("../module.zig").Canvas;
+pub const Canvas = mod.Canvas;
 /// A filled circle (from the views module).
-pub const Circle = @import("../module.zig").Circle;
+pub const Circle = mod.Circle;
 /// A family by name at a size (from the views module).
-pub const CustomFont = @import("../module.zig").CustomFont;
+pub const CustomFont = mod.CustomFont;
 /// Named typographic styles (from the views module).
-pub const FontToken = @import("../module.zig").FontToken;
+pub const FontToken = mod.FontToken;
 /// A settings form in columns: labels right-aligned in one column, sections divided (from the views module).
-pub const Form = @import("../module.zig").Form;
+pub const Form = mod.Form;
 /// What a `Canvas` draws with (SwiftUI's `GraphicsContext`) (from the views module).
-pub const GraphicsContext = @import("../module.zig").GraphicsContext;
+pub const GraphicsContext = mod.GraphicsContext;
 /// What Tab inserts: spaces or a tab character (from the views module).
-pub const IndentationStyle = @import("../module.zig").IndentationStyle;
+pub const IndentationStyle = mod.IndentationStyle;
 /// A `Form` row: a label in the form's label column, its controls beside it (from the views module).
-pub const LabeledContent = @import("../module.zig").LabeledContent;
+pub const LabeledContent = mod.LabeledContent;
 /// How a document's lines end on disk: LF or CRLF (from the views module).
-pub const LineEnding = @import("../module.zig").LineEnding;
+pub const LineEnding = mod.LineEnding;
 /// A picker over a selection binding: segmented or a pop-up menu (`.pickerStyle()`) (from the views module).
-pub const Picker = @import("../module.zig").Picker;
+pub const Picker = mod.Picker;
 /// A filled rectangle (from the views module).
-pub const Rectangle = @import("../module.zig").Rectangle;
+pub const Rectangle = mod.Rectangle;
 /// A scroll view's app-owned offset and extents (from the views module).
-pub const ScrollState = @import("../module.zig").ScrollState;
+pub const ScrollState = mod.ScrollState;
 /// A group of a `Form`'s rows (from the views module).
-pub const Section = @import("../module.zig").Section;
+pub const Section = mod.Section;
 /// Builds stack views from tuples or slices (`fromSlice` keeps its slice) (from the views module).
-pub const StackBuilder = @import("../module.zig").StackBuilder;
+pub const StackBuilder = mod.StackBuilder;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// One line of text (from the views module).
-pub const Text = @import("../module.zig").Text;
+pub const Text = mod.Text;
 /// A multi-line text editor (from the views module).
-pub const TextEditor = @import("../module.zig").TextEditor;
+pub const TextEditor = mod.TextEditor;
 /// The colors a `TextEditor` draws its caret, selection, gutter and matches in (from the views module).
-pub const TextEditorColors = @import("../module.zig").TextEditorColors;
+pub const TextEditorColors = mod.TextEditorColors;
 /// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = @import("../module.zig").TextFieldState;
+pub const TextFieldState = mod.TextFieldState;
 /// How an editor indents: tabs or spaces, and a level's width (from the views module).
-pub const TextIndentation = @import("../module.zig").TextIndentation;
+pub const TextIndentation = mod.TextIndentation;
 /// Children stacked vertically (from the views module).
-pub const VStack = @import("../module.zig").VStack;
+pub const VStack = mod.VStack;
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// Text that wraps to the width it is given (from the views module).
-pub const WrappedText = @import("../module.zig").WrappedText;
+pub const WrappedText = mod.WrappedText;
 /// A push button (from the views module).
-pub const Button = @import("../module.zig").Button;
+pub const Button = mod.Button;
 /// How a `DiffView` lays out a row, its default text size among its measures (from the views module).
-pub const DiffLayout = @import("../module.zig").DiffLayout;
+pub const DiffLayout = mod.DiffLayout;
 /// Children side by side (from the views module).
-pub const HStack = @import("../module.zig").HStack;
+pub const HStack = mod.HStack;
 /// A stepper over a `Binding(i64)` (from the views module).
-pub const Stepper = @import("../module.zig").Stepper;
+pub const Stepper = mod.Stepper;
 /// One page of a `TabView` or a `Settings` toolbar (from the views module).
-pub const Tab = @import("../module.zig").Tab;
+pub const Tab = mod.Tab;
 /// A labeled on/off switch or checkbox (from the views module).
-pub const Toggle = @import("../module.zig").Toggle;
+pub const Toggle = mod.Toggle;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

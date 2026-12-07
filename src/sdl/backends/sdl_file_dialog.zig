@@ -2,9 +2,8 @@
 //! IFileDialog / XDG portal) as the `FileDialogBackend` the event loop
 //! installs for `FileDialog` as it starts. Asynchronous: the panel runs
 //! alongside the loop and SDL invokes the callback later, possibly on another
-//! thread, so the callback only hands the path to `FileDialog.finish` (which
-//! copies it and publishes it atomically) and pushes a user event to wake
-//! `SDL_WaitEvent`.
+//! thread, so the callback only hands the path to `FileDialog.finish`, which
+//! copies it, publishes it atomically and wakes the loop.
 //!
 //! SDL keeps the filters' pointer until the user dismisses the panel, so the
 //! backend copies them (the array and its strings) into memory of its own,
@@ -78,7 +77,7 @@ pub const SdlFileDialog = struct {
     fn show(request: *const views.FileDialogRequest) bool {
         if (comptime mod.os_tag == .macos) {
             if (request.kind == .openFile and request.content_types.len > 0) {
-                if (mod.NsOpenPanel.show(request, mod.App.shared().window)) return true;
+                if (mod.macos.NsOpenPanel.show(request, mod.App.shared().window)) return true;
                 log.info("no native open panel for those content types: SDL's shows the filters", .{});
             }
         }
@@ -124,7 +123,7 @@ pub const SdlFileDialog = struct {
         };
     }
 
-    /// SDL's dialog callback: records the picked path and wakes the loop.
+    /// SDL's dialog callback: records the picked path (`finish` wakes the loop).
     ///
     /// - `userdata`: unused.
     /// - `filelist`: the picked paths, null on failure, empty when cancelled.
@@ -134,8 +133,6 @@ pub const SdlFileDialog = struct {
         _ = filter;
         const picked: ?[]const u8 = if (filelist != null and filelist[0] != null) std.mem.span(filelist[0]) else null;
         views.FileDialog.shared().finish(picked);
-        // Wake the (possibly blocked) event loop so the app polls the result.
-        mod.App.shared().wake();
     }
 };
 

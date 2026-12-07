@@ -1,7 +1,7 @@
 .{
     .name = .ziggui,
     .description = "Zig GUI Module",
-    .version = "4.6.0",
+    .version = "5.0.0",
     .fingerprint = 0x216dc68257d008b,
     .minimum_zig_version = "0.17.1",
     .paths = .{
@@ -13,17 +13,26 @@
     },
     .dependencies = .{
         .zigbuildx = .{
-            .url = "git+https://github.com/mlavergn/zigbuildx?ref=v7.3.0#f75db78a57ae6ce116b5f329b784ce9619a7381f",
-            .hash = "zigbuildx-7.3.0-9koPhPX2CACnlENdFpJV1bRu69V9c5oQuPXtW5NK3qfL",
+            .url = "git+https://github.com/mlavergn/zigbuildx?ref=v7.5.0#67b9296206ebc5e4ca772b4f456c72301a00df16",
+            .hash = "zigbuildx-7.5.0-9koPhGk9CgDvk6-eLQ0F3XgRrwLgvTUJTMa9y9YzJsf9",
         },
         .sdl = .{
             .url = "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz",
             .hash = "N-V-__8AACkX9wLB1xgUXYWCbaEu4T1Bj-V3M--HtRHavvZn",
             .lazy = true,
         },
+        .zigtask = .{
+            .path = "../zigtask",
+            .clone = "git@github.com:mlavergn/zigtask.git",
+        },
         .zigtty = .{
             .path = "../zigtty",
             .clone = "git@github.com:mlavergn/zigtty.git",
+            .lazy = true,
+        },
+        .zigmarkgfm = .{
+            .path = "../zigmarkgfm",
+            .clone = "git@github.com:mlavergn/zigmarkgfm.git",
             .lazy = true,
         },
         .sdl_linux_deps = .{

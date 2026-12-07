@@ -96,6 +96,14 @@ pub const Section = enum {
     /// attributes, wide characters, the cursor, history, selection and typing.
     terminal,
 
+    /// Background work started from the UI (`Task.init`, `Task.detached`), its progress
+    /// handed back to the UI thread (`Task.main`), and Cancel.
+    concurrency,
+
+    /// A live Markdown editor: the source typed into a `TextEditor`, drawn by
+    /// `MarkdownView` as it changes (Edit and View).
+    markdown,
+
     /// Every section, as sidebar rows, in the enum's order: a section's index
     /// (`--section`, the screenshots) is its place here.
     pub const items = blk: {
@@ -157,6 +165,8 @@ pub const Section = enum {
             .scenes => "Scenes",
             .charts => "Charts",
             .terminal => "Terminal",
+            .concurrency => "Concurrency",
+            .markdown => "Markdown",
         };
     }
 
@@ -190,6 +200,8 @@ pub const Section = enum {
             .scenes => .box,
             .charts => .chartLine,
             .terminal => .squareTerminal,
+            .concurrency => .cpu,
+            .markdown => .bookOpenText,
         };
     }
 
@@ -206,14 +218,14 @@ pub const Section = enum {
             .textEditor => &.{ "ziggui.TextEditor · ziggui.TextEditorSettings · ziggui.TextEditorColors · .font(.custom)", "ziggui.TextEditor · .findNavigator · ziggui.TextFindState · ziggui.FindBar · ziggui.FindActions" },
             .controls => &.{ gallery.Showcase.buttons_names, "ziggui.Toggle · .toggleStyle(.checkbox) · .checkboxStyle(.rounded) · .square · .circular · .compact", "ziggui.Slider · .sliderStep · .onEditingChanged · ziggui.ProgressView", "ziggui.Spinner · ziggui.LoadingDots", "ziggui.Stepper", gallery.Showcase.control_group_names, "ziggui.Badge", "ziggui.KeyCap", ".accessibilityIdentifier · .accessibilityHidden · ziggui.A11yNode" },
             .pickers => &.{ gallery.Pickers.picker_names, "ziggui.ColorPicker" },
-            .images => &.{ "ziggui.Image · .scaledToFit()", "ziggui.Canvas · GraphicsContext.verticalGradient · .line · .fill · .text", "CanvasMarkers.crosshair · .ring · .halo · .reticle · .pill · .chip · .callout · .nearest", "ziggui.ZoomableImage · ZoomState (invert_scroll_y, invert_scroll_x) · AnnotationState · CanvasMarkers", "ziggui.Rectangle · ziggui.RoundedRectangle · ziggui.Circle · ziggui.Capsule · ziggui.Ellipse", "ziggui.LinearGradient", "ziggui.Icon · ziggui.LazyVGrid" },
+            .images => &.{ "ziggui.Image · .scaledToFit()", "ziggui.Canvas · GraphicsContext.verticalGradient · .line · .fill · .text", "CanvasMarkers.crosshair · .ring · .halo · .reticle · .pill · .chip · .callout · .nearest", "ziggui.ZoomableImage · ZoomState (invert_scroll_y, invert_scroll_x) · AnnotationState · CanvasMarkers", "ziggui.Rectangle · ziggui.RoundedRectangle · ziggui.Circle · ziggui.Capsule · ziggui.Ellipse", "ziggui.LinearGradient", "ziggui.TimelineView · ziggui.TimelineSchedule · ziggui.TimelineContext", "ziggui.ImageLoader · ImageLoader.image · ziggui.ImageLoaderFetch · ziggui.ImageDecoder", "ziggui.Icon · ziggui.LazyVGrid" },
             .layout => &.{ "ziggui.HStack · ziggui.VStack · ziggui.ZStack · ziggui.Spacer · ziggui.MinSpacer · ziggui.ForEach · ziggui.Empty", "ziggui.FlowStack", "ziggui.LazyVGrid", "ziggui.LazyHGrid", "ziggui.Divider · ziggui.VDivider", ".frameMinWidth · .frameCap · .fixedSize", "ziggui.GeometryReader", "ziggui.ScrollView · ziggui.ScrollViewState · ziggui.ScrollViewStateBoth · ziggui.ScrollViewOffset", ".scrollIndicators · ziggui.ScrollIndicatorVisibility" },
-            .lists => &.{ "ziggui.PaneHeader", "ziggui.SelectableRow · ziggui.SelectableCompactRow", "ziggui.SelectableLabeledRow", "ziggui.ReorderableRow", "ziggui.OutlineState · ziggui.OutlineRow", "ziggui.DisclosureGroup · ziggui.DisclosureGroupAccessory", "ziggui.EditableText · ziggui.EditableTextState", "ziggui.CheckList · ziggui.CheckRow", "ziggui.List · ziggui.ListSelection", "ziggui.PaneTitle · ziggui.EmptyState", "ziggui.ContentUnavailableView · .multilineTextAlignment", "ziggui.VirtualListBoth", "ziggui.VirtualList", ".hoverFill · .hoverScope · .revealOnHover · .concealOnHover · .onSecondaryTap", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId" },
+            .lists => &.{ "ziggui.PaneHeader", "ziggui.SelectableRow · ziggui.SelectableCompactRow", "ziggui.SelectableLabeledRow", "ziggui.ReorderableRow", "ziggui.OutlineState · ziggui.OutlineRow", "ziggui.DisclosureGroup · ziggui.DisclosureGroupAccessory", "ziggui.EditableText · ziggui.EditableTextState", "ziggui.CheckList · ziggui.CheckRow", "ziggui.List · ziggui.ListSelection", "ziggui.PaneTitle · ziggui.EmptyState", "ziggui.ContentUnavailableView · .multilineTextAlignment", "ziggui.VirtualListBoth", "ziggui.TimeGrid · ziggui.TimeGridState", "ziggui.TimeZone · TimeZone.secondsFromGmt · .components · .shortTime · .formatClock · .startOfDay · .uses24HourClock · ziggui.DateComponents", "ziggui.VirtualList", ".hoverFill · .hoverScope · .revealOnHover · .concealOnHover · .onSecondaryTap", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId" },
             .table => &.{ "ziggui.Table · ziggui.TableColumn", "ziggui.TableState · ziggui.TableOptions · ziggui.SortColumn", "TableOptions.header_accessory · .empty", "TableOptions.highlighted · .row_height", "ziggui.TableRows · ziggui.TableLayout", "ziggui.Visibility · TableOptions.column_headers", "ziggui.TableSelectionMode · ziggui.TableCell" },
             .navigation => &.{ "ziggui.TabView", "ziggui.TabBar · ziggui.TabBarItem · ziggui.TabBarState", "ziggui.HSplitView · ziggui.VSplitView", "ziggui.NavigationLinkIcon · ziggui.NavigationPath", "ziggui.NavigationLink · ziggui.NavigationBackButton", "ziggui.NavigationSplitView · ziggui.Sidebar", gallery.Showcase.drawers_names, "ziggui.NavigationSplitViewStyle · ziggui.SidebarStyled" },
             .presentations => &.{ ".sheet · .alert", "ziggui.ConfirmAlert · ziggui.Confirm", ".popover", ".popover · .popoverPassthrough", ".onHover", "ziggui.HoverPopover" },
             .menus => &.{ "ziggui.MenuBar", "ziggui.MenuTable · Entry.listing · Entry.enabled · ziggui.ListedMenuItem · App.replaceSubmenu", "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem · .disabled", "ziggui.App.setKeyUpHandler · ziggui.Toggle", gallery.ModifiersDemo.focus_names },
-            .windows => &.{ "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", "ziggui.WindowChrome.topBar", "ziggui.WindowChrome.topBarLeading · ziggui.IconSegmentedControl", "ziggui.WindowChrome.topBarLeading", "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine", "ziggui.KeyHintBar", "ziggui.NoticeBar", "ziggui.App.openWindow · ziggui.WindowSpecification · ziggui.WindowId · App.focusedWindow · App.dismissWindow", "App.displayUsableBounds · App.setDisplayHandler · App.setWindowFrameOf", "ziggui.UserNotifications · ziggui.UserNotification · ziggui.UserNotificationAction · ziggui.UserNotificationResponse" },
+            .windows => &.{ "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", "ziggui.WindowChrome.topBar", "ziggui.WindowChrome.topBarLeading · ziggui.IconSegmentedControl", "ziggui.WindowChrome.topBarLeading", "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine", "ziggui.KeyHintBar", "ziggui.NoticeBar", "ziggui.App.openWindow · ziggui.Window · ziggui.WindowSpecification · ziggui.WindowId · App.keyWindow · App.mainWindow · App.windows · Window.close · Window.performClose", "App.displayUsableBounds · App.setDisplayHandler · Window.setFrame", "ziggui.UserNotifications · ziggui.UserNotification · ziggui.UserNotificationAction · ziggui.UserNotificationResponse" },
             .effects => &.{ "ziggui.Animator · ziggui.ProgressView", ".glassEffect", ".opacity · .border · .borderDashed · .replacingBackground · .cornerRadius", "BuildTokens.system · ziggui.SystemColors", ".backgroundMaterial(.regular)", ".backgroundFill · ziggui.Fill · ziggui.GradientFill" },
             .forms => &.{ "ziggui.SettingRow", "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor", "ziggui.TokenField", "ziggui.ThemeFamilyPicker", "ziggui.ThemeFamilyChoices · ziggui.ThemeFamilyChoicesWithContrast · ziggui.AccentPicker", "ziggui.FontControls · ziggui.FontSettings · .appFonts · BuildScope.setFonts · ziggui.DiffMetrics", "ziggui.Settings · ziggui.Form · ziggui.Section · ziggui.LabeledContent · ziggui.Toggle · ziggui.AppearancePicker · ziggui.ThemePicker", "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType" },
             .files => &.{ "ziggui.FileBrowser · FileBrowserState.shows_file", "ziggui.FileDialog.open · .saveFile · .takeResult" },
@@ -223,9 +235,11 @@ pub const Section = enum {
             .mediaNative => &.{"ziggui.NativeView"},
             .chat => &.{ "ziggui.StatusMark", "ziggui.Chip", "ziggui.Bubble · ziggui.CodeBlock · ziggui.Quote" },
             .diffs => &.{ "ziggui.DiffView · ziggui.DiffLine", "ziggui.SelectableDiffView", "ziggui.SelectableDiffViewWithActions · ziggui.HunkAction · ziggui.DiffSelection · ziggui.FindableDiffView · ziggui.DiffFindState" },
-            .scenes => &.{ "ziggui.SceneView · ziggui.Scene · ziggui.SceneNode · ziggui.SceneCameraInput · Scene.lighting_technique", "ziggui.SceneShaderModifier · ziggui.ScenePlaneTexture · ziggui.SceneEnvironment · ziggui.SceneToneMapping · SceneMaterial.emission · SceneNode.shadow_only · .reflected · .rendering_order · FrameClock.setFrameRateLimit" },
+            .scenes => &.{ "ziggui.SceneView · ziggui.Scene · ziggui.SceneNode · ziggui.SceneCameraInput · Scene.lighting_technique", "ziggui.SceneShaderModifier · ziggui.ScenePlaneTexture · ziggui.SceneEnvironment · ziggui.SceneToneMapping · SceneMaterial.emission · SceneNode.shadow_only · .reflected · .rendering_order · App.setFrameRateLimit" },
             .charts => &.{ "ziggui.LineChart · ziggui.ChartSeries · ziggui.ChartEmphasis", "ziggui.ChartDomain · LineChartOptions.x_domain · .y_domain · .baseline", "ziggui.ChartScaleType · LineChartOptions.y_scale_type", "ChartSeries.points · LineChartOptions.caption · .x_start_label · .x_end_label", "ChartSeries in the build arena", "ziggui.LineChartOptions", "ziggui.BarChart · ziggui.BarMark · ziggui.BarChartOptions", "BarMark.color · a value below zero" },
             .terminal => &.{"ziggui.TerminalView · ziggui.TerminalState · ziggui.TerminalColors · ziggui.VtScreen"},
+            .concurrency => &.{ "ziggui.Task · Task.init · Task.detached · Task.main · .after_ms · task.cancel · Task.forget", "ziggui.Observable · .set · .get · .update · .borrow · App.waker" },
+            .markdown => &.{gallery.MarkdownDemo.names},
         };
     }
 
@@ -412,6 +426,18 @@ pub const Gallery = struct {
 
     /// The Terminal section's card.
     terminal_demo: gallery.TerminalDemo,
+    /// The Markdown section's live editor.
+    markdown_demo: gallery.MarkdownDemo,
+
+    /// The Concurrency section's card (its `io` set by `main.zig`).
+    task_demo: gallery.TaskDemo = .{},
+
+    /// The Lists section's time grid card.
+    guide_demo: gallery.GuideDemo = .{},
+    /// The Lists section's TimeZone card.
+    time_zone_demo: gallery.TimeZoneDemo = .{},
+    /// The Images & Drawing section's ImageLoader card.
+    image_loader_demo: gallery.ImageLoaderDemo,
 
     /// The section shown, its index (an index into `Section.items`, not its
     /// sidebar row: `sidebarSelection` maps the two).
@@ -624,10 +650,14 @@ pub const Gallery = struct {
         errdefer sky_demo.deinit();
         var terminal_demo = try gallery.TerminalDemo.init(allocator);
         errdefer terminal_demo.deinit();
+        var markdown_demo = try gallery.MarkdownDemo.init(allocator);
+        errdefer markdown_demo.deinit();
         const web = try gallery.WebPanel.init(allocator);
         var self = Self{
             .allocator = allocator,
             .terminal_demo = terminal_demo,
+            .markdown_demo = markdown_demo,
+            .image_loader_demo = gallery.ImageLoaderDemo.init(allocator),
             .section = ziggui.State(i64).init(allocator, 0),
             .dark = ziggui.State(bool).init(allocator, false),
             .sidebar_focused = ziggui.State(bool).init(allocator, true),
@@ -666,7 +696,10 @@ pub const Gallery = struct {
     pub fn deinit(self: *Self) void {
         // Its query borrows the search field freed below.
         gallery.CardDisplay.shared().* = .{};
+        self.task_demo.deinit();
         self.terminal_demo.deinit();
+        self.markdown_demo.deinit();
+        self.image_loader_demo.deinit();
         self.diff_find_shown.deinit();
         self.diff_find.deinit();
         self.files.deinit();
@@ -1089,15 +1122,17 @@ pub const Gallery = struct {
             .textEditor => self.editor.body(active_theme),
             .controls => Self.cards(.{ self.showcase.buttonsCard(active_theme, &self.kit), self.showcase.togglesCard(active_theme), self.showcase.sliderCard(active_theme), self.showcase.progressCard(active_theme), self.showcase.stepperCard(active_theme), self.showcase.controlGroupCard(active_theme), self.kit.badgeCard(active_theme), self.kit.keyCapCard(active_theme), self.modifiers_demo.accessibilityCard(active_theme) }),
             .pickers => Self.cards(.{ self.pickers.panel(active_theme), self.pickers.colorCard(active_theme) }),
-            .images => Self.cards(.{ self.showcase.canvasPanel(active_theme), self.showcase.shapesCard(active_theme), self.showcase.gradientCard(active_theme), self.showcase.iconGalleryCard(active_theme) }),
+            .images => Self.cards(.{ self.showcase.canvasPanel(active_theme), self.showcase.shapesCard(active_theme), self.showcase.gradientCard(active_theme), self.showcase.timelineCard(active_theme), self.image_loader_demo.card(active_theme), self.showcase.iconGalleryCard(active_theme) }),
             .layout => Self.cards(.{ self.showcase.stacksCard(active_theme), self.showcase.flowStackCard(active_theme), self.showcase.verticalGridCard(active_theme), self.showcase.horizontalGridCard(active_theme), self.showcase.dividersCard(active_theme), self.modifiers_demo.framesCard(active_theme), self.showcase.geometryPanel(active_theme), self.showcase.scrollViewsCard(active_theme), self.showcase.scrollIndicatorsCard(active_theme) }),
-            .lists => Self.cards(.{ self.kit.rowsPanel(active_theme), self.kit.reorderPanel(active_theme), self.kit.outlinePanel(active_theme), self.kit.disclosureCard(active_theme), self.kit.editablePanel(active_theme), self.kit.checkListCard(active_theme), self.kit.listCard(active_theme), self.kit.paneCard(active_theme), self.kit.unavailableCard(active_theme), self.wideListCard(active_theme), self.virtualListCard(active_theme), self.modifiers_demo.hoverRowsCard(active_theme), self.modifiers_demo.logCard(active_theme) }),
+            .lists => Self.cards(.{ self.kit.rowsPanel(active_theme), self.kit.reorderPanel(active_theme), self.kit.outlinePanel(active_theme), self.kit.disclosureCard(active_theme), self.kit.editablePanel(active_theme), self.kit.checkListCard(active_theme), self.kit.listCard(active_theme), self.kit.paneCard(active_theme), self.kit.unavailableCard(active_theme), self.wideListCard(active_theme), self.guide_demo.card(active_theme), self.time_zone_demo.card(active_theme), self.virtualListCard(active_theme), self.modifiers_demo.hoverRowsCard(active_theme), self.modifiers_demo.logCard(active_theme) }),
             .table => Self.cards(.{ self.showcase.tableCard(active_theme), self.manyRowsTableCard(active_theme), self.showcase.filterTableCard(active_theme), self.showcase.highlightTableCard(active_theme), self.showcase.fittedTableCard(active_theme), self.showcase.headerlessTableCard(active_theme), self.showcase.cellTableCard(active_theme) }),
             .navigation => self.showcase.navigationPanel(active_theme, section.label(), Self.cards(.{ self.showcase.tabViewCard(active_theme), self.showcase.tabBarCard(active_theme), self.splitPanel(active_theme) })),
             .presentations => Self.cards(.{ self.showcase.modalCard(active_theme), self.showcase.confirmAlertCard(active_theme), self.showcase.popoverCard(active_theme), self.showcase.passthroughCard(active_theme), self.showcase.onHoverCard(active_theme), self.hoverPanel(active_theme) }),
             .menus => Self.cards(.{ self.menuBarPanel(active_theme), self.recents.card(active_theme), self.showcase.menuCard(active_theme), self.showcase.contextMenuCard(active_theme), self.showcase.menuListCard(active_theme), self.showcase.keyUpsCard(active_theme), self.modifiers_demo.focusCard(active_theme) }),
             .windows => Self.cards(.{ self.titleBarPanel(active_theme), self.topBarPanel(active_theme), self.showcase.customTitleBarCard(active_theme), Self.statusLinePanel(active_theme), self.kit.keyHintBarCard(active_theme), self.noticeBarCard(active_theme), self.windowsCard(active_theme), self.displaysCard(active_theme), self.notifications_demo.card(active_theme) }),
             .terminal => Self.cards(.{self.terminal_demo.card(active_theme)}),
+            .concurrency => Self.cards(.{ self.task_demo.card(active_theme), self.task_demo.observableCard(active_theme) }),
+            .markdown => Self.cards(.{self.markdown_demo.card(active_theme)}),
             .effects => Self.cards(.{ self.showcase.effectsPanel(active_theme), self.showcase.systemColorsCard(active_theme), self.showcase.materialCard(active_theme), self.modifiers_demo.fillCard(active_theme) }),
             .forms => Self.cards(.{ self.kit.settingRowCard(active_theme), self.kit.groupedFormCard(active_theme), self.kit.labeledFieldCard(active_theme), self.kit.keyValueEditorCard(active_theme), self.kit.tokenFieldCard(active_theme), self.themeFamilyCard(active_theme), self.themeAccentCard(active_theme), self.fontsCard(active_theme), self.settings.panel(active_theme, self.theme_family.binding(), self.accent.binding(), self.macos_look.binding()), self.authentication_demo.card(active_theme) }),
             .files => self.kit.filesPanel(active_theme),
@@ -1306,7 +1341,7 @@ pub const Gallery = struct {
     fn windowsCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
         const open = self.showcase.platform.openWindows();
         const said = ziggui.BuildScope.shared().print("{d} open. Each draws its own state, with its own sheets, focus and scroll.", .{open});
-        return gallery.Card.view(active_theme, "Windows opened at run time", "ziggui.App.openWindow · ziggui.WindowSpecification · ziggui.WindowId · App.focusedWindow · App.dismissWindow", ziggui.HStack(.{
+        return gallery.Card.view(active_theme, "Windows opened at run time", "ziggui.App.openWindow · ziggui.Window · ziggui.WindowSpecification · ziggui.WindowId · App.keyWindow · App.mainWindow · App.windows · Window.close · Window.performClose", ziggui.HStack(.{
             ziggui.Button("Open a Window", ziggui.Callback.init(Self, self, Self.openWindowTapped)),
             ziggui.Text(said).foregroundStyle(active_theme.colors.secondary_label),
         }).spacing(12));
@@ -1333,7 +1368,7 @@ pub const Gallery = struct {
             rows[index] = ziggui.HStack(.{ ziggui.Icon(.monitor, 16, active_theme.colors.secondary_label), ziggui.Text(said) }).spacing(8);
         }
         const heard = scope.print("Display changes heard: {d}. Plug in a display, move the Dock or change a resolution.", .{platform.displayChanges()});
-        return gallery.Card.view(active_theme, "Displays and the window's frame", "App.displayUsableBounds · App.setDisplayHandler · App.setWindowFrameOf", ziggui.VStack(.{
+        return gallery.Card.view(active_theme, "Displays and the window's frame", "App.displayUsableBounds · App.setDisplayHandler · Window.setFrame", ziggui.VStack(.{
             ziggui.VStack(rows).spacing(6).alignment(.leading),
             ziggui.Text(heard).font(.callout).foregroundStyle(active_theme.colors.secondary_label),
             ziggui.HStack(.{
@@ -1670,8 +1705,7 @@ pub const Gallery = struct {
                 self.reveal_pending = false;
                 if (self.search.rowOf(Section.at(self.section.get()))) |row| self.revealSidebarRow(row);
             } else {
-                const clock = ziggui.FrameClock.shared();
-                clock.requestFrameAt(clock.time());
+                ziggui.App.setWindowsNeedUpdate(ziggui.App.timestamp());
             }
         }
         self.painted_list = key;
@@ -1889,7 +1923,7 @@ pub const Gallery = struct {
         const branches = [_][]const u8{ "main", "main", "marc", "main" };
         const rows = ziggui.BuildScope.shared().allocator().alloc(ziggui.View, names.len) catch @panic("oom");
         for (rows, names, branches, 0..) |*row, name, branch, index| {
-            const details = if (self.hover.shows(index, ziggui.FrameClock.shared().time())) ziggui.VStack(.{
+            const details = if (self.hover.shows(index, ziggui.App.timestamp())) ziggui.VStack(.{
                 ziggui.Text(name).font(.headline),
                 ziggui.Text(ziggui.BuildScope.shared().allocator().print("~/src/mlavergn/{s} · {s}", .{ name, branch }) catch @panic("oom")).font(.footnote).foregroundStyle(active_theme.colors.secondary_label),
             }).spacing(4).alignment(.leading).padding(12) else ziggui.Empty();
@@ -2021,9 +2055,9 @@ test "the sidebar lists the sections by label; each keeps its index" {
     var search = gallery.SectionSearch.init(std.testing.allocator);
     defer search.deinit();
     for (Section.sorted, search.shown()) |section, row| try std.testing.expectEqual(section, row.section);
-    // Indices are the enum's, whatever the rows: Text first, Charts last.
+    // Indices are the enum's, whatever the rows: Text first, Markdown last.
     try std.testing.expectEqual(Section.text, Section.at(0));
-    try std.testing.expectEqual(Section.terminal, Section.at(@intCast(Section.items.len - 1)));
+    try std.testing.expectEqual(Section.markdown, Section.at(@intCast(Section.items.len - 1)));
     try std.testing.expectEqualStrings("Charts", Section.sorted[0].label());
 }
 

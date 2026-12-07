@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_find_module);
+const mod = @import("../module.zig");
 
 /// A field's clear (×) button, shared by `SearchField` and `FindBar`.
 pub const FieldClear = @import("field_clear.zig").FieldClear;
@@ -27,63 +28,63 @@ pub const FindBar = @import("find_bar.zig").FindBar;
 // From the views module
 
 /// A read/write handle on a `State` (from the views module).
-pub const Binding = @import("../module.zig").Binding;
+pub const Binding = mod.Binding;
 /// The build arena (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// The colors a view is built with (from the views module).
-pub const BuildTokens = @import("../module.zig").BuildTokens;
+pub const BuildTokens = mod.BuildTokens;
 /// A button's role (from the views module).
-pub const ButtonRole = @import("../module.zig").ButtonRole;
+pub const ButtonRole = mod.ButtonRole;
 /// A push button with a role (from the views module).
-pub const ButtonRoled = @import("../module.zig").ButtonRoled;
+pub const ButtonRoled = mod.ButtonRoled;
 /// A type-erased tap handler (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// The controls' shared measures (from the views module).
-pub const ControlMetrics = @import("../module.zig").ControlMetrics;
+pub const ControlMetrics = mod.ControlMetrics;
 /// Nothing, taking no room (from the views module).
-pub const Empty = @import("../module.zig").Empty;
+pub const Empty = mod.Empty;
 /// A composed field's look: the raised ground, a strong hairline border, a 6pt corner (from the views module).
-pub const FieldChrome = @import("../module.zig").FieldChrome;
+pub const FieldChrome = mod.FieldChrome;
 /// The keyboard focus (from the views module).
-pub const Focus = @import("../module.zig").Focus;
+pub const Focus = mod.Focus;
 /// A frame of one window (from the views module).
-pub const FrameStamp = @import("../module.zig").FrameStamp;
+pub const FrameStamp = mod.FrameStamp;
 /// An icon from the icon font (from the views module).
-pub const Icon = @import("../module.zig").Icon;
+pub const Icon = mod.Icon;
 /// A key typed, for an outline's arrow keys (from the views module).
-pub const Key = @import("../module.zig").Key;
+pub const Key = mod.Key;
 /// A picker over a selected index (from the views module).
-pub const Picker = @import("../module.zig").Picker;
+pub const Picker = mod.Picker;
 /// A scroll view's app-owned offsets (from the views module).
-pub const ScrollState = @import("../module.zig").ScrollState;
+pub const ScrollState = mod.ScrollState;
 /// Flexible space in a stack (from the views module).
-pub const Spacer = @import("../module.zig").Spacer;
+pub const Spacer = mod.Spacer;
 /// Builds stack views (from the views module).
-pub const StackBuilder = @import("../module.zig").StackBuilder;
+pub const StackBuilder = mod.StackBuilder;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// One line of text (from the views module).
-pub const Text = @import("../module.zig").Text;
+pub const Text = mod.Text;
 /// The right-click menu of text fields (from the views module).
-pub const TextContextMenu = @import("../module.zig").TextContextMenu;
+pub const TextContextMenu = mod.TextContextMenu;
 /// A multi-line editor (from the views module).
-pub const TextEditor = @import("../module.zig").TextEditor;
+pub const TextEditor = mod.TextEditor;
 /// A one-line text field (from the views module).
-pub const TextField = @import("../module.zig").TextField;
+pub const TextField = mod.TextField;
 /// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = @import("../module.zig").TextFieldState;
+pub const TextFieldState = mod.TextFieldState;
 /// Where a search's match must stand against the words around it (from the views module).
-pub const TextMatch = @import("../module.zig").TextMatch;
+pub const TextMatch = mod.TextMatch;
 /// A run of a text's bytes (from the views module).
-pub const TextRange = @import("../module.zig").TextRange;
+pub const TextRange = mod.TextRange;
 /// A text search (from the views module).
-pub const TextSearch = @import("../module.zig").TextSearch;
+pub const TextSearch = mod.TextSearch;
 /// How a text search matches (from the views module).
-pub const TextSearchOptions = @import("../module.zig").TextSearchOptions;
+pub const TextSearchOptions = mod.TextSearchOptions;
 /// A vertical hairline (from the views module).
-pub const VDivider = @import("../module.zig").VDivider;
+pub const VDivider = mod.VDivider;
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

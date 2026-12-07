@@ -207,7 +207,7 @@ pub const AppWindow = struct {
     /// The SDL window.
     window: *sdl_c.SDL_Window,
     /// The window's GPU backend, or null for the software path.
-    gpu_backend: ?mod.Gpu = null,
+    gpu_backend: ?mod.gpu.Gpu = null,
     /// The software path's renderer, or null on the GPU path.
     sdl_renderer: ?*sdl_c.SDL_Renderer = null,
     /// The app-typed side (`AppWindowBinding`).
@@ -252,7 +252,7 @@ pub const AppWindow = struct {
     event_scale: f32 = 1,
     /// Its frame when last neither maximized, minimized nor full screen.
     restored_frame: ?mod.WindowFrame = null,
-    /// Closed (`App.dismissWindow`): hidden, drawn no more, freed by the loop's next pass.
+    /// Closed (`Window.close`): hidden, drawn no more, freed by the loop's next pass.
     closing: bool = false,
     /// The drag strip's height (its hit test).
     drag_band: f32 = 0,
@@ -301,7 +301,7 @@ pub const AppWindow = struct {
         errdefer self.resize_arena.deinit();
         errdefer self.frame_arena.deinit();
 
-        self.gpu_backend = if (resources.gpu) mod.Gpu.init(allocator, window) else null;
+        self.gpu_backend = if (resources.gpu) mod.gpu.Gpu.init(allocator, window) else null;
         errdefer if (self.gpu_backend) |*gpu| gpu.deinit();
         if (self.gpu_backend == null) {
             self.sdl_renderer = sdl_c.SDL_CreateRenderer(window, null) orelse {
@@ -405,7 +405,7 @@ pub const AppWindow = struct {
     pub fn noteFrame(self: *Self) void {
         const flags = sdl_c.SDL_GetWindowFlags(self.window);
         if ((flags & (sdl_c.SDL_WINDOW_MAXIMIZED | sdl_c.SDL_WINDOW_MINIMIZED | sdl_c.SDL_WINDOW_FULLSCREEN)) != 0) return;
-        self.restored_frame = Self.currentFrame(self.window) orelse return;
+        self.restored_frame = mod.WindowFrame.current(self.window) orelse return;
     }
 
     /// The window's place to save: where it is and how big (where it was,
@@ -419,7 +419,7 @@ pub const AppWindow = struct {
             if ((flags & (sdl_c.SDL_WINDOW_MAXIMIZED | sdl_c.SDL_WINDOW_MINIMIZED | sdl_c.SDL_WINDOW_FULLSCREEN)) != 0) {
                 if (self.restored_frame) |restored| break :blk restored;
             }
-            break :blk Self.currentFrame(self.window) orelse return null;
+            break :blk mod.WindowFrame.current(self.window) orelse return null;
         };
         return .{ .x = frame.x, .y = frame.y, .width = frame.width, .height = frame.height, .maximized = (flags & sdl_c.SDL_WINDOW_MAXIMIZED) != 0 };
     }
@@ -522,20 +522,6 @@ pub const AppWindow = struct {
             .resizeBottomLeft => sdl_c.SDL_HITTEST_RESIZE_BOTTOMLEFT,
             .resizeLeft => sdl_c.SDL_HITTEST_RESIZE_LEFT,
         };
-    }
-
-    /// `window`'s frame as it is now, in points.
-    ///
-    /// - `window`: the window.
-    /// - Returns: the frame; null when SDL cannot say.
-    fn currentFrame(window: *sdl_c.SDL_Window) ?mod.WindowFrame {
-        var x: c_int = 0;
-        var y: c_int = 0;
-        var width: c_int = 0;
-        var height: c_int = 0;
-        if (!sdl_c.SDL_GetWindowPosition(window, &x, &y)) return null;
-        if (!sdl_c.SDL_GetWindowSize(window, &width, &height)) return null;
-        return .{ .x = x, .y = y, .width = @intCast(@max(width, 0)), .height = @intCast(@max(height, 0)) };
     }
 };
 

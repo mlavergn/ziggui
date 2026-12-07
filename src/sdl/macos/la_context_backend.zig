@@ -4,7 +4,7 @@
 //! context and returns a heap request, which the reply (an `ObjectiveCBlock`
 //! capturing it, copied by LocalAuthentication into memory of its own)
 //! reaches on LocalAuthentication's own queue. The reply only stores its
-//! result and wakes the window (`FrameClock.wake`); the UI thread reads it
+//! result and wakes the window (`RunLoop.main.wake(.app)`); the UI thread reads it
 //! with `take`. A request `cancel` lets go of is freed by whichever side
 //! finishes with it last: the reply, or `cancel` when the reply came first.
 //! Works unsigned and ad-hoc signed; macOS needs no usage string for Touch ID.
@@ -192,7 +192,7 @@ pub const LaContextBackend = struct {
             request.destroy();
             return;
         }
-        events.LoopSignal.shared().post(.authentication);
+        events.RunLoop.main.wake(.authentication);
     }
 
     /// `LAPolicy`'s value for a policy.

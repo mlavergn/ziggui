@@ -14,7 +14,7 @@ pub const LocalAuthenticationBackend = struct {
 
     /// The platform's authentication, or null where there is none yet.
     const platform: ?*const views.AuthenticationBackend = switch (mod.os_tag) {
-        .macos => &mod.LaContextBackend.backend,
+        .macos => &mod.macos.LaContextBackend.backend,
         else => null,
     };
 

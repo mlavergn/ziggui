@@ -7,6 +7,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_linux_module);
+const mod = @import("../module.zig");
 
 /// The Linux status item: a StatusNotifierItem over D-Bus.
 pub const StatusNotifier = @import("status_notifier.zig").StatusNotifier;
@@ -94,13 +95,13 @@ pub const WebKitGtkBackend = @import("web_kit_gtk_backend.zig").WebKitGtkBackend
 
 /// The app and its window (`StatusNotifier` and `GtkNativeHost` reach the
 /// app), from the sdl module.
-pub const App = @import("../module.zig").App;
-/// The window's icon (`StatusNotifier` publishes it), from the sdl module.
-pub const WindowIcon = @import("../module.zig").WindowIcon;
-/// The origin rule the web view's bridges apply, from the sdl module.
-pub const WebOrigin = @import("../module.zig").WebOrigin;
+pub const App = mod.App;
 /// The target OS, from the sdl module.
-pub const os_tag = @import("../module.zig").os_tag;
+pub const os_tag = mod.os_tag;
+/// The platform backends (`VideoBackend`, `NativeBackend`, `WebOrigin`, …), from the sdl module.
+pub const backends = mod.backends;
+/// The windows' code (`WindowPainter`, `PopoverWindow`, `WindowIcon`, …), from the sdl module.
+pub const window = mod.window;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

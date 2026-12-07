@@ -18,7 +18,7 @@ pub const SystemKeychainBackend = struct {
 
     /// The platform's keychain, or null where there is none yet.
     const platform: ?*const views.KeychainBackend = switch (mod.os_tag) {
-        .macos => &mod.SecItemKeychainBackend.backend,
+        .macos => &mod.macos.SecItemKeychainBackend.backend,
         else => null,
     };
 

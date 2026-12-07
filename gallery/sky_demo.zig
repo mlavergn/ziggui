@@ -446,7 +446,7 @@ pub const SkyDemo = struct {
         return gallery.Card.view(
             theme,
             "SceneView: a sea, sky and clouds drawn by shader modifiers, a lamp brighter than white (drag to orbit)",
-            "ziggui.SceneShaderModifier · ziggui.ScenePlaneTexture · ziggui.SceneEnvironment · ziggui.SceneToneMapping · SceneMaterial.emission · SceneNode.shadow_only · .reflected · .rendering_order · FrameClock.setFrameRateLimit",
+            "ziggui.SceneShaderModifier · ziggui.ScenePlaneTexture · ziggui.SceneEnvironment · ziggui.SceneToneMapping · SceneMaterial.emission · SceneNode.shadow_only · .reflected · .rendering_order · App.setFrameRateLimit",
             ziggui.VStack(.{
                 ziggui.SceneView(&self.scene, .{ .allows_camera_control = true, .animating = true, .label = "A lighthouse on an island under drifting clouds" }).frameMaxWidth().frameHeight(400),
                 ziggui.HStack(.{
@@ -472,7 +472,7 @@ pub const SkyDemo = struct {
     /// - `shown`: whether the Scenes section shows.
     pub fn applyFrameRate(self: *const Self, shown: bool) void {
         const limit = if (shown) frame_rate_choices[Self.choice(self.frame_rate.get(), frame_rate_choices.len)] else 0;
-        ziggui.FrameClock.shared().setFrameRateLimit(limit);
+        ziggui.App.setFrameRateLimit(limit);
     }
 
     /// Moves the scene on to the frame clock's time and applies the controls.
@@ -480,7 +480,7 @@ pub const SkyDemo = struct {
     /// - `self`: the demo.
     fn update(self: *Self) void {
         // Whole repeats dropped in f64, so the drift never jumps as the clock grows.
-        const seconds = @as(f64, @floatFromInt(ziggui.FrameClock.shared().time())) / 1000;
+        const seconds = @as(f64, @floatFromInt(ziggui.App.timestamp())) / 1000;
         const drift: f32 = @floatCast(@mod(seconds * drift_per_second, cloud_tile));
         const waves_time: f32 = @floatCast(@mod(seconds, 1000 * std.math.pi));
         self.waves.values[0][0] = waves_time;
@@ -558,13 +558,12 @@ test "the sky scene draws its sky first, its clouds after it, and keeps the unse
 test "the sky card's frame-rate cap holds only while the Scenes section shows" {
     var demo = try SkyDemo.init(std.testing.allocator);
     defer demo.deinit();
-    const clock = ziggui.FrameClock.shared();
-    defer clock.setFrameRateLimit(0);
+    defer ziggui.App.setFrameRateLimit(0);
     demo.frame_rate.set(2);
     demo.applyFrameRate(true);
-    try std.testing.expectEqual(@as(u32, 30), clock.frame_rate_limit);
+    try std.testing.expectEqual(@as(u32, 30), ziggui.App.frameRateLimit());
     demo.applyFrameRate(false);
-    try std.testing.expectEqual(@as(u32, 0), clock.frame_rate_limit);
+    try std.testing.expectEqual(@as(u32, 0), ziggui.App.frameRateLimit());
 }
 
 test "the sky's cloud textures tile, and the sea's grid is whole" {

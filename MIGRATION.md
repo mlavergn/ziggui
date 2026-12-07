@@ -1,3 +1,101 @@
+# App after NSApplication, windows after NSWindow (the release after 4.6.0)
+
+`App` is named after AppKit's `NSApplication` (`App.shared()` is NSApp), and each window is a `Window`, after `NSWindow`. Apps reach the running loop and its clock only through `ziggui.App`'s statics, in both builds: the core build's `App` is a struct holding just them (`AppRuntime`), and the SDL `App` forwards the same calls beside `App.shared()`. `FrameClock` and `RunLoop` (formerly `LoopSignal`) are ziggui's own and no longer exported. Most code needs none of these: `Task.main` hands work to the UI thread, `Observable` holds values any thread sets, `TimelineView` redraws a display on a schedule.
+
+| Before | After |
+|---|---|
+| `ziggui.FrameClock.shared().time()` | `ziggui.App.timestamp()` |
+| `ziggui.FrameClock.shared().setTime(ms)` (tests) | `ziggui.App.setTimestamp(ms)` |
+| `ziggui.FrameClock.shared().requestFrameAt(ms)` | `ziggui.App.setWindowsNeedUpdate(ms)` |
+| `ziggui.FrameClock.shared().frameDueIn(now)` (tests checking a frame was asked for) | `ziggui.App.frameDueIn(now)` |
+| `ziggui.FrameClock.shared().setFrameRateLimit(n)`, `.frame_rate_limit` | `ziggui.App.setFrameRateLimit(n)`, `ziggui.App.frameRateLimit()` |
+| `ziggui.LoopSignal.shared().post(.app)`, `ziggui.App.shared().wake()`, `ziggui.FrameClock.shared().wake()` | `ziggui.App.postEvent()` |
+| `ziggui.LoopSignal.waker(Hook)` (a library's `{ context, function }` hook) | `ziggui.App.waker(Hook)` |
+| `ziggui.LoopSignal.shared().take()` (tests checking what woke the loop) | `ziggui.App.nextEvent()` |
+| `App.shared().quit()` | `App.shared().terminate()` |
+| `App.shared().colorScheme()` | `App.shared().effectiveAppearance()` |
+| `App.shared().focusedWindow()` (`?WindowId`) | `App.shared().keyWindow()` (`?Window`; `.id` is the `WindowId`) |
+| `App.shared().openWindows(buffer)` (opened windows, `[]WindowId`) | `App.shared().windows(buffer)` (`[]Window`, the main window first while it shows) |
+| `App.shared().openWindow(...)` returned a `WindowId` | returns a `Window` (`.id` is the `WindowId`) |
+| `showWindow()`, `hideWindow()` | `App.shared().mainWindow().makeKeyAndOrderFront()`, `.orderOut()` |
+| `minimizeWindow()`, `toggleMaximized()`, `isMaximized()` | `mainWindow().miniaturize()`, `.zoom()`, `.isZoomed()` |
+| `toggleFullScreen()`, `setFullScreen(on)`, `isFullScreen()` | `mainWindow().toggleFullScreen()`, `.setFullScreen(on)`, `.isFullScreen()` |
+| `windowFrame()`, `windowPlace()`, `requestClose()` | `mainWindow().frame()`, `.place()`, `.performClose()` |
+| `focusWindow(id)`, `setWindowTitle(id, t)`, `dismissWindow(id)`, `requestWindowClose(id)` | `ziggui.Window.init(id).makeKeyAndOrderFront()`, `.setTitle(t)`, `.close()`, `.performClose()` |
+| `windowPlaceOf(id)`, `isWindowOpen(id)`, `setWindowFrameOf(id, f)` | `Window.init(id).place()`, `.isVisible()`, `.setFrame(f)` |
+| `minimizeWindowOf(id)`, `toggleMaximizedOf(id)`, `isMaximizedOf(id)` | `Window.init(id).miniaturize()`, `.zoom()`, `.isZoomed()` |
+| `ziggui.FrameClock`, `ziggui.LoopSignal`, `ziggui.LoopSignalSource`, `ziggui.LoopSignalSources` | Not exported |
+| `ziggui.EventLoop` | Not exported: the SDL loop behind `App.run` is internal (`ziggui.sdl.EventLoop` remains) |
+| `ziggui.App.shared().running` (a `?*bool`: null with no loop, false once a quit was asked) | `ziggui.App.isRunning()` (false with no loop, and in the core build); the field is now the loop's atomic flag, ziggui's own |
+
+New: `App.shared().terminate()` is safe from any thread (it stores into the atomic flag `isRunning` reads), and takes `*App`, which `App.shared()` gives. `Task.time()`, the clock timers are due by. `AppPoller` now moves it on by its `interval` each wait, so work given `Task.main` with `.after_ms` comes due in tests and `--screenshot` without moving the frame's clock (`App.timestamp()`): a headless run that waited out its settle limit on such a timer now settles.
+
+# Background work through Task (the release after 4.6.0)
+
+Apps no longer poll the loop on a timer while work runs. Background work goes through `ziggui.Task`, the UI's end of a thread pipeline over the app's `std.Io` (not a scheduler: ziggui owns no threads):
+
+- `Task.init(io, self, function, args)` runs `function` on a background thread, canceled when `self` dies (`Task.forget(self)` in its `deinit`);
+- `Task.detached(io, function, args)` keeps it running;
+- `Task.main(work)` schedules work on the UI thread at the next pass: a `Callback`, or `.{ .payload = result, .function = App.adopt }` handing over a `*T` whose `T` has a `pub fn deinit`;
+- `task.cancel()` asks it to stop and returns at once;
+- `task.wait()` blocks until it returns, only off the loop (a `deinit` after `App.run`): a job's `deinit` that joined its thread waits for its task instead.
+
+A task holds only what it is given, never a pointer it dereferences into app state, and ends with `Task.main` to hand its result over.
+
+| Before | After |
+|---|---|
+| `busy_wake_ms`, `wakeMs()`, `wakeAt(now)`, and the frame hook's `FrameClock.requestFrameAt(time + interval)` while busy | Removed: work finishing schedules its result with `Task.main`, which wakes the loop |
+| A `Thread.spawn` `Job` with `busy()`/`take()` polled from the frame hook | `Task.init(io, self, Job.run, .{request})`; `run` ends with `Task.main(.{ .payload = result, .function = App.adopt })`; `deinit` waits with `task.wait()` where it joined, then `Task.forget(self)` (zigcode's `app/job.zig` is the pattern) |
+| Polling while a file panel is open (`dialog != null` in `busy()`) | Nothing: `FileDialog.finish` wakes the loop |
+| `WindowMemory.dueAt()` asked for a frame by the app; `WindowMemory.settling()` | Removed: `noteWindow`/`notePanes` ask for the frame a change falls due in themselves |
+| `memory.noteWindow(&saved, place, FrameClock.shared().time())`, `memory.notePanes(&panes, splits, now)`, `memory.due(now)` | `memory.noteWindow(&saved, place)`, `memory.notePanes(&panes, splits)`, `memory.due()`: `WindowMemory` reads the frame's time itself |
+| `memory.due(null)` (and notes with `now` null) as the loop ends | `memory.flush()`: true once when anything moved that has not been saved; note the panes first if the last drag counts (zigcode's `App.flushLayout` is the pattern) |
+| Library work read through the app's `busy()` | The library takes an `on_change` callback the app fills with `App.waker(Hook)` (or wires to `Task.main`) |
+| An owner's `deinit` | Calls `Task.forget(self)`: its tasks are canceled and their queued work dropped |
+
+`Spinner` and `LoadingDots` read the frame's time from `FrameClock` themselves and ask for their own next frame as they build, so an app neither passes them a clock nor keeps frames coming for them:
+
+| Before | After |
+|---|---|
+| `ziggui.Spinner(ziggui.FrameClock.shared().time(), size, color)` | `ziggui.Spinner(size, color)` |
+| `ziggui.LoadingDots(ziggui.FrameClock.shared().time(), color)` | `ziggui.LoadingDots(color)` |
+
+A test that drew one at a time sets `App.setTimestamp(ms)` first. A live value read from a worker (a progress count) is drawn in a `TimelineView` while it shows, or kept in an `Observable` the worker sets.
+
+`AppPoller.settle` and `until` run `Task.drain` each poll; `settle` waits for `Task.pending()` to clear, and an app's `poll()` and `busy()` are optional. `TestWindow.begin` and `ScreenshotFrame` drain before each frame.
+
+Fixed: a frame the frame hook asks for (`App.setWindowsNeedUpdate(App.timestamp() + interval)`, an animation's next) now comes. The loop began the frame clock after the hook, so the hook read the last pass's time and its request was cleared as already met: an animation moved only while the mouse moved. Nothing to change in apps.
+
+New: `Observable(T)` (`ziggui.Observable`, the `observable` build module, which `linkApp` wires): a value any thread sets and the UI reads, the latest kept, a change waking the loop. A plain `T` is copied (`init`, `set`, `get`, `update`); a `*P` (data that owns memory, `P` with a `pub fn deinit`) is handed over (`set`) and read or changed in place (`borrow`, its function returning whether it changed it). An app that kept a value in its own atomics or behind its own lock and called `App.postEvent()` after each write keeps an `Observable` instead. A task writing an owner's `Observable` is waited for in the owner's `deinit` (`task.cancel()`, `task.wait()`).
+
+New: `App.waker(Hook)`: a library's `{ context, function }` change hook filled with a wake, in place of an app's own `fn workChanged(...) { App.postEvent(); }`.
+
+New: `Task.main(.{ .callback = cb, .after_ms = N })` and `Task.main(.{ .payload = p, .function = f, .after_ms = N })`: work on the UI thread N ms from now (Swift's main-actor `Task` that sleeps first), returning a `Task` handle whose `cancel()` drops it. An app that kept a deadline itself (a `*_at_ms` field checked in the frame hook each pass, with `FrameClock.requestFrameAt(deadline)`) schedules the work once instead. UI thread only; a worker sleeps on its `Io`, then calls `Task.main`.
+
+New: `App.quitOnSignals()`, for an app with a quit handler (which turns SDL's signal handling off): SIGINT and SIGTERM wake the loop at once, the quit handler is told, and the app quits. An app that caught them itself (`std.posix.sigaction`, a flag polled each frame) drops that code; `SignalPipe` is the shared pipe it and `AppInstance` wake the loop through.
+
+New: `TimelineView(schedule, T, context, content)` (SwiftUI's), `TimelineSchedule` (`.{ .periodic = .{ .by_ms = … } }`, `.everyMinute`, `.{ .animation = .{} }`, `.{ .explicit = &times }`), `TimelinePeriod`, `TimelineAnimation`, `TimelineContext` (`time_ms`). A view that asked `FrameClock.requestFrameAt(time() + interval)` while it showed a live value, and read `FrameClock.time()`, becomes a `TimelineView` whose content reads `timeline.time_ms`.
+
+New: `Task`, the `task` build module (`linkApp` wires it), the gallery's 24 Concurrency section.
+
+# The sdl barrel by directory, and ButtonRole (the release after 4.6.0)
+
+`ziggui.sdl` re-exports its subdirectories' barrels as namespaces instead of every name flat: `ziggui.sdl.<directory>.<Name>`. The flat `ziggui` names (`ziggui.App`, `ziggui.Gpu`, `ziggui.SystemKeychainBackend`, `ziggui.WindowIcon`, …) are unchanged; only names reached through `ziggui.sdl.` move. `ziggui.sdl.App`, `AppConfig`, `AppError`, `AppInstance`, `AppInstanceClaim`, `EventLoop`, `FrameStatistics`, `MouseEvent`, `MouseEventKind`, `ScreenKeyboard`, `SceneRayTracer`, `sdl_c`, `os_tag`, `cpu_arch` and the `has_*` flags stay where they are.
+
+| Before | After |
+|---|---|
+| `ziggui.sdl.Gpu`, `SceneRenderer`, `SceneShaders`, `VulkanInterop`, `VulkanFunctions`, `VulkanBuffer`, `VulkanMemory`, `VulkanSceneRayTracer`, `SceneRayTracerStub`, `SceneRayShape`, `SceneRayCookie`, `SceneRayPlane`, `SceneRayEnvironment` | `ziggui.sdl.gpu.<Name>` |
+| `ziggui.sdl.ObjectiveC`, `Id`, `ObjectiveCMethod`, `CGPoint`, `CGSize`, `CGRect`, `CMTime`, `CMTimeRange`, `ObjectiveCBlock`, `ObjectiveCBlockDescriptor`, `Cocoa`, `AvFoundationPlayer`, `CoreAudioOutputs`, `AppKitNativeHost`, `WkWebViewBackend`, `MetalInterop`, `MetalSceneRayTracer`, `LaContextBackend`, `MacosVersion`, `NsOpenPanel`, `SecItemKeychainBackend`, `UnUserNotificationBackend`, `OpenDocuments` | `ziggui.sdl.macos.<Name>` |
+| `ziggui.sdl.Win32`, `Com`, `D3d12Interop`, `Win32NativeHost`, `MediaFoundationPlayer`, `MmDeviceAudioOutputs`, `ShellNotificationBackend`, `WebView2Backend` | `ziggui.sdl.windows.<Name>` |
+| `ziggui.sdl.StatusNotifier`, `DesktopInstall`, `Gtk`, `GlibPump`, `DescriptorWatcher`, `DescriptorSet`, `WatchedSource`, `DbusSource`, `Gstreamer`, `GstreamerPlayer`, `GstreamerAudioOutputs`, `FreedesktopNotificationBackend`, `WebKitGtkBackend`, `GtkNativeHost` | `ziggui.sdl.linux.<Name>` |
+| `ziggui.sdl.SystemTheme`, `SdlClipboard`, `FileManager`, `SdlFileDialog`, `VideoBackend`, `AudioBackend`, `SdlAudioDevices`, `VideoUnderlay`, `NativeBackend`, `WebBackend`, `LocalAuthenticationBackend`, `SystemKeychainBackend`, `SystemNotificationBackend`, `WebOrigin`, `NativeHostStub` | `ziggui.sdl.backends.<Name>` |
+| `ziggui.sdl.WindowIcon`, `WindowFrame`, `WindowPainter`, `WindowSpecification`, `AppWindow`, `AppWindowBinding`, `AppWindowVtable`, `AppWindowShape`, `WindowResources`, `PopoverWindow`, `PopoverWindowSpecification`, `MenuBarExtra`, `MenuBarExtraMenu`, `MenuBarExtraEntry`, `StatusItem`, `WindowHitTest`, `WindowPlacement`, `ResizeSettle` | `ziggui.sdl.window.<Name>` |
+| `ziggui.sdl.Clipboard`, `FileDialog`, `FileDialogResult`, `FileFilter`, `CommandMenu`, `CommandItem`, `DesktopEntryState` | Removed (they were the core's): `ziggui.Clipboard`, `ziggui.FileDialog`, … |
+
+`ziggui.Role` → `ziggui.ButtonRole` (SwiftUI's name; both named the same type, and `Role` is removed). In the `renderer` module, `Role` → `ButtonRole` and `Icon` → `IconName` (the names `ziggui` already exported them under); `ziggui.IconName` and `ziggui.ButtonRole` are unchanged.
+
+New in the namespaces (never flat before): `ziggui.sdl.macos.WkDownloadDelegate`, `ziggui.sdl.windows.HRESULT` and the other Win32 and COM types, `ziggui.sdl.linux.Dbus`, `Libdbus`, `DynamicApi` and the GTK and GStreamer types.
+
 # An event-driven loop (the release after 4.5.0)
 
 The loop no longer wakes on a timer: it sleeps until input, a signal or a frame a view asked for. The frame hook runs only on those passes, no longer at least once a second.
@@ -252,4 +350,12 @@ Every table draws as the old `Table` did: rows a body line and 5 points above an
 
 ## Removed with no replacement
 
-`SortHeader`: the header cell is the `Table`'s own.
+`SortHeader`: the header cell is the `Table`'s own.New: `MarkdownView(&document)` over `MarkdownDocument.init(allocator, text)` (`deinit` frees it): GitHub Flavored Markdown drawn as views, built with `-Dmarkdown` (or `.markdown = true` on the ziggui dependency) over the lazy `zigmarkgfm` path dependency. An app with its own Markdown view (zigagent's `MarkdownDoc`) can switch to it.
+
+Changed: `Task` is zigtask's (`../zigtask`, a path dependency of ziggui, cloned when missing): the same API (`ziggui.Task`), one implementation for ziggui and zigtui. Nothing changes in app code; a fresh clone needs zigtask pushed.
+
+New: `Task.discardQueued()`, which the runtime calls as its loop ends: work still queued for the UI thread (a payload, a timer not yet due) is freed, its payload's `deinit` called, rather than left at exit.
+
+Changed: `.everyMinute` turns on the wall clock's minutes, as SwiftUI's does (headless, where no wall clock is read, on the frame clock's as before).
+
+

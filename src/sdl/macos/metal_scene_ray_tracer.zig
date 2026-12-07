@@ -90,7 +90,7 @@ const Tracing = extern struct {
     /// The cookie's plane's equations (`ScenePlaneTexture.equations`).
     cookie: [3][4]f32,
     /// The environment's overlays' planes' equations.
-    overlays: [mod.SceneRayEnvironment.max_overlays][3][4]f32,
+    overlays: [mod.gpu.SceneRayEnvironment.max_overlays][3][4]f32,
 };
 
 /// A mesh's primitive acceleration structure and its triangles' normals.
@@ -408,7 +408,7 @@ pub const MetalSceneRayTracer = struct {
     /// - `command_buffer`: the frame's command buffer, no pass open.
     /// - `shapes`: the opaque shapes, at least one.
     /// - Returns: true when the structures are ready for `bind`; false (logged) when they could not be made, so the frame draws shadow maps.
-    pub fn prepare(self: *Self, arena: std.mem.Allocator, command_buffer: *sdl_c.SDL_GPUCommandBuffer, shapes: []const mod.SceneRayShape) bool {
+    pub fn prepare(self: *Self, arena: std.mem.Allocator, command_buffer: *sdl_c.SDL_GPUCommandBuffer, shapes: []const mod.gpu.SceneRayShape) bool {
         if (comptime !enabled) return false;
         if (shapes.len == 0) return false;
         const metal_command_buffer = self.interop.commandBuffer(command_buffer);
@@ -467,7 +467,7 @@ pub const MetalSceneRayTracer = struct {
     /// - `blank`: a texture bound in the texture slots no texture fills.
     /// - `sampler`: unused: the shader samples with its own (`reflected_sampler`).
     /// - Returns: false when nothing was prepared or no render pass is open.
-    pub fn bind(self: *Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer, pass: *sdl_c.SDL_GPURenderPass, sky: scenes.Vec3, cookie: ?mod.SceneRayCookie, environment: ?mod.SceneRayEnvironment, soft_rays: u32, blank: *sdl_c.SDL_GPUTexture, sampler: *sdl_c.SDL_GPUSampler) bool {
+    pub fn bind(self: *Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer, pass: *sdl_c.SDL_GPURenderPass, sky: scenes.Vec3, cookie: ?mod.gpu.SceneRayCookie, environment: ?mod.gpu.SceneRayEnvironment, soft_rays: u32, blank: *sdl_c.SDL_GPUTexture, sampler: *sdl_c.SDL_GPUSampler) bool {
         _ = pass;
         _ = sampler;
         if (comptime !enabled) return false;
@@ -481,12 +481,12 @@ pub const MetalSceneRayTracer = struct {
         const rays: f32 = @floatFromInt(soft_rays);
         var tracing = std.mem.zeroes(Tracing);
         tracing.sky = .{ sky.x, sky.y, sky.z, rays };
-        tracing.environment = mod.SceneRayEnvironment.uniforms(environment);
-        tracing.planes = .{ mod.SceneRayCookie.lightOf(cookie), mod.SceneRayEnvironment.overlaysOf(environment), 0, 0 };
+        tracing.environment = mod.gpu.SceneRayEnvironment.uniforms(environment);
+        tracing.planes = .{ mod.gpu.SceneRayCookie.lightOf(cookie), mod.gpu.SceneRayEnvironment.overlaysOf(environment), 0, 0 };
         if (cookie) |light_cookie| tracing.cookie = light_cookie.plane.equations;
         const sky_texture = if (environment) |found| found.texture else blank;
         mod.ObjectiveC.send(void, encoder, "setFragmentTexture:atIndex:", .{ self.interop.texture(sky_texture), @as(usize, environment_texture_slot) });
-        for (0..mod.SceneRayEnvironment.max_overlays) |index| {
+        for (0..mod.gpu.SceneRayEnvironment.max_overlays) |index| {
             var overlay_texture = blank;
             if (environment) |found| if (index < found.overlay_count) {
                 overlay_texture = found.overlays[index].texture;
@@ -535,7 +535,7 @@ pub const MetalSceneRayTracer = struct {
     /// - `builds`: the open build encoder, or null until one is needed.
     /// - `shape`: the shape whose mesh it is.
     /// - Returns: the structure, or null when it could not be made (logged).
-    fn primitiveFor(self: *Self, arena: std.mem.Allocator, metal_command_buffer: mod.Id, builds: *mod.Id, shape: mod.SceneRayShape) mod.Id {
+    fn primitiveFor(self: *Self, arena: std.mem.Allocator, metal_command_buffer: mod.Id, builds: *mod.Id, shape: mod.gpu.SceneRayShape) mod.Id {
         for (self.primitives.items) |*primitive| {
             if (primitive.key != shape.key) continue;
             primitive.used_in = self.frame_number;
@@ -678,7 +678,7 @@ pub const MetalSceneRayTracer = struct {
     /// - `places`: each shape's mesh's index among the placed ones.
     /// - `set_index`: the frame set's index (`takeSet`).
     /// - Returns: the buffer, or null when it could not be made (logged).
-    fn makeSurfaces(self: *Self, arena: std.mem.Allocator, shapes: []const mod.SceneRayShape, places: []const u32, set_index: usize) mod.Id {
+    fn makeSurfaces(self: *Self, arena: std.mem.Allocator, shapes: []const mod.gpu.SceneRayShape, places: []const u32, set_index: usize) mod.Id {
         const surfaces = arena.alloc(HitInstance, shapes.len) catch |err| {
             log.warn("scene not ray traced: {s}", .{@errorName(err)});
             return null;

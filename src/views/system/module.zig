@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_system_module);
+const mod = @import("../module.zig");
 
 /// How the window's frames are drawn: GPU, software, or not yet known.
 pub const GraphicsRenderer = @import("system_report.zig").GraphicsRenderer;
@@ -59,6 +60,12 @@ pub const ClipboardBackend = @import("clipboard_backend.zig").ClipboardBackend;
 pub const Clipboard = @import("clipboard.zig").Clipboard;
 /// A fake clipboard backend for tests.
 pub const TestClipboard = @import("test_clipboard.zig").TestClipboard;
+/// The platform's time zone and clock style, installed by the runtime.
+pub const TimeZoneBackend = @import("time_zone_backend.zig").TimeZoneBackend;
+/// The device's time zone (UTC headless): offsets, local parts, the clock style.
+pub const TimeZone = @import("time_zone.zig").TimeZone;
+/// A moment broken into its calendar's and clock's parts.
+pub const DateComponents = @import("date_components.zig").DateComponents;
 /// The platform's keychain (generic-password items by service and account), installed by the runtime.
 pub const KeychainBackend = @import("keychain_backend.zig").KeychainBackend;
 /// One service's secrets in the system keychain (none kept headless).
@@ -84,31 +91,31 @@ pub const TestUserNotifications = @import("test_user_notifications.zig").TestUse
 // From the views module
 
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// The frame's arena and tokens (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// Stacks built from slices (from the views module).
-pub const StackBuilder = @import("../module.zig").StackBuilder;
+pub const StackBuilder = mod.StackBuilder;
 /// A line of text (from the views module).
-pub const Text = @import("../module.zig").Text;
+pub const Text = mod.Text;
 /// Text made safe to draw (from the views module).
-pub const DisplayText = @import("../module.zig").DisplayText;
+pub const DisplayText = mod.DisplayText;
 /// A columned form (from the views module).
-pub const Form = @import("../module.zig").Form;
+pub const Form = mod.Form;
 /// A form's section (from the views module).
-pub const Section = @import("../module.zig").Section;
+pub const Section = mod.Section;
 /// A form's labeled row (from the views module).
-pub const LabeledContent = @import("../module.zig").LabeledContent;
+pub const LabeledContent = mod.LabeledContent;
 /// One audio output (from the views module).
-pub const AudioOutput = @import("../module.zig").AudioOutput;
+pub const AudioOutput = mod.AudioOutput;
 /// The audio outputs (from the views module).
-pub const AudioOutputs = @import("../module.zig").AudioOutputs;
+pub const AudioOutputs = mod.AudioOutputs;
 /// The media player (its installed backend's name and version) (from the views module).
-pub const Player = @import("../module.zig").Player;
+pub const Player = mod.Player;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// A text field's buffer, caret and selection (`Clipboard.copySelection`, `.paste`) (from the views module).
-pub const TextFieldState = @import("../module.zig").TextFieldState;
+pub const TextFieldState = mod.TextFieldState;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -128,6 +135,9 @@ test {
     _ = @import("test_file_dialog.zig");
     _ = @import("clipboard_backend.zig");
     _ = @import("clipboard.zig");
+    _ = @import("time_zone_backend.zig");
+    _ = @import("time_zone.zig");
+    _ = @import("date_components.zig");
     _ = @import("test_clipboard.zig");
     _ = @import("keychain_backend.zig");
     _ = @import("keychain.zig");

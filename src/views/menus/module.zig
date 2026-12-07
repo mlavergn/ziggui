@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_menus_module);
+const mod = @import("../module.zig");
 
 /// One native (macOS) menu-bar entry.
 pub const CommandItem = @import("command_menu.zig").CommandItem;
@@ -52,69 +53,69 @@ pub const ClipboardOperations = @import("text_context_menu.zig").ClipboardOperat
 // From the views module
 
 /// The build arena (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// A push button (from the views module).
-pub const Button = @import("../module.zig").Button;
+pub const Button = mod.Button;
 /// A type-erased tap handler (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// Text made safe to draw: each invalid UTF-8 byte becomes U+FFFD (from the views module).
-pub const DisplayText = @import("../module.zig").DisplayText;
+pub const DisplayText = mod.DisplayText;
 /// A full-width rule (from the views module).
-pub const Divider = @import("../module.zig").Divider;
+pub const Divider = mod.Divider;
 /// Children side by side (from the views module).
-pub const HStack = @import("../module.zig").HStack;
+pub const HStack = mod.HStack;
 /// An icon from the icon font (from the views module).
-pub const Icon = @import("../module.zig").Icon;
+pub const Icon = mod.Icon;
 /// The icon font's glyph names (from the views module).
-pub const IconName = @import("../module.zig").IconName;
+pub const IconName = mod.IconName;
 /// A key typed, for an outline's arrow keys (from the views module).
-pub const Key = @import("../module.zig").Key;
+pub const Key = mod.Key;
 /// SDL3 keycodes and modifier bits as named constants (from the views module).
-pub const SdlKey = @import("../module.zig").SdlKey;
+pub const SdlKey = mod.SdlKey;
 /// Flexible space in a stack (from the views module).
-pub const Spacer = @import("../module.zig").Spacer;
+pub const Spacer = mod.Spacer;
 /// Builds stack views (from the views module).
-pub const StackBuilder = @import("../module.zig").StackBuilder;
+pub const StackBuilder = mod.StackBuilder;
 /// One line of text (from the views module).
-pub const Text = @import("../module.zig").Text;
+pub const Text = mod.Text;
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// Children stacked vertically (from the views module).
-pub const VStack = @import("../module.zig").VStack;
+pub const VStack = mod.VStack;
 /// A window's frame and how its menu bar spells a key (from the views module).
-pub const WindowChrome = @import("../module.zig").WindowChrome;
+pub const WindowChrome = mod.WindowChrome;
 /// The system clipboard the context menu falls back to (from the views module).
-pub const Clipboard = @import("../module.zig").Clipboard;
+pub const Clipboard = mod.Clipboard;
 /// What a frame is painted with (from the views module).
-pub const Context = @import("../module.zig").Context;
+pub const Context = mod.Context;
 /// The built-in controls' geometry (from the views module).
-pub const ControlMetrics = @import("../module.zig").ControlMetrics;
+pub const ControlMetrics = mod.ControlMetrics;
 /// A view of no size (from the views module).
-pub const Empty = @import("../module.zig").Empty;
+pub const Empty = mod.Empty;
 /// The keyboard focus (from the views module).
-pub const Focus = @import("../module.zig").Focus;
+pub const Focus = mod.Focus;
 /// The font a view draws in (SwiftUI's `Font`): a semantic size or `.custom(name, size)` (from the views module).
-pub const Font = @import("../module.zig").Font;
+pub const Font = mod.Font;
 /// A tap region registered while painting (from the views module).
-pub const HitRegion = @import("../module.zig").HitRegion;
+pub const HitRegion = mod.HitRegion;
 /// A picker's payload (from the views module).
-pub const PickerData = @import("../module.zig").PickerData;
+pub const PickerData = mod.PickerData;
 /// A fake clipboard backend for the context menu's tests (from the views module).
-pub const TestClipboard = @import("../module.zig").TestClipboard;
+pub const TestClipboard = mod.TestClipboard;
 /// A headless frame for the view engine's unit tests (from the views module).
-pub const TestEnvironment = @import("../module.zig").TestEnvironment;
+pub const TestEnvironment = mod.TestEnvironment;
 /// A one-line text field (from the views module).
-pub const TextField = @import("../module.zig").TextField;
+pub const TextField = mod.TextField;
 /// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = @import("../module.zig").TextFieldState;
+pub const TextFieldState = mod.TextFieldState;
 /// Measures and renders view trees, drawing their overlays (`render`, `renderScaled`, `measure`) (from the views module).
-pub const ViewRenderer = @import("../module.zig").ViewRenderer;
+pub const ViewRenderer = mod.ViewRenderer;
 
 // -----------------------------------------------------------------------------
 // Test Fixtures
 
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// Two menus for the menu bar's unit tests, counting their choices.
 pub const TestMenus = @import("test_menus.zig").TestMenus;
 

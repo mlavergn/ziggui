@@ -7,10 +7,10 @@
 //! camelCase (`circle-alert` is `.circleAlert`, `arrow-down-0-1` is `.arrowDown01`).
 
 const std = @import("std");
-const log = std.log.scoped(.ziggui_icon);
+const log = std.log.scoped(.ziggui_icon_name);
 
 /// A Lucide icon, valued by its codepoint in the icon font.
-pub const Icon = enum(u21) {
+pub const IconName = enum(u21) {
     const Self = @This();
 
     /// Lucide `a-arrow-down`.
@@ -3773,7 +3773,7 @@ test {
 }
 
 test "icons: every tag maps into the Private Use Area" {
-    for (std.enums.values(Icon)) |icon| {
+    for (std.enums.values(IconName)) |icon| {
         const codepoint = icon.codepoint();
         try std.testing.expect(codepoint >= 0xE000 and codepoint <= 0xF8FF);
     }

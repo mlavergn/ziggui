@@ -68,7 +68,7 @@ const TerminalFrame = struct {
 /// the program tracks the mouse, presses and the wheel go to
 /// `state.on_input`, as do the screen's replies to the program's queries.
 /// The view owns no process: the app feeds the program's output to
-/// `screen.write` and wakes the window (`FrameClock.wake`) when it does.
+/// `screen.write` and wakes the window (`RunLoop.main.wake(.app)`) when it does.
 ///
 /// - `state`: the view's state, app-owned at a stable address.
 /// - `screen`: the screen it draws, app-owned at a stable address; a

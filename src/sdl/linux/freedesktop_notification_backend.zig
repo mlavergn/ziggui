@@ -358,7 +358,7 @@ pub const FreedesktopNotificationBackend = struct {
         api.dbus_message_iter_get_basic(&arguments, @ptrCast(&key));
         const action = std.mem.span(key);
         views.UserNotifications.respond(std.mem.sliceTo(&slot.identifier, 0), if (std.mem.eql(u8, action, "default")) views.UserNotifications.default_action else action);
-        events.LoopSignal.shared().post(.notification);
+        events.RunLoop.main.wake(.notification);
         return .handled;
     }
 

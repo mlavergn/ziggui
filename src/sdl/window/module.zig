@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_window_module);
+const mod = @import("../module.zig");
 
 /// A window `App.openWindow` opened.
 pub const AppWindow = @import("app_window.zig").AppWindow;
@@ -21,6 +22,8 @@ pub const WindowResources = @import("window_resources.zig").WindowResources;
 pub const WindowSpecification = @import("window_specification.zig").WindowSpecification;
 /// Where the main window is and how big.
 pub const WindowFrame = @import("window_frame.zig").WindowFrame;
+/// One of the app's windows, as AppKit's `NSWindow` (`App.mainWindow`, `App.keyWindow`, `App.openWindow`).
+pub const Window = @import("window.zig").Window;
 /// The window manager's hit test: the drag band and the resize edges.
 pub const WindowHitTest = @import("window_hit_test.zig").WindowHitTest;
 /// Where a window opens (its remembered place, the unified title bar) and its icon.
@@ -46,33 +49,29 @@ pub const StatusItem = @import("status_item.zig").StatusItem;
 // From the sdl module
 
 /// The running app: its window, loop flag, handlers, and `run`, from the sdl module.
-pub const App = @import("../module.zig").App;
+pub const App = mod.App;
 /// How `App.run` opens the window and renders, from the sdl module.
-pub const AppConfig = @import("../module.zig").AppConfig;
+pub const AppConfig = mod.AppConfig;
 /// Why the runtime could not start, from the sdl module.
-pub const AppError = @import("../module.zig").AppError;
-/// The bits of AppKit SDL does not expose, through the Objective-C runtime, from the sdl module.
-pub const Cocoa = @import("../module.zig").Cocoa;
+pub const AppError = mod.AppError;
 /// The rolling frame-time log (`App.setFrameLog`), from the sdl module.
-pub const FrameStatistics = @import("../module.zig").FrameStatistics;
-/// The SDL_GPU backend, from the sdl module.
-pub const Gpu = @import("../module.zig").Gpu;
+pub const FrameStatistics = mod.FrameStatistics;
 /// A mouse event in the main window, in points, from the sdl module.
-pub const MouseEvent = @import("../module.zig").MouseEvent;
-/// This OS's host for `NativeView`: placement, overlay hiding and keyboard focus, from the sdl module.
-pub const NativeBackend = @import("../module.zig").NativeBackend;
+pub const MouseEvent = mod.MouseEvent;
 /// The on-screen keyboard where it is the only one (tvOS), from the sdl module.
-pub const ScreenKeyboard = @import("../module.zig").ScreenKeyboard;
-/// The Linux status item over D-Bus, from the sdl module.
-pub const StatusNotifier = @import("../module.zig").StatusNotifier;
-/// This OS's media player for `Player`, and the placement of its pictures, from the sdl module.
-pub const VideoBackend = @import("../module.zig").VideoBackend;
-/// A video frame the player hands the renderer to draw under the surface (Windows), from the sdl module.
-pub const VideoUnderlay = @import("../module.zig").VideoUnderlay;
-/// The Win32 calls SDL does not make: the notification-area icon and the icon resource, from the sdl module.
-pub const Win32 = @import("../module.zig").Win32;
+pub const ScreenKeyboard = mod.ScreenKeyboard;
 /// The OS this runtime is built for (a compile-time invariant), from the sdl module.
-pub const os_tag = @import("../module.zig").os_tag;
+pub const os_tag = mod.os_tag;
+/// The platform backends (`VideoBackend`, `NativeBackend`, `WebOrigin`, …), from the sdl module.
+pub const backends = mod.backends;
+/// The GPU code (`Gpu`, `SceneRenderer`, the ray tracers' scene types, …), from the sdl module.
+pub const gpu = mod.gpu;
+/// The Linux code (`Gtk`, `StatusNotifier`, `GstreamerPlayer`, …), from the sdl module.
+pub const linux = mod.linux;
+/// The macOS code (`Cocoa`, `AppKitNativeHost`, `AvFoundationPlayer`, …), from the sdl module.
+pub const macos = mod.macos;
+/// The Windows code (`Win32`, `Win32NativeHost`, `D3d12Interop`, …), from the sdl module.
+pub const windows = mod.windows;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -86,6 +85,7 @@ test {
     _ = @import("window_resources.zig");
     _ = @import("window_specification.zig");
     _ = @import("window_frame.zig");
+    _ = @import("window.zig");
     _ = @import("window_hit_test.zig");
     _ = @import("window_icon.zig");
     _ = @import("popover_window.zig");

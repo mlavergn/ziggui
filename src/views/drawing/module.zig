@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_drawing_module);
+const mod = @import("../module.zig");
 
 /// What a `Canvas` draws with (SwiftUI's `GraphicsContext`).
 pub const GraphicsContext = @import("graphics_context.zig").GraphicsContext;
@@ -15,8 +16,28 @@ pub const AnnotationState = @import("annotation_state.zig").AnnotationState;
 pub const AnnotationSegment = @import("annotation_state.zig").AnnotationSegment;
 /// A view that paints itself through a callback.
 pub const Canvas = @import("canvas.zig").Canvas;
+/// A view that redraws on a schedule (SwiftUI's `TimelineView`).
+pub const TimelineView = @import("timeline_view.zig").TimelineView;
+/// When a `TimelineView` redraws: periodic, every minute, every frame or at given times.
+pub const TimelineSchedule = @import("timeline_schedule.zig").TimelineSchedule;
+/// A periodic `TimelineSchedule`'s start and period.
+pub const TimelinePeriod = @import("timeline_schedule.zig").TimelinePeriod;
+/// An animation `TimelineSchedule`'s least interval and pause.
+pub const TimelineAnimation = @import("timeline_schedule.zig").TimelineAnimation;
+/// What a `TimelineView` hands its content: the entry its frame falls in.
+pub const TimelineContext = @import("timeline_context.zig").TimelineContext;
 /// An image of RGBA pixels.
 pub const Image = @import("image.zig").Image;
+/// Encoded images (PNG, JPEG) into RGBA pixels, scaled to a largest side.
+pub const ImageDecoder = @import("image_decoder.zig").ImageDecoder;
+/// An encoded image's size, as its header gives it (`ImageDecoder.headerSize`).
+pub const ImageDecoderSize = @import("image_decoder.zig").ImageDecoderSize;
+/// The platform's image decoder, installed by the runtime.
+pub const ImageDecoderBackend = @import("image_decoder_backend.zig").ImageDecoderBackend;
+/// Images by key, fetched by the app and decoded off the UI thread (`AsyncImage`).
+pub const ImageLoader = @import("image_loader.zig").ImageLoader;
+/// How an `ImageLoader` gets an image's bytes.
+pub const ImageLoaderFetch = @import("image_loader.zig").ImageLoaderFetch;
 /// A picture that zooms and pans, with an overlay drawn through its geometry.
 pub const ZoomableImage = @import("zoomable_image.zig").ZoomableImage;
 /// The picture a `ZoomableImage` shows.
@@ -44,25 +65,29 @@ pub const SceneView = @import("scene_view.zig").SceneView;
 // From the views module
 
 /// The build arena, published theme and tokens, viewport, wrap cache and link handler (`BuildScope.shared()`) (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// How a button draws its chrome (from the views module).
-pub const ButtonStyle = @import("../module.zig").ButtonStyle;
+pub const ButtonStyle = mod.ButtonStyle;
 /// A tap handler (`init` wraps a method, `action` a function, `select` a selection) (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// What a frame is painted with (from the views module).
-pub const Context = @import("../module.zig").Context;
+pub const Context = mod.Context;
+/// The empty view (from the views module).
+pub const Empty = mod.Empty;
+/// The frame clock a `TimelineView` reads and asks its next frame of (from the views module).
+pub const FrameClock = mod.FrameClock;
 /// How a `SceneView` draws its scene (from the views module).
-pub const SceneViewOptions = @import("../module.zig").SceneViewOptions;
+pub const SceneViewOptions = mod.SceneViewOptions;
 /// A headless frame for the view engine's unit tests (from the views module).
-pub const TestEnvironment = @import("../module.zig").TestEnvironment;
+pub const TestEnvironment = mod.TestEnvironment;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// A zoomed picture's layout (from the views module).
-pub const ZoomGeometry = @import("../module.zig").ZoomGeometry;
+pub const ZoomGeometry = mod.ZoomGeometry;
 /// A `ZoomableImage`'s zoom and pan (from the views module).
-pub const ZoomState = @import("../module.zig").ZoomState;
+pub const ZoomState = mod.ZoomState;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -71,11 +96,17 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
+    _ = @import("timeline_view.zig");
+    _ = @import("timeline_schedule.zig");
+    _ = @import("timeline_context.zig");
     _ = @import("graphics_context.zig");
     _ = @import("canvas_markers.zig");
     _ = @import("annotation_state.zig");
     _ = @import("canvas.zig");
     _ = @import("image.zig");
+    _ = @import("image_decoder.zig");
+    _ = @import("image_decoder_backend.zig");
+    _ = @import("image_loader.zig");
     _ = @import("zoomable_image.zig");
     _ = @import("zoom_picture.zig");
     _ = @import("shapes.zig");

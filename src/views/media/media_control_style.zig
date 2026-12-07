@@ -28,7 +28,7 @@ pub const MediaControlStyle = struct {
     /// - `size`: its size.
     /// - `action`: what a tap does.
     /// - Returns: the button.
-    pub fn symbol(icon: renderer.Icon, size: f32, action: mod.Callback) mod.View {
+    pub fn symbol(icon: renderer.IconName, size: f32, action: mod.Callback) mod.View {
         return Self.button(mod.HStack(.{mod.Icon(icon, size, ink)}), action);
     }
 
@@ -76,7 +76,7 @@ pub const MediaControlStyle = struct {
     ///
     /// - `player`: the player.
     /// - Returns: the symbol.
-    pub fn volumeIcon(player: *const mod.Player) renderer.Icon {
+    pub fn volumeIcon(player: *const mod.Player) renderer.IconName {
         if (player.muted or player.volume == 0) return .volumeX;
         return if (player.volume <= 0.5) .volume1 else .volume2;
     }

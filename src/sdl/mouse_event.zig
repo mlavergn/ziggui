@@ -131,7 +131,7 @@ test "a mouse event is in the points of the window it came from, at that window'
 }
 
 test "the popover window converts its events with its own scale" {
-    var popover_window: mod.PopoverWindow = .{ .event_scale = 0.5 };
+    var popover_window: mod.window.PopoverWindow = .{ .event_scale = 0.5 };
     const point = popover_window.eventPoint(100, 60);
     try std.testing.expectEqual(@as(f32, 50), point.x);
     try std.testing.expectEqual(@as(f32, 30), point.y);

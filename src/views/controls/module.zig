@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_controls_module);
+const mod = @import("../module.zig");
 
 /// One line of text.
 pub const Text = @import("text.zig").Text;
@@ -78,78 +79,80 @@ pub const ControlToggle = @import("control_group.zig").ControlToggle;
 pub const ControlChoice = @import("control_group.zig").ControlChoice;
 
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// The build arena and published theme (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// A tap handler (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// A read/write handle on a `State` (from the views module).
-pub const Binding = @import("../module.zig").Binding;
+pub const Binding = mod.Binding;
 /// A button's semantic appearance (from the views module).
-pub const ButtonRole = @import("../module.zig").ButtonRole;
+pub const ButtonRole = mod.ButtonRole;
 /// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = @import("../module.zig").TextFieldState;
+pub const TextFieldState = mod.TextFieldState;
 /// A line with byte ranges marked, as preformatted spans (from the views module).
-pub const HighlightSpans = @import("../module.zig").HighlightSpans;
+pub const HighlightSpans = mod.HighlightSpans;
 /// A scroll view's app-owned offsets (from the views module).
-pub const ScrollState = @import("../module.zig").ScrollState;
+pub const ScrollState = mod.ScrollState;
 /// What a `Canvas` draws with (from the views module).
-pub const GraphicsContext = @import("../module.zig").GraphicsContext;
+pub const GraphicsContext = mod.GraphicsContext;
 /// An app's accent color, a setting (from the views module).
-pub const Accent = @import("../module.zig").Accent;
+pub const Accent = mod.Accent;
 /// One styled run of a `RichText` (from the views module).
-pub const Span = @import("../module.zig").Span;
+pub const Span = mod.Span;
 /// A run of a text's bytes, as `HighlightedText` marks them (from the views module).
-pub const TextRange = @import("../module.zig").TextRange;
+pub const TextRange = mod.TextRange;
 /// Children side by side (from the views module).
-pub const HStack = @import("../module.zig").HStack;
+pub const HStack = mod.HStack;
 /// Flexible space in a stack (from the views module).
-pub const Spacer = @import("../module.zig").Spacer;
+pub const Spacer = mod.Spacer;
 /// Builds stack views from tuples or slices (from the views module).
-pub const StackBuilder = @import("../module.zig").StackBuilder;
+pub const StackBuilder = mod.StackBuilder;
 /// The build-time theme colors (from the views module).
-pub const BuildTokens = @import("../module.zig").BuildTokens;
+pub const BuildTokens = mod.BuildTokens;
 /// The built-in controls' geometry (from the views module).
-pub const ControlMetrics = @import("../module.zig").ControlMetrics;
+pub const ControlMetrics = mod.ControlMetrics;
 /// How a checkbox `Toggle` draws its box (from the views module).
-pub const CheckboxStyle = @import("../module.zig").CheckboxStyle;
+pub const CheckboxStyle = mod.CheckboxStyle;
 /// The keyboard focus (from the views module).
-pub const Focus = @import("../module.zig").Focus;
+pub const Focus = mod.Focus;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// Children layered front to back (from the views module).
-pub const ZStack = @import("../module.zig").ZStack;
+pub const ZStack = mod.ZStack;
 
 /// The keys a focused control takes (internal to the controls' constructors).
 pub const ControlKeys = @import("control_keys.zig").ControlKeys;
 /// One key press as an app's screens read it (from the views module).
-pub const Key = @import("../module.zig").Key;
+pub const Key = mod.Key;
 /// What `View.onKeyPress` calls (from the views module).
-pub const KeyPressCallback = @import("../module.zig").KeyPressCallback;
+pub const KeyPressCallback = mod.KeyPressCallback;
 /// A view's keyboard-focus modifiers (from the views module).
-pub const FocusModifiers = @import("../module.zig").FocusModifiers;
+pub const FocusModifiers = mod.FocusModifiers;
 /// What a key press handler did with the key (from the views module).
-pub const KeyPressResult = @import("../module.zig").KeyPressResult;
+pub const KeyPressResult = mod.KeyPressResult;
 /// Which arrow a move command is (from the views module).
-pub const MoveCommandDirection = @import("../module.zig").MoveCommandDirection;
+pub const MoveCommandDirection = mod.MoveCommandDirection;
 /// The open pop-up menu (from the views module).
-pub const PickerMenu = @import("../module.zig").PickerMenu;
+pub const PickerMenu = mod.PickerMenu;
 
 // -----------------------------------------------------------------------------
 // From the views module
 
+/// The frame clock `Spinner` and `LoadingDots` ask for their next frame of (from the views module).
+pub const FrameClock = mod.FrameClock;
 /// A view that paints itself through a callback (from the views module).
-pub const Canvas = @import("../module.zig").Canvas;
+pub const Canvas = mod.Canvas;
 /// A filled circle (from the views module).
-pub const Circle = @import("../module.zig").Circle;
+pub const Circle = mod.Circle;
 /// An icon from the icon font (from the views module).
-pub const Icon = @import("../module.zig").Icon;
+pub const Icon = mod.Icon;
 /// A tappable icon (from the views module).
-pub const IconButton = @import("../module.zig").IconButton;
+pub const IconButton = mod.IconButton;
 /// A vertical hairline (from the views module).
-pub const VDivider = @import("../module.zig").VDivider;
+pub const VDivider = mod.VDivider;
 /// Accessibility traits a view adds (from the views module).
-pub const AccessibilityTraits = @import("../module.zig").AccessibilityTraits;
+pub const AccessibilityTraits = mod.AccessibilityTraits;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

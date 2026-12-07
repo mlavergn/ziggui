@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_media_module);
+const mod = @import("../module.zig");
 
 /// Whether a player's item can play.
 pub const PlayerStatus = @import("player_observation.zig").PlayerStatus;
@@ -48,37 +49,37 @@ pub const MediaControlStyle = @import("media_control_style.zig").MediaControlSty
 // From the views module
 
 /// A read/write handle on a `State` (from the views module).
-pub const Binding = @import("../module.zig").Binding;
+pub const Binding = mod.Binding;
 /// The build arena (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// A type-erased tap handler (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// Text made safe to draw: each invalid UTF-8 byte becomes U+FFFD (from the views module).
-pub const DisplayText = @import("../module.zig").DisplayText;
+pub const DisplayText = mod.DisplayText;
 /// Nothing, taking no room (from the views module).
-pub const Empty = @import("../module.zig").Empty;
+pub const Empty = mod.Empty;
 /// The app's millisecond clock and scrollbar fade timing (`FrameClock.shared()`) (from the views module).
-pub const FrameClock = @import("../module.zig").FrameClock;
+pub const FrameClock = mod.FrameClock;
 /// Children side by side (from the views module).
-pub const HStack = @import("../module.zig").HStack;
+pub const HStack = mod.HStack;
 /// An icon from the icon font (from the views module).
-pub const Icon = @import("../module.zig").Icon;
+pub const Icon = mod.Icon;
 /// A value picked along a track (from the views module).
-pub const Slider = @import("../module.zig").Slider;
+pub const Slider = mod.Slider;
 /// Flexible space in a stack (from the views module).
-pub const Spacer = @import("../module.zig").Spacer;
+pub const Spacer = mod.Spacer;
 /// Builds stack views (from the views module).
-pub const StackBuilder = @import("../module.zig").StackBuilder;
+pub const StackBuilder = mod.StackBuilder;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// One line of text (from the views module).
-pub const Text = @import("../module.zig").Text;
+pub const Text = mod.Text;
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// Children stacked vertically (from the views module).
-pub const VStack = @import("../module.zig").VStack;
+pub const VStack = mod.VStack;
 /// Children layered front to back (from the views module).
-pub const ZStack = @import("../module.zig").ZStack;
+pub const ZStack = mod.ZStack;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

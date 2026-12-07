@@ -7,6 +7,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_windows_module);
+const mod = @import("../module.zig");
 
 /// The Win32 calls SDL does not make: the notification-area icon and the icon resource.
 pub const Win32 = @import("win32.zig").Win32;
@@ -44,23 +45,16 @@ pub const WebView2Backend = @import("web_view2_backend.zig").WebView2Backend;
 // -----------------------------------------------------------------------------
 // From the sdl module
 
-/// The app and its window (`Win32` reaches the window), from the sdl module.
-pub const App = @import("../module.zig").App;
-/// The popover window (`Win32` toggles it from the tray), from the sdl module.
-pub const PopoverWindow = @import("../module.zig").PopoverWindow;
-/// The window's icon (`Win32` sets the tray's), from the sdl module.
-pub const WindowIcon = @import("../module.zig").WindowIcon;
-/// A video frame drawn under ziggui's surface (`MediaFoundationPlayer` makes
-/// them), from the sdl module.
-pub const VideoUnderlay = @import("../module.zig").VideoUnderlay;
-/// The origin rule the web view's bridges apply, from the sdl module.
-pub const WebOrigin = @import("../module.zig").WebOrigin;
-/// Whether SDL was built with `d3d12_interop.c` (`D3d12Interop`), from the sdl module.
-pub const has_d3d12_interop = @import("../module.zig").has_d3d12_interop;
-/// The target OS, from the sdl module.
-pub const os_tag = @import("../module.zig").os_tag;
 /// The target CPU (`WebView2Backend` picks the runtime's library by it), from the sdl module.
-pub const cpu_arch = @import("../module.zig").cpu_arch;
+pub const cpu_arch = mod.cpu_arch;
+/// Whether SDL was built with `d3d12_interop.c` (`D3d12Interop`), from the sdl module.
+pub const has_d3d12_interop = mod.has_d3d12_interop;
+/// The target OS, from the sdl module.
+pub const os_tag = mod.os_tag;
+/// The platform backends (`VideoBackend`, `NativeBackend`, `WebOrigin`, …), from the sdl module.
+pub const backends = mod.backends;
+/// The windows' code (`WindowPainter`, `PopoverWindow`, `WindowIcon`, …), from the sdl module.
+pub const window = mod.window;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

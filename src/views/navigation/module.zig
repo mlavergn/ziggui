@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_navigation_module);
+const mod = @import("../module.zig");
 
 /// A sidebar | detail split, the sidebar a drawer that shows and hides.
 pub const NavigationSplitView = @import("navigation.zig").NavigationSplitView;
@@ -49,73 +50,73 @@ pub const TabBarState = @import("tab_bar_state.zig").TabBarState;
 // From the views module
 
 /// A read/write handle on a `State` (from the views module).
-pub const Binding = @import("../module.zig").Binding;
+pub const Binding = mod.Binding;
 /// The build arena, published theme and tokens, viewport, wrap cache and link handler (`BuildScope.shared()`) (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// One key press as an app's screens read it (from the views module).
-pub const Key = @import("../module.zig").Key;
+pub const Key = mod.Key;
 /// The keyboard focus (from the views module).
-pub const Focus = @import("../module.zig").Focus;
+pub const Focus = mod.Focus;
 /// What `View.onKeyPress` calls (from the views module).
-pub const KeyPressCallback = @import("../module.zig").KeyPressCallback;
+pub const KeyPressCallback = mod.KeyPressCallback;
 /// What a key press handler did with the key (from the views module).
-pub const KeyPressResult = @import("../module.zig").KeyPressResult;
+pub const KeyPressResult = mod.KeyPressResult;
 /// Where a list's selection goes for a motion key (from the views module).
-pub const RowMotion = @import("../module.zig").RowMotion;
+pub const RowMotion = mod.RowMotion;
 /// A push button with a role (default, cancel, destructive) (from the views module).
-pub const ButtonRoled = @import("../module.zig").ButtonRoled;
+pub const ButtonRoled = mod.ButtonRoled;
 /// A tap handler (`init` wraps a method, `action` a function, `select` a selection) (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// A filled circle (from the views module).
-pub const Circle = @import("../module.zig").Circle;
+pub const Circle = mod.Circle;
 /// A hairline across a stack (from the views module).
-pub const Divider = @import("../module.zig").Divider;
+pub const Divider = mod.Divider;
 /// What `View.onDrag` calls (from the views module).
-pub const DragCallback = @import("../module.zig").DragCallback;
+pub const DragCallback = mod.DragCallback;
 /// A view that draws nothing (from the views module).
-pub const Empty = @import("../module.zig").Empty;
+pub const Empty = mod.Empty;
 /// Content built from the size it is laid out at (from the views module).
-pub const GeometryReader = @import("../module.zig").GeometryReader;
+pub const GeometryReader = mod.GeometryReader;
 /// Children side by side (from the views module).
-pub const HStack = @import("../module.zig").HStack;
+pub const HStack = mod.HStack;
 /// An icon from the icon font (from the views module).
-pub const Icon = @import("../module.zig").Icon;
+pub const Icon = mod.Icon;
 /// The icon font's glyph names (from the views module).
-pub const IconName = @import("../module.zig").IconName;
+pub const IconName = mod.IconName;
 /// A picker over a selection binding: segmented or a pop-up menu (`.pickerStyle()`) (from the views module).
-pub const Picker = @import("../module.zig").Picker;
+pub const Picker = mod.Picker;
 /// Flexible space in a stack (from the views module).
-pub const Spacer = @import("../module.zig").Spacer;
+pub const Spacer = mod.Spacer;
 /// Builds stack views from tuples or slices (`fromSlice` keeps its slice) (from the views module).
-pub const StackBuilder = @import("../module.zig").StackBuilder;
+pub const StackBuilder = mod.StackBuilder;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// One line of text (from the views module).
-pub const Text = @import("../module.zig").Text;
+pub const Text = mod.Text;
 /// A vertical hairline (from the views module).
-pub const VDivider = @import("../module.zig").VDivider;
+pub const VDivider = mod.VDivider;
 /// Children stacked vertically (from the views module).
-pub const VStack = @import("../module.zig").VStack;
+pub const VStack = mod.VStack;
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// A drawer column's min, ideal and max widths (from the views module).
-pub const ColumnWidth = @import("../module.zig").ColumnWidth;
+pub const ColumnWidth = mod.ColumnWidth;
 /// The leading or trailing side of a view (from the views module).
-pub const HorizontalEdge = @import("../module.zig").HorizontalEdge;
+pub const HorizontalEdge = mod.HorizontalEdge;
 /// The frame clock: the frame's time, frames asked for (from the views module).
-pub const FrameClock = @import("../module.zig").FrameClock;
+pub const FrameClock = mod.FrameClock;
 /// Routes pointer events to a frame's regions (from the views module).
-pub const PointerInput = @import("../module.zig").PointerInput;
+pub const PointerInput = mod.PointerInput;
 /// A tap button showing an icon (from the views module).
-pub const IconButton = @import("../module.zig").IconButton;
+pub const IconButton = mod.IconButton;
 /// Children layered front to back (from the views module).
-pub const ZStack = @import("../module.zig").ZStack;
+pub const ZStack = mod.ZStack;
 /// The measures every control shares (from the views module).
-pub const ControlMetrics = @import("../module.zig").ControlMetrics;
+pub const ControlMetrics = mod.ControlMetrics;
 /// A scroll view at a fixed offset (from the views module).
-pub const ScrollViewOffset = @import("../module.zig").ScrollViewOffset;
+pub const ScrollViewOffset = mod.ScrollViewOffset;
 /// A filled rectangle (from the views module).
-pub const Rectangle = @import("../module.zig").Rectangle;
+pub const Rectangle = mod.Rectangle;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

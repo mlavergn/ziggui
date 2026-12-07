@@ -10,7 +10,7 @@
 //! The panel runs as a sheet on SDL's window (alone when there is none), on
 //! the UI thread. The completion handler, an `ObjectiveCBlock` capturing the
 //! panel (retained until it runs, copied by AppKit into memory of its own),
-//! hands the picked path to `FileDialog.finish` and wakes the loop. Every
+//! hands the picked path to `FileDialog.finish`, which wakes the loop. Every
 //! selector is checked with `respondsToSelector:` before it is sent, since an
 //! Objective-C exception would abort the process; when something is missing
 //! (an older system, an identifier no `UTType` knows) `show` returns false
@@ -98,7 +98,7 @@ pub const NsOpenPanel = struct {
     }
 
     /// The panel's completion, on the UI thread: records the picked path (or
-    /// a cancel), lets the panel go and wakes the loop.
+    /// a cancel; `finish` wakes the loop) and lets the panel go.
     ///
     /// - `block`: AppKit's copy of the block, capturing the panel.
     /// - `response`: how the panel ended.
@@ -108,7 +108,6 @@ pub const NsOpenPanel = struct {
         defer mod.ObjectiveC.popPool(pool);
         views.FileDialog.shared().finish(if (response == response_ok) Self.pickedPath(panel) else null);
         mod.ObjectiveC.release(panel);
-        mod.App.shared().wake();
     }
 
     /// The path the panel's first URL names.

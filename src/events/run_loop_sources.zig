@@ -1,15 +1,15 @@
-//! The sources `LoopSignal.take` hands the event loop: who signalled since
+//! The sources `RunLoop.take` hands the event loop: who signalled since
 //! it last looked.
 
 const std = @import("std");
-const log = std.log.scoped(.ziggui_loop_signal_sources);
+const log = std.log.scoped(.ziggui_run_loop_sources);
 const mod = @import("module.zig");
 
-/// The sources that signalled since the loop last took them (`LoopSignal.take`).
-pub const LoopSignalSources = struct {
+/// The sources that signalled since the loop last took them (`RunLoop.take`).
+pub const RunLoopSources = struct {
     const Self = @This();
 
-    /// One bit per `LoopSignalSource` (`LoopSignalSource.bit`).
+    /// One bit per `RunLoopSource` (`RunLoopSource.bit`).
     bits: u32 = 0,
 
     /// Whether no source signalled.
@@ -25,7 +25,7 @@ pub const LoopSignalSources = struct {
     /// - `self`: the sources.
     /// - `source`: the source.
     /// - Returns: true when it did.
-    pub fn contains(self: *const Self, source: mod.LoopSignalSource) bool {
+    pub fn contains(self: *const Self, source: mod.RunLoopSource) bool {
         return self.bits & source.bit() != 0;
     }
 
@@ -36,7 +36,7 @@ pub const LoopSignalSources = struct {
     /// - Returns: nothing; propagates the writer's failure.
     pub fn format(self: *const Self, writer: *std.Io.Writer) std.Io.Writer.Error!void {
         var first = true;
-        for (std.enums.values(mod.LoopSignalSource)) |source| {
+        for (std.enums.values(mod.RunLoopSource)) |source| {
             if (!self.contains(source)) continue;
             if (!first) try writer.writeByte(' ');
             try writer.writeAll(@tagName(source));
@@ -50,15 +50,15 @@ pub const LoopSignalSources = struct {
 
 test {
     std.testing.refAllDecls(@This());
-    std.testing.refAllDecls(LoopSignalSources);
+    std.testing.refAllDecls(RunLoopSources);
     // Nothing here does I/O to trace.
     _ = log;
 }
 
-test "loop signal sources: what they hold, and their names" {
-    const none = LoopSignalSources{};
+test "run loop sources: what they hold, and their names" {
+    const none = RunLoopSources{};
     try std.testing.expect(none.isEmpty());
-    const some = LoopSignalSources{ .bits = mod.LoopSignalSource.tray.bit() | mod.LoopSignalSource.app.bit() };
+    const some = RunLoopSources{ .bits = mod.RunLoopSource.tray.bit() | mod.RunLoopSource.app.bit() };
     try std.testing.expect(!some.isEmpty() and some.contains(.tray) and some.contains(.app) and !some.contains(.player));
     var buffer: [64]u8 = undefined;
     try std.testing.expectEqualStrings("app tray", try std.mem.print(&buffer, "{f}", .{some}));

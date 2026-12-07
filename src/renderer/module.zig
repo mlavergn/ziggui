@@ -176,7 +176,7 @@ pub const FontFamily = @import("text/module.zig").FontFamily;
 /// The process's registered font families, by name.
 pub const FontRegistry = @import("text/module.zig").FontRegistry;
 /// A Lucide icon, valued by its codepoint in the icon font.
-pub const Icon = @import("text/module.zig").Icon;
+pub const IconName = @import("text/module.zig").IconName;
 
 // -----------------------------------------------------------------------------
 // Themes
@@ -188,7 +188,7 @@ pub const FontWeight = @import("theme/module.zig").FontWeight;
 /// A point size, weight and line-height multiple.
 pub const TextStyle = @import("theme/module.zig").TextStyle;
 /// The semantic appearance of a control.
-pub const Role = @import("theme/module.zig").Role;
+pub const ButtonRole = @import("theme/module.zig").ButtonRole;
 /// What a floating panel is for.
 pub const PanelKind = @import("theme/module.zig").PanelKind;
 /// The interaction state of a control.

@@ -15,7 +15,7 @@ pub const TabBarItem = struct {
     title: []const u8,
 
     /// A symbol before the title; null for none.
-    icon: ?renderer.Icon = null,
+    icon: ?renderer.IconName = null,
 
     /// What the tab's close button does; null shows no button.
     on_close: ?mod.Callback = null,

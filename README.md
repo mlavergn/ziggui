@@ -9,7 +9,7 @@ ziggui is the GUI layer shared by a family of native Zig desktop apps. You descr
 Three things set it apart:
 
 - **One look across the apps.** Beyond the standard views, ziggui owns the parts every app on it draws alike: the window frame, the menu bar, notices, questions, empty panes and key hints. Apps built on it look and behave the same and follow one design guide ([`../styleguide/GUIDESIGN.md`](../styleguide/GUIDESIGN.md)).
-- **Event-driven.** The loop sleeps until input, a change signalled from another thread or a frame a view asked for; an idle app wakes on no timer.
+- **Event-driven.** The loop sleeps until input, a change signalled from another thread or a frame a view asked for; an idle app wakes on no timer. Work started from the UI on a background thread hands its results back to the UI thread through `Task`, which wakes the loop, so nothing polls.
 - **Pure Zig down to the pixels.** Layout, text, themes and a software rasterizer need no C and no window, so every view tests headless and screenshots render byte for byte the same on every run. On screen, the same frame goes through the GPU.
 - **One import.** An app writes `ziggui.VStack`, `ziggui.Theme`, `ziggui.App`; the build hands its executable the SDL runtime and its tests a core without it.
 
@@ -17,7 +17,7 @@ Three things set it apart:
 
 - **Views:** text and rich text, buttons, toggles and checkboxes, control groups (toolbar pills of icon buttons, toggles and choices), sliders, steppers, pickers (segmented, or a pop-up menu drawn as each platform draws one), text fields, secure fields, a text editor (any registered TrueType family, undo and redo, find and replace in an Xcode-style bar (match case; contains, whole word, starts or ends with), indentation, LF or CRLF), a color picker, images, Lucide icons, shapes, gradients, and a `Canvas` that draws through a `GraphicsContext`.
 - **Layout and navigation:** stacks, flow stacks, grids, scroll views, lists that select one row or several (⇧ and ⌘ as on a Mac) with disclosure groups and outlines, tabs, navigation stacks and split views, menus and context menus, sheets, alerts and popovers.
-- **Widgets for real apps:** a virtual list, a table that scales from a few fitted rows to millions built only while in view (sortable, resizable, selection by row ID), a diff view with selection, hunk actions and find, split views, a browser's or editor's tab bar (reorderable, with unsaved-changes dots), hover popovers and hints, chat pieces, reorderable and renamable rows, a token field, a find bar, and an in-window file-or-folder picker.
+- **Widgets for real apps:** a virtual list, a television guide's time grid (channels down, programmes along a timeline, built only while in view), a table that scales from a few fitted rows to millions built only while in view (sortable, resizable, selection by row ID), a diff view with selection, hunk actions and find, split views, a browser's or editor's tab bar (reorderable, with unsaved-changes dots), hover popovers and hints, chat pieces, reorderable and renamable rows, a token field, a find bar, and an in-window file-or-folder picker.
 - **Drawers:** a sidebar and an inspector that slide in and out beside the content, resize by dragging their edge, widen the window when it is too narrow for them, and come with toggle buttons for the title bar.
 - **Keyboard:** SwiftUI's focus model: a click or Tab gives the keyboard to a list, table, outline, sidebar or control, which then takes its own keys (arrows, Home, End, Page Up and Down, Return, Space; ⇧ extends a selection of rows or diff lines) and keeps the row it moved to in sight; `.focusable`, `.focused`, `.onKeyPress`, `.onMoveCommand` and `.onExitCommand` give any view the same.
 - **Settings:** `Settings`, `Form`, `Section` and `LabeledContent` lay out a settings window as macOS does (or as grouped cards, `GroupedForm`), with ready-made Appearance and Fonts pages (light or dark, high contrast, theme family, accent, the interface's and the monospaced families and sizes) and plain values to save the look and fonts in.
@@ -28,6 +28,11 @@ Three things set it apart:
 - **The app's frame:** the macOS top band, or a drawn title bar and in-window menu bar elsewhere, both built from one menu table whose entries grey out when the app says so; a notice strip, confirm alerts, empty states, a key-hint status line, and a window that reopens where it was left.
 - **Several windows:** windows opened at run time beside the main one (one per document or project, a settings or usage window), each drawn from its own state with its own sheets, alerts, popovers, focus and scroll, its own close question, and a place to save and reopen it at. Windows can be moved, and the app hears when displays come and go. The app runs while any window is open.
 - **Terminal:** `TerminalView` draws a zigtty `VtScreen`: 256-colour and 24-bit colour, bold, italic, underline, inverse, the cursor's shapes, scrollback, selection and copy, bracketed paste, keys encoded as xterm sends them, Option or AltGr typing a layout's characters, and mouse reporting. The app owns the process and its pseudo-terminal and feeds the terminal its output. Built only with the `terminal` option (see Configuration).
+- **Markdown:** `MarkdownView` draws a `MarkdownDocument`, GitHub Flavored Markdown parsed once by zigmarkgfm (pure Zig): headings, styled prose with links, code, quotes, lists and tables, in the theme's colors. Built only with the `markdown` option (see Configuration).
+- **Timelines:** `TimelineView`, after SwiftUI's, redraws its content on a schedule (periodic, every minute, every frame, or at given times) while it is drawn: a clock, a live count, an animation, with no timer in the app.
+- **Values across threads:** `Observable(T)` holds a value any thread may set and the UI reads, the latest kept: a change wakes the loop, a burst of them once. Plain values are copied; data that owns memory is handed over as a pointer and read in place.
+- **The loop and its clock:** named after AppKit's `NSApplication`: `App.timestamp()` is the frame's time, `App.setWindowsNeedUpdate(ms)` asks for a frame, `App.postEvent()` wakes the loop from any thread and `App.waker(Hook)` fills a library's change hook; tests set the time with `App.setTimestamp(ms)`, check a frame was asked for with `App.frameDueIn(now)` and what woke the loop with `App.nextEvent()`. They are `App`'s statics in both builds, so app code and its tests share them. `App.shared()` is NSApp (`terminate`, `effectiveAppearance`, `mainWindow`, `keyWindow`, `windows`, `openWindow`), and each window a `Window`, after `NSWindow` (`miniaturize`, `zoom`, `performClose`, `close`, `setTitle`, `place`, …).
+- **Background work:** `Task`, after Swift's, is how the UI talks to the app's `std.Io` scheduler: `Task.init` runs work on a background thread and cancels it when its owner goes, `Task.detached` keeps it running, `Task.main` schedules results back onto the UI thread, and a task's handle cancels it. ziggui owns no threads and picks none. `Task` is zigtask's (`../zigtask`), the one implementation ziggui and zigtui share.
 - **Desktop integration:** native menus, a status item or tray icon with a popover window, system notifications with buttons (macOS, Linux and Windows; on macOS from an app bundle), clipboard, file dialogs, revealing files in Finder or Explorer, Linux desktop entries, and keeping an app to one running copy.
 - **Media:** a video player after `AVPlayer` with standard controls, an audio player bar, per-player audio output, microphone recording and clip playback, and a system-info view for bug reports.
 - **Native and web views:** platform views placed by layout, and `WebPage`/`WebView` after SwiftUI's (WebKit, WebKitGTK, WebView2) with message bridges, and on macOS new-window requests, downloads to the Downloads folder, private browsing and Safari's Web Inspector. A few macOS extras need WebKit's private API (see Configuration).
@@ -90,6 +95,7 @@ Build options, beyond Zig's standard target and optimize:
 
 - `-Dtest-filter=<text>`: run only the unit tests whose names match.
 - `-Dterminal` (or `b.dependency("ziggui", .{ ..., .terminal = true })`): build `TerminalView` over the lazy `zigtty` dependency (`../zigtty`, cloned from `git@github.com:mlavergn/zigtty.git`). On by default only when ziggui is the root build; an app that never asks never fetches zigtty. Without it `ziggui.TerminalView` and its types are `void` and `ziggui.has_terminal` is false.
+- `-Dmarkdown` (or `b.dependency("ziggui", .{ ..., .markdown = true })`): build `MarkdownView` and `MarkdownDocument` over the lazy `zigmarkgfm` dependency (`../zigmarkgfm`, cloned from `git@github.com:mlavergn/zigmarkgfm.git`). On by default only when ziggui is the root build; an app that never asks never fetches zigmarkgfm. Without it they are `void` and `ziggui.has_markdown` is false. An app using zigmarkgfm itself reaches it as `ziggui.zigmarkgfm`, or passes it the same `.target` and `.optimize`, so the build holds one copy.
 - `-Dsdl3-prefix=<dir>`: link a prebuilt SDL3 (`include/`, `lib/`) instead of building the release. 3D scenes are then never ray traced.
 - `-Dwindows-console`: keep a console window for the Windows gallery.
 - `-Dgallery-data=<dir>`: where the gallery reads its sample files (`file_browser/`, `fonts/`); by default this checkout's `fixtures/`. `make linux-deb` sets `/usr/share/ziggui-gallery`, where the package installs them.
@@ -168,7 +174,7 @@ More windows open at run time, from a tap or a menu command, each over its own s
 const Project = struct {
     const Self = @This();
 
-    id: ziggui.WindowId = .main,
+    window: ziggui.Window = .init(.main),
     dirty: bool = false,
 
     fn body(self: *Self) ziggui.View {
@@ -178,21 +184,21 @@ const Project = struct {
 
     fn shouldClose(self: *Self, window: ziggui.WindowId) bool {
         _ = window;
-        return !self.dirty; // false keeps it open: ask in a sheet, then App.dismissWindow
+        return !self.dirty; // false keeps it open: ask in a sheet, then ziggui.Window.init(window).close()
     }
 };
 
 // In a tap or menu handler, with `run` under way:
-project.id = try ziggui.App.shared().openWindow(Project, project, .{
+project.window = try ziggui.App.shared().openWindow(Project, project, .{
     .title = "Flow — project",
     .width = 1280,
     .height = 800,
     .min_width = 900,
     .min_height = 560,
-    .place = saved_place, // App.windowPlaceOf(id) from the `closed` handler, saved
+    .place = saved_place, // project.window.place() from the `closed` handler, saved
     .should_close = Project.shouldClose,
 }, Project.body);
-// Later: App.focusedWindow(), focusWindow(id), setWindowTitle(id, ...), dismissWindow(id).
+// Later: project.window.makeKeyAndOrderFront(), .setTitle(...), .close(); App.shared().keyWindow().
 ```
 
 A sidebar and an inspector are drawers over app-owned `DrawerState`s, which slide them, let their edges drag, and hold the width to save (`size`, as `WindowMemory` keeps a split's); the top bar places their toggles:
@@ -226,17 +232,47 @@ var terminal = ziggui.TerminalState.init(gpa);
 terminal.on_input = ziggui.TerminalInputCallback.init(Shell, &shell, Shell.write); // bytes for the pty
 terminal.on_resize = ziggui.TerminalResizeCallback.init(Shell, &shell, Shell.resize); // pty.resize + screen.resize
 // In body: ziggui.TerminalView(&terminal, &screen)
-// As output arrives: try screen.write(bytes); ziggui.FrameClock.shared().wake();
+// As output arrives: try screen.write(bytes); ziggui.App.postEvent();
+```
+
+Background work starts from the UI on the app's `std.Io`, and hands its result back to the UI thread, which wakes the loop:
+
+```zig
+const Listing = struct {
+    const Self = @This();
+
+    folder: *Folder, // read only on the UI thread, in `adopt`
+    names: [][]u8,
+    arena: std.heap.ArenaAllocator,
+
+    pub fn deinit(self: *Self) void { // a result that never lands (canceled, its owner gone)
+        var arena = self.arena;
+        arena.deinit();
+    }
+};
+
+// On a tap: canceled when the folder goes (Task.forget(folder) in its deinit).
+folder.task = ziggui.Task.init(io, folder, Folder.list, .{ io, folder, path_copy });
+
+// On the background thread, holding only what it was given:
+fn list(io: std.Io, folder: *Folder, path: []const u8) !void {
+    const listing = try read(io, folder, path); // a *Listing in its own arena
+    ziggui.Task.main(.{ .payload = listing, .function = Folder.adopt }); // runs on the UI thread, next pass
+}
 ```
 
 ## Architecture
 
 ```
+src/events/     pure Zig: the event loop's signal, which any thread posts
+src/task/       background work started from the UI and its results scheduled back (`Task`)
 src/renderer/   pure Zig: geometry, layout, color, rasterizer, GPU scene, text, themes, state
 src/scenes/     pure Zig: the 3D scene graph (math, nodes, geometry, materials, lights, cameras)
 src/views/      the views: the engine, controls, drawing, layout, lists, text, media, web, and the widget groups
 src/charts/     line and bar charts, after Swift Charts, composed on the views
-src/sdl/        the SDL3 runtime: window, event loop, menus, tray, clipboard, dialogs, media, GPU
+src/sdl/        the SDL3 runtime (ziggui.sdl, each directory below a namespace: ziggui.sdl.gpu, …)
+  window/       each window's drawing, windows opened at run time, the popover, the tray
+  backends/     the platform services each OS's code backs: video, audio, web and native views, clipboard, dialogs
   gpu/          SDL_GPU drawing: the UI, 3D scenes, Vulkan ray tracing
   macos/        AppKit, AVFoundation (its UIKit host on tvOS too), WebKit, UserNotifications, Metal ray tracing
   windows/      Win32, WebView2, Media Foundation, notification-area balloons

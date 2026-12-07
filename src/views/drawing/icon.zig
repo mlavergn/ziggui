@@ -16,7 +16,7 @@ const renderer = @import("renderer");
 /// - `size`: the square's side.
 /// - `color`: the tint; null inherits the foreground.
 /// - Returns: the view.
-pub fn Icon(icon: renderer.Icon, size: f32, color: ?renderer.Color) mod.View {
+pub fn Icon(icon: renderer.IconName, size: f32, color: ?renderer.Color) mod.View {
     return .{ .kind = .{ .icon = .{ .icon = icon, .size = size, .color = color } } };
 }
 
@@ -28,7 +28,7 @@ pub fn Icon(icon: renderer.Icon, size: f32, color: ?renderer.Color) mod.View {
 /// - `size`: the glyph's side.
 /// - `on_tap`: what a tap calls.
 /// - Returns: the view.
-pub fn IconButton(icon: renderer.Icon, size: f32, on_tap: mod.Callback) mod.View {
+pub fn IconButton(icon: renderer.IconName, size: f32, on_tap: mod.Callback) mod.View {
     return .{ .kind = .{ .iconButton = .{ .icon = icon, .size = size, .action = on_tap } } };
 }
 

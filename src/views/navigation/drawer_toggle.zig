@@ -36,7 +36,7 @@ const Glyph = struct {
     ///
     /// - `edge`: the drawer's side.
     /// - Returns: the icon.
-    fn icon(edge: mod.HorizontalEdge) renderer.Icon {
+    fn icon(edge: mod.HorizontalEdge) renderer.IconName {
         return if (edge == .leading) .panelLeft else .panelRight;
     }
 

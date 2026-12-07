@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_frame_clock);
-const events = @import("events");
+const task = @import("task");
 
 /// The millisecond clock the app sets once per frame, and how long the overlay
 /// scrollbars stay up after a scroll: they appear on scroll, hold for
@@ -20,8 +20,10 @@ pub const FrameClock = struct {
     /// The whole time a scrollbar shows after a scroll.
     pub const scrollbar_visible_ms: u64 = scrollbar_hold_ms + scrollbar_fade_ms;
 
-    /// Wall-clock time (ms) of the current frame, set as it begins (`beginFrame`) or by `setTime`.
-    /// 0 in headless/tests, which keeps scrollbars hidden there.
+    /// The current frame's time in milliseconds on SDL's monotonic clock (ticks
+    /// since SDL started, not the wall clock: `wall_offset_ms` converts),
+    /// set as it begins (`beginFrame`) or by `setTime`. 0 in headless/tests,
+    /// which keeps scrollbars hidden there.
     time_ms: u64 = 0,
 
     /// Time (ms) until which at least one scrollbar is still visible or fading.
@@ -38,6 +40,11 @@ pub const FrameClock = struct {
     /// The most frames a second the app asks for (`setFrameRateLimit`), 0 for
     /// as many as the display shows.
     frame_rate_limit: u32 = 0,
+
+    /// The wall clock (milliseconds since 1970) less the frame clock, as the
+    /// runtime last read them (`setWallClockOffset`); 0 headless and in
+    /// tests, so a minute there is the frame clock's.
+    wall_offset_ms: i64 = 0,
 
     /// The process's clock.
     var shared_clock: Self = .{};
@@ -56,20 +63,32 @@ pub const FrameClock = struct {
     /// - `milliseconds`: the frame's time.
     pub fn setTime(self: *Self, milliseconds: u64) void {
         self.time_ms = milliseconds;
+        // Timers queued for the UI thread are due by the same clock.
+        task.Task.setTime(milliseconds);
     }
 
     /// Starts a frame at `milliseconds`: sets the clock, and clears a frame
     /// request this frame satisfies, one due by then or within half a
     /// display refresh (a wait wakes a millisecond early; a press or a move
-    /// may bring the frame sooner). Its views ask again as they're built;
-    /// left standing, a request already met would bring a second frame at
-    /// once, doubling an animating view's pace.
+    /// may bring the frame sooner). A request met early moves the frame's
+    /// time up to it, so the views that asked draw the moment they asked for
+    /// (a `TimelineView`'s next entry, a `Spinner`'s next turn) rather than
+    /// the one before and a second frame a moment later; the clock never
+    /// goes back. Its views ask again as they're built; left standing, a
+    /// request already met would bring a second frame at once, doubling an
+    /// animating view's pace.
     ///
     /// - `self`: the clock.
     /// - `milliseconds`: the frame's time.
     pub fn beginFrame(self: *Self, milliseconds: u64) void {
-        self.time_ms = milliseconds;
-        if (self.frame_at_ms != 0 and self.frame_at_ms <= milliseconds + self.frame_interval_ms / 2) self.frame_at_ms = 0;
+        var frame_ms = @max(milliseconds, self.time_ms);
+        if (self.frame_at_ms != 0 and self.frame_at_ms <= milliseconds + self.frame_interval_ms / 2) {
+            frame_ms = @max(frame_ms, self.frame_at_ms);
+            self.frame_at_ms = 0;
+        }
+        self.time_ms = frame_ms;
+        // Timers queued for the UI thread are due by the same clock.
+        task.Task.setTime(frame_ms);
     }
 
     /// Sets the display's refresh interval, for views animating every frame.
@@ -111,15 +130,22 @@ pub const FrameClock = struct {
         self.frame_rate_limit = frames_per_second;
     }
 
-    /// Asks for a frame, from any thread: a worker finished something the
-    /// window should show (a folder listing), and an idle loop draws nothing
-    /// until an event comes. `LoopSignal.post(.app)`; headless it is only
-    /// recorded.
+    /// Records how far the wall clock is from the frame clock: the runtime
+    /// reads both each pass, for what turns on wall-clock time
+    /// (`TimelineSchedule.everyMinute`).
     ///
     /// - `self`: the clock.
-    pub fn wake(self: *const Self) void {
-        _ = self;
-        events.LoopSignal.shared().post(.app);
+    /// - `offset_ms`: the wall clock less the frame clock, in milliseconds.
+    pub fn setWallClockOffset(self: *Self, offset_ms: i64) void {
+        self.wall_offset_ms = offset_ms;
+    }
+
+    /// The wall clock less the frame clock, in milliseconds (`setWallClockOffset`).
+    ///
+    /// - `self`: the clock.
+    /// - Returns: the offset; 0 headless.
+    pub fn wallClockOffset(self: *const Self) i64 {
+        return self.wall_offset_ms;
     }
 
     /// The millisecond clock as the frame began (`beginFrame`, `setTime`), for views
@@ -233,4 +259,34 @@ test "view: a frame clears the request it satisfies, so an animating view keeps 
     try std.testing.expectEqual(@as(?u64, 400), clock.frameDueIn(1100));
     clock.setFrameRateLimit(0);
     try std.testing.expectEqual(@as(?u64, null), clock.earliestFrame());
+}
+
+test "frame clock: a frame asked for after the pass begins is kept; one asked from the last pass's time is taken as met" {
+    var clock: FrameClock = .{};
+    clock.beginFrame(1000);
+    // A pass begins at 1016: asked after `beginFrame`, from this pass's time, the next frame stands.
+    clock.beginFrame(1016);
+    clock.requestFrameAt(clock.time() + 16);
+    try std.testing.expectEqual(@as(?u64, 16), clock.frameDueIn(1016));
+    // Asked before `beginFrame`, from the last pass's time (1016 + 16), it is met by the pass at 1032 and cleared.
+    clock.requestFrameAt(clock.time() + 16);
+    clock.beginFrame(1032);
+    try std.testing.expectEqual(@as(?u64, null), clock.frameDueIn(1032));
+}
+
+test "frame clock: a request met early moves the frame's time up to it, and the clock never goes back" {
+    var clock = FrameClock{};
+    defer task.Task.setTime(0);
+    clock.setFrameInterval(16);
+    clock.beginFrame(1000);
+    clock.requestFrameAt(1016);
+    // Woken 6 ms early: the frame is the one asked for, so its views draw 1016's moment.
+    clock.beginFrame(1010);
+    try std.testing.expectEqual(@as(u64, 1016), clock.time());
+    try std.testing.expectEqual(@as(?u64, null), clock.frameDueIn(1016));
+    // A press a moment later: the clock stays put rather than going back.
+    clock.beginFrame(1012);
+    try std.testing.expectEqual(@as(u64, 1016), clock.time());
+    clock.beginFrame(1030);
+    try std.testing.expectEqual(@as(u64, 1030), clock.time());
 }

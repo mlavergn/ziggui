@@ -5,6 +5,7 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_view_painter);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
+const events = @import("events");
 
 /// Where a dashed stroke is along its dash pattern: in a dash or a gap, and
 /// how much of it is left.
@@ -699,7 +700,7 @@ pub const ViewPainter = struct {
         state.offset = moved;
         const clock = mod.FrameClock.shared();
         clock.requestFrameAt(clock.time() + 1);
-        clock.wake();
+        events.RunLoop.main.wake(.app);
     }
 
     /// Paints a `ScrollViewState`: a vertical viewport scrolled by the app-owned
@@ -825,7 +826,7 @@ pub const ViewPainter = struct {
         // The frame's sample: the app's own `observe` this frame took it.
         // While it plays (or seeks) its position moves on its own: a frame now
         // and then. Loading, failing, starting and stopping signal the loop
-        // (`LoopSignal`, `.player`) from the platform's player instead.
+        // (`RunLoop`, `.player`) from the platform's player instead.
         const observation = video.player.observe();
         if (observation.time_control != .paused or observation.seeking) {
             const clock = mod.FrameClock.shared();

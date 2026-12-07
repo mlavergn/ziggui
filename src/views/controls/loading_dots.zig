@@ -42,15 +42,18 @@ const LoadingDot = struct {
 };
 
 /// Three dots bouncing in a phase-shifted wave — an inline "thinking…" indicator
-/// (e.g. a streaming chat reply). `time_ms` is a monotonic millisecond clock (such
-/// as `SDL_GetTicks`); this never reads a wall clock, so the caller must keep
-/// redrawing (the app's busy-check does this during generation) for it to move.
+/// (e.g. a streaming chat reply). It moves on its own while drawn: it reads the
+/// frame's time from `FrameClock` (the loop sets it each pass; a headless frame
+/// or a test sets it, so it draws the same at the same time) and asks the clock
+/// for the next frame, at the display's interval, under the frame-rate cap.
 ///
-/// - `time_ms`: the clock.
 /// - `color`: the dots' color.
 /// - Returns: the view.
-pub fn LoadingDots(time_ms: u64, color: renderer.Color) mod.View {
+pub fn LoadingDots(color: renderer.Color) mod.View {
+    const clock = mod.FrameClock.shared();
+    const time_ms = clock.time();
     const phase = @as(f32, @floatFromInt(time_ms % cycle_ms)) / @as(f32, @floatFromInt(cycle_ms));
+    clock.requestFrameAt(time_ms + clock.frameInterval());
     return mod.HStack(.{ LoadingDot.view(phase, 0, color), LoadingDot.view(phase, 1, color), LoadingDot.view(phase, 2, color) }).spacing(7);
 }
 
@@ -61,4 +64,17 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
+}
+
+test "loading dots ask for the next frame, so they bounce on their own" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const clock = mod.FrameClock.shared();
+    _ = clock.frameDueIn(std.math.maxInt(u64));
+    clock.setTime(1000);
+    defer clock.setTime(0);
+    window.begin(renderer.MacosTheme.light);
+    _ = LoadingDots(renderer.Color.black);
+    window.end();
+    try std.testing.expectEqual(@as(?u64, clock.frameInterval()), clock.frameDueIn(1000));
 }

@@ -145,7 +145,7 @@ pub const ShellNotificationBackend = struct {
                     const identifier = std.mem.sliceTo(&current, 0);
                     if (identifier.len > 0) views.UserNotifications.respond(identifier, views.UserNotifications.default_action);
                     Self.withdraw();
-                    events.LoopSignal.shared().post(.notification);
+                    events.RunLoop.main.wake(.notification);
                 },
                 NIN_BALLOONTIMEOUT, NIN_BALLOONHIDE => Self.withdraw(),
                 else => {},

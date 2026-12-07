@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_forms_module);
+const mod = @import("../module.zig");
 
 /// One row of a `KeyValueEditor`: its name and value fields, on the heap.
 pub const KeyValueRow = @import("key_value_state.zig").KeyValueRow;
@@ -41,61 +42,61 @@ pub const LabeledField = @import("labeled_field.zig").LabeledField;
 // From the views module
 
 /// A read/write handle on a `State` (from the views module).
-pub const Binding = @import("../module.zig").Binding;
+pub const Binding = mod.Binding;
 /// The build arena (from the views module).
-pub const BuildScope = @import("../module.zig").BuildScope;
+pub const BuildScope = mod.BuildScope;
 /// A push button with a leading glyph and a role (from the views module).
-pub const ButtonIconRoled = @import("../module.zig").ButtonIconRoled;
+pub const ButtonIconRoled = mod.ButtonIconRoled;
 /// A type-erased tap handler (from the views module).
-pub const Callback = @import("../module.zig").Callback;
+pub const Callback = mod.Callback;
 /// What a frame is painted with (from the views module).
-pub const Context = @import("../module.zig").Context;
+pub const Context = mod.Context;
 /// Text made safe to draw: each invalid UTF-8 byte becomes U+FFFD (from the views module).
-pub const DisplayText = @import("../module.zig").DisplayText;
+pub const DisplayText = mod.DisplayText;
 /// A full-width rule (from the views module).
-pub const Divider = @import("../module.zig").Divider;
+pub const Divider = mod.Divider;
 /// Nothing, taking no room (from the views module).
-pub const Empty = @import("../module.zig").Empty;
+pub const Empty = mod.Empty;
 /// The keyboard focus (from the views module).
-pub const Focus = @import("../module.zig").Focus;
+pub const Focus = mod.Focus;
 /// A slice mapped to views, spliced into the enclosing stack (from the views module).
-pub const ForEach = @import("../module.zig").ForEach;
+pub const ForEach = mod.ForEach;
 /// The hover hint a view's `.help(text)` shows (`HelpTip.shared()`) (from the views module).
-pub const HelpTip = @import("../module.zig").HelpTip;
+pub const HelpTip = mod.HelpTip;
 /// Children side by side (from the views module).
-pub const HStack = @import("../module.zig").HStack;
+pub const HStack = mod.HStack;
 /// An icon from the icon font (from the views module).
-pub const Icon = @import("../module.zig").Icon;
+pub const Icon = mod.Icon;
 /// A borderless tappable glyph (from the views module).
-pub const IconButton = @import("../module.zig").IconButton;
+pub const IconButton = mod.IconButton;
 /// A filled rectangle (from the views module).
-pub const Rectangle = @import("../module.zig").Rectangle;
+pub const Rectangle = mod.Rectangle;
 /// A scrolling viewport at the top (from the views module).
-pub const ScrollView = @import("../module.zig").ScrollView;
+pub const ScrollView = mod.ScrollView;
 /// Flexible space in a stack (from the views module).
-pub const Spacer = @import("../module.zig").Spacer;
+pub const Spacer = mod.Spacer;
 /// Builds stack views (from the views module).
-pub const StackBuilder = @import("../module.zig").StackBuilder;
+pub const StackBuilder = mod.StackBuilder;
 /// One tab of a `TabView` (from the views module).
-pub const Tab = @import("../module.zig").Tab;
+pub const Tab = mod.Tab;
 /// A headless window for the unit tests (from the views module).
-pub const TestWindow = @import("../module.zig").TestWindow;
+pub const TestWindow = mod.TestWindow;
 /// One line of text (from the views module).
-pub const Text = @import("../module.zig").Text;
+pub const Text = mod.Text;
 /// A one-line text field (from the views module).
-pub const TextField = @import("../module.zig").TextField;
+pub const TextField = mod.TextField;
 /// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = @import("../module.zig").TextFieldState;
+pub const TextFieldState = mod.TextFieldState;
 /// A switch over a `Binding(bool)` (from the views module).
-pub const Toggle = @import("../module.zig").Toggle;
+pub const Toggle = mod.Toggle;
 /// A node of the view tree (from the views module).
-pub const View = @import("../module.zig").View;
+pub const View = mod.View;
 /// Measures and renders view trees, drawing their overlays (`render`, `renderScaled`, `measure`) (from the views module).
-pub const ViewRenderer = @import("../module.zig").ViewRenderer;
+pub const ViewRenderer = mod.ViewRenderer;
 /// Children stacked vertically (from the views module).
-pub const VStack = @import("../module.zig").VStack;
+pub const VStack = mod.VStack;
 /// Text that wraps to the width it is given (from the views module).
-pub const WrappedText = @import("../module.zig").WrappedText;
+pub const WrappedText = mod.WrappedText;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

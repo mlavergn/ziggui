@@ -8,6 +8,7 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_screenshot_frame);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
+const task = @import("task");
 
 /// The fonts, caches and arena a headless frame is built with, and the last
 /// built frame's draw commands. Heap-allocated (`create`), because the glyph
@@ -86,7 +87,8 @@ pub const ScreenshotFrame = struct {
 
     /// Builds, lays out and paints `body(state)` for `options.frames` frames
     /// (at least one), as the window would: scroll views learn their extents,
-    /// and the rows they show are built the frame after. Each frame publishes
+    /// and the rows they show are built the frame after. Each frame first runs
+    /// the work tasks scheduled on the UI thread (`Task.drain`), and publishes
     /// the theme and the image's size as the window's (`BuildScope`), and the
     /// size stays published afterwards. Keeps the last frame's draw commands.
     ///
@@ -101,6 +103,7 @@ pub const ScreenshotFrame = struct {
         const height: f32 = @floatFromInt(self.options.height);
         const full: renderer.Rect = .{ .x = 0, .y = 0, .width = width, .height = height };
         for (0..@max(self.options.frames, 1)) |_| {
+            task.Task.drain();
             _ = self.arena.reset(.retain_capacity);
             const arena = self.arena.allocator();
             mod.BuildScope.shared().setTheme(theme);

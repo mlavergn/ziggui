@@ -222,7 +222,7 @@ pub const Cocoa = struct {
     ///   AppKit refused any step.
     pub fn createStatusItem(self: *Self, rgba: []const u8, width: c_int, height: c_int, tooltip: [:0]const u8, on_click: views.Callback) bool {
         // The bitmap below is filled from `rgba` with one exact-length copy.
-        if (!mod.WindowIcon.pixelsMatch(rgba, width, height)) return false;
+        if (!mod.window.WindowIcon.pixelsMatch(rgba, width, height)) return false;
         const pixels_wide: i64 = width;
         const pixels_high: i64 = height;
         // Alpha last, straight (non-premultiplied): our RGBA buffer's layout
@@ -286,7 +286,7 @@ pub const Cocoa = struct {
     /// - `self`: the bridge.
     /// - `menus`: the menus after the application menu.
     /// - `settings`: the Settings action, or null for none.
-    pub fn setMenuBar(self: *Self, menus: []const mod.CommandMenu, settings: ?views.Callback) void {
+    pub fn setMenuBar(self: *Self, menus: []const views.CommandMenu, settings: ?views.Callback) void {
         const ns_app = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSApplication"), "sharedApplication", .{});
         const bar = mod.ObjectiveC.send(mod.Id, ns_app, "mainMenu", .{}) orelse return;
         if (menus.len > 0) {
@@ -353,7 +353,7 @@ pub const Cocoa = struct {
     /// - `self`: the bridge.
     /// - `title`: the opening entry's title.
     /// - `items`: the new entries; their titles are copied, their actions kept.
-    pub fn replaceSubmenu(self: *Self, title: []const u8, items: []const mod.CommandItem) void {
+    pub fn replaceSubmenu(self: *Self, title: []const u8, items: []const views.CommandItem) void {
         // The app calls this from its own code, outside SDL's event pump and
         // its pool: without one, each swap's autoreleased strings would leak.
         const pool = mod.ObjectiveC.pushPool();
@@ -402,7 +402,7 @@ pub const Cocoa = struct {
     /// - `target`: the object the bridge's entries' actions go to.
     /// - `owner`: the replaceable submenu `menu` is, whose list keeps the
     ///   actions; null keeps them with the menus.
-    fn addItems(self: *Self, menu: mod.Id, items: []const mod.CommandItem, target: mod.Id, owner: ?usize) void {
+    fn addItems(self: *Self, menu: mod.Id, items: []const views.CommandItem, target: mod.Id, owner: ?usize) void {
         for (items) |entry| {
             if (entry.title.len == 0) {
                 mod.ObjectiveC.send(void, menu, "addItem:", .{mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenuItem"), "separatorItem", .{})});
@@ -560,7 +560,7 @@ pub const Cocoa = struct {
         // Copied out first: the action may replace the submenu that holds it.
         const found = self.actionFor(mod.ObjectiveC.send(i64, sender, "tag", .{}));
         if (found) |action| if (action.allowed()) if (action.callback) |callback| callback.function(callback.context);
-        mod.App.shared().wake();
+        events.RunLoop.main.wake(.app);
     }
 
     /// `validateMenuItem:` on the one target object, which AppKit asks for
@@ -595,7 +595,7 @@ pub const Cocoa = struct {
     /// The status item's `click:`: runs its callback and wakes the loop.
     fn statusClick(_: mod.Id, _: mod.Id, _: mod.Id) callconv(.c) void {
         if (Self.shared().status_callback) |callback| callback.call();
-        events.LoopSignal.shared().post(.tray);
+        events.RunLoop.main.wake(.tray);
     }
 
     /// `initWithBitmapDataPlanes:...` takes eleven arguments; `ObjectiveC.send`
@@ -726,8 +726,8 @@ test "a replaceable submenu inside another stays plain, so swaps keep one record
         cocoa.replaceables.deinit(std.heap.page_allocator);
         cocoa.actions.deinit(std.heap.page_allocator);
     }
-    const inner = [_]mod.CommandItem{.{ .title = "Inner", .replaceable = true }};
-    const items = [_]mod.CommandItem{.{ .title = "Outer", .submenu = &inner, .replaceable = true }};
+    const inner = [_]views.CommandItem{.{ .title = "Inner", .replaceable = true }};
+    const items = [_]views.CommandItem{.{ .title = "Outer", .submenu = &inner, .replaceable = true }};
     const menu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("File")});
     defer mod.ObjectiveC.release(menu);
     cocoa.addItems(menu, &items, null, null);
@@ -812,8 +812,8 @@ test "the menus enable their items as AppKit does, the app's entries by their an
     const action: views.Callback = .{ .function = EnabledProbe.pick };
     const asks: views.EnabledCallback = .{ .function = EnabledProbe.ask };
     EnabledProbe.answer = false;
-    const inner = [_]mod.CommandItem{.{ .title = "Inner", .action = action }};
-    const items = [_]mod.CommandItem{
+    const inner = [_]views.CommandItem{.{ .title = "Inner", .action = action }};
+    const items = [_]views.CommandItem{
         .{ .title = "Close", .key = "w", .action = action, .enabled_when = asks },
         .{ .title = "Open", .key = "o", .action = action },
         .{ .title = "Off", .action = action, .enabled = false },
@@ -863,7 +863,7 @@ test "a swapped submenu's entries are enabled as each says" {
     defer taken.restore();
     const cocoa = Cocoa.shared();
     const action: views.Callback = .{ .function = EnabledProbe.pick };
-    const items = [_]mod.CommandItem{.{ .title = "Recent", .replaceable = true }};
+    const items = [_]views.CommandItem{.{ .title = "Recent", .replaceable = true }};
     const menu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("File")});
     defer mod.ObjectiveC.release(menu);
     cocoa.addItems(menu, &items, cocoa.menuTarget(), null);
@@ -908,7 +908,7 @@ test "setting the menu bar again keeps one Settings entry and no stale actions" 
     mod.ObjectiveC.send(void, ns_app, "setMainMenu:", .{bar});
     const cocoa = Cocoa.shared();
     const action: views.Callback = .{ .function = EnabledProbe.pick };
-    const menus = [_]mod.CommandMenu{.{ .title = "File", .items = &.{ .{ .title = "Open", .action = action }, .{ .title = "Save", .action = action } } }};
+    const menus = [_]views.CommandMenu{.{ .title = "File", .items = &.{ .{ .title = "Open", .action = action }, .{ .title = "Save", .action = action } } }};
     cocoa.setMenuBar(&menus, action);
     cocoa.setMenuBar(&menus, action);
     // One separator and one Settings… in the application menu, found by its tag.

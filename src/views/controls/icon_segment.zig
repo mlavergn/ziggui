@@ -12,7 +12,7 @@ pub const IconSegment = struct {
     const Self = @This();
 
     /// The glyph drawn in the segment.
-    icon: renderer.Icon,
+    icon: renderer.IconName,
     /// What the segment is, read out and shown on hover.
     title: []const u8,
 

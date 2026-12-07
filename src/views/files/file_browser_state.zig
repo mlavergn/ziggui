@@ -109,7 +109,7 @@ const FolderListing = struct {
         self.done.store(true, .release);
         // An idle window draws nothing until an event: this one asks for the
         // frame whose `FileBrowser` adopts the listing.
-        mod.FrameClock.shared().wake();
+        events.RunLoop.main.wake(.app);
     }
 
     /// Resolves the folder and reads its entries into the arena; with
@@ -211,7 +211,7 @@ pub const FilePick = struct {
 /// (`Io.concurrent`), so a large or slow folder never stalls the window: the
 /// browser shows the folder it had until the listing lands, which `poll`
 /// (called by `FileBrowser` as it builds) adopts. A landed listing wakes the
-/// window (`FrameClock.wake`), so the app needs no busy check for it. An `Io`
+/// window (`RunLoop.main.wake(.app)`), so the app needs no busy check for it. An `Io`
 /// that cannot (`Io.Threaded.global_single_threaded`) lists in place, at once.
 pub const FileBrowserState = struct {
     const Self = @This();
@@ -971,12 +971,12 @@ test "a listing still running when the state goes is stopped and freed" {
 
 test "a listing that lands off the UI thread wakes the window" {
     // Headless there is no poster: the signal only records the post.
-    _ = events.LoopSignal.shared().take();
+    _ = events.RunLoop.main.take();
     var state = FileBrowserState.init(std.testing.allocator, std.testing.io);
     defer state.deinit();
     try state.open(".");
     state.wait();
-    try std.testing.expect(events.LoopSignal.shared().take().contains(.app));
+    try std.testing.expect(events.RunLoop.main.take().contains(.app));
 }
 
 test "a file browser state shows only the files its filter takes, and every folder" {

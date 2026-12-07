@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_window_frame);
+const sdl_c = @import("sdl_c");
 
 /// The main window's position (desktop coordinates, its top-left corner) and size, in points.
 pub const WindowFrame = struct {
@@ -15,6 +16,20 @@ pub const WindowFrame = struct {
     width: u32,
     /// The height.
     height: u32,
+
+    /// An SDL window's frame as it is now, in points.
+    ///
+    /// - `window`: the window.
+    /// - Returns: the frame; null when SDL cannot say.
+    pub fn current(window: *sdl_c.SDL_Window) ?Self {
+        var x: c_int = 0;
+        var y: c_int = 0;
+        var width: c_int = 0;
+        var height: c_int = 0;
+        if (!sdl_c.SDL_GetWindowPosition(window, &x, &y)) return null;
+        if (!sdl_c.SDL_GetWindowSize(window, &width, &height)) return null;
+        return .{ .x = x, .y = y, .width = @intCast(@max(width, 0)), .height = @intCast(@max(height, 0)) };
+    }
 
     /// Whether at least `min_visible` points of the frame, across and down, fall inside `bounds`.
     ///
