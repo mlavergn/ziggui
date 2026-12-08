@@ -1,3 +1,9 @@
+# Placed presentations (the release after 5.1.0)
+
+Nothing to change: this release only adds.
+
+New: `PresentationPlacement` (`.center`, the default, and `.top`) and `.presentationPlacement(placement)`, set on a sheet's or alert's content as SwiftUI's `presentation` modifiers are. `.top` holds the panel's top `PresentationPlacement.top_fraction` (0.2) of the window down, so a panel whose height changes while it shows (a progress card's rows coming and going) grows and shrinks at its bottom alone instead of moving both edges as a centred one does; it is raised only as far as keeps its bottom 8 points inside the window. The gallery's Modal presentations card shows one ("Show alert at top", "Add a line").
+
 # Grid, inline Markdown, Reduce Motion, and a second launch on Windows (5.1.0)
 
 | Before | After |

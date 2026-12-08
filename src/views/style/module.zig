@@ -21,6 +21,8 @@ pub const TextEditorStyle = @import("text_editor_style.zig").TextEditorStyle;
 pub const TextEditorColors = @import("text_editor_colors.zig").TextEditorColors;
 /// How a presented overlay is drawn.
 pub const OverlayStyle = @import("overlay_style.zig").OverlayStyle;
+/// Where a sheet or alert stands in its window: centred, or its top held still.
+pub const PresentationPlacement = @import("presentation_placement.zig").PresentationPlacement;
 /// What the pointer looks like over a view (`.pointerStyle()`).
 pub const PointerStyle = @import("pointer_style.zig").PointerStyle;
 /// Whether scroll views draw their scrollbars (`.scrollIndicators()`).

@@ -258,6 +258,8 @@ pub const Material = @import("style/module.zig").Material;
 pub const MaterialSpecification = @import("style/module.zig").MaterialSpecification;
 /// How a presented overlay is drawn.
 pub const OverlayStyle = @import("style/module.zig").OverlayStyle;
+/// Where a sheet or alert stands in its window: centred, or its top held still.
+pub const PresentationPlacement = @import("style/module.zig").PresentationPlacement;
 /// Named typographic styles.
 pub const FontToken = @import("style/module.zig").FontToken;
 /// The font a view draws in (SwiftUI's `Font`): a semantic size or `.custom(name, size)`.

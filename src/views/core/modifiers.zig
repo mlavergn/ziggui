@@ -96,6 +96,9 @@ pub const Modifiers = struct {
     /// This view's frame stays live while a sheet or alert is open: the
     /// modal's tap-to-dismiss region leaves it out (see `View.modalPassthrough`).
     modal_passthrough: bool = false,
+    /// Where this view, presented as a sheet or alert, stands in the window
+    /// (see `View.presentationPlacement`).
+    presentation_placement: mod.PresentationPlacement = .center,
     /// Fired when a focused `TextField` is submitted (Enter). Stashed on the
     /// field's `TextFieldState` during paint; see `Focus.submit`.
     on_submit: ?mod.Callback = null,

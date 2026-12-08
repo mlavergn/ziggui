@@ -973,6 +973,21 @@ pub const View = struct {
         return view;
     }
 
+    /// Sets where this view, presented as a sheet or alert, stands in the
+    /// window, as SwiftUI's `presentation` modifiers go on the presented
+    /// content: `.top` holds the panel's top still, so one whose height
+    /// changes as it is shown (a progress card's rows) grows and shrinks at
+    /// its bottom alone; `.center` (the default) centres it.
+    ///
+    /// - `self`: the presented content.
+    /// - `placement`: where it stands.
+    /// - Returns: the view.
+    pub fn presentationPlacement(self: *const Self, placement: mod.PresentationPlacement) Self {
+        var view = self.*;
+        view.modifiers.presentation_placement = placement;
+        return view;
+    }
+
     /// Fires `callback` when this (focused) `TextField` is submitted with Enter.
     ///
     /// - `self`: the view.
@@ -1098,7 +1113,8 @@ pub const View = struct {
         return view;
     }
 
-    /// Presents `content` as a window-modal sheet while `presented` is true.
+    /// Presents `content` as a window-modal sheet while `presented` is true,
+    /// centered unless its `.presentationPlacement` says otherwise.
     ///
     /// - `self`: the presenting view.
     /// - `presented`: whether the sheet shows.
@@ -1108,7 +1124,8 @@ pub const View = struct {
         return self.withOverlay(presented, content, .sheet);
     }
 
-    /// Presents `content` as a centered alert dialog while `presented` is true.
+    /// Presents `content` as an alert dialog while `presented` is true,
+    /// centered unless its `.presentationPlacement` says otherwise.
     ///
     /// - `self`: the presenting view.
     /// - `presented`: whether the alert shows.

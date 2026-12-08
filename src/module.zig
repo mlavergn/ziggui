@@ -376,6 +376,8 @@ pub const Material = views.Material;
 pub const MaterialSpecification = views.MaterialSpecification;
 /// How a presented overlay is drawn.
 pub const OverlayStyle = views.OverlayStyle;
+/// Where a sheet or alert stands in its window: centred, or its top held still (`View.presentationPlacement`).
+pub const PresentationPlacement = views.PresentationPlacement;
 /// Named typographic styles.
 pub const FontToken = views.FontToken;
 /// The font a view draws in (SwiftUI's `Font`): what `.font()` takes, a semantic size or `.custom(name, size)`.

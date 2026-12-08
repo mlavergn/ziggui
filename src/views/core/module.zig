@@ -229,6 +229,8 @@ pub const Key = mod.Key;
 pub const Material = mod.Material;
 /// How a presented overlay is drawn (from the views module).
 pub const OverlayStyle = mod.OverlayStyle;
+/// Where a sheet or alert stands in its window (from the views module).
+pub const PresentationPlacement = mod.PresentationPlacement;
 /// How a `Picker` draws: segmented or a pop-up menu (`.pickerStyle()`) (from the views module).
 pub const PickerStyle = mod.PickerStyle;
 /// Routes pointer events to a frame's regions (`PointerInput.shared()`) (from the views module).

@@ -227,7 +227,8 @@ pub const ViewRenderer = struct {
         }
 
         // 3. Measure & position the content. macOS sheets are *centered* window
-        //    modals (they don't hug the bottom edge like iOS).
+        //    modals (they don't hug the bottom edge like iOS), unless placed
+        //    `.top` (`View.presentationPlacement`).
         var proposal: renderer.Proposal = switch (request.style) {
             .sheet => .{ .width = @min(root.width - 160, 480), .height = null },
             .alert => .{ .width = @min(root.width - 80, 320), .height = null },
@@ -247,7 +248,10 @@ pub const ViewRenderer = struct {
         const max_width = root.width - 2 * popover_margin;
         if (request.style == .popover and size.width > max_width) size = renderer.LayoutEngine.shared().measure(node, .{ .width = max_width, .height = null });
         const target = switch (request.style) {
-            .sheet, .alert => Self.centerRect(root, size),
+            .sheet, .alert => switch (request.content.modifiers.presentation_placement) {
+                .center => Self.centerRect(root, size),
+                .top => Self.topRect(root, size),
+            },
             .popover => if (request.content_anchor) |point| Self.overlaidRect(root, request.anchor, point, size) else Self.anchoredRect(root, request.anchor, size),
         };
 
@@ -318,6 +322,25 @@ pub const ViewRenderer = struct {
         return .{
             .x = root.x + (root.width - size.width) / 2,
             .y = root.y + (root.height - size.height) / 2,
+            .width = size.width,
+            .height = size.height,
+        };
+    }
+
+    /// Positions a sheet or alert placed `.top`: centred across, its top
+    /// `PresentationPlacement.top_fraction` of the window down, raised only as
+    /// far as keeps its bottom `popover_margin` inside the window (never above
+    /// the window's top margin), so its height changing moves its bottom alone.
+    ///
+    /// - `root`: the frame.
+    /// - `size`: the panel's size.
+    /// - Returns: the panel's frame.
+    fn topRect(root: renderer.Rect, size: renderer.Size) renderer.Rect {
+        const held = root.y + root.height * mod.PresentationPlacement.top_fraction;
+        const lowest = root.y + root.height - popover_margin - size.height;
+        return .{
+            .x = root.x + (root.width - size.width) / 2,
+            .y = @max(root.y + popover_margin, @min(held, lowest)),
             .width = size.width,
             .height = size.height,
         };

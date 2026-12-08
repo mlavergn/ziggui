@@ -2331,6 +2331,48 @@ test "view: an alert widens to content that cannot be narrower" {
     };
 }
 
+test "view: an alert placed .top keeps its top as its height changes, raised only to stay in the window" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    var overlays: std.ArrayList(mod.OverlayRequest) = .empty;
+    context.overlays = &overlays;
+    var presented = renderer.State(bool).init(std.testing.allocator, true);
+    defer presented.deinit();
+    var display_list = renderer.DisplayList.init(std.testing.allocator);
+    defer display_list.deinit();
+    const root = renderer.Rect{ .x = 0, .y = 0, .width = 600, .height = 500 };
+    // Each case's alert panel (a placement and a content height): the last clip, which is the panel.
+    var panels: [5]renderer.Rect = undefined;
+    const cases = [_]struct { mod.PresentationPlacement, f32 }{
+        .{ .top, 40 },
+        .{ .top, 160 },
+        .{ .center, 40 },
+        .{ .center, 160 },
+        // Too tall to hang at its usual top: raised to keep its bottom in the window.
+        .{ .top, 460 },
+    };
+    for (cases, &panels) |case, *panel| {
+        overlays.clearRetainingCapacity();
+        environment.hits.clearRetainingCapacity();
+        display_list.clearCommands();
+        const content = mod.Rectangle(renderer.Color.blue).frame(120, case[1]).presentationPlacement(case[0]);
+        try mod.ViewRenderer.render(&context, mod.Text("Base").alert(presented.binding(), content), root, &display_list);
+        for (display_list.commands.items) |command| if (command == .pushClip) {
+            panel.* = command.pushClip.rect;
+        };
+    }
+    const held = root.height * mod.PresentationPlacement.top_fraction;
+    try std.testing.expectApproxEqAbs(held, panels[0].y, 0.5);
+    try std.testing.expectApproxEqAbs(held, panels[1].y, 0.5);
+    try std.testing.expect(panels[1].height > panels[0].height);
+    // Centred, the taller one's top moves up.
+    try std.testing.expect(panels[3].y < panels[2].y - 1);
+    try std.testing.expect(panels[4].y < held and panels[4].maxY() <= root.height + 0.5);
+    try std.testing.expect(panels[4].y >= 0);
+}
+
 test "view: popover content is positioned near its (top) anchor" {
     var environment = mod.TestEnvironment.init();
     environment.setup();

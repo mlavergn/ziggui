@@ -384,6 +384,12 @@ pub const Showcase = struct {
     /// Whether the alert is presented.
     show_alert: ziggui.State(bool),
 
+    /// Where the alert stands: centred, or its top held still ("Show alert at top").
+    alert_placement: ziggui.PresentationPlacement = .center,
+
+    /// The lines "Add a line" has grown the top-placed alert by.
+    alert_lines: usize = 0,
+
     /// Whether the Presentations section's popover is presented.
     show_popover: ziggui.State(bool),
 
@@ -605,13 +611,30 @@ pub const Showcase = struct {
             }).spacing(8),
         }).spacing(12).padding(20).frameWidth(300);
 
-        const alert = ziggui.VStack(.{
+        // Placed `.top`, the alert grows a line a tap and its top stays put;
+        // centered, it holds only what it always has.
+        const allocator = ziggui.BuildScope.shared().allocator();
+        const at_top = self.alert_placement == .top;
+        var children: std.ArrayList(ziggui.View) = .empty;
+        children.appendSlice(allocator, &.{
             ziggui.Icon(.info, 28, theme.colors.accent),
             ziggui.Text("Heads up").font(.headline),
-            ziggui.WrappedText("A centered alert. Long unbreakable tokens wrap too: " ++
+            ziggui.WrappedText(if (at_top) "An alert placed .top: its height changes at its bottom alone." else "A centered alert. Long unbreakable tokens wrap too: " ++
                 "/Users/david/models/unsloth/FLUX.2-klein-4B-GGUF.safetensors"),
-            ziggui.ButtonRoled("OK", .prominent, ziggui.Callback.init(Self, self, Self.closeAlert)).frameMaxWidth(),
-        }).spacing(12).padding(20).frameWidth(300);
+        }) catch @panic("oom");
+        if (at_top) {
+            if (self.alert_lines > 0) {
+                const added = allocator.alloc(ziggui.View, self.alert_lines) catch @panic("oom");
+                for (added, 0..) |*line, index| {
+                    const text = allocator.print("Line {d}, added below: the top stays put.", .{index + 1}) catch @panic("oom");
+                    line.* = ziggui.Text(text).font(.callout);
+                }
+                children.append(allocator, ziggui.StackBuilder.fromSlice(.vertical, 4, .leading, added)) catch @panic("oom");
+            }
+            children.append(allocator, ziggui.Button("Add a line", ziggui.Callback.init(Self, self, Self.addAlertLine)).frameMaxWidth()) catch @panic("oom");
+        }
+        children.append(allocator, ziggui.ButtonRoled("OK", .prominent, ziggui.Callback.init(Self, self, Self.closeAlert)).frameMaxWidth()) catch @panic("oom");
+        const alert = ziggui.VStack(children.items).spacing(12).padding(20).frameWidth(300).presentationPlacement(self.alert_placement);
 
         return content
             .sheet(self.show_sheet.binding(), sheet)
@@ -1255,9 +1278,10 @@ pub const Showcase = struct {
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn modalCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "Modal presentations", ".sheet · .alert", ziggui.HStack(.{
+        return gallery.Card.view(theme, "Modal presentations", ".sheet · .alert · .presentationPlacement", ziggui.HStack(.{
             ziggui.Button("Show sheet", ziggui.Callback.init(Self, self, Self.openSheet)),
             ziggui.Button("Show alert", ziggui.Callback.init(Self, self, Self.openAlert)),
+            ziggui.Button("Show alert at top", ziggui.Callback.init(Self, self, Self.openTopAlert)),
             ziggui.Spacer(),
         }).spacing(10));
     }
@@ -1643,7 +1667,21 @@ pub const Showcase = struct {
     ///
     /// - `self`: the showcase.
     pub fn openAlert(self: *Self) void {
-        self.show_alert.set(true);
+        self.presentAlert(.center);
+    }
+
+    /// Presents the alert placed `.top`, with no lines added yet.
+    ///
+    /// - `self`: the showcase.
+    pub fn openTopAlert(self: *Self) void {
+        self.presentAlert(.top);
+    }
+
+    /// Grows the top-placed alert by a line (a few at most).
+    ///
+    /// - `self`: the showcase.
+    pub fn addAlertLine(self: *Self) void {
+        self.alert_lines = @min(self.alert_lines + 1, 8);
     }
 
     /// Dismisses the alert.
@@ -1797,6 +1835,16 @@ pub const Showcase = struct {
         if (self.browser_tabs >= browser_titles.len) return;
         self.browser_tabs += 1;
         self.browser_tab.set(@intCast(self.browser_tabs - 1));
+    }
+
+    /// Presents the alert placed as `placement`, with no lines added yet.
+    ///
+    /// - `self`: the showcase.
+    /// - `placement`: where the alert stands.
+    fn presentAlert(self: *Self, placement: ziggui.PresentationPlacement) void {
+        self.alert_placement = placement;
+        self.alert_lines = 0;
+        self.show_alert.set(true);
     }
 
     /// One of the Toggles card's checkbox rows: the style's title, then its
@@ -2513,6 +2561,30 @@ test "the overlay callbacks present and dismiss, and count passthrough taps" {
     try std.testing.expectEqual(@as(i64, 2), showcase.pass_taps.get());
     Showcase.hovered(&showcase, true);
     try std.testing.expect(showcase.hovering.get());
+}
+
+test "the alert placed at top grows by a line a tap, up to its cap, and draws headless" {
+    const allocator = std.testing.allocator;
+
+    var showcase = try Showcase.init(allocator);
+    defer showcase.deinit();
+    const window = try ziggui.TestWindow.create(allocator);
+    defer window.destroy();
+
+    showcase.openTopAlert();
+    try std.testing.expect(showcase.show_alert.get() and showcase.alert_placement == .top);
+    for (0..12) |_| showcase.addAlertLine();
+    try std.testing.expectEqual(@as(usize, 8), showcase.alert_lines);
+    const theme = ziggui.ThemeFamily.all[0].forScheme(.light);
+    window.begin(theme);
+    const root = showcase.presentations(showcase.modalCard(theme), theme);
+    window.end();
+    var framebuffer = try window.render(root, gallery.test_width, gallery.test_height);
+    defer framebuffer.deinit();
+    try std.testing.expectEqual(gallery.test_width, framebuffer.width);
+    // Shown again plainly, it is centered with no lines.
+    showcase.openAlert();
+    try std.testing.expect(showcase.alert_placement == .center and showcase.alert_lines == 0);
 }
 
 test "with no loop, animate sets the progress at once, toward the farther end" {
