@@ -221,14 +221,14 @@ pub const TestWindow = struct {
     }
 
     /// Fails when a tap region of the last `render` reaches past `bounds`,
-    /// naming the region on stderr: "nothing spills past the sheet" in one line.
+    /// naming the region in a warning: "nothing spills past the sheet" in one line.
     ///
     /// - `self`: the window.
     /// - `bounds`: the rect every region should lie in, in points.
     /// - Returns: `error.HitOutsideBounds` when a region reaches past it.
     pub fn expectHitsWithin(self: *const Self, bounds: renderer.Rect) error{HitOutsideBounds}!void {
         const hit = self.hitOutside(bounds) orelse return;
-        std.debug.print("tap region {t} at x {d}..{d}, y {d}..{d} lies outside x {d}..{d}, y {d}..{d}\n", .{
+        log.warn("tap region {t} at x {d}..{d}, y {d}..{d} lies outside x {d}..{d}, y {d}..{d}", .{
             hit.action,    hit.rect.minX(), hit.rect.maxX(), hit.rect.minY(), hit.rect.maxY(),
             bounds.minX(), bounds.maxX(),   bounds.minY(),   bounds.maxY(),
         });

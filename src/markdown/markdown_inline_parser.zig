@@ -230,7 +230,7 @@ const TestRuns = struct {
     /// - `found`: the runs read.
     /// - Returns: nothing; fails the test on a difference.
     fn expect(expected: []const mod.MarkdownInline, found: []const mod.MarkdownInline) !void {
-        errdefer for (found) |run| std.debug.print("  {f} b={} i={} c={} s={} link={?s}\n", .{ std.json.fmt(run.text, .{}), run.bold, run.italic, run.code, run.strike, run.link });
+        errdefer for (found) |run| log.warn("  {f} b={} i={} c={} s={} link={?s}", .{ std.json.fmt(run.text, .{}), run.bold, run.italic, run.code, run.strike, run.link });
         try std.testing.expectEqual(expected.len, found.len);
         for (expected, found) |want, got| {
             try std.testing.expectEqualStrings(want.text, got.text);
@@ -241,8 +241,6 @@ const TestRuns = struct {
 
 test {
     std.testing.refAllDecls(@This());
-    // Nothing here does I/O to trace.
-    _ = log;
 }
 
 test "block syntax stays text, every space and newline kept" {
