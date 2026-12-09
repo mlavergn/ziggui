@@ -557,6 +557,7 @@ pub const Editor = struct {
         self.followEveryState(gallery.CardDisplay.shared().showsEvery(find_parts));
         const document = self.settings.apply(ziggui.TextEditor(&self.document, &self.document_scroll, self.settings.line_numbers))
             .findNavigator(self.show_find.binding(), &self.find)
+            .scrollIndicators(.visible)
             .frameMaxWidth()
             .frameMaxHeight()
             .paddingInsets(.{ .top = 8, .leading = 10, .bottom = 8, .trailing = 10 });

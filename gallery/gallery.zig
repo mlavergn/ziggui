@@ -227,7 +227,7 @@ pub const Section = enum {
             .menus => &.{ "ziggui.MenuBar", "ziggui.MenuTable · Entry.listing · Entry.enabled · ziggui.ListedMenuItem · App.replaceSubmenu", "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem · .disabled", "ziggui.App.setKeyUpHandler · ziggui.Toggle", gallery.ModifiersDemo.focus_names },
             .windows => &.{ "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", "ziggui.WindowChrome.topBar", "ziggui.WindowChrome.topBarLeading · ziggui.IconSegmentedControl", "ziggui.WindowChrome.topBarLeading", "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine", "ziggui.KeyHintBar", "ziggui.NoticeBar", "ziggui.App.openWindow · ziggui.Window · ziggui.WindowSpecification · ziggui.WindowId · App.keyWindow · App.mainWindow · App.windows · Window.close · Window.performClose", "App.displayUsableBounds · App.setDisplayHandler · Window.setFrame", "ziggui.UserNotifications · ziggui.UserNotification · ziggui.UserNotificationAction · ziggui.UserNotificationResponse" },
             .effects => &.{ "ziggui.Animator · ziggui.ProgressView", ".glassEffect", ".opacity · .border · .borderDashed · .replacingBackground · .cornerRadius", "BuildTokens.system · ziggui.SystemColors", ".backgroundMaterial(.regular)", ".backgroundFill · ziggui.Fill · ziggui.GradientFill" },
-            .forms => &.{ "ziggui.SettingRow", "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor", "ziggui.TokenField", "ziggui.ThemeFamilyPicker", "ziggui.ThemeFamilyChoices · ziggui.ThemeFamilyChoicesWithContrast · ziggui.AccentPicker", "ziggui.FontControls · ziggui.FontSettings · .appFonts · BuildScope.setFonts · ziggui.DiffMetrics", "ziggui.Settings · ziggui.Form · ziggui.Section · ziggui.LabeledContent · ziggui.Toggle · ziggui.AppearancePicker · ziggui.ThemePicker", "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType" },
+            .forms => &.{ "ziggui.SettingRow", "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor", "ziggui.TokenField", "ziggui.ThemeFamilyPicker", "ziggui.ThemeFamilyChoices · ziggui.ThemeFamilyChoicesWithContrast · ziggui.AccentPicker", "ziggui.FontControls · ziggui.FontSettings · .appFonts · BuildScope.setFonts · ziggui.DiffMetrics", "ziggui.PowerControls · ziggui.PowerSettings · ziggui.PowerAssertions", "ziggui.Settings · ziggui.Form · ziggui.Section · ziggui.LabeledContent · ziggui.Toggle · ziggui.AppearancePicker · ziggui.ThemePicker · PowerControls.tab", "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType" },
             .files => &.{ "ziggui.FileBrowser · FileBrowserState.shows_file", "ziggui.FileDialog.open · .saveFile · .takeResult" },
             .mediaAudio => &.{ "ziggui.AudioPlayerControls · ziggui.AudioPlayerControlsState · ziggui.Player", "ziggui.AudioRecorder · ziggui.AudioClipPlayer · ziggui.AudioClip · ziggui.AudioDevices", "ziggui.AudioInfoView · ziggui.AudioOutputs" },
             .mediaVideo => &.{ "ziggui.VideoPlayer · ziggui.VideoPlayerControls · ziggui.Player", "ziggui.VideoPlayerControlsWith · ziggui.VideoPlayerControlButton · ziggui.VideoPlayerControlMenu", "ziggui.VideoInfoView · ziggui.SystemInfo", "ziggui.SystemInfoView · ziggui.SystemReport" },
@@ -481,6 +481,15 @@ pub const Gallery = struct {
 
     /// The Fonts card's sample diff's scroll position.
     fonts_diff_scroll: ziggui.ScrollState = .{},
+
+    /// Whether the gallery lets the screensaver and sleep come while open (both, by default),
+    /// chosen on the Forms section's Power card or the Settings card's
+    /// Power page and applied at once
+    /// (`PowerAssertions`); in memory only, as the theme is.
+    power: ziggui.PowerSettings = .{},
+
+    /// The Power card's and Power page's controls over `power`, made again each frame where the gallery is (`powerControls`).
+    power_controls: ?ziggui.PowerControls = null,
 
     /// The detail pane's scroll position.
     scroll: ziggui.ScrollState = .{},
@@ -1134,7 +1143,7 @@ pub const Gallery = struct {
             .concurrency => Self.cards(.{ self.task_demo.card(active_theme), self.task_demo.observableCard(active_theme) }),
             .markdown => Self.cards(.{ self.markdown_demo.card(active_theme), self.markdown_demo.inlineCard(active_theme) }),
             .effects => Self.cards(.{ self.showcase.effectsPanel(active_theme), self.showcase.systemColorsCard(active_theme), self.showcase.materialCard(active_theme), self.modifiers_demo.fillCard(active_theme) }),
-            .forms => Self.cards(.{ self.kit.settingRowCard(active_theme), self.kit.groupedFormCard(active_theme), self.kit.labeledFieldCard(active_theme), self.kit.keyValueEditorCard(active_theme), self.kit.tokenFieldCard(active_theme), self.themeFamilyCard(active_theme), self.themeAccentCard(active_theme), self.fontsCard(active_theme), self.settings.panel(active_theme, self.theme_family.binding(), self.accent.binding(), self.macos_look.binding()), self.authentication_demo.card(active_theme) }),
+            .forms => Self.cards(.{ self.kit.settingRowCard(active_theme), self.kit.groupedFormCard(active_theme), self.kit.labeledFieldCard(active_theme), self.kit.keyValueEditorCard(active_theme), self.kit.tokenFieldCard(active_theme), self.themeFamilyCard(active_theme), self.themeAccentCard(active_theme), self.fontsCard(active_theme), self.powerCard(active_theme), self.settings.panel(active_theme, self.theme_family.binding(), self.accent.binding(), self.macos_look.binding(), self.powerControls()), self.authentication_demo.card(active_theme) }),
             .files => self.kit.filesPanel(active_theme),
             .mediaAudio => self.media.audioPanel(active_theme),
             .mediaVideo => self.media.videoPanel(active_theme),
@@ -1457,6 +1466,39 @@ pub const Gallery = struct {
             self.font_controls.?.page(),
             ziggui.DiffView(&fonts_sample_diff, null, &self.fonts_diff_scroll, null).frameHeight(rows * ziggui.DiffMetrics.current().row_height),
         }).spacing(12).alignment(.leading));
+    }
+
+    /// The power card: `PowerControls`' toggles over the gallery's own
+    /// settings, which hold the screensaver and sleep off for this window as
+    /// they change, and a line saying whether anything can be held here.
+    ///
+    /// - `self`: the gallery.
+    /// - `active_theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    fn powerCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
+        const controls = self.powerControls();
+        const status = if (!ziggui.PowerAssertions.isAvailable())
+            "No power assertions: the gallery runs headless, so nothing is held."
+        else if (!self.power.allow_screensaver)
+            "Kept away now: the screensaver, the display's sleep and the computer's."
+        else if (!self.power.allow_sleep)
+            "Kept away now: the computer's sleep; the display may still sleep."
+        else
+            "Nothing held: the screensaver and sleep come as the system's settings say.";
+        return gallery.Card.view(active_theme, "PowerControls: an app's Allow screensaver and Allow sleep, on by default; turned off, kept away while it is open", "ziggui.PowerControls · ziggui.PowerSettings · ziggui.PowerAssertions", ziggui.VStack(.{
+            ziggui.Form(.{controls.section()}),
+            ziggui.Text(status).foregroundStyle(active_theme.colors.secondary_label),
+        }).spacing(12).alignment(.leading));
+    }
+
+    /// The power controls over `power`, made where the gallery is now,
+    /// since the gallery moves after `init`.
+    ///
+    /// - `self`: the gallery.
+    /// - Returns: the controls, at a stable address for this frame.
+    fn powerControls(self: *Self) *ziggui.PowerControls {
+        self.power_controls = .{ .settings = &self.power };
+        return &self.power_controls.?;
     }
 
     /// The file at a position of the Table section's large table, in its

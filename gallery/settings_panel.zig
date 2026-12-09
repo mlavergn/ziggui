@@ -113,17 +113,18 @@ pub const SettingsPanel = struct {
     /// - `family`: the gallery's theme family, its index in `ziggui.ThemeFamily.all`.
     /// - `accent`: the gallery's accent, its choice index (`ziggui.Accent.atChoice`).
     /// - `macos_look`: the gallery's macOS look, its index in `ziggui.MacosLook.all`.
+    /// - `power`: the gallery's power controls, for the Power page; what it chooses holds for the gallery.
     /// - Returns: the panel's view.
-    pub fn panel(self: *Self, theme: ziggui.Theme, family: ziggui.Binding(i64), accent: ziggui.Binding(i64), macos_look: ziggui.Binding(i64)) ziggui.View {
+    pub fn panel(self: *Self, theme: ziggui.Theme, family: ziggui.Binding(i64), accent: ziggui.Binding(i64), macos_look: ziggui.Binding(i64), power: *ziggui.PowerControls) ziggui.View {
         const tokens = ziggui.BuildScope.shared().tokens();
-        const window = self.settings(family, accent, macos_look)
+        const window = self.settings(family, accent, macos_look, power)
             .frameWidth(500)
             .background(theme.colors.window_background)
             .cornerRadius(10)
             .border(theme.colors.separator, theme.metrics.hairline);
         // Built only while presented: the settings are a whole tree of forms.
         const sheet = if (self.show_sheet.get()) ziggui.VStack(.{
-            self.settings(family, accent, macos_look),
+            self.settings(family, accent, macos_look, power),
             ziggui.HStack(.{
                 ziggui.Spacer(),
                 ziggui.ButtonRoled("Done", .prominent, ziggui.Callback.init(Self, self, Self.closeSheet)).help("Close the settings; every change is already kept"),
@@ -131,7 +132,7 @@ pub const SettingsPanel = struct {
         }).spacing(0).frameWidth(500) else ziggui.Empty();
         return ziggui.VStack(.{
             ziggui.HStack(.{ ziggui.Spacer(), window, ziggui.Spacer() }).frameMaxWidth(),
-            gallery.CardName.shared().view("ziggui.Settings · ziggui.Form · ziggui.Section · ziggui.LabeledContent · ziggui.Toggle · ziggui.AppearancePicker · ziggui.ThemePicker", tokens.secondary_label),
+            gallery.CardName.shared().view("ziggui.Settings · ziggui.Form · ziggui.Section · ziggui.LabeledContent · ziggui.Toggle · ziggui.AppearancePicker · ziggui.ThemePicker · PowerControls.tab", tokens.secondary_label),
             ziggui.HStack(.{
                 ziggui.Button("Present in a sheet", ziggui.Callback.init(Self, self, Self.openSheet)).help("Show these settings in a sheet, as an app's Settings window opens"),
                 ziggui.Spacer(),
@@ -139,17 +140,19 @@ pub const SettingsPanel = struct {
         }).spacing(12);
     }
 
-    /// The settings: General, Editing and Advanced pages.
+    /// The settings: General, Editing, Power and Advanced pages.
     ///
     /// - `self`: the panel.
     /// - `family`: the theme family's index, for the General page's theme picker.
     /// - `accent`: the accent's choice index, for the same picker.
     /// - `macos_look`: the macOS look's index, for the General page's look picker.
+    /// - `power`: the power controls, whose tab is the Power page.
     /// - Returns: the settings view.
-    fn settings(self: *Self, family: ziggui.Binding(i64), accent: ziggui.Binding(i64), macos_look: ziggui.Binding(i64)) ziggui.View {
+    fn settings(self: *Self, family: ziggui.Binding(i64), accent: ziggui.Binding(i64), macos_look: ziggui.Binding(i64), power: *ziggui.PowerControls) ziggui.View {
         const tabs = ziggui.BuildScope.shared().allocator().dupe(ziggui.Tab, &.{
             .{ .label = "General", .icon = .settings, .content = self.generalPage(family, accent, macos_look), .help = "Startup, updates, appearance and theme" },
             .{ .label = "Editing", .icon = .pencilLine, .content = self.editingPage(), .help = "Line numbers, wrapping, indentation and saving" },
+            power.tab(),
             .{ .label = "Advanced", .icon = .slidersHorizontal, .content = self.advancedPage(), .help = "Logging and how the window draws" },
         }) catch @panic("oom");
         return ziggui.Settings(self.tab.binding(), tabs);
@@ -304,10 +307,12 @@ test "settings panel: beta releases are offered only while updates are checked" 
     defer accent.deinit();
     var look = ziggui.State(i64).init(std.testing.allocator, 0);
     defer look.deinit();
+    var power_settings: ziggui.PowerSettings = .{};
+    var power: ziggui.PowerControls = .{ .settings = &power_settings };
     for ([_]bool{ true, false }) |checking| {
         panel.check_updates.set(checking);
         window.begin(ziggui.MacosTheme.light);
-        const view = panel.settings(family.binding(), accent.binding(), look.binding());
+        const view = panel.settings(family.binding(), accent.binding(), look.binding(), &power);
         window.end();
         var frame = try window.render(view, 500, 640);
         defer frame.deinit();

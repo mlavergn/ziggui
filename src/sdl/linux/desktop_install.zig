@@ -177,6 +177,34 @@ pub const DesktopInstall = struct {
         return if (Self.pathFinds(path, command, paths.executable)) .current else .stale;
     }
 
+    /// Removes the running executable's per-user desktop entry and its icon. A
+    /// missing entry counts as removed.
+    ///
+    /// - Returns: false off Linux or when the entry could not be removed (logged).
+    pub fn remove() bool {
+        if (mod.os_tag != .linux) return false;
+        var executable_buffer: [4096]u8 = undefined;
+        var data_buffer: [4096]u8 = undefined;
+        var desktop_buffer: [4096]u8 = undefined;
+        var icon_buffer: [4096]u8 = undefined;
+        const paths = Self.entryPaths(&executable_buffer, &data_buffer, &desktop_buffer, &icon_buffer) orelse return false;
+        for ([_][:0]const u8{ paths.desktop, paths.icon }) |path| {
+            if (!sdl_c.SDL_GetPathInfo(path.ptr, null)) continue;
+            if (!sdl_c.SDL_RemovePath(path.ptr)) return Self.logInstallError(path);
+        }
+        return true;
+    }
+
+    /// The app ID SDL gives the app's windows by default, which its
+    /// per-user entry is named for: the running executable's basename.
+    ///
+    /// - `buffer`: holds the executable's path.
+    /// - Returns: the ID, in the buffer, or null when the executable's path cannot be read (and off Linux).
+    pub fn appId(buffer: *[4096]u8) ?[]const u8 {
+        if (mod.os_tag != .linux) return null;
+        return Self.idOf(Self.executablePath(buffer) orelse return null);
+    }
+
     /// Finds the `Exec` key's value in a desktop entry's `[Desktop Entry]`
     /// group (an action's group has an `Exec` of its own), spaces around the
     /// `=` ignored as the Desktop Entry Specification says.
@@ -237,24 +265,6 @@ pub const DesktopInstall = struct {
         return false;
     }
 
-    /// Removes the running executable's per-user desktop entry and its icon. A
-    /// missing entry counts as removed.
-    ///
-    /// - Returns: false off Linux or when the entry could not be removed (logged).
-    pub fn remove() bool {
-        if (mod.os_tag != .linux) return false;
-        var executable_buffer: [4096]u8 = undefined;
-        var data_buffer: [4096]u8 = undefined;
-        var desktop_buffer: [4096]u8 = undefined;
-        var icon_buffer: [4096]u8 = undefined;
-        const paths = Self.entryPaths(&executable_buffer, &data_buffer, &desktop_buffer, &icon_buffer) orelse return false;
-        for ([_][:0]const u8{ paths.desktop, paths.icon }) |path| {
-            if (!sdl_c.SDL_GetPathInfo(path.ptr, null)) continue;
-            if (!sdl_c.SDL_RemovePath(path.ptr)) return Self.logInstallError(path);
-        }
-        return true;
-    }
-
     /// Creates the folder `path` goes in, and any missing above it (logged on
     /// failure).
     ///
@@ -279,16 +289,31 @@ pub const DesktopInstall = struct {
     /// - `icon_buffer`: holds the icon's path.
     /// - Returns: the paths, in the buffers, or null.
     fn entryPaths(executable_buffer: *[4096]u8, data_buffer: *[4096]u8, desktop_buffer: *[4096]u8, icon_buffer: *[4096]u8) ?EntryPaths {
-        const length = std.c.readlink("/proc/self/exe", executable_buffer, executable_buffer.len);
-        // A path that fills the buffer may have been cut short.
-        if (length <= 0 or length >= executable_buffer.len) return null;
-        const executable = executable_buffer[0..@intCast(length)];
-        // SDL's default app ID is the executable's basename; match it.
-        const id = executable[(std.mem.findScalarLast(u8, executable, '/') orelse return null) + 1 ..];
+        const executable = Self.executablePath(executable_buffer) orelse return null;
+        const id = Self.idOf(executable) orelse return null;
         const data_directory = Self.dataDirectory(Self.environment("XDG_DATA_HOME"), Self.environment("HOME"), data_buffer) orelse return null;
         const desktop = std.mem.printSentinel(desktop_buffer, "{s}/applications/{s}.desktop", .{ data_directory, id }, 0) catch return null;
         const icon = std.mem.printSentinel(icon_buffer, "{s}/icons/hicolor/256x256/apps/{s}.png", .{ data_directory, id }, 0) catch return null;
         return .{ .desktop = desktop, .icon = icon, .id = id, .executable = executable };
+    }
+
+    /// The running executable's path (`/proc/self/exe`).
+    ///
+    /// - `buffer`: holds the path.
+    /// - Returns: the path, in the buffer, or null when it cannot be read or may have been cut short.
+    fn executablePath(buffer: *[4096]u8) ?[]const u8 {
+        const length = std.c.readlink("/proc/self/exe", buffer, buffer.len);
+        // A path that fills the buffer may have been cut short.
+        if (length <= 0 or length >= buffer.len) return null;
+        return buffer[0..@intCast(length)];
+    }
+
+    /// An executable's app ID: SDL's default, its basename.
+    ///
+    /// - `executable`: the executable's path.
+    /// - Returns: the basename, in `executable`, or null for a path with no folder.
+    fn idOf(executable: []const u8) ?[]const u8 {
+        return executable[(std.mem.findScalarLast(u8, executable, '/') orelse return null) + 1 ..];
     }
 
     /// Reads an environment variable through SDL.

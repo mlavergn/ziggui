@@ -92,6 +92,8 @@ pub const Dbus = struct {
     pub const type_struct: c_int = 'r';
     /// `DBUS_TYPE_DICT_ENTRY`.
     pub const type_dict_entry: c_int = 'e';
+    /// `DBUS_TYPE_OBJECT_PATH`.
+    pub const type_object_path: c_int = 'o';
 };
 
 // -----------------------------------------------------------------------------

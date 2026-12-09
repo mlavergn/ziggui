@@ -15,7 +15,11 @@ pub const StatusNotifier = @import("status_notifier.zig").StatusNotifier;
 pub const FreedesktopNotificationBackend = @import("freedesktop_notification_backend.zig").FreedesktopNotificationBackend;
 /// The Linux Reduce Motion: GNOME's `enable-animations` through the XDG settings portal, followed as it changes.
 pub const SettingsPortal = @import("settings_portal.zig").SettingsPortal;
-/// The D-Bus constants the status item, the notifications and the settings portal share.
+/// Sleep held off on Linux: GNOME's session manager's `Inhibit`, else the XDG inhibit portal's, with the Suspend flag.
+pub const SleepInhibitor = @import("sleep_inhibitor.zig").SleepInhibitor;
+/// The loop woken on X11 while the screensaver is held off, so SDL's 30-second screensaver reset keeps running.
+pub const X11ScreensaverPump = @import("x11_screensaver_pump.zig").X11ScreensaverPump;
+/// The D-Bus constants the status item, the notifications and the portals share.
 pub const Dbus = @import("dbus.zig").Dbus;
 /// A libdbus connection.
 pub const DbusConnection = @import("dbus.zig").DbusConnection;

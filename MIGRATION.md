@@ -1,3 +1,11 @@
+# The screensaver and sleep left to the system (the release after 5.1.2)
+
+| Before | After |
+|---|---|
+| an app held the screensaver off (and the display's sleep, and on Windows and macOS the computer's) for as long as it ran: SDL disables the screensaver as its video starts | the screensaver and sleep come as the system's settings say (`App.beforeSdlInit` sets `SDL_HINT_VIDEO_ALLOW_SCREENSAVER`); an app that wants them kept away asks with `PowerAssertions.apply(.{ .allow_screensaver = false })` (a player on Linux or Windows while a video plays; AVFoundation's keeps the display awake itself on macOS and tvOS) |
+
+New: `PowerSettings` (`allow_screensaver`, `allow_sleep`, both true by default), the value an app saves with its settings, and `PowerControls` (`.{ .settings = &settings, .on_change = save }`), its Settings toggles: Allow screensaver and Allow sleep under "While open:", both on by default, the person turning either off to keep it away (`row()`, or `section()` for a `Form`), or a whole Power page with Restore Defaults (`page()`, and `tab()` for a `Settings` sheet's toolbar), sleep's toggle off and disabled while the screensaver's is off, each change applied at once. `PowerAssertions.apply(settings)` keeps away what they do not allow (call it as the app starts with what it saved; before `App.run` the settings wait for the runtime), `current()` reads what was asked, `isAvailable()` says whether anything can be held (false headless). No screensaver keeps the display on and the computer awake (IOKit's display assertion and `NSActivityIdleSystemSleepDisabled`, `ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED`, the freedesktop screensaver service with GNOME's session manager's or else the inhibit portal's Suspend); no sleep alone lets the display sleep, but on tvOS, whose one idle timer starts both, it keeps the screensaver away too. Everything is let go as the loop ends.
+
 # Placed presentations (the release after 5.1.0)
 
 Nothing to change: this release only adds.

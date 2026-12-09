@@ -1130,6 +1130,14 @@ pub const UserNotificationResponse = @import("system/module.zig").UserNotificati
 pub const UserNotifications = @import("system/module.zig").UserNotifications;
 /// A fake notifications backend for tests.
 pub const TestUserNotifications = @import("system/module.zig").TestUserNotifications;
+/// Whether an app lets the screensaver and sleep come while it is open (both, by default).
+pub const PowerSettings = @import("system/module.zig").PowerSettings;
+/// The platform's power assertions, installed by the runtime.
+pub const PowerAssertionBackend = @import("system/module.zig").PowerAssertionBackend;
+/// The screensaver and sleep the app keeps away.
+pub const PowerAssertions = @import("system/module.zig").PowerAssertions;
+/// A Settings sheet's Allow screensaver and Allow sleep toggles.
+pub const PowerControls = @import("system/module.zig").PowerControls;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

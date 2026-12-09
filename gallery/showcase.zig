@@ -370,6 +370,10 @@ pub const Showcase = struct {
     /// The TabBar card's drag state, reordering `browser_order`.
     browser_drag: ziggui.TabBarState = .{},
 
+    /// Whether the TabBar card's preview tab (the long title's) was kept
+    /// by a double click.
+    browser_kept: bool = false,
+
     /// The Table panel's table: its scroll, widths and selection.
     table: ziggui.TableState,
 
@@ -1213,7 +1217,7 @@ pub const Showcase = struct {
         self.browser_drag.context = tab_bar_state.context;
         self.browser_drag.on_move = tab_bar_state.on_move;
         const items = ziggui.BuildScope.shared().allocator().alloc(ziggui.TabBarItem, self.browser_tabs) catch @panic("oom");
-        for (items, self.browser_order[0..self.browser_tabs], 0..) |*item, title, index| item.* = .{ .title = browser_titles[title], .icon = .globe, .on_close = ziggui.Callback.tagged(Self, self, Self.closeBrowserTab, index), .changed = title == 1 };
+        for (items, self.browser_order[0..self.browser_tabs], 0..) |*item, title, index| item.* = .{ .title = browser_titles[title], .icon = .globe, .on_close = ziggui.Callback.tagged(Self, self, Self.closeBrowserTab, index), .changed = title == 1, .preview = title == 2 and !self.browser_kept, .on_keep = ziggui.Callback.init(Self, self, Self.keepBrowserTab) };
         const bar = ziggui.TabBar(self.browser_tab.binding(), items, if (self.browser_tabs < browser_titles.len) ziggui.Callback.init(Self, self, Self.openBrowserTab) else null, &self.browser_drag);
         return gallery.Card.view(theme, "TabBar", "ziggui.TabBar · ziggui.TabBarItem · ziggui.TabBarState", bar.frameMaxWidth());
     }
@@ -1801,11 +1805,20 @@ pub const Showcase = struct {
     fn closeBrowserTab(self: *Self, index: usize) void {
         if (self.browser_tabs <= 1 or index >= self.browser_tabs) return;
         const closed = self.browser_order[index];
+        // The preview tab closed: opened again, it is a preview again.
+        if (closed == 2) self.browser_kept = false;
         @memmove(self.browser_order[index .. self.browser_tabs - 1], self.browser_order[index + 1 .. self.browser_tabs]);
         self.browser_tabs -= 1;
         self.browser_order[self.browser_tabs] = closed;
         const selected: usize = @intCast(@max(self.browser_tab.get(), 0));
         if (index < selected or selected >= self.browser_tabs) self.browser_tab.set(@intCast(selected -| 1));
+    }
+
+    /// Keeps the TabBar card's preview tab (a double click on it): its title upright.
+    ///
+    /// - `self`: the showcase.
+    fn keepBrowserTab(self: *Self) void {
+        self.browser_kept = true;
     }
 
     /// Moves one of the TabBar card's tabs to another place, the selection

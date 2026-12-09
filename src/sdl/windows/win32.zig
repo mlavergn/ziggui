@@ -171,6 +171,8 @@ pub const Win32 = struct {
     pub extern "gdi32" fn DeleteObject(object: ?*anyopaque) callconv(.winapi) i32;
     /// `GetLastError`, shared by the Windows files.
     pub extern "kernel32" fn GetLastError() callconv(.winapi) u32;
+    /// `SetThreadExecutionState`, for the power assertions.
+    pub extern "kernel32" fn SetThreadExecutionState(flags: u32) callconv(.winapi) u32;
 
     /// `ERROR_CLASS_ALREADY_EXISTS`: a class this process registered before.
     const ERROR_CLASS_ALREADY_EXISTS: u32 = 1410;
@@ -211,6 +213,12 @@ pub const Win32 = struct {
     pub const WS_POPUP: u32 = 0x8000_0000;
     /// `WS_EX_TOOLWINDOW`: kept out of the taskbar and Alt+Tab (the hidden windows the Windows files make).
     pub const WS_EX_TOOLWINDOW: u32 = 0x0000_0080;
+    /// `ES_CONTINUOUS`: the execution state lasts until set again (`SetThreadExecutionState`).
+    pub const ES_CONTINUOUS: u32 = 0x8000_0000;
+    /// `ES_SYSTEM_REQUIRED`: the computer kept from sleeping when idle.
+    pub const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
+    /// `ES_DISPLAY_REQUIRED`: the display kept on, and the screensaver off.
+    pub const ES_DISPLAY_REQUIRED: u32 = 0x0000_0002;
     /// `RT_GROUP_ICON`, passed as a MAKEINTRESOURCE integer.
     const RT_GROUP_ICON: usize = 14;
 

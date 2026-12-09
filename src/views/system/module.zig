@@ -1,6 +1,9 @@
 //! System information: how the window draws (noted by the SDL runtime), the
 //! media player behind `Player`, and the audio outputs, read into a
-//! `SystemReport` and shown by `SystemInfoView`, an app's "System Info" sheet.
+//! `SystemReport` and shown by `SystemInfoView`, an app's "System Info" sheet;
+//! and the platform services an app reaches through backends: authentication,
+//! file panels, the clipboard, the time zone, the keychain, notifications, and
+//! the screensaver and sleep it holds off (`PowerAssertions`).
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_system_module);
@@ -86,6 +89,14 @@ pub const UserNotificationResponse = @import("user_notifications.zig").UserNotif
 pub const UserNotifications = @import("user_notifications.zig").UserNotifications;
 /// A fake notifications backend for tests.
 pub const TestUserNotifications = @import("test_user_notifications.zig").TestUserNotifications;
+/// Whether an app lets the screensaver and sleep come while it is open (both, by default).
+pub const PowerSettings = @import("power_settings.zig").PowerSettings;
+/// The platform's power assertions, installed by the runtime.
+pub const PowerAssertionBackend = @import("power_assertion_backend.zig").PowerAssertionBackend;
+/// The screensaver and sleep the app keeps away (nothing held headless).
+pub const PowerAssertions = @import("power_assertions.zig").PowerAssertions;
+/// A Settings sheet's Allow screensaver and Allow sleep toggles over a `PowerSettings`.
+pub const PowerControls = @import("power_controls.zig").PowerControls;
 
 // -----------------------------------------------------------------------------
 // From the views module
@@ -98,6 +109,18 @@ pub const BuildScope = mod.BuildScope;
 pub const StackBuilder = mod.StackBuilder;
 /// A line of text (from the views module).
 pub const Text = mod.Text;
+/// A two-way value a control reads and sets (from the views module).
+pub const Binding = mod.Binding;
+/// A function and its context, called on a tap or change (from the views module).
+pub const Callback = mod.Callback;
+/// An on/off switch or checkbox with a label (from the views module).
+pub const Toggle = mod.Toggle;
+/// A vertical stack (from the views module).
+pub const VStack = mod.VStack;
+/// A push button (from the views module).
+pub const Button = mod.Button;
+/// One page of a `Settings` sheet: its label, icon and content (from the views module).
+pub const Tab = mod.Tab;
 /// Text made safe to draw (from the views module).
 pub const DisplayText = mod.DisplayText;
 /// A columned form (from the views module).
@@ -145,4 +168,8 @@ test {
     _ = @import("user_notification_backend.zig");
     _ = @import("user_notifications.zig");
     _ = @import("test_user_notifications.zig");
+    _ = @import("power_settings.zig");
+    _ = @import("power_assertion_backend.zig");
+    _ = @import("power_assertions.zig");
+    _ = @import("power_controls.zig");
 }

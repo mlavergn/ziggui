@@ -61,6 +61,8 @@ pub const UnUserNotificationBackend = @import("un_user_notification_backend.zig"
 pub const OpenDocuments = @import("open_documents.zig").OpenDocuments;
 /// The macOS Reduce Motion: NSWorkspace's accessibility display options, followed as they change.
 pub const NsWorkspaceAccessibility = @import("ns_workspace_accessibility.zig").NsWorkspaceAccessibility;
+/// Sleep held off on macOS: an `NSProcessInfo` activity with `NSActivityIdleSystemSleepDisabled`.
+pub const NsProcessInfoActivity = @import("ns_process_info_activity.zig").NsProcessInfoActivity;
 
 // -----------------------------------------------------------------------------
 // From the sdl module

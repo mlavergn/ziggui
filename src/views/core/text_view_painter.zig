@@ -413,7 +413,7 @@ pub const TextViewPainter = struct {
                 } },
                 .disabled = context.disabled,
             });
-            if (context.scroll_regions) |regions| try regions.append(context.arena, .{ .rect = rect, .state = editor.scroll });
+            try Self.paintEditorScrolling(context, editor.scroll, rect, .{ .x = rect.x, .y = top, .width = rect.width, .height = view_height }, display_list);
             return;
         }
 
@@ -498,7 +498,30 @@ pub const TextViewPainter = struct {
             } },
             .disabled = context.disabled,
         });
-        if (context.scroll_regions) |regions| try regions.append(context.arena, .{ .rect = rect, .state = editor.scroll });
+        try Self.paintEditorScrolling(context, editor.scroll, rect, .{ .x = rect.x, .y = top, .width = rect.width, .height = view_height }, display_list);
+    }
+
+    /// An editor's scrolling: its wheel region, and its vertical overlay
+    /// scrollbar, as a `ScrollViewState`'s, drawn on the text area's right
+    /// edge when its lines overflow and the inherited `.scrollIndicators()`
+    /// shows it. The bar's edge strip takes presses and drags over the text's
+    /// clicks only while the bar shows (`Scrollbar.isShowing`: kept
+    /// `.visible`, just scrolled, or the pointer on the edge), since lines run
+    /// to the edge and a faded bar would take their clicks; never disabled,
+    /// as a disabled scroll view's: the text still scrolls by the wheel.
+    ///
+    /// - `context`: the context, with the inherited `scroll_indicators`.
+    /// - `scroll`: the editor's scroll position, its heights recorded.
+    /// - `rect`: the editor's frame, which the wheel scrolls.
+    /// - `track`: the text area the lines scroll in.
+    /// - `display_list`: where it is painted.
+    /// - Returns: nothing; propagates allocation failure.
+    fn paintEditorScrolling(context: *const mod.Context, scroll: *mod.ScrollState, rect: renderer.Rect, track: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
+        if (context.scroll_regions) |regions| try regions.append(context.arena, .{ .rect = rect, .state = scroll });
+        scroll.viewport_x = track.x;
+        scroll.viewport_y = track.y;
+        if (mod.Scrollbar.isShowing(context, scroll, track)) try mod.Scrollbar.addStrip(context, scroll, track);
+        try mod.Scrollbar.paint(context, scroll, track, display_list);
     }
 
     /// The last line `.lineLimit()` shows, when text runs on past it: the rest

@@ -46,6 +46,53 @@ pub const Scrollbar = struct {
         return .{ .x = view_rect.x, .y = view_rect.maxY() - 12, .width = view_rect.width, .height = 12 };
     }
 
+    /// Registers the vertical bar's edge strip, which takes presses and
+    /// drags over the content's edge (`press`), while the bar shows
+    /// (`Context.scroll_indicators`) and the content overflows. A disabled
+    /// view's content still scrolls, so the strip is never disabled.
+    ///
+    /// - `context`: the paint context, with the inherited `scroll_indicators`.
+    /// - `scroll_state`: the scroll position, its heights recorded.
+    /// - `view_rect`: the viewport.
+    /// - Returns: nothing; propagates allocation failure.
+    pub fn addStrip(context: *const mod.Context, scroll_state: *mod.ScrollState, view_rect: renderer.Rect) std.mem.Allocator.Error!void {
+        if (!context.scroll_indicators.draws() or scroll_state.maxOffset() <= 0.5) return;
+        try context.hit_regions.append(context.arena, .{
+            .rect = Self.strip(view_rect),
+            .action = .{ .callback = .{ .context = scroll_state, .function = Self.press } },
+            .disabled = false,
+        });
+    }
+
+    /// Registers the horizontal bar's strip along the bottom edge (`pressHorizontal`):
+    /// `addStrip` across, while the content overflows sideways.
+    ///
+    /// - `context`: the paint context, with the inherited `scroll_indicators`.
+    /// - `scroll_state`: the scroll position, its widths recorded.
+    /// - `view_rect`: the viewport.
+    /// - Returns: nothing; propagates allocation failure.
+    pub fn addStripHorizontal(context: *const mod.Context, scroll_state: *mod.ScrollState, view_rect: renderer.Rect) std.mem.Allocator.Error!void {
+        if (!context.scroll_indicators.draws() or scroll_state.maxOffsetX() <= 0.5) return;
+        try context.hit_regions.append(context.arena, .{
+            .rect = Self.stripHorizontal(view_rect),
+            .action = .{ .callback = .{ .context = scroll_state, .function = Self.pressHorizontal } },
+            .disabled = false,
+        });
+    }
+
+    /// Whether the vertical bar draws this frame: the content overflows and
+    /// the bar is up (kept `.visible`, just scrolled, grabbed, or under the
+    /// pointer), not faded out.
+    ///
+    /// - `context`: the paint context.
+    /// - `scroll_state`: the scroll position.
+    /// - `view_rect`: the viewport.
+    /// - Returns: true while any of the bar shows.
+    pub fn isShowing(context: *const mod.Context, scroll_state: *const mod.ScrollState, view_rect: renderer.Rect) bool {
+        if (Self.thumb(scroll_state, view_rect.y) == null) return false;
+        return Self.fadeAmount(context, scroll_state, Self.isHot(context, scroll_state, view_rect)) != null;
+    }
+
     /// The vertical thumb for a viewport of `scroll_state.viewport_height`
     /// starting at `top`.
     ///
@@ -130,8 +177,7 @@ pub const Scrollbar = struct {
     pub fn paint(context: *const mod.Context, scroll_state: *const mod.ScrollState, rect: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
         const found = Self.thumb(scroll_state, rect.y) orelse return; // fits → nothing to show
         // Grabbed, or the pointer over its strip: shown solid and a little wider.
-        const dragging = if (mod.PointerInput.shared().area_drag) |armed| armed.context == @as(?*anyopaque, @ptrCast(@constCast(scroll_state))) and armed.function == Self.drag else false;
-        const hot = dragging or (if (context.hover_point) |point| Self.strip(rect).contains(point) else false);
+        const hot = Self.isHot(context, scroll_state, rect);
 
         // Auto-hide: only visible briefly after the last scroll, then fade out.
         const fade = Self.fadeAmount(context, scroll_state, hot) orelse return;
@@ -159,6 +205,17 @@ pub const Scrollbar = struct {
         const bar = renderer.Rect{ .x = found.start, .y = rect.y + rect.height - height - inset, .width = found.length, .height = height };
         const color = context.theme.colors.secondary_label.withAlpha(0.45 * context.opacity * fade);
         try display_list.fillRoundedRect(bar, height / 2, color);
+    }
+
+    /// Whether the vertical bar is grabbed or the pointer is over its strip.
+    ///
+    /// - `context`: the paint context, with the pointer's place.
+    /// - `scroll_state`: the scroll position.
+    /// - `rect`: the viewport.
+    /// - Returns: true while it is.
+    fn isHot(context: *const mod.Context, scroll_state: *const mod.ScrollState, rect: renderer.Rect) bool {
+        const dragging = if (mod.PointerInput.shared().area_drag) |armed| armed.context == @as(?*anyopaque, @ptrCast(@constCast(scroll_state))) and armed.function == Self.drag else false;
+        return dragging or (if (context.hover_point) |point| Self.strip(rect).contains(point) else false);
     }
 
     /// A thumb along one axis, sized by the visible fraction and placed by the offset.

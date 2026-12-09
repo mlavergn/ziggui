@@ -864,6 +864,50 @@ test "view: TextEditor paints line numbers and places the caret on click" {
     try std.testing.expectEqual(@as(usize, 1), mod.TextLines.init(editor.text()).lineIndex(editor.caret));
 }
 
+test "view: a TextEditor draws and drags the overlay scrollbar as .scrollIndicators() says" {
+    var environment = mod.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var context = environment.context();
+    var editor = mod.TextFieldState.init(std.testing.allocator);
+    defer editor.deinit();
+    defer mod.PointerInput.shared().endDrag(); // a strip press arms the thumb's drag
+    var scroll = mod.ScrollState{};
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(std.testing.allocator);
+    for (0..100) |_| try text.appendSlice(std.testing.allocator, "line\n");
+    try editor.setText(text.items);
+    editor.caret = 0;
+    editor.last_caret = 0;
+    const viewport = renderer.Rect{ .x = 0, .y = 0, .width = 300, .height = 100 };
+
+    // Automatic, never scrolled: no bar and no strip, so the lines running to
+    // the edge keep their clicks there.
+    var automatic = try environment.renderToFramebuffer(&context, mod.TextEditor(&editor, &scroll, false), viewport, 300, 100);
+    defer automatic.deinit();
+    const ground = automatic.at(296, 20);
+    try std.testing.expectEqual(@as(usize, 1), environment.hits.items.len);
+    try std.testing.expect(environment.hits.items[0].action == .textClick);
+
+    // Visible: the thumb is up on the right edge at the top.
+    environment.hits.clearRetainingCapacity();
+    var visible = try environment.renderToFramebuffer(&context, mod.TextEditor(&editor, &scroll, false).scrollIndicators(.visible), viewport, 300, 100);
+    defer visible.deinit();
+    try std.testing.expect(!visible.at(296, 20).approxEql(ground, 0.02));
+
+    // A press low on the track, over the text's click region, jumps there.
+    try std.testing.expect(mod.PointerInput.shared().tap(environment.hits.items, .{ .x = 296, .y = 88 }));
+    try std.testing.expect(scroll.offset > scroll.maxOffset() * 0.8);
+    try std.testing.expectEqual(@as(usize, 0), editor.caret);
+
+    // Hidden: no bar and no strip; the text takes the whole rect.
+    environment.hits.clearRetainingCapacity();
+    var hidden = try environment.renderToFramebuffer(&context, mod.TextEditor(&editor, &scroll, false).scrollIndicators(.hidden), viewport, 300, 100);
+    defer hidden.deinit();
+    try std.testing.expectEqual(@as(usize, 1), environment.hits.items.len);
+    try std.testing.expect(environment.hits.items[0].action == .textClick);
+}
+
 test "view: TextEditor mouse drag selects a range" {
     var environment = mod.TestEnvironment.init();
     environment.setup();

@@ -6,8 +6,8 @@ const mod = @import("module.zig");
 const renderer = @import("renderer");
 
 /// One tab of a `TabBar`: its title, an optional symbol before it, what
-/// its close button does (none, no button), and whether its document has
-/// unsaved changes.
+/// its close button does (none, no button), whether its document has
+/// unsaved changes, and whether it is a preview.
 pub const TabBarItem = struct {
     const Self = @This();
 
@@ -27,6 +27,14 @@ pub const TabBarItem = struct {
     /// button's place, and closes as the button would; the button shows
     /// in its place while the pointer is on the tab.
     changed: bool = false,
+
+    /// A preview tab, as VS Code's: its title in italics, the tab the app
+    /// shows its next preview in rather than opening another.
+    preview: bool = false,
+
+    /// What a double click on a preview tab does (the app keeps it as a tab
+    /// of its own); null, a double click only selects it.
+    on_keep: ?mod.Callback = null,
 };
 
 // -----------------------------------------------------------------------------

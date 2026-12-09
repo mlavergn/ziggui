@@ -969,6 +969,8 @@ pub fn EventLoop(comptime AppState: type) type {
             mod.backends.SdlImageDecoder.install();
             // `App.accessibilityReduceMotion` reads the system's Reduce Motion, kept current.
             mod.backends.AccessibilityReduceMotion.start();
+            // `PowerAssertions` holds off the screensaver and sleep, as the app's settings ask.
+            mod.backends.SystemPowerAssertions.install();
             app.hide_on_close = config.hide_on_close;
             // Windows opened at run time draw with the loop's caches and workers.
             self.window_resources = .{
@@ -1070,6 +1072,8 @@ pub fn EventLoop(comptime AppState: type) type {
             mod.backends.SdlTimeZone.uninstall();
             mod.backends.SdlImageDecoder.uninstall();
             mod.backends.AccessibilityReduceMotion.stop();
+            // The system's own settings apply again.
+            mod.backends.SystemPowerAssertions.uninstall();
             // And the app's platform views leave it; the app still owns them.
             mod.backends.NativeBackend.detachAll();
             app.window = null;

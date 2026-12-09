@@ -1499,6 +1499,14 @@ pub const UserNotificationResponse = views.UserNotificationResponse;
 pub const UserNotifications = views.UserNotifications;
 /// A fake notifications backend for tests, never the system's.
 pub const TestUserNotifications = views.TestUserNotifications;
+/// Whether an app lets the screensaver and sleep come while it is open (both, by default): the value it saves.
+pub const PowerSettings = views.PowerSettings;
+/// The platform's power assertions, installed by the SDL runtime.
+pub const PowerAssertionBackend = views.PowerAssertionBackend;
+/// The screensaver and sleep the app keeps away (IOKit's assertions, Windows' execution state, the freedesktop screensaver and inhibit portal; nothing held headless).
+pub const PowerAssertions = views.PowerAssertions;
+/// A Settings sheet's Allow screensaver and Allow sleep toggles (both on by default) over a `PowerSettings`, applied as they change.
+pub const PowerControls = views.PowerControls;
 
 // -----------------------------------------------------------------------------
 // Markdown (`void` unless the build asks for it: `has_markdown`)

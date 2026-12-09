@@ -1,7 +1,8 @@
 //! The platform backends the runtime installs, each choosing this OS's
 //! implementation at compile time: video, audio, web and native views, the
 //! clipboard, file dialogs, the keychain, authentication, audio devices, the
-//! file manager, the system theme and Reduce Motion.
+//! file manager, the system theme, Reduce Motion, and the screensaver and
+//! sleep an app holds off.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_backends_module);
@@ -39,6 +40,8 @@ pub const FileManager = @import("file_manager.zig").FileManager;
 pub const SystemTheme = @import("system_theme.zig").SystemTheme;
 /// This OS's Reduce Motion for `App.accessibilityReduceMotion`, followed while the loop runs.
 pub const AccessibilityReduceMotion = @import("accessibility_reduce_motion.zig").AccessibilityReduceMotion;
+/// This OS's screensaver and sleep assertions for `PowerAssertions`, installed as the loop starts.
+pub const SystemPowerAssertions = @import("system_power_assertions.zig").SystemPowerAssertions;
 /// The origin rule every web view's bridges apply.
 pub const WebOrigin = @import("web_origin.zig").WebOrigin;
 /// A video frame the player hands the renderer to draw under the surface (Windows).
@@ -80,6 +83,7 @@ test {
     _ = @import("file_manager.zig");
     _ = @import("system_theme.zig");
     _ = @import("accessibility_reduce_motion.zig");
+    _ = @import("system_power_assertions.zig");
     _ = @import("web_origin.zig");
     _ = @import("video_underlay.zig");
 }

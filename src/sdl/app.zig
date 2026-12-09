@@ -888,8 +888,10 @@ pub const App = struct {
     /// theme family's automatic look follows (`MacosSystemLook`); the
     /// notification center's delegate, which must be set before SDL finishes
     /// launching the app (`SystemNotificationBackend.prepare`); on tvOS the
-    /// Siri Remote as keys rather than a joystick; and a UTF-8
-    /// locale (see `useUtf8Locale`).
+    /// Siri Remote as keys rather than a joystick; the screensaver left to
+    /// the system, which SDL, made for games, would otherwise hold off for
+    /// as long as the app runs (an app holds it off through
+    /// `PowerAssertions`); and a UTF-8 locale (see `useUtf8Locale`).
     ///
     /// - `self`: the app.
     pub fn beforeSdlInit(self: *const Self) void {
@@ -897,6 +899,8 @@ pub const App = struct {
         // The Siri Remote as keys (arrows, Return, Escape, Pause), never a joystick.
         if (mod.os_tag == .tvos) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_TV_REMOTE_AS_JOYSTICK, "0");
         if (mod.os_tag == .macos) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "1");
+        // SDL disables the screensaver as its video starts unless told not to; `PowerAssertions` decides instead.
+        _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
         // The macOS family's automatic look follows this Mac's (flat from macOS 27).
         if (mod.os_tag == .macos) if (mod.macos.MacosVersion.major()) |major| renderer.MacosSystemLook.shared().set(renderer.MacosSystemLook.forVersion(major));
         mod.backends.SystemNotificationBackend.prepare();

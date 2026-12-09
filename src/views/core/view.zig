@@ -1037,11 +1037,11 @@ pub const View = struct {
         return view;
     }
 
-    /// Sets whether the scroll views in this subtree draw their scrollbars, as
-    /// SwiftUI's `.scrollIndicators()`: `.visible` keeps a bar up while the
-    /// content overflows, `.hidden` draws none and leaves its edge to the
-    /// content's taps; `.automatic` (the default) shows it briefly after a
-    /// scroll.
+    /// Sets whether the scroll views and text editors in this subtree draw
+    /// their scrollbars, as SwiftUI's `.scrollIndicators()`: `.visible` keeps
+    /// a bar up while the content overflows, `.hidden` draws none and leaves
+    /// its edge to the content's taps; `.automatic` (the default) shows it
+    /// briefly after a scroll.
     ///
     /// - `self`: the view.
     /// - `visibility`: the visibility.

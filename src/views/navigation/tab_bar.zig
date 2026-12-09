@@ -39,6 +39,42 @@ const outline_width: f32 = 1;
 /// window's before it no longer shows and an outline marks the tab instead.
 const ground_tolerance: f32 = 0.02;
 
+/// A preview tab's tap, in the frame's build arena: selects it, and a
+/// double click keeps it (`TabBarItem.on_keep`).
+const PreviewTap = struct {
+    const Self = @This();
+
+    /// The selected tab's index.
+    selection: mod.Binding(i64),
+
+    /// The tab's index.
+    index: i64,
+
+    /// What keeps the tab.
+    on_keep: mod.Callback,
+
+    /// The tab's tap: a plain select unless it is a preview with `on_keep`.
+    ///
+    /// - `selection`: the selected tab's index.
+    /// - `item`: the tab.
+    /// - `index`: its index.
+    /// - Returns: the callback.
+    fn of(selection: mod.Binding(i64), item: mod.TabBarItem, index: i64) mod.Callback {
+        const on_keep = (if (item.preview) item.on_keep else null) orelse return mod.Callback.select(selection, index);
+        const tap = mod.BuildScope.shared().allocator().create(Self) catch @panic("oom");
+        tap.* = .{ .selection = selection, .index = index, .on_keep = on_keep };
+        return mod.Callback.init(Self, tap, Self.fire);
+    }
+
+    /// Selects the tab; on a double click's second press, keeps it too.
+    ///
+    /// - `self`: the tap.
+    fn fire(self: *Self) void {
+        self.selection.set(self.index);
+        if (mod.PointerInput.shared().isDoubleClick()) self.on_keep.call();
+    }
+};
+
 /// What the bar's `GeometryReader` builds from: the arguments, kept in the
 /// frame's build arena.
 const TabBarContent = struct {
@@ -95,7 +131,8 @@ const TabBarContent = struct {
             const symbol = if (item.icon) |icon| mod.Icon(icon, 14, color) else mod.Empty();
             // A hover scope: a changed tab's close button shows over its dot
             // while the pointer is on the tab, as the frame paints.
-            const shaped = mod.HStack(.{ symbol, mod.Text(item.title).font(.callout).foregroundStyle(color).frameMaxWidth(), close })
+            const title = mod.Text(item.title).font(.callout).foregroundStyle(color);
+            const shaped = mod.HStack(.{ symbol, (if (item.preview) title.italic() else title).frameMaxWidth(), close })
                 .spacing(6)
                 .paddingInsets(.{ .leading = 10, .trailing = 6 })
                 .frameHeight(tab_height)
@@ -105,7 +142,7 @@ const TabBarContent = struct {
                 .cornerRadius(7);
             const marked = if (is_selected and outline != null) shaped.border(outline.?, outline_width) else shaped;
             const tab = marked.hoverScope();
-            const tappable = tab.onTapGesture(mod.Callback.select(selection, @intCast(index))).help(if (item.help.len > 0) item.help else item.title);
+            const tappable = tab.onTapGesture(PreviewTap.of(selection, item, @intCast(index))).help(if (item.help.len > 0) item.help else item.title);
             // The drag on a wrapper, the tap on the tab inside it: one view's drag
             // region sits over its own tap region and would take every press, where
             // a tap on a tappable view inside a draggable one taps it and arms the drag.
@@ -137,7 +174,8 @@ const TabBarContent = struct {
 /// one on the control ground (outlined in the label's color where that
 /// ground is the window's, as in high contrast), each with its close button
 /// when it has one (a dot in its place for a `changed` tab, while the pointer
-/// is elsewhere), then a new-tab button when `on_new` is set. Titles cut off with "…" as
+/// is elsewhere; a `preview` tab's title in italics, a double click on it
+/// calling `on_keep`), then a new-tab button when `on_new` is set. Titles cut off with "…" as
 /// tabs narrow; past `tab_min_width` each, the row scrolls sideways. With a
 /// `state`, a tab dragged past the middle of a neighbour changes places with
 /// it (`TabBarState.on_move`, which keeps `selection` on the tab it chose);
@@ -175,6 +213,14 @@ const TestSupport = struct {
     /// Counts a new tab.
     fn open() void {
         opened += 1;
+    }
+
+    /// How many times a preview tab was kept.
+    var kept: usize = 0;
+
+    /// Counts a kept preview.
+    fn keep() void {
+        kept += 1;
     }
 
     /// A rectangle's centre.
@@ -293,6 +339,40 @@ test "tab bar selects a tapped tab while its tabs can be dragged too" {
     try std.testing.expectEqual(@as(i64, 1), selection.get());
     // The press armed the second tab's drag too.
     try std.testing.expectEqual(@as(?usize, 1), state.dragging);
+}
+
+test "a double click on a preview tab keeps it, and a click only selects it" {
+    const allocator = std.testing.allocator;
+    var selection = renderer.State(i64).init(allocator, 0);
+    defer selection.deinit();
+    TestSupport.kept = 0;
+    defer mod.PointerInput.shared().setTapCount(1);
+    const window = try mod.TestWindow.create(allocator);
+    defer window.destroy();
+    // Its title is in italics, which the test window's one face cannot show.
+    const items = [_]mod.TabBarItem{ .{ .title = "main.zig", .on_keep = mod.Callback.action(TestSupport.keep) }, .{ .title = "app.zig", .preview = true, .on_keep = mod.Callback.action(TestSupport.keep) } };
+    window.begin(renderer.MacosTheme.light);
+    const view = TabBar(selection.binding(), &items, null, null);
+    window.end();
+    var frame = try window.render(view, 600, 44);
+    defer frame.deinit();
+    const tab = window.hits.items[1].rect;
+
+    // A double click on a tab that is not a preview only selects it.
+    const plain = TestSupport.centre(window.hits.items[0].rect);
+    try std.testing.expect(window.tap(plain));
+    mod.PointerInput.shared().setTapCount(2);
+    try std.testing.expect(window.tap(plain));
+    try std.testing.expectEqual(0, TestSupport.kept);
+    mod.PointerInput.shared().setTapCount(1);
+
+    // One click selects it; the second press of a double click keeps it too.
+    try std.testing.expect(window.tap(TestSupport.centre(tab)));
+    try std.testing.expectEqual(@as(i64, 1), selection.get());
+    try std.testing.expectEqual(0, TestSupport.kept);
+    mod.PointerInput.shared().setTapCount(2);
+    try std.testing.expect(window.tap(TestSupport.centre(tab)));
+    try std.testing.expectEqual(1, TestSupport.kept);
 }
 
 test "a changed tab shows a dot for its close button while the pointer is elsewhere, and the dot closes" {
