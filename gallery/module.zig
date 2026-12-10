@@ -66,8 +66,14 @@ pub const ImageLoaderDemo = @import("image_loader_demo.zig").ImageLoaderDemo;
 pub const Pickers = @import("pickers.zig").Pickers;
 /// The Media Audio section's voice memos card: record, keep as WAV, play back.
 pub const VoiceMemos = @import("voice_memos.zig").VoiceMemos;
+/// The gallery's icon as a drawn title bar shows it, 16 pixels across.
+pub const GalleryMark = @import("gallery_mark.zig").GalleryMark;
 /// The Settings panel: an app's settings (`ziggui.Settings`), and their state.
 pub const SettingsPanel = @import("settings_panel.zig").SettingsPanel;
+/// Forms & Settings' component and window cards: the Editing pane, the Settings window and the rows the panes share.
+pub const ComponentsDemo = @import("components_demo.zig").ComponentsDemo;
+/// The gallery's panes the Settings window card is made of.
+pub const SettingsPanes = @import("components_demo.zig").SettingsPanes;
 /// The Media Web panel: a `WebPage` under a browser's toolbar, and its bookmarks.
 pub const WebPanel = @import("web_panel.zig").WebPanel;
 /// A saved site of the Media Web panel.

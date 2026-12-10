@@ -48,16 +48,6 @@ pub const ListKeys = @import("list_keys.zig").ListKeys;
 pub const ListSelection = @import("list_selection.zig").ListSelection;
 /// The rows a `VirtualList` builds (`visible` says which are in view).
 pub const RowRange = @import("row_range.zig").RowRange;
-/// A grid of items along a timeline, a row each (a television guide).
-pub const TimeGrid = @import("time_grid.zig").TimeGrid;
-/// What a `TimeGrid` draws, through its host's builders.
-pub const TimeGridOptions = @import("time_grid_options.zig").TimeGridOptions;
-/// A `TimeGrid`'s scroll, timeline, measures and cursor; app-owned.
-pub const TimeGridState = @import("time_grid_state.zig").TimeGridState;
-/// How large a `TimeGrid` draws (`scaled` for a larger screen).
-pub const TimeGridMetrics = @import("time_grid_metrics.zig").TimeGridMetrics;
-/// A span of time: an item of a `TimeGrid` row.
-pub const TimeGridSpan = @import("time_grid_span.zig").TimeGridSpan;
 /// A header that folds content away, like SwiftUI's `DisclosureGroup`.
 pub const DisclosureGroup = @import("disclosure_group.zig").DisclosureGroup;
 /// A `DisclosureGroup` with an accessory at its header row's trailing edge.
@@ -108,14 +98,6 @@ pub const RowMotion = mod.RowMotion;
 pub const ScrollState = mod.ScrollState;
 /// The row a list's keys moved to, waiting to be scrolled into sight (from the views module).
 pub const ScrollTarget = mod.ScrollTarget;
-/// A view that paints itself, for a `TimeGrid`'s now-line (from the views module).
-pub const Canvas = mod.Canvas;
-/// What a `Canvas` paints with (from the views module).
-pub const GraphicsContext = mod.GraphicsContext;
-/// Children layered on each other (from the views module).
-pub const ZStack = mod.ZStack;
-/// A scrolling viewport at a fixed offset, for a `TimeGrid`'s column and ruler (from the views module).
-pub const ScrollViewOffset = mod.ScrollViewOffset;
 /// A scrolling viewport at the top (from the views module).
 pub const ScrollView = mod.ScrollView;
 /// A scrolling viewport whose offset lives in a `ScrollState` (from the views module).
@@ -169,9 +151,4 @@ test {
     _ = @import("disclosure_group.zig");
     _ = @import("editable_text_state.zig");
     _ = @import("editable_text.zig");
-    _ = @import("time_grid.zig");
-    _ = @import("time_grid_options.zig");
-    _ = @import("time_grid_state.zig");
-    _ = @import("time_grid_metrics.zig");
-    _ = @import("time_grid_span.zig");
 }

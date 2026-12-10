@@ -3,17 +3,6 @@ const log = std.log.scoped(.ziggui_gallery_kit);
 const gallery = @import("module.zig");
 const ziggui = @import("ziggui");
 
-/// The Menus & Commands section's key-hint bar: seven hints, of which six show.
-const bar_hints = [_]ziggui.KeyHint{
-    .{ .key = "↑↓", .action = "move" },
-    .{ .key = "↩", .action = "open" },
-    .{ .key = "⌘K", .action = "palette" },
-    .{ .key = "esc", .action = "back" },
-    .{ .key = "tab", .action = "pane" },
-    .{ .key = "/", .action = "find" },
-    .{ .key = "q", .action = "quit" },
-};
-
 /// The sample lists' items, a glyph and a name: the Lists section's reorder cards shows them
 /// all, the Lists section's rows card the first four (`rows_order`).
 const sample_items = [_]struct { ziggui.IconName, []const u8 }{
@@ -86,8 +75,8 @@ const outline_nodes = [_]ziggui.OutlineNode{
     .{ .key = "README.md" },
 };
 
-/// The design-kit panels: badges, key caps, keyed buttons, segmented
-/// controls and the key-hint bar; setting rows and the form editors;
+/// The design-kit panels: badges, key caps, keyed buttons and segmented
+/// controls; setting rows and the form editors;
 /// selectable rows and a pane header; reorderable rows; the file browser;
 /// an outline's folding rows, with the state they bind to.
 pub const Kit = struct {
@@ -315,16 +304,6 @@ pub const Kit = struct {
         return ziggui.Text(self.pressed).font(.footnote).foregroundStyle(theme.colors.secondary_label).frameMaxWidth().frameAlign(.leading);
     }
 
-    /// The KeyHintBar card: seven hints, six shown.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    pub fn keyHintBarCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        _ = self;
-        return gallery.Card.view(theme, "KeyHintBar (seven hints, six shown)", "ziggui.KeyHintBar", ziggui.KeyHintBar(&bar_hints).border(theme.colors.separator, 1));
-    }
-
     /// The SettingRow card.
     ///
     /// - `self`: the kit.
@@ -362,7 +341,7 @@ pub const Kit = struct {
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn keyValueEditorCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "KeyValueEditor", "ziggui.KeyValueEditor", ziggui.KeyValueEditor(&self.headers, "Header", "Value"));
+        return gallery.Card.view(theme, "KeyValueEditor", "ziggui.KeyValueEditor · ziggui.KeyValueState · ziggui.KeyValueRow", ziggui.KeyValueEditor(&self.headers, "Header", "Value"));
     }
 
     /// The TokenField card.

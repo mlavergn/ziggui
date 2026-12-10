@@ -1457,9 +1457,10 @@ pub const Showcase = struct {
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
+    /// - `style`: the window buttons' look (`WindowButtonStyle.forFamily` for the theme's family).
     /// - Returns: the card.
-    pub fn customTitleBarCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "Custom title bar (Config.custom_titlebar)", "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", self.titleBarDemo(theme));
+    pub fn customTitleBarCard(self: *Self, theme: ziggui.Theme, style: ziggui.WindowButtonStyle) ziggui.View {
+        return gallery.Card.view(theme, "Custom title bar (Config.custom_titlebar)", "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", self.titleBarDemo(theme, style));
     }
 
     /// The Key-ups and quitting card: the last key-up, and asking before a quit.
@@ -2027,28 +2028,37 @@ pub const Showcase = struct {
             .glassEffect();
     }
 
-    /// The theme family's own title bar under its text color, with buttons
-    /// that minimize, maximize and close the window. Close is
-    /// `modalPassthrough`, so it works with the sheet or alert open.
+    /// The theme family's own title bar under its text color, with the
+    /// family's window buttons (`style`: macOS's lights leading it, the
+    /// others' buttons ending it) that minimize, maximize and close the
+    /// window; they work with the sheet or alert open (`WindowButtons` is
+    /// `modalPassthrough`).
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
+    /// - `style`: the window buttons' look.
     /// - Returns: the title bar.
-    fn titleBarDemo(self: *Self, theme: ziggui.Theme) ziggui.View {
+    fn titleBarDemo(self: *Self, theme: ziggui.Theme, style: ziggui.WindowButtonStyle) ziggui.View {
         const foreground = theme.titleBarForeground();
+        const buttons = ziggui.WindowButtons(style, self.platform.isMaximized(), .{
+            .minimize = ziggui.Callback.init(Self, self, Self.minimizeWindow),
+            .maximize = ziggui.Callback.init(Self, self, Self.maximizeWindow),
+            .close = ziggui.Callback.init(Self, self, Self.closeWindow),
+        });
+        const sides = style.arrange(buttons, ziggui.HStack(.{
+            ziggui.Icon(.boxes, 16, foreground),
+            ziggui.Text("File").foregroundStyle(foreground),
+            ziggui.Text("View").foregroundStyle(foreground),
+        }).spacing(12), null);
         return ziggui.ZStack(.{
             ziggui.Canvas(Self, self, Self.drawTitleBar).frameMaxWidth().frameHeight(32),
             ziggui.HStack(.{
-                ziggui.Icon(.boxes, 16, foreground),
-                ziggui.Text("File").foregroundStyle(foreground),
-                ziggui.Text("View").foregroundStyle(foreground),
+                sides.leading,
                 ziggui.Spacer(),
                 ziggui.Text("~/src/ziggui").font(.footnote).foregroundStyle(foreground),
                 ziggui.Spacer(),
-                ziggui.Text("–").foregroundStyle(foreground).padding(6).onTapGesture(ziggui.Callback.init(Self, self, Self.minimizeWindow)),
-                ziggui.Text(if (self.platform.isMaximized()) "❐" else "□").foregroundStyle(foreground).padding(6).onTapGesture(ziggui.Callback.init(Self, self, Self.maximizeWindow)),
-                ziggui.Text("×").foregroundStyle(foreground).padding(6).onTapGesture(ziggui.Callback.init(Self, self, Self.closeWindow)).modalPassthrough(),
-            }).spacing(12).paddingInsets(.{ .leading = 10, .trailing = 4 }).frameHeight(32),
+                sides.trailing,
+            }).spacing(12).frameHeight(32),
         }).frameMaxWidth().frameHeight(32);
     }
 
@@ -2537,7 +2547,7 @@ test "every showcase panel and card builds and draws headless" {
             2 => ziggui.VStack(.{ showcase.shapesCard(theme), showcase.gradientCard(theme), showcase.dividersCard(theme), showcase.materialCard(theme) }),
             3 => ziggui.VStack(.{ showcase.stacksCard(theme), showcase.flowStackCard(theme), showcase.verticalGridCard(theme), showcase.horizontalGridCard(theme), showcase.tabViewCard(theme), showcase.scrollIndicatorsCard(theme) }),
             4 => ziggui.VStack(.{ showcase.tableCard(theme), showcase.filterTableCard(theme), showcase.highlightTableCard(theme), showcase.fittedTableCard(theme), showcase.headerlessTableCard(theme), showcase.cellTableCard(theme) }),
-            5 => ziggui.VStack(.{ showcase.modalCard(theme), showcase.menuCard(theme), showcase.popoverCard(theme), showcase.passthroughCard(theme), showcase.onHoverCard(theme), showcase.customTitleBarCard(theme), showcase.keyUpsCard(theme) }),
+            5 => ziggui.VStack(.{ showcase.modalCard(theme), showcase.menuCard(theme), showcase.popoverCard(theme), showcase.passthroughCard(theme), showcase.onHoverCard(theme), showcase.customTitleBarCard(theme, ziggui.WindowButtonStyle.forFamily(.macos)), showcase.keyUpsCard(theme) }),
             6 => showcase.effectsPanel(theme),
             7 => showcase.navigationPanel(theme, "Navigation", ziggui.Empty()),
             else => showcase.geometryPanel(theme),

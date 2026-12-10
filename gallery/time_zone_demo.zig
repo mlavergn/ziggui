@@ -1,5 +1,6 @@
-//! The Lists section's TimeZone card, beside the guide that labels its times
-//! with it: one fixed moment read in the device's zone and clock style.
+//! The Lists section's TimeZone card, what the guide beside it labels its
+//! times with: one fixed moment read in the device's zone and
+//! clock style.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_time_zone_demo);

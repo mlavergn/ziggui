@@ -91,6 +91,10 @@ pub const BuildScope = struct {
     /// a secondary window's stamps with.
     window_frame_numbers: std.AutoHashMapUnmanaged(u32, u64) = .empty,
 
+    /// The paint context a `GeometryReader` builds its content under, so that
+    /// content can measure views (`measure`); null outside such a build.
+    measure_context: ?*const mod.Context = null,
+
     /// The current thread's scope.
     threadlocal var shared_scope: Self = .{};
 
@@ -234,6 +238,35 @@ pub const BuildScope = struct {
     /// - Returns: the arena; panics outside `begin`/`end`.
     pub fn allocator(self: *const Self) std.mem.Allocator {
         return self.arena orelse @panic("ziggui: view constructed outside BuildScope.begin()/end()");
+    }
+
+    /// Measures a view against a proposal, as layout would: only while a
+    /// `GeometryReader` builds its content (`measure_context`), which is when
+    /// content that sizes itself from its views (a chat transcript measuring
+    /// its messages at its width) needs it.
+    ///
+    /// - `self`: the scope.
+    /// - `view`: the view.
+    /// - `proposal`: the size proposed (a width and no height, for a height).
+    /// - Returns: its size, or null outside a `GeometryReader`'s build or when the arena is out of memory (logged).
+    pub fn measure(self: *const Self, view: mod.View, proposal: renderer.Proposal) ?renderer.Size {
+        const context = self.measure_context orelse return null;
+        return mod.ViewRenderer.measure(context, view, proposal) catch |err| {
+            log.warn("a view could not be measured: {s}", .{@errorName(err)});
+            return null;
+        };
+    }
+
+    /// Hands a `GeometryReader`'s build the paint context to measure under,
+    /// and back the one it replaced (`measure_context`).
+    ///
+    /// - `self`: the scope.
+    /// - `context`: the context, or null to close it.
+    /// - Returns: the context it replaced, to restore afterwards.
+    pub fn swapMeasureContext(self: *Self, context: ?*const mod.Context) ?*const mod.Context {
+        const saved = self.measure_context;
+        self.measure_context = context;
+        return saved;
     }
 
     /// Points the build arena at `arena` and hands back the one it replaced,

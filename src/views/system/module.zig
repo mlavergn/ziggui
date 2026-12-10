@@ -1,6 +1,6 @@
 //! System information: how the window draws (noted by the SDL runtime), the
 //! media player behind `Player`, and the audio outputs, read into a
-//! `SystemReport` and shown by `SystemInfoView`, an app's "System Info" sheet;
+//! `SystemReport` (shown by the system-info component's `SystemInfoView`);
 //! and the platform services an app reaches through backends: authentication,
 //! file panels, the clipboard, the time zone, the keychain, notifications, and
 //! the screensaver and sleep it holds off (`PowerAssertions`).
@@ -15,12 +15,6 @@ pub const GraphicsRenderer = @import("system_report.zig").GraphicsRenderer;
 pub const SystemReport = @import("system_report.zig").SystemReport;
 /// The system facts the runtime notes, and the report over them.
 pub const SystemInfo = @import("system_info.zig").SystemInfo;
-/// A `SystemReport` as a columned form.
-pub const SystemInfoView = @import("system_info_view.zig").SystemInfoView;
-/// How the window draws and the media player, as a columned form.
-pub const VideoInfoView = @import("system_info_view.zig").VideoInfoView;
-/// The audio output in use and the devices, as a columned form.
-pub const AudioInfoView = @import("system_info_view.zig").AudioInfoView;
 /// What the owner must prove: biometrics, or biometrics else the login password (`LAPolicy`).
 pub const AuthenticationPolicy = @import("authentication_backend.zig").AuthenticationPolicy;
 /// The biometry a device has: none, Touch ID, Face ID, Optic ID (`LABiometryType`).
@@ -95,48 +89,18 @@ pub const PowerSettings = @import("power_settings.zig").PowerSettings;
 pub const PowerAssertionBackend = @import("power_assertion_backend.zig").PowerAssertionBackend;
 /// The screensaver and sleep the app keeps away (nothing held headless).
 pub const PowerAssertions = @import("power_assertions.zig").PowerAssertions;
-/// A Settings sheet's Allow screensaver and Allow sleep toggles over a `PowerSettings`.
-pub const PowerControls = @import("power_controls.zig").PowerControls;
 
 // -----------------------------------------------------------------------------
 // From the views module
 
-/// A node of the view tree (from the views module).
-pub const View = mod.View;
-/// The frame's arena and tokens (from the views module).
-pub const BuildScope = mod.BuildScope;
-/// Stacks built from slices (from the views module).
-pub const StackBuilder = mod.StackBuilder;
-/// A line of text (from the views module).
-pub const Text = mod.Text;
-/// A two-way value a control reads and sets (from the views module).
-pub const Binding = mod.Binding;
-/// A function and its context, called on a tap or change (from the views module).
-pub const Callback = mod.Callback;
-/// An on/off switch or checkbox with a label (from the views module).
-pub const Toggle = mod.Toggle;
-/// A vertical stack (from the views module).
-pub const VStack = mod.VStack;
-/// A push button (from the views module).
-pub const Button = mod.Button;
-/// One page of a `Settings` sheet: its label, icon and content (from the views module).
-pub const Tab = mod.Tab;
 /// Text made safe to draw (from the views module).
 pub const DisplayText = mod.DisplayText;
-/// A columned form (from the views module).
-pub const Form = mod.Form;
-/// A form's section (from the views module).
-pub const Section = mod.Section;
-/// A form's labeled row (from the views module).
-pub const LabeledContent = mod.LabeledContent;
 /// One audio output (from the views module).
 pub const AudioOutput = mod.AudioOutput;
 /// The audio outputs (from the views module).
 pub const AudioOutputs = mod.AudioOutputs;
 /// The media player (its installed backend's name and version) (from the views module).
 pub const Player = mod.Player;
-/// A headless window for the unit tests (from the views module).
-pub const TestWindow = mod.TestWindow;
 /// A text field's buffer, caret and selection (`Clipboard.copySelection`, `.paste`) (from the views module).
 pub const TextFieldState = mod.TextFieldState;
 
@@ -149,7 +113,6 @@ test {
     _ = log;
     _ = @import("system_report.zig");
     _ = @import("system_info.zig");
-    _ = @import("system_info_view.zig");
     _ = @import("authentication_backend.zig");
     _ = @import("authentication_context.zig");
     _ = @import("test_authentication.zig");
@@ -171,5 +134,4 @@ test {
     _ = @import("power_settings.zig");
     _ = @import("power_assertion_backend.zig");
     _ = @import("power_assertions.zig");
-    _ = @import("power_controls.zig");
 }

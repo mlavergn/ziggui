@@ -181,7 +181,7 @@ pub const BuildTokens = struct {
     /// The ring around a focused control.
     focus_ring: renderer.Color = renderer.MacosTheme.light.colors.accent,
 
-    /// The ground of a bar along a window's edge (a key-hint bar): the
+    /// The ground of a bar along a window's edge (a find bar, a status bar): the
     /// theme's sidebar background, else its window background.
     bar_background: renderer.Color = renderer.MacosTheme.light.colors.sidebar_background orelse renderer.MacosTheme.light.colors.window_background,
 

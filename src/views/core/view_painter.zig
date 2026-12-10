@@ -765,7 +765,8 @@ pub const ViewPainter = struct {
 
     /// Builds a `GeometryReader`'s content for `rect`'s size, then lays it out and
     /// paints it there. Building needs an arena after the frame's build has ended,
-    /// so the frame arena stands in for the build arena while the content builds.
+    /// so the frame arena stands in for the build arena while the content builds,
+    /// and the content may measure views under this context (`BuildScope.measure`).
     ///
     /// - `context`: the context.
     /// - `geometry`: the reader.
@@ -776,6 +777,9 @@ pub const ViewPainter = struct {
         const scope = mod.BuildScope.shared();
         const saved = scope.swapAllocator(context.arena);
         defer _ = scope.swapAllocator(saved);
+        // The content may measure views at the size it is given (`BuildScope.measure`).
+        const saved_context = scope.swapMeasureContext(context);
+        defer _ = scope.swapMeasureContext(saved_context);
         const content = geometry.build(geometry.context, rect.size());
         const node = try mod.ViewLowering.buildNode(context, content);
         try Self.paint(context, content, try renderer.LayoutEngine.shared().arrange(context.arena, node, rect), display_list);

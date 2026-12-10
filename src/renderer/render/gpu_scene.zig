@@ -285,7 +285,8 @@ pub const GpuScene = struct {
                 // as the rasterizer draws it, never read past.
                 if (!image.image.isWhole()) return null;
                 instance.quad = Self.rectArray(image.rect);
-                instance.atlas_rect = try atlas.place(
+                // Keyed by content too: an app redraws an image in place.
+                instance.atlas_rect = try atlas.placeImage(
                     @intFromPtr(image.image.pixels.ptr),
                     image.image.width,
                     image.image.height,

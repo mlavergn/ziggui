@@ -4,7 +4,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_font_settings);
-const mod = @import("module.zig");
 const renderer = @import("renderer");
 
 /// Which of the two faces a size belongs to.
@@ -23,7 +22,7 @@ pub const FontKind = enum {
 /// content draws in under `.appFonts()` (the interface family and scale, the
 /// monospaced family) and its constructors measure by (a diff's rows,
 /// `DiffMetrics.current`; a table's, `BuildScope.contentTheme`).
-/// `FontControls` binds the Settings sheet's controls to it.
+/// `FontsPane` (the components module's) binds a Settings page's controls to it.
 pub const FontSettings = struct {
     const Self = @This();
 
@@ -43,7 +42,7 @@ pub const FontSettings = struct {
     /// The interface's size by default (the macOS family's body text).
     pub const default_ui_size: f32 = 13;
 
-    /// The monospaced size by default (a diff's, `DiffLayout.font_size`).
+    /// The monospaced size by default (a diff's too: the diff component's `DiffLayout.font_size` reads it).
     pub const default_mono_size: f32 = 12;
 
     /// The smallest size either takes.
@@ -167,7 +166,6 @@ test "font settings default to the bundled faces at 13 and 12 points, scale 1" {
     try std.testing.expectEqualStrings(renderer.FontRegistry.bundled_mono, settings.mono_family);
     try std.testing.expectEqual(@as(f32, 1), settings.uiScale());
     try std.testing.expectEqual(@as(f32, 12), settings.size(.monospaced));
-    try std.testing.expectEqual(mod.DiffLayout.font_size, FontSettings.default_mono_size);
 }
 
 test "font settings step both sizes in range and reset them" {

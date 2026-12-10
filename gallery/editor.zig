@@ -333,79 +333,6 @@ const LineEndingBinding = struct {
     }
 };
 
-/// What the colors bar's picker colors: the text, the ground, or one of
-/// the `TextEditorColors`'s colors.
-const ColorTarget = enum {
-    const Self = @This();
-
-    /// `TextEditorSettings.foreground`.
-    text,
-    /// `TextEditorSettings.background`.
-    ground,
-    /// `TextEditorColors.caret`.
-    caret,
-    /// `TextEditorColors.selection`.
-    selection,
-    /// `TextEditorColors.gutter_background`.
-    gutter,
-    /// `TextEditorColors.gutter_text`.
-    lineNumbers,
-    /// `TextEditorColors.current_line`.
-    currentLine,
-    /// `TextEditorColors.find_match`.
-    matches,
-    /// `TextEditorColors.find_current`.
-    currentMatch,
-
-    /// The menu's titles, in the enum's order.
-    const labels = [_][]const u8{ "Text", "Ground", "Caret", "Selection", "Gutter", "Line numbers", "Current line", "Matches", "Current match" };
-
-    /// The target at a menu index.
-    ///
-    /// - `index`: the index, clamped to the menu.
-    /// - Returns: the target.
-    fn at(index: i64) Self {
-        return @fromBackingInt(@intCast(std.math.clamp(index, 0, labels.len - 1)));
-    }
-
-    /// Where the settings keep the target's color.
-    ///
-    /// - `self`: the target.
-    /// - `settings`: the editor's settings.
-    /// - Returns: the color, null while it is the theme's.
-    fn slot(self: *const Self, settings: *ziggui.TextEditorSettings) *?ziggui.Color {
-        return switch (self.*) {
-            .text => &settings.foreground,
-            .ground => &settings.background,
-            .caret => &settings.colors.caret,
-            .selection => &settings.colors.selection,
-            .gutter => &settings.colors.gutter_background,
-            .lineNumbers => &settings.colors.gutter_text,
-            .currentLine => &settings.colors.current_line,
-            .matches => &settings.colors.find_match,
-            .currentMatch => &settings.colors.find_current,
-        };
-    }
-
-    /// The color the editor draws the target in while the settings leave it
-    /// to the theme, so the picker shows it (as a swatch of its own).
-    ///
-    /// - `self`: the target.
-    /// - Returns: the theme's color for it.
-    fn themeColor(self: *const Self) ziggui.Color {
-        const scope = ziggui.BuildScope.shared();
-        const colors = scope.theme().colors;
-        return switch (self.*) {
-            .text => colors.label,
-            .ground, .gutter, .currentLine => colors.control_background,
-            .caret, .currentMatch => colors.accent,
-            .selection => colors.selection,
-            .lineNumbers => colors.tertiary_label,
-            .matches => scope.tokens().accent_soft,
-        };
-    }
-};
-
 /// The colors bar's picker binding: the color of what its menu names.
 const ColorBinding = struct {
     const Self = @This();
@@ -424,7 +351,7 @@ const ColorBinding = struct {
     /// - Returns: the color.
     fn get(context: *anyopaque) ziggui.Color {
         const target: *Editor = @ptrCast(@alignCast(context));
-        const chosen = ColorTarget.at(target.color_target.get());
+        const chosen = ziggui.EditingColor.at(target.color_target.get());
         return chosen.slot(&target.settings).* orelse chosen.themeColor();
     }
 
@@ -434,7 +361,7 @@ const ColorBinding = struct {
     /// - `value`: the color.
     fn set(context: *anyopaque, value: ziggui.Color) void {
         const target: *Editor = @ptrCast(@alignCast(context));
-        ColorTarget.at(target.color_target.get()).slot(&target.settings).* = value;
+        ziggui.EditingColor.at(target.color_target.get()).slot(&target.settings).* = value;
     }
 };
 
@@ -473,7 +400,7 @@ pub const Editor = struct {
     /// Whether the colors bar shows.
     show_colors: ziggui.State(bool),
 
-    /// What the colors bar's picker colors, a `ColorTarget` index.
+    /// What the colors bar's picker colors, an `EditingColor` index.
     color_target: ziggui.State(i64),
 
     /// Which sample Open loads, an index into `samples`.
@@ -788,7 +715,7 @@ pub const Editor = struct {
             .find_current = ziggui.Color.fromRgb8(0xFF, 0x9F, 0x0A),
         };
         self.show_colors.set(true);
-        self.color_target.set(@backingInt(ColorTarget.caret));
+        self.color_target.set(@backingInt(ziggui.EditingColor.caret));
         self.showMatch("total");
     }
 
@@ -1039,7 +966,7 @@ pub const Editor = struct {
         const tokens = ziggui.BuildScope.shared().tokens();
         return ziggui.HStack(.{
             ziggui.Text("Color").font(.footnote).foregroundStyle(tokens.secondary_label),
-            ziggui.Picker(self.color_target.binding(), &ColorTarget.labels).pickerStyle(.menu).help("What the swatches color"),
+            ziggui.Picker(self.color_target.binding(), &ziggui.EditingColor.titles).pickerStyle(.menu).help("What the swatches color"),
             ziggui.ColorPicker("", ColorBinding.of(self)),
             ziggui.Spacer(),
             ziggui.ButtonRoled("Theme Colors", .plain, ziggui.Callback.init(Self, self, Self.themeColors)),
@@ -1241,7 +1168,7 @@ test "the bindings change the settings and the document" {
     try std.testing.expectEqualStrings(ziggui.FontRegistry.bundled_sans, editor.settings.mono_font);
     ColorBinding.of(&editor).set(ziggui.Color.white);
     try std.testing.expectEqual(@as(?ziggui.Color, ziggui.Color.white), editor.settings.foreground);
-    editor.color_target.set(@backingInt(ColorTarget.currentLine));
+    editor.color_target.set(@backingInt(ziggui.EditingColor.currentLine));
     ColorBinding.of(&editor).set(ziggui.Color.black);
     try std.testing.expectEqual(@as(?ziggui.Color, ziggui.Color.black), editor.settings.colors.current_line);
     editor.themeColors();

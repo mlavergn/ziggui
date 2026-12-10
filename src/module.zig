@@ -1,13 +1,14 @@
 //! The ziggui barrel: the event loop's signal, background tasks, the
-//! renderer, the 3D scenes, the views, the charts and, in an app build, the
-//! SDL runtime, behind one import.
+//! renderer, the 3D scenes, the views, the charts, the components, the
+//! window and, in an app build,
+//! the SDL runtime, behind one import.
 //!
 //! Consumers import `ziggui` and write `ziggui.X`. Two builds share this file:
 //! the core one (`config.with_sdl = false`, for tests and libraries) and the
 //! app one `linkApp` returns, which adds the SDL runtime as `ziggui.sdl` and
 //! its app-facing types (`App`, `AppConfig`, `MenuBarExtra`, ...) at the top
 //! level (`void` in the core build). Both sit on the same `events`, `task`, `observable`,
-//! `renderer`, `scenes`, `views` and `charts` modules, so their types agree.
+//! `renderer`, `scenes`, `views`, `charts`, `components` and `window` modules, so their types agree.
 //!
 //! Every public name of the two is re-exported here flat, each from the module
 //! that owns it (`Binding` is the renderer's, which the views re-export). The
@@ -671,15 +672,13 @@ pub const Appearance = views.Appearance;
 /// A settings page's appearance choice: Auto, Light and Dark as little windows.
 pub const AppearancePicker = views.AppearancePicker;
 /// A settings page's theme choice: a little window per theme family, then the accent swatches.
-pub const ThemePicker = views.ThemePicker;
+pub const ThemePicker = components.settings.ThemePicker;
 /// A color picker: a title and a row of swatches.
 pub const ColorPicker = views.ColorPicker;
 /// An editor's settings as one plain value an app keeps and saves.
 pub const TextEditorSettings = views.TextEditorSettings;
 /// An app's look as one plain value it keeps and saves: appearance, high contrast, theme family, accent and macOS look.
 pub const AppearanceSettings = views.AppearanceSettings;
-/// A Settings sheet's Appearance section and page (`page`, `tab`), its pickers and High contrast bound to an `AppearanceSettings`.
-pub const AppearanceControls = views.AppearanceControls;
 /// The theme families alone, as mini renderings with their names as hover hints.
 pub const ThemeFamilyPicker = views.ThemeFamilyPicker;
 /// A settings page's theme family choice: `ThemePicker`'s titled little windows without the accent swatches.
@@ -692,8 +691,6 @@ pub const AccentPicker = views.AccentPicker;
 pub const FontSettings = views.FontSettings;
 /// Which of `FontSettings`' two faces a size belongs to.
 pub const FontKind = views.FontKind;
-/// A Settings page of fonts, its controls bound to a `FontSettings`.
-pub const FontControls = views.FontControls;
 /// A label renamed in place: a click while it is selected makes it a field.
 pub const EditableText = views.EditableText;
 /// An `EditableText`'s text, edit and armed click; app-owned.
@@ -720,6 +717,45 @@ pub const BarChart = charts.BarChart;
 pub const BarMark = charts.BarMark;
 /// What a `BarChart` shows besides its bars: its scale, grid, line and caption.
 pub const BarChartOptions = charts.BarChartOptions;
+
+// -----------------------------------------------------------------------------
+// Components (a Settings window and its panes)
+
+/// The components module, each group a namespace (`components.settings`),
+/// for tooling that walks its names (the gallery's coverage test); apps
+/// write each name flat, as below.
+pub const components = @import("components");
+/// The window module, for tooling that walks its names (the gallery's
+/// coverage test); apps write each name flat.
+pub const window = @import("window");
+/// A Settings pane over an `AppearanceSettings`: appearance, high contrast, theme family, accent and macOS look (`section`, `page`, `tab`).
+pub const AppearancePane = components.settings.AppearancePane;
+/// A Settings pane over a `FontSettings`: the interface's and the monospaced families and sizes (`section`, `page`, `tab`).
+pub const FontsPane = components.settings.FontsPane;
+/// A Settings pane over a `TextEditorSettings`: the editor's faces, indentation, line endings, gutter, wrapping and colors (`section`, `page`, `tab`).
+pub const EditingPane = components.settings.EditingPane;
+/// One of the colors an `EditingPane` sets, each the theme's while unset.
+pub const EditingColor = components.settings.EditingColor;
+/// A Settings pane over a `PowerSettings`: Allow screensaver and Allow sleep (both on by default), applied as they change (`row`, `section`, `page`, `tab`).
+pub const PowerPane = components.settings.PowerPane;
+/// The shape every Settings pane takes, checked at compile time; an app's own pane can be checked too.
+pub const SettingsPaneShape = components.settings.SettingsPaneShape;
+/// A note under a Settings control: callout text in the secondary label color, wrapped.
+pub const SettingsNote = components.settings.SettingsNote;
+/// The Restore Defaults row a Settings page ends with, disabled at the defaults.
+pub const SettingsRestoreRow = components.settings.SettingsRestoreRow;
+/// A font row: a family's pop-up and a size's stepper over a preview line.
+pub const SettingsFontRow = components.settings.SettingsFontRow;
+/// Which families a font row's pop-up offers, and a family's index in them.
+pub const SettingsFontFamily = components.settings.SettingsFontFamily;
+/// What a `SettingsFontRow` shows and binds.
+pub const SettingsFontRowOptions = components.settings.SettingsFontRowOptions;
+/// A Settings window's tab, sheet and width; app-owned.
+pub const SettingsWindowState = window.SettingsWindowState;
+/// An app's Settings window: `Settings` over panes' and the app's tabs, at its width.
+pub const SettingsWindow = window.SettingsWindow;
+/// A view presenting the Settings window in a sheet with Done.
+pub const SettingsSheet = window.SettingsSheet;
 
 // -----------------------------------------------------------------------------
 // 3D scenes
@@ -857,11 +893,11 @@ pub const Tab = views.Tab;
 /// Tabs over one shown page.
 pub const TabView = views.TabView;
 /// One tab of a `TabBar`.
-pub const TabBarItem = views.TabBarItem;
+pub const TabBarItem = window.TabBarItem;
 /// A browser's tab bar: a tab per document, close buttons, a new-tab button.
-pub const TabBar = views.TabBar;
+pub const TabBar = window.TabBar;
 /// What a `TabBar` keeps across frames to reorder its tabs by dragging.
-pub const TabBarState = views.TabBarState;
+pub const TabBarState = window.TabBarState;
 /// A navigation stack of routes.
 pub const NavigationPath = views.NavigationPath;
 /// A sidebar | detail split, the sidebar a drawer that shows and hides.
@@ -905,7 +941,7 @@ pub const GroupedSectionFooter = views.GroupedSectionFooter;
 /// SwiftUI's `ContentUnavailableView`: a glyph, a bold title, a description and actions, centered.
 pub const ContentUnavailableView = views.ContentUnavailableView;
 /// The notice strip: a busy mark, the last notice, and an optional action.
-pub const NoticeBar = views.NoticeBar;
+pub const NoticeBar = window.NoticeBar;
 /// A pane's title row over a divider, in the accent while the pane has the keys.
 pub const PaneTitle = views.PaneTitle;
 /// A form field: its label over the control, and a line of help under it.
@@ -939,9 +975,9 @@ pub const DesktopEntryState = views.DesktopEntryState;
 /// What an app's platform layer answers with no window: tests and headless runs.
 pub const HeadlessPlatform = views.HeadlessPlatform;
 /// A window's frame: its measures, its top band and drawn title bar, and how its menu bar spells a key.
-pub const WindowChrome = views.WindowChrome;
+pub const WindowChrome = window.WindowChrome;
 /// What a window's top bar holds besides its title: side views and drawer toggles.
-pub const TopBarOptions = views.TopBarOptions;
+pub const TopBarOptions = window.TopBarOptions;
 /// Where a window was and how big: what an app saves to reopen it there
 /// (`App.shared().mainWindow().place()`, `AppConfig.restoring`).
 pub const WindowPlace = views.WindowPlace;
@@ -1077,13 +1113,13 @@ pub const DesktopEntry = views.DesktopEntry;
 /// What `WindowButtons` do: minimize, maximize or restore, close.
 pub const WindowActions = views.WindowActions;
 /// A `TitleBar`'s height, in points.
-pub const title_bar_height = views.title_bar_height;
+pub const title_bar_height = window.title_bar_height;
 /// Which platform's window buttons `WindowButtons` draws.
-pub const WindowButtonStyle = views.WindowButtonStyle;
+pub const WindowButtonStyle = window.WindowButtonStyle;
 /// An app-drawn title bar: leading content, a centered middle, trailing content.
-pub const TitleBar = views.TitleBar;
+pub const TitleBar = window.TitleBar;
 /// Minimize, maximize or restore, and close, in the platform's look.
-pub const WindowButtons = views.WindowButtons;
+pub const WindowButtons = window.WindowButtons;
 
 // -----------------------------------------------------------------------------
 // App runtime (the SDL runtime's app-facing types; `void` in the core build,
@@ -1161,6 +1197,20 @@ pub const CodeBlock = views.CodeBlock;
 pub const Quote = views.Quote;
 /// A message bubble.
 pub const Bubble = views.Bubble;
+/// Who wrote a `ChatMessage`: the person, the assistant, or the app's own note.
+pub const ChatRole = components.chat.ChatRole;
+/// One block of a `ChatMessage`: prose, code or a quote.
+pub const ChatBlock = components.chat.ChatBlock;
+/// One message of a `ChatTranscript`: its role and its blocks.
+pub const ChatMessage = components.chat.ChatMessage;
+/// What a `ChatTranscript` shows besides its messages (`busy`).
+pub const ChatTranscriptOptions = components.chat.ChatTranscriptOptions;
+/// One message's measured height, and the content it was measured for.
+pub const ChatMeasure = components.chat.ChatMeasure;
+/// A `ChatTranscript`'s scroll position and measures; app-owned.
+pub const ChatTranscriptState = components.chat.ChatTranscriptState;
+/// A chat transcript: bubbles at either side, scrolling itself and keeping the newest message in sight, building only the messages in view.
+pub const ChatTranscript = components.chat.ChatTranscript;
 
 // -----------------------------------------------------------------------------
 // Virtual lists and diffs
@@ -1170,17 +1220,17 @@ pub const IndexCallback = views.IndexCallback;
 /// The rows a `VirtualList` builds (`visible` says which are in view).
 pub const RowRange = views.RowRange;
 /// The height of one diff row, in points.
-pub const diff_row_height = views.diff_row_height;
+pub const diff_row_height = components.diff.diff_row_height;
 /// What a `DiffLine` is.
-pub const DiffLineKind = views.DiffLineKind;
+pub const DiffLineKind = components.diff.DiffLineKind;
 /// One row of a `DiffView` (`hunkCount`, `hunkRow` and `revealHunk` work on a diff; `wrap` and `wrapColumns` wrap one to a width, `anchorAt` and `offsetAt` keep a scroll position across a re-wrap).
-pub const DiffLine = views.DiffLine;
+pub const DiffLine = components.diff.DiffLine;
 /// Where a scroll offset over a diff's rows falls, kept across a re-wrap (`DiffLine.anchorAt`, `DiffLine.offsetAt`).
-pub const DiffAnchor = views.DiffAnchor;
+pub const DiffAnchor = components.diff.DiffAnchor;
 /// How a `DiffView` lays out a row (text size, cells, tabs, gutter), shared with `DiffLine.wrap`.
-pub const DiffLayout = views.DiffLayout;
+pub const DiffLayout = components.diff.DiffLayout;
 /// A diff row's measures in the monospaced face and size the app chose (`current`, `forFace`).
-pub const DiffMetrics = views.DiffMetrics;
+pub const DiffMetrics = components.diff.DiffMetrics;
 /// A list that builds only the rows in view.
 pub const VirtualList = views.VirtualList;
 /// How a `VirtualList` selects: `.selection` (a row's ID), `.id_fn`, `.on_activate` (Return); the list then takes the keyboard.
@@ -1194,31 +1244,31 @@ pub const ListSelection = views.ListSelection;
 /// A `VirtualList` that also scrolls sideways, as wide as its widest row.
 pub const VirtualListBoth = views.VirtualListBoth;
 /// A grid of items along a timeline, a row each, as a television guide lays out channels and programmes; only what is in view is built.
-pub const TimeGrid = views.TimeGrid;
+pub const TimeGrid = components.timegrid.TimeGrid;
 /// What a `TimeGrid` draws: `.items`, `.label`, `.block`, `.empty`, `.tick`, `.corner`, `.now`, `.on_select`, `.on_activate`.
-pub const TimeGridOptions = views.TimeGridOptions;
+pub const TimeGridOptions = components.timegrid.TimeGridOptions;
 /// A `TimeGrid`'s scroll, timeline, measures and cursor, app-owned: `setTimeline`, `setRows`, `setMetrics`, `select`, `moveItem`, `moveRow`, `movePage`, `jumpTo`, `reveal`, `visibleSpan`, `visibleRows`.
-pub const TimeGridState = views.TimeGridState;
+pub const TimeGridState = components.timegrid.TimeGridState;
 /// How large a `TimeGrid` draws: row height, column width, ruler height, points a minute, tick and step minutes; `scaled`.
-pub const TimeGridMetrics = views.TimeGridMetrics;
+pub const TimeGridMetrics = components.timegrid.TimeGridMetrics;
 /// A span of time `[start, stop)`, an item of a `TimeGrid` row: `contains`, `overlaps`.
-pub const TimeGridSpan = views.TimeGridSpan;
+pub const TimeGridSpan = components.timegrid.TimeGridSpan;
 /// A unified diff over a `VirtualList`.
-pub const DiffView = views.DiffView;
+pub const DiffView = components.diff.DiffView;
 /// A `DiffView` whose lines can be selected and copied (`DiffSelection`).
-pub const SelectableDiffView = views.SelectableDiffView;
+pub const SelectableDiffView = components.diff.SelectableDiffView;
 /// A `SelectableDiffView` with links on every hunk header, pinned to the pane's right edge (`HunkAction`).
-pub const SelectableDiffViewWithActions = views.SelectableDiffViewWithActions;
+pub const SelectableDiffViewWithActions = components.diff.SelectableDiffViewWithActions;
 /// A link on a `SelectableDiffViewWithActions`' hunk headers, called with its hunk's index.
-pub const HunkAction = views.HunkAction;
+pub const HunkAction = components.diff.HunkAction;
 /// The lines selected in a `SelectableDiffView`, kept by the app beside the diff's `ScrollState`.
-pub const DiffSelection = views.DiffSelection;
+pub const DiffSelection = components.diff.DiffSelection;
 /// A `SelectableDiffViewWithActions` with a find bar and its matches marked (`DiffFindState`).
-pub const FindableDiffView = views.FindableDiffView;
+pub const FindableDiffView = components.diff.FindableDiffView;
 /// A diff's find, kept by the app beside the diff's `ScrollState`: the query, the options, the matches and the current one.
-pub const DiffFindState = views.DiffFindState;
+pub const DiffFindState = components.diff.DiffFindState;
 /// One match of a diff find: a row and a byte range of its text.
-pub const DiffMatch = views.DiffMatch;
+pub const DiffMatch = components.diff.DiffMatch;
 
 // -----------------------------------------------------------------------------
 // Split views
@@ -1264,25 +1314,21 @@ pub const MenuBar = views.MenuBar;
 // Status line
 
 /// One `key action` pair of a `StatusLine`.
-pub const KeyHint = views.KeyHint;
+pub const KeyHint = window.KeyHint;
 /// A `StatusLine`'s height, in points.
-pub const status_line_height = views.status_line_height;
+pub const status_line_height = window.status_line_height;
 /// A window's status line: the keys that work now, as `key action` pairs.
-pub const StatusLine = views.StatusLine;
-/// The most hints a `KeyHintBar` shows.
-pub const key_hint_bar_limit = views.key_hint_bar_limit;
-/// A bar of the keys that work now, each a key cap followed by its action.
-pub const KeyHintBar = views.KeyHintBar;
+pub const StatusLine = window.StatusLine;
 
 // -----------------------------------------------------------------------------
 // Forms
 
 /// One row of a `KeyValueEditor`: its name and value fields, on the heap.
-pub const KeyValueRow = views.KeyValueRow;
+pub const KeyValueRow = components.keyvalue.KeyValueRow;
 /// What a `KeyValueEditor` edits: name/value rows (`setPairs`, `pairs`, `add`, `remove`, `count`).
-pub const KeyValueState = views.KeyValueState;
+pub const KeyValueState = components.keyvalue.KeyValueState;
 /// An editor of name/value rows with an Add button.
-pub const KeyValueEditor = views.KeyValueEditor;
+pub const KeyValueEditor = components.keyvalue.KeyValueEditor;
 /// What a `TokenField` edits: the tokens and their input (`setTokens`, `tokens`, `commit`, `remove`).
 pub const TokenFieldState = views.TokenFieldState;
 /// A field of short tokens: capsules, then an input that commits on Enter.
@@ -1426,11 +1472,11 @@ pub const SystemReport = views.SystemReport;
 /// The system facts the runtime notes, and the report over them.
 pub const SystemInfo = views.SystemInfo;
 /// A `SystemReport` as a columned form, an app's "System Info" sheet.
-pub const SystemInfoView = views.SystemInfoView;
+pub const SystemInfoView = components.systeminfo.SystemInfoView;
 /// How the window draws and the media player, as a columned form.
-pub const VideoInfoView = views.VideoInfoView;
+pub const VideoInfoView = components.systeminfo.VideoInfoView;
 /// The audio output in use and the devices, as a columned form.
-pub const AudioInfoView = views.AudioInfoView;
+pub const AudioInfoView = components.systeminfo.AudioInfoView;
 /// What the owner must prove: biometrics, or biometrics else the login password (`LAPolicy`).
 pub const AuthenticationPolicy = views.AuthenticationPolicy;
 /// The biometry a device has: none, Touch ID, Face ID, Optic ID (`LABiometryType`).
@@ -1505,8 +1551,6 @@ pub const PowerSettings = views.PowerSettings;
 pub const PowerAssertionBackend = views.PowerAssertionBackend;
 /// The screensaver and sleep the app keeps away (IOKit's assertions, Windows' execution state, the freedesktop screensaver and inhibit portal; nothing held headless).
 pub const PowerAssertions = views.PowerAssertions;
-/// A Settings sheet's Allow screensaver and Allow sleep toggles (both on by default) over a `PowerSettings`, applied as they change.
-pub const PowerControls = views.PowerControls;
 
 // -----------------------------------------------------------------------------
 // Markdown (`void` unless the build asks for it: `has_markdown`)

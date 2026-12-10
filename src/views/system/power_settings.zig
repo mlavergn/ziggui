@@ -6,8 +6,9 @@ const log = std.log.scoped(.ziggui_power_settings);
 
 /// What an app's Settings allow while it is open. ziggui stores nothing: the
 /// app embeds this value in its own settings (ZON writes and reads it as it
-/// is) and hands it to `PowerAssertions.apply` as it starts; `PowerControls`
-/// binds the Settings sheet's toggles to it and applies each change. Both
+/// is) and hands it to `PowerAssertions.apply` as it starts; `PowerPane`
+/// (the components module's) binds a Settings page's toggles to it and applies
+/// each change. Both
 /// allowed by default: the screensaver and sleep come as the system's own
 /// settings say, and the person turns either off to keep it away.
 pub const PowerSettings = struct {

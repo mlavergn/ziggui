@@ -1,7 +1,8 @@
-//! A settings page's theme choice: a small window for each theme family,
-//! drawn in that family's colors, title bar and corners, over a row of accent
-//! swatches, the chosen ones marked; each half alone (`ThemeFamilyChoices`,
-//! `AccentPicker`), and the families small (`ThemeFamilyPicker`).
+//! A settings page's theme choices: a small window for each theme family,
+//! drawn in that family's colors, title bar and corners
+//! (`ThemeFamilyChoices`), a row of accent swatches (`AccentPicker`), the
+//! chosen ones marked, and the families small (`ThemeFamilyPicker`). The
+//! settings component's `ThemePicker` stacks the first two.
 
 // View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
 // zlint-disable case-convention
@@ -196,28 +197,7 @@ const AccentSwatches = struct {
     }
 };
 
-/// A theme picker for a settings page: a little window for each theme
-/// family, drawn in that family's colors, title bar and corners in the
-/// appearance on show and the accent chosen, over its name, the chosen one
-/// ringed in the accent; under them a swatch for the chosen family's own
-/// accent, then one for each `Accent`, the chosen one marked, and its name.
-/// A tap chooses either. It only records the choices: the app draws in
-/// `Accent.atChoice(accent)`'s theme of the family (`Accent.theme`), or the
-/// family's own (`ThemeFamily.forScheme`) when that is null. Put it in a
-/// `Form` with `LabeledContent("Theme:", …)`; for the accent on a row of its
-/// own, `ThemeFamilyChoices` and `AccentPicker`.
-///
-/// - `family`: the chosen family's index in `ThemeFamily.all`; app-owned.
-/// - `accent`: the chosen accent's choice index (`Accent.atChoice`); app-owned.
-/// - Returns: the picker, as wide as its five families.
-pub fn ThemePicker(family: mod.Binding(i64), accent: mod.Binding(i64)) mod.View {
-    return mod.StackBuilder.make(.vertical, 12, .leading, .{
-        ThemeFamilyChoices(family, accent),
-        AccentPicker(family, accent),
-    });
-}
-
-/// The theme families as `ThemePicker` draws them, without its swatches: a
+/// The theme families as the settings component's `ThemePicker` draws them, without its swatches: a
 /// little window for each family in its colors, title bar and corners, in
 /// the appearance on show and the accent chosen, over its name, the chosen
 /// one ringed in the accent; a tap chooses one. Put it in a `Form` with
@@ -311,7 +291,8 @@ test "a theme picker rings the chosen family and marks the chosen accent; taps c
     var accent = renderer.State(i64).init(std.testing.allocator, 0);
     defer accent.deinit();
     window.begin(renderer.MacosTheme.light);
-    const picker = ThemePicker(family.binding(), accent.binding());
+    // The two halves stacked, as the settings component's `ThemePicker` does.
+    const picker = mod.StackBuilder.make(.vertical, 12, .leading, .{ ThemeFamilyChoices(family.binding(), accent.binding()), AccentPicker(family.binding(), accent.binding()) });
     window.end();
     var frame = try window.render(picker, 420, 120);
     defer frame.deinit();

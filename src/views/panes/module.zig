@@ -1,6 +1,6 @@
-//! A pane's chrome: its title and header, what it shows when empty or
-//! unavailable, the notice bar along a window's bottom, and the status line
-//! with its key hints.
+//! A pane's title and header, and what it shows when empty or unavailable.
+//! The notice bar and the status line along a window's edges are the window
+//! module's.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_panes_module);
@@ -10,30 +10,16 @@ const mod = @import("../module.zig");
 pub const EmptyState = @import("empty_state.zig").EmptyState;
 /// SwiftUI's `ContentUnavailableView`: a glyph, a bold title, a description and actions, centered.
 pub const ContentUnavailableView = @import("content_unavailable_view.zig").ContentUnavailableView;
-/// The notice strip: a busy mark, the last notice, and an optional action.
-pub const NoticeBar = @import("notice_bar.zig").NoticeBar;
 /// A pane's title row over a divider, in the accent while the pane has the keys.
 pub const PaneTitle = @import("pane_title.zig").PaneTitle;
 /// A pane's title block: a title, a one-line description, an accessory.
 pub const PaneHeader = @import("pane_header.zig").PaneHeader;
-/// One `key action` pair of a `StatusLine`.
-pub const KeyHint = @import("key_hint.zig").KeyHint;
-/// A `StatusLine`'s height, in points.
-pub const status_line_height = @import("status_line.zig").status_line_height;
-/// A window's status line: the keys that work now, as `key action` pairs.
-pub const StatusLine = @import("status_line.zig").StatusLine;
-/// The most hints a `KeyHintBar` shows.
-pub const key_hint_bar_limit = @import("key_hint_bar.zig").key_hint_bar_limit;
-/// A bar of the keys that work now, each a key cap followed by its action.
-pub const KeyHintBar = @import("key_hint_bar.zig").KeyHintBar;
 
 // -----------------------------------------------------------------------------
 // From the views module
 
 /// The build arena (from the views module).
 pub const BuildScope = mod.BuildScope;
-/// A push button (from the views module).
-pub const Button = mod.Button;
 /// A push button with a role (from the views module).
 pub const ButtonRoled = mod.ButtonRoled;
 /// A type-erased tap handler (from the views module).
@@ -66,8 +52,6 @@ pub const View = mod.View;
 pub const VStack = mod.VStack;
 /// Text that wraps to the width it is given (from the views module).
 pub const WrappedText = mod.WrappedText;
-/// A keyboard key's glyph in a small cap (from the views module).
-pub const KeyCap = mod.KeyCap;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -80,8 +64,4 @@ test {
     _ = @import("pane_header.zig");
     _ = @import("empty_state.zig");
     _ = @import("content_unavailable_view.zig");
-    _ = @import("notice_bar.zig");
-    _ = @import("key_hint.zig");
-    _ = @import("status_line.zig");
-    _ = @import("key_hint_bar.zig");
 }

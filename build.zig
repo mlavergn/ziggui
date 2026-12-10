@@ -55,8 +55,8 @@ pub const AppOptions = struct {
 };
 
 /// The modules every ziggui build shares: the event loop's signal below
-/// them all, the renderer, the 3D scenes, the views over them, the charts
-/// over the views, and the core `ziggui` barrel over them all. The app
+/// them all, the renderer, the 3D scenes, the views over them, the charts,
+/// the components and the window over the views, and the core `ziggui` barrel over them all. The app
 /// `ziggui` (`linkApp`) reuses the first five, so a type is the same type in
 /// either barrel.
 const Modules = struct {
@@ -78,6 +78,10 @@ const Modules = struct {
     const views_name = "ziggui_views";
     /// The name the charts module is registered under, for `linkApp`.
     const charts_name = "ziggui_charts";
+    /// The name the window module is registered under, for `linkApp`.
+    const window_name = "ziggui_window";
+    /// The name the components module is registered under, for `linkApp`.
+    const components_name = "ziggui_components";
     /// The name the terminal module is registered under, for `linkApp`.
     const terminal_name = "ziggui_terminal";
     /// The name the markdown module is registered under, for `linkApp`.
@@ -109,6 +113,10 @@ const Modules = struct {
     app_runtime: *std.Build.Module,
     /// The `charts` module.
     charts: *std.Build.Module,
+    /// The `window` module: the window's frame and what belongs to it (`TitleBar`, `TabBar`, the notice and status bars, `WindowChrome`, the Settings window), over the views.
+    window: *std.Build.Module,
+    /// The `components` module: assembled pieces of an app (Settings panes), over the views.
+    components: *std.Build.Module,
     /// The `terminal` module (`TerminalView` over zigtty), or null when the
     /// build did not ask for it or zigtty is not fetched yet.
     terminal: ?*std.Build.Module,
@@ -118,7 +126,7 @@ const Modules = struct {
     /// The core `ziggui` barrel, without the SDL runtime.
     core: *std.Build.Module,
 
-    /// Declare the events, task, observable, renderer, scenes, views, app, charts, terminal
+    /// Declare the events, task, observable, renderer, scenes, views, app, charts, components, window, terminal
     /// (when asked for) and core `ziggui` modules.
     ///
     /// - `b`: ziggui's build graph.
@@ -190,6 +198,26 @@ const Modules = struct {
             },
         });
 
+        const window = b.addModule(Self.window_name, .{
+            .root_source_file = b.path("src/window/module.zig"),
+            .target = config.target,
+            .optimize = config.optimize,
+            .imports = &.{
+                .{ .name = "renderer", .module = renderer },
+                .{ .name = "views", .module = views },
+            },
+        });
+
+        const components = b.addModule(Self.components_name, .{
+            .root_source_file = b.path("src/components/module.zig"),
+            .target = config.target,
+            .optimize = config.optimize,
+            .imports = &.{
+                .{ .name = "renderer", .module = renderer },
+                .{ .name = "views", .module = views },
+            },
+        });
+
         const terminal = if (config.terminal) Self.terminalModule(b, config, renderer, views) else null;
         const markdown = if (config.markdown) Self.markdownModule(b, config, renderer, views) else null;
 
@@ -206,13 +234,15 @@ const Modules = struct {
                 .{ .name = "views", .module = views },
                 .{ .name = "app", .module = app_runtime },
                 .{ .name = "charts", .module = charts },
+                .{ .name = "window", .module = window },
+                .{ .name = "components", .module = components },
             },
         });
         if (terminal) |module| core.addImport("terminal", module);
         if (markdown) |module| core.addImport("markdown", module);
         core.addOptions("config", Self.barrelOptions(b, false, terminal != null, markdown != null));
 
-        const self = Self{ .events = events, .task = task, .observable = observable, .renderer = renderer, .scenes = scenes, .views = views, .app_runtime = app_runtime, .charts = charts, .terminal = terminal, .markdown = markdown, .core = core };
+        const self = Self{ .events = events, .task = task, .observable = observable, .renderer = renderer, .scenes = scenes, .views = views, .app_runtime = app_runtime, .charts = charts, .components = components, .window = window, .terminal = terminal, .markdown = markdown, .core = core };
         return self;
     }
 
@@ -282,6 +312,8 @@ const Modules = struct {
         const views = b.modules.get(Self.views_name).?;
         const app_runtime = b.modules.get(Self.app_runtime_name).?;
         const charts = b.modules.get(Self.charts_name).?;
+        const window = b.modules.get(Self.window_name).?;
+        const components = b.modules.get(Self.components_name).?;
         const terminal = b.modules.get(Self.terminal_name);
         const markdown = b.modules.get(Self.markdown_name);
         Self.expectSameBuild(renderer.resolved_target.?, renderer.optimize.?, options);
@@ -370,6 +402,8 @@ const Modules = struct {
                 .{ .name = "views", .module = views },
                 .{ .name = "app", .module = app_runtime },
                 .{ .name = "charts", .module = charts },
+                .{ .name = "window", .module = window },
+                .{ .name = "components", .module = components },
                 .{ .name = "sdl", .module = sdl },
             },
         });
@@ -830,7 +864,7 @@ const Docs = struct {
     /// named for the module, or failing that at whichever of its files comes
     /// first. ZIGSTYLE names every barrel `module.zig`, so the site starts at
     /// `src/root.zig`, which re-exports the barrel (as zigstorage's does). The
-    /// barrel re-exports from the `events`, `task` (zigtask's), `observable`, `renderer`, `scenes`, `views`, `app` and `charts` modules, whose own
+    /// barrel re-exports from the `events`, `task` (zigtask's), `observable`, `renderer`, `scenes`, `views`, `app`, `charts`, `components` and `window` modules, whose own
     /// barrels autodoc would miss the same way and resolve `views.View`
     /// against an arbitrary file; so the docs build those from a staged
     /// copy of their sources with each barrel also saved as `root.zig`. The
@@ -896,6 +930,24 @@ const Docs = struct {
                 .{ .name = "views", .module = views },
             },
         });
+        const window = b.createModule(.{
+            .root_source_file = Self.stage(b, staged, "window"),
+            .target = config.target,
+            .optimize = config.optimize,
+            .imports = &.{
+                .{ .name = "renderer", .module = renderer },
+                .{ .name = "views", .module = views },
+            },
+        });
+        const components = b.createModule(.{
+            .root_source_file = Self.stage(b, staged, "components"),
+            .target = config.target,
+            .optimize = config.optimize,
+            .imports = &.{
+                .{ .name = "renderer", .module = renderer },
+                .{ .name = "views", .module = views },
+            },
+        });
         const root = b.createModule(.{
             .root_source_file = b.path("src/root.zig"),
             .target = config.target,
@@ -909,6 +961,8 @@ const Docs = struct {
                 .{ .name = "views", .module = views },
                 .{ .name = "app", .module = app_runtime },
                 .{ .name = "charts", .module = charts },
+                .{ .name = "window", .module = window },
+                .{ .name = "components", .module = components },
             },
         });
         root.addOptions("config", Modules.barrelOptions(b, false, false, false));
@@ -1023,7 +1077,7 @@ pub fn build(b: *std.Build) !void {
 
     const tests_step = b.step("test", "Run unit tests");
     // zigtask's tests are zigtask's (`make validate` there).
-    const tested = [_]?*std.Build.Module{ modules.events, modules.observable, modules.renderer, modules.scenes, modules.views, modules.app_runtime, modules.charts, modules.terminal, modules.markdown, modules.core, gallery_module };
+    const tested = [_]?*std.Build.Module{ modules.events, modules.observable, modules.renderer, modules.scenes, modules.views, modules.app_runtime, modules.charts, modules.components, modules.window, modules.terminal, modules.markdown, modules.core, gallery_module };
     for (tested) |optional| {
         const module = optional orelse continue;
         const tests = b.addTest(.{ .root_module = module, .filters = filters });

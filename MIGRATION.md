@@ -1,3 +1,41 @@
+# Views, components and the window (the release after 5.2.0)
+
+`src/` is now split by the level of a UI construct, and every name stays flat in `ziggui`, so apart from the renames below nothing changes for an app.
+- **`views`:** a single piece of content, Apple or not. `StatusMark`, `StatusMarkState`, `Chip` and `Bubble` are back in it (`controls/`), and `views/window/` is renamed `views/platform/`.
+- **`components`** (`src/components/<group>`): several views assembled into a reusable piece of content.
+  - `diff`: `DiffView` and its variants, `DiffLine`, `DiffLayout`, `DiffMetrics`, `DiffSelection`, `DiffFindState`, `HunkAction`.
+  - `timegrid`: `TimeGrid` and its state, options, metrics and span.
+  - `settings`: the panes below, their rows, `ThemePicker` and `SettingsPaneShape`.
+  - `keyvalue`: `KeyValueEditor`, `KeyValueState`, `KeyValueRow`.
+  - `systeminfo`: `SystemInfoView`, `VideoInfoView`, `AudioInfoView`.
+  - `chat`: the new `ChatTranscript`.
+- **`window`** (`src/window/`): the frame around content and what belongs to the window: `TitleBar`, `title_bar_height`, `WindowButtons`, `WindowButtonStyle`, `TabBar`, `TabBarState`, `TabBarItem`, `NoticeBar`, `StatusLine`, `status_line_height`, `KeyHint`, `WindowChrome`, `TopBarOptions`, `SettingsWindow`, `SettingsSheet`, `SettingsWindowState`.
+- **Namespaces:** `ziggui.components` and `ziggui.window` are exported only for tooling (the gallery's coverage test walks them). Apps write the flat names.
+
+The Settings panes were renamed for what they are and given one shape: `settings`, `on_change`, `defaults`, and `section()`, `page()`, `tab()`, `restoreDefaults()` (`SettingsPaneShape.check` asserts it at compile time). Their fields, bindings, rows and behavior are unchanged.
+
+| Before | After |
+|---|---|
+| `ziggui.AppearanceControls` | `ziggui.AppearancePane` |
+| `ziggui.FontControls` | `ziggui.FontsPane` (now with `section()`: the Interface and Monospaced rows) |
+| `ziggui.PowerControls` | `ziggui.PowerPane` |
+| `FontControls.preview_text` | gone; the preview line is `SettingsFontRow`'s own |
+| `PowerControls.row()`'s note under the toggles was cut at the row's end | it wraps (`SettingsNote`), as the other panes' notes do |
+| `ziggui.KeyHintBar(hints)` and `ziggui.key_hint_bar_limit` | gone; a window's keys are its `StatusLine(hints)` (the same `KeyHint` pairs) |
+| `ziggui.WindowChrome.keyText(allocator, hint, shortcut)` (how a drawn menu bar spells an entry's key) | gone: `MenuTable` spells its entries' keys itself (a private helper beside it), as `barMenus` always did; no app called it |
+
+New: `EditingPane` (`.{ .settings = &text_editor_settings, .on_change = save }`) over a `TextEditorSettings`: the proportional and monospaced faces and sizes and Draw in the monospaced face, indentation (Spaces or Tabs and the width), a new document's line ending, Line numbers and Wrap long lines (`section()`), and the text's, the ground's and the editor's seven `TextEditorColors` (behind a disclosure, `colors_expanded`), each with Use Theme Color; `EditingColor` names each. Its color rows want about 580 points of window. `SettingsWindowState` (`selection`, `presented`, `width`, default 500) with `SettingsWindow(&state, tabs)` (`Settings` over any panes' `tab()` and the app's own `Tab`s, framed to the width) and `SettingsSheet(trigger, &state, tabs)` (`trigger` presenting it in a sheet with Done; as `.sheet`, it replaces a sheet `trigger` already had). The rows the panes share are public for an app's own panes: `SettingsNote(text)`, `SettingsRestoreRow(action, at_defaults, help)` and `SettingsFontRow(SettingsFontRowOptions)`, with `SettingsFontFamily` (`.any` or `.monospaced`: `names(allocator)` for the pop-up, `indexOf(family)`, `nameAt(index)`) for a family's binding. `EditingColor.titles` and `EditingColor.at(index)` serve a menu choosing one color.
+
+New: `ChatTranscript(&state, messages, options)` over `ChatMessage`s, each a `ChatRole` and `ChatBlock`s of text, code or a quote (the app's, borrowed for the frame).
+- The person's bubbles sit at the trailing edge, the assistant's at the leading edge, and a system note is a centred caption.
+- `ChatTranscriptOptions.busy` puts a busy mark beside the newest reply.
+- It scrolls itself over an app-owned `ChatTranscriptState` (`init(allocator)`, `deinit`) and keeps the newest message in sight until the reader scrolls up (`following`, `followNewest`).
+- It measures a message (`ChatMeasure`) as it comes near the viewport, again when the width changes or its key (`ChatMessage.contentKey`: role and the blocks' addresses and lengths, not their bytes) changes, estimates the rest, holds the reader's place by the message at the viewport's top, and builds only the messages in view. A message changed in place at the same address and length is not seen: give it a new slice.
+
+New: `BuildScope.measure(view, proposal)` measures a view as layout would, while a `GeometryReader` builds its content.
+
+New: `WindowButtonStyle.macos`, macOS's traffic lights (close, minimize, zoom as red, yellow and green discs, their glyphs under the pointer), which lead a title bar rather than end it (`style.leads()`); and `WindowButtonStyle.forFamily(family)`, a theme family's buttons (macOS's lights; Windows' for Windows 10 and 2000; GNOME's for KDE and Material). An exhaustive `switch` over `WindowButtonStyle` needs a `.macos` arm. The gallery's title bars now follow the theme family. `style.arrange(buttons, leading, trailing)` places the buttons and a title bar's content on the side the style puts them, and `TopBarOptions.button_style` gives `WindowChrome.titleBarWith` the style (`WindowChrome.titleBar` keeps Windows' buttons trailing).
+
 # The screensaver and sleep left to the system (the release after 5.1.2)
 
 | Before | After |
@@ -81,11 +119,11 @@ A task holds only what it is given, never a pointer it dereferences into app sta
 | Before | After |
 |---|---|
 | `busy_wake_ms`, `wakeMs()`, `wakeAt(now)`, and the frame hook's `FrameClock.requestFrameAt(time + interval)` while busy | Removed: work finishing schedules its result with `Task.main`, which wakes the loop |
-| A `Thread.spawn` `Job` with `busy()`/`take()` polled from the frame hook | `Task.init(io, self, Job.run, .{request})`; `run` ends with `Task.main(.{ .payload = result, .function = App.adopt })`; `deinit` waits with `task.wait()` where it joined, then `Task.forget(self)` (zigcode's `app/job.zig` is the pattern) |
+| A `Thread.spawn` `Job` with `busy()`/`take()` polled from the frame hook | `Task.init(io, self, Job.run, .{request})`; `run` ends with `Task.main(.{ .payload = result, .function = App.adopt })`; `deinit` waits with `task.wait()` where it joined, then `Task.forget(self)` (zigcode's `app/job.zig` is the assembly) |
 | Polling while a file panel is open (`dialog != null` in `busy()`) | Nothing: `FileDialog.finish` wakes the loop |
 | `WindowMemory.dueAt()` asked for a frame by the app; `WindowMemory.settling()` | Removed: `noteWindow`/`notePanes` ask for the frame a change falls due in themselves |
 | `memory.noteWindow(&saved, place, FrameClock.shared().time())`, `memory.notePanes(&panes, splits, now)`, `memory.due(now)` | `memory.noteWindow(&saved, place)`, `memory.notePanes(&panes, splits)`, `memory.due()`: `WindowMemory` reads the frame's time itself |
-| `memory.due(null)` (and notes with `now` null) as the loop ends | `memory.flush()`: true once when anything moved that has not been saved; note the panes first if the last drag counts (zigcode's `App.flushLayout` is the pattern) |
+| `memory.due(null)` (and notes with `now` null) as the loop ends | `memory.flush()`: true once when anything moved that has not been saved; note the panes first if the last drag counts (zigcode's `App.flushLayout` is the assembly) |
 | Library work read through the app's `busy()` | The library takes an `on_change` callback the app fills with `App.waker(Hook)` (or wires to `Task.main`) |
 | An owner's `deinit` | Calls `Task.forget(self)`: its tasks are canceled and their queued work dropped |
 

@@ -1,18 +1,12 @@
 //! Forms and their editors: `Form`, `Section` and `LabeledContent`, the grouped
-//! form, `Settings` and its rows, labeled fields in their chrome, name/value
-//! rows (`KeyValueEditor`) and token fields, composed from text fields,
-//! buttons, rows and stacks.
+//! form, `Settings` and its rows, labeled fields in their chrome and token
+//! fields, composed from text fields, buttons, rows and stacks. The name/value
+//! rows editor (`KeyValueEditor`) is a component.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_forms_module);
 const mod = @import("../module.zig");
 
-/// One row of a `KeyValueEditor`: its name and value fields, on the heap.
-pub const KeyValueRow = @import("key_value_state.zig").KeyValueRow;
-/// What a `KeyValueEditor` edits: name/value rows (`setPairs`, `pairs`, `add`, `remove`, `count`).
-pub const KeyValueState = @import("key_value_state.zig").KeyValueState;
-/// An editor of name/value rows with an Add button.
-pub const KeyValueEditor = @import("key_value_editor.zig").KeyValueEditor;
 /// What a `TokenField` edits: the tokens and their input (`setTokens`, `tokens`, `commit`, `remove`).
 pub const TokenFieldState = @import("token_field_state.zig").TokenFieldState;
 /// A field of short tokens: capsules, then an input that commits on Enter.
@@ -45,8 +39,6 @@ pub const LabeledField = @import("labeled_field.zig").LabeledField;
 pub const Binding = mod.Binding;
 /// The build arena (from the views module).
 pub const BuildScope = mod.BuildScope;
-/// A push button with a leading glyph and a role (from the views module).
-pub const ButtonIconRoled = mod.ButtonIconRoled;
 /// A type-erased tap handler (from the views module).
 pub const Callback = mod.Callback;
 /// What a frame is painted with (from the views module).
@@ -67,8 +59,6 @@ pub const HelpTip = mod.HelpTip;
 pub const HStack = mod.HStack;
 /// An icon from the icon font (from the views module).
 pub const Icon = mod.Icon;
-/// A borderless tappable glyph (from the views module).
-pub const IconButton = mod.IconButton;
 /// A filled rectangle (from the views module).
 pub const Rectangle = mod.Rectangle;
 /// A scrolling viewport at the top (from the views module).
@@ -108,8 +98,6 @@ test {
     _ = @import("field_chrome.zig");
     _ = @import("form.zig");
     _ = @import("grouped_form.zig");
-    _ = @import("key_value_editor.zig");
-    _ = @import("key_value_state.zig");
     _ = @import("labeled_field.zig");
     _ = @import("setting_row.zig");
     _ = @import("settings.zig");

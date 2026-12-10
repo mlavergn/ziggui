@@ -1,5 +1,5 @@
-//! Navigation: `NavigationSplitView` and its path, the sidebar, `TabView`, and
-//! a browser's `TabBar`.
+//! Navigation: `NavigationSplitView` and its path, the drawers, the sidebar
+//! and `TabView`. A browser's `TabBar` is the window module's.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_navigation_module);
@@ -39,12 +39,6 @@ pub const SidebarStyle = @import("sidebar_style.zig").SidebarStyle;
 pub const TabView = @import("tab_view.zig").TabView;
 /// One tab of a `TabView`.
 pub const Tab = @import("tab.zig").Tab;
-/// A browser's tab bar: a tab per document, close buttons, a new-tab button.
-pub const TabBar = @import("tab_bar.zig").TabBar;
-/// One tab of a `TabBar`.
-pub const TabBarItem = @import("tab_bar_item.zig").TabBarItem;
-/// What a `TabBar` keeps across frames to reorder its tabs by dragging.
-pub const TabBarState = @import("tab_bar_state.zig").TabBarState;
 
 // -----------------------------------------------------------------------------
 // From the views module
@@ -67,12 +61,8 @@ pub const RowMotion = mod.RowMotion;
 pub const ButtonRoled = mod.ButtonRoled;
 /// A tap handler (`init` wraps a method, `action` a function, `select` a selection) (from the views module).
 pub const Callback = mod.Callback;
-/// A filled circle (from the views module).
-pub const Circle = mod.Circle;
 /// A hairline across a stack (from the views module).
 pub const Divider = mod.Divider;
-/// What `View.onDrag` calls (from the views module).
-pub const DragCallback = mod.DragCallback;
 /// A view that draws nothing (from the views module).
 pub const Empty = mod.Empty;
 /// Content built from the size it is laid out at (from the views module).
@@ -132,9 +122,6 @@ test {
     _ = @import("sidebar_style.zig");
     _ = @import("tab_view.zig");
     _ = @import("tab.zig");
-    _ = @import("tab_bar.zig");
-    _ = @import("tab_bar_item.zig");
-    _ = @import("tab_bar_state.zig");
     _ = @import("navigation_split_view_options.zig");
     _ = @import("navigation_split_view_visibility.zig");
     _ = @import("navigation_split_view_style.zig");

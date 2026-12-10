@@ -14,8 +14,8 @@ const renderer = @import("renderer");
 /// false, .theme = .macos, .macos_look = .automatic, .accent = .orange }`;
 /// settings saved before `macos_look` read as `.automatic`, before
 /// `high_contrast` as false) and
-/// its theme provider draws in `resolvedTheme` each frame. `AppearanceControls`
-/// binds the Settings sheet's pickers to it.
+/// its theme provider draws in `resolvedTheme` each frame. `AppearancePane`
+/// (the components module's) binds a Settings page's pickers to it.
 pub const AppearanceSettings = struct {
     const Self = @This();
 
@@ -120,7 +120,7 @@ pub const AppearanceSettings = struct {
         return @intCast(std.mem.findScalar(renderer.ThemeFamily, &renderer.ThemeFamily.all, self.theme) orelse 0);
     }
 
-    /// The macOS look's index, as `AppearanceControls.macosLookRow`'s picker binds it.
+    /// The macOS look's index, as `AppearancePane.macosLookRow`'s picker binds it.
     ///
     /// - `self`: the settings.
     /// - Returns: its index in `MacosLook.all`.

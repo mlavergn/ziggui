@@ -82,8 +82,6 @@ pub const Text = mod.Text;
 pub const View = mod.View;
 /// Children stacked vertically (from the views module).
 pub const VStack = mod.VStack;
-/// A window's frame and how its menu bar spells a key (from the views module).
-pub const WindowChrome = mod.WindowChrome;
 /// The system clipboard the context menu falls back to (from the views module).
 pub const Clipboard = mod.Clipboard;
 /// What a frame is painted with (from the views module).

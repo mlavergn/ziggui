@@ -30,6 +30,28 @@ pub const ListedMenuItem = struct {
     action: ?mod.Callback = null,
 };
 
+/// How a drawn menu bar spells a menu entry's key, off macOS.
+const MenuKeyText = struct {
+    const Self = @This();
+
+    /// A key with no Shift or Option: `⌘X` as `ctrl+X`, a bare shortcut letter as `ctrl+<key>`.
+    ///
+    /// - `allocator`: owns the text.
+    /// - `hint`: the entry's key as the app writes it (`⌘R`, `d`), or empty.
+    /// - `shortcut`: the entry's command shortcut, or empty.
+    /// - Returns: the key's text, `hint` itself when it needs no change; propagates allocation failure.
+    fn plain(allocator: std.mem.Allocator, hint: []const u8, shortcut: []const u8) ![]const u8 {
+        const command = "⌘";
+        if (std.mem.startsWith(u8, hint, command)) {
+            const rest = try std.ascii.allocUpperString(allocator, hint[command.len..]);
+            return allocator.print("ctrl+{s}", .{rest});
+        }
+        if (hint.len > 0 or shortcut.len == 0) return hint;
+        const key = try std.ascii.allocUpperString(allocator, shortcut);
+        return allocator.print("ctrl+{s}", .{key});
+    }
+};
+
 /// An app's menus, as a table of entries that each name one of the app's `Action`s.
 ///
 /// The app writes its entries once, menu by menu (an entry with no title is a
@@ -126,14 +148,14 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
             }
 
             /// How a drawn menu bar spells its key: `ctrl+shift+U`, `ctrl+alt+O`,
-            /// else as `WindowChrome.keyText` spells a plain one.
+            /// else as `MenuKeyText.plain` spells a plain one.
             ///
             /// - `self`: the entry.
             /// - `allocator`: owns the text.
             /// - Returns: the text, or empty; propagates allocation failure.
             fn keyText(self: *const Entry, allocator: std.mem.Allocator) ![]const u8 {
-                if (!self.hasShortcut(false)) return if (self.hint.len > 0) mod.WindowChrome.keyText(allocator, self.hint, "") else "";
-                if (self.hint.len > 0 or (!self.shift and !self.option)) return mod.WindowChrome.keyText(allocator, self.hint, self.shortcut);
+                if (!self.hasShortcut(false)) return if (self.hint.len > 0) MenuKeyText.plain(allocator, self.hint, "") else "";
+                if (self.hint.len > 0 or (!self.shift and !self.option)) return MenuKeyText.plain(allocator, self.hint, self.shortcut);
                 const key = try std.ascii.allocUpperString(allocator, self.shortcut);
                 return allocator.print("ctrl+{s}{s}{s}", .{ if (self.shift) "shift+" else "", if (self.option) "alt+" else "", key });
             }
@@ -269,7 +291,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
             return null;
         }
 
-        /// The window's drawn menu bar: each menu with the entries shown on this system, keyed as `WindowChrome.keyText` spells them.
+        /// The window's drawn menu bar: each menu with the entries shown on this system, keyed as `Entry.keyText` spells them.
         ///
         /// - `self`: the table; a `const` that outlives the menus.
         /// - `allocator`: owns the menus; they live as long as the app keeps them.
@@ -736,4 +758,13 @@ test "a listed entry with no action is disabled in what a swap hands macOS, and 
     app.recents = &.{"app"};
     const some = try TestMenus.Table.listedCommands(recent, allocator, &app);
     try std.testing.expect(some[0].enabled and some[0].isEnabled());
+}
+
+test "a drawn menu spells ⌘ as ctrl+, and a bare shortcut as ctrl+<key>" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    try std.testing.expectEqualStrings("ctrl+R", try MenuKeyText.plain(allocator, "⌘R", ""));
+    try std.testing.expectEqualStrings("ctrl+,", try MenuKeyText.plain(allocator, "", ","));
+    try std.testing.expectEqualStrings("e", try MenuKeyText.plain(allocator, "e", "e"));
 }

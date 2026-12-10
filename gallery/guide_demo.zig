@@ -27,6 +27,9 @@ pub const GuideDemo = struct {
     /// Each channel's programmes, made at compile time.
     const schedule = Self.makeSchedule();
 
+    /// The card's names: the time grid component's every public name.
+    pub const names = "ziggui.TimeGrid · ziggui.TimeGridState · ziggui.TimeGridOptions · ziggui.TimeGridMetrics · ziggui.TimeGridSpan";
+
     /// The grid's state.
     state: ziggui.TimeGridState = .{},
     /// The programme last tapped, as the card says: row, item.
@@ -55,7 +58,7 @@ pub const GuideDemo = struct {
             .now = now,
             .on_select = ziggui.Callback.init(Self, self, Self.noteTap),
         });
-        return gallery.Card.view(active_theme, "A time grid: channels down, programmes along the timeline, only what is in view built; a tap moves the cursor", "ziggui.TimeGrid · ziggui.TimeGridState", ziggui.VStack(.{
+        return gallery.Card.view(active_theme, "A time grid: channels down, programmes along the timeline, only what is in view built; a tap moves the cursor", names, ziggui.VStack(.{
             grid.frameHeight(260).background(active_theme.colors.secondary_background).cornerRadius(6),
             ziggui.Text(status).font(.caption).foregroundStyle(active_theme.colors.secondary_label),
         }).spacing(6).alignment(.leading).frameMaxWidth());

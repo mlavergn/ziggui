@@ -48,7 +48,7 @@ pub const Section = enum {
     /// Sheets, alerts, menus, popovers, a popover on hover, and `.onHover`.
     presentations,
 
-    /// The drawn menu bar, a key-hint bar, and key-ups and quitting.
+    /// The drawn menu bar, key-ups and quitting.
     menus,
 
     /// Title bars as each platform draws them, macOS's top band, the theme's own title bar, and
@@ -217,24 +217,24 @@ pub const Section = enum {
             .text => &.{ "ziggui.Text", "ziggui.Text · .fontWeight · .italic · .monospaced", "ziggui.WrappedText", ".truncated · .truncationMode(.middle) · .truncationMode(.head)", "ziggui.RichText · ziggui.RichTextSpaced · ziggui.RichTextPreformatted", "ziggui.HighlightedText · ziggui.TextRange", "ziggui.Label", "ziggui.TextField · .font(.title)", "ziggui.SearchField", "ziggui.SecureField", ".textFieldStyle(.plain) · .textEditorStyle(.plain) · .contentMargins · .placeholder · .softWrap · .textEditorColors" },
             .textEditor => &.{ "ziggui.TextEditor · ziggui.TextEditorSettings · ziggui.TextEditorColors · .font(.custom)", "ziggui.TextEditor · .findNavigator · ziggui.TextFindState · ziggui.FindBar · ziggui.FindActions" },
             .controls => &.{ gallery.Showcase.buttons_names, "ziggui.Toggle · .toggleStyle(.checkbox) · .checkboxStyle(.rounded) · .square · .circular · .compact", "ziggui.Slider · .sliderStep · .onEditingChanged · ziggui.ProgressView", "ziggui.Spinner · ziggui.LoadingDots", "ziggui.Stepper", gallery.Showcase.control_group_names, "ziggui.Badge", "ziggui.KeyCap", ".accessibilityIdentifier · .accessibilityHidden · ziggui.A11yNode" },
-            .pickers => &.{ gallery.Pickers.picker_names, "ziggui.ColorPicker" },
+            .pickers => &.{ gallery.Pickers.picker_names, "ziggui.ColorPicker", appearance_picker_names },
             .images => &.{ "ziggui.Image · .scaledToFit()", "ziggui.Canvas · GraphicsContext.verticalGradient · .line · .fill · .text", "CanvasMarkers.crosshair · .ring · .halo · .reticle · .pill · .chip · .callout · .nearest", "ziggui.ZoomableImage · ZoomState (invert_scroll_y, invert_scroll_x) · AnnotationState · CanvasMarkers", "ziggui.Rectangle · ziggui.RoundedRectangle · ziggui.Circle · ziggui.Capsule · ziggui.Ellipse", "ziggui.LinearGradient", "ziggui.TimelineView · ziggui.TimelineSchedule · ziggui.TimelineContext", "ziggui.ImageLoader · ImageLoader.image · ziggui.ImageLoaderFetch · ziggui.ImageDecoder", "ziggui.Icon · ziggui.LazyVGrid" },
             .layout => &.{ "ziggui.HStack · ziggui.VStack · ziggui.ZStack · ziggui.Spacer · ziggui.MinSpacer · ziggui.ForEach · ziggui.Empty", "ziggui.FlowStack", gallery.Showcase.grid_names, "ziggui.LazyVGrid", "ziggui.LazyHGrid", "ziggui.Divider · ziggui.VDivider", ".frameMinWidth · .frameCap · .fixedSize", "ziggui.GeometryReader", "ziggui.ScrollView · ziggui.ScrollViewState · ziggui.ScrollViewStateBoth · ziggui.ScrollViewOffset", ".scrollIndicators · ziggui.ScrollIndicatorVisibility" },
-            .lists => &.{ "ziggui.PaneHeader", "ziggui.SelectableRow · ziggui.SelectableCompactRow", "ziggui.SelectableLabeledRow", "ziggui.ReorderableRow", "ziggui.OutlineState · ziggui.OutlineRow", "ziggui.DisclosureGroup · ziggui.DisclosureGroupAccessory", "ziggui.EditableText · ziggui.EditableTextState", "ziggui.CheckList · ziggui.CheckRow", "ziggui.List · ziggui.ListSelection", "ziggui.PaneTitle · ziggui.EmptyState", "ziggui.ContentUnavailableView · .multilineTextAlignment", "ziggui.VirtualListBoth", "ziggui.TimeGrid · ziggui.TimeGridState", "ziggui.TimeZone · TimeZone.secondsFromGmt · .components · .shortTime · .formatClock · .startOfDay · .uses24HourClock · ziggui.DateComponents", "ziggui.VirtualList", ".hoverFill · .hoverScope · .revealOnHover · .concealOnHover · .onSecondaryTap", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId" },
+            .lists => &.{ "ziggui.PaneHeader", "ziggui.SelectableRow · ziggui.SelectableCompactRow", "ziggui.SelectableLabeledRow", "ziggui.ReorderableRow", "ziggui.OutlineState · ziggui.OutlineRow", "ziggui.DisclosureGroup · ziggui.DisclosureGroupAccessory", "ziggui.EditableText · ziggui.EditableTextState", "ziggui.CheckList · ziggui.CheckRow", "ziggui.List · ziggui.ListSelection", "ziggui.PaneTitle · ziggui.EmptyState", "ziggui.ContentUnavailableView · .multilineTextAlignment", "ziggui.VirtualListBoth", gallery.GuideDemo.names, "ziggui.TimeZone · TimeZone.secondsFromGmt · .components · .shortTime · .formatClock · .startOfDay · .uses24HourClock · ziggui.DateComponents", "ziggui.VirtualList", ".hoverFill · .hoverScope · .revealOnHover · .concealOnHover · .onSecondaryTap", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId" },
             .table => &.{ "ziggui.Table · ziggui.TableColumn", "ziggui.TableState · ziggui.TableOptions · ziggui.SortColumn", "TableOptions.header_accessory · .empty", "TableOptions.highlighted · .row_height", "ziggui.TableRows · ziggui.TableLayout", "ziggui.Visibility · TableOptions.column_headers", "ziggui.TableSelectionMode · ziggui.TableCell" },
             .navigation => &.{ "ziggui.TabView", "ziggui.TabBar · ziggui.TabBarItem · ziggui.TabBarState", "ziggui.HSplitView · ziggui.VSplitView", "ziggui.NavigationLinkIcon · ziggui.NavigationPath", "ziggui.NavigationLink · ziggui.NavigationBackButton", "ziggui.NavigationSplitView · ziggui.Sidebar", gallery.Showcase.drawers_names, "ziggui.NavigationSplitViewStyle · ziggui.SidebarStyled" },
             .presentations => &.{ ".sheet · .alert · .presentationPlacement", "ziggui.ConfirmAlert · ziggui.Confirm", ".popover", ".popover · .popoverPassthrough", ".onHover", "ziggui.HoverPopover" },
             .menus => &.{ "ziggui.MenuBar", "ziggui.MenuTable · Entry.listing · Entry.enabled · ziggui.ListedMenuItem · App.replaceSubmenu", "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem · .disabled", "ziggui.App.setKeyUpHandler · ziggui.Toggle", gallery.ModifiersDemo.focus_names },
-            .windows => &.{ "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", "ziggui.WindowChrome.topBar", "ziggui.WindowChrome.topBarLeading · ziggui.IconSegmentedControl", "ziggui.WindowChrome.topBarLeading", "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine", "ziggui.KeyHintBar", "ziggui.NoticeBar", "ziggui.App.openWindow · ziggui.Window · ziggui.WindowSpecification · ziggui.WindowId · App.keyWindow · App.mainWindow · App.windows · Window.close · Window.performClose", "App.displayUsableBounds · App.setDisplayHandler · Window.setFrame", "ziggui.UserNotifications · ziggui.UserNotification · ziggui.UserNotificationAction · ziggui.UserNotificationResponse" },
+            .windows => &.{ "ziggui.TitleBar · ziggui.title_bar_height · ziggui.MenuBar · ziggui.WindowButtons · ziggui.WindowButtonStyle", "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", window_chrome_names[0], window_chrome_names[1], window_chrome_names[2], window_chrome_names[3], "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine · ziggui.KeyHint · ziggui.status_line_height", "ziggui.StatusLine", "ziggui.NoticeBar", "ziggui.App.openWindow · ziggui.Window · ziggui.WindowSpecification · ziggui.WindowId · App.keyWindow · App.mainWindow · App.windows · Window.close · Window.performClose", "App.displayUsableBounds · App.setDisplayHandler · Window.setFrame", "ziggui.UserNotifications · ziggui.UserNotification · ziggui.UserNotificationAction · ziggui.UserNotificationResponse" },
             .effects => &.{ "ziggui.Animator · ziggui.ProgressView", ".glassEffect", ".opacity · .border · .borderDashed · .replacingBackground · .cornerRadius", "BuildTokens.system · ziggui.SystemColors", ".backgroundMaterial(.regular)", ".backgroundFill · ziggui.Fill · ziggui.GradientFill" },
-            .forms => &.{ "ziggui.SettingRow", "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor", "ziggui.TokenField", "ziggui.ThemeFamilyPicker", "ziggui.ThemeFamilyChoices · ziggui.ThemeFamilyChoicesWithContrast · ziggui.AccentPicker", "ziggui.FontControls · ziggui.FontSettings · .appFonts · BuildScope.setFonts · ziggui.DiffMetrics", "ziggui.PowerControls · ziggui.PowerSettings · ziggui.PowerAssertions", "ziggui.Settings · ziggui.Form · ziggui.Section · ziggui.LabeledContent · ziggui.Toggle · ziggui.AppearancePicker · ziggui.ThemePicker · PowerControls.tab", "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType" },
+            .forms => &.{ "ziggui.SettingRow", "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor · ziggui.KeyValueState · ziggui.KeyValueRow", "ziggui.TokenField", "ziggui.ThemeFamilyPicker", "ziggui.ThemeFamilyChoices · ziggui.ThemeFamilyChoicesWithContrast · ziggui.AccentPicker", gallery.SettingsPanel.names, "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType", appearance_pane_names, fonts_pane_names, gallery.ComponentsDemo.editing_names, power_pane_names, gallery.ComponentsDemo.window_names, gallery.ComponentsDemo.rows_names },
             .files => &.{ "ziggui.FileBrowser · FileBrowserState.shows_file", "ziggui.FileDialog.open · .saveFile · .takeResult" },
             .mediaAudio => &.{ "ziggui.AudioPlayerControls · ziggui.AudioPlayerControlsState · ziggui.Player", "ziggui.AudioRecorder · ziggui.AudioClipPlayer · ziggui.AudioClip · ziggui.AudioDevices", "ziggui.AudioInfoView · ziggui.AudioOutputs" },
             .mediaVideo => &.{ "ziggui.VideoPlayer · ziggui.VideoPlayerControls · ziggui.Player", "ziggui.VideoPlayerControlsWith · ziggui.VideoPlayerControlButton · ziggui.VideoPlayerControlMenu", "ziggui.VideoInfoView · ziggui.SystemInfo", "ziggui.SystemInfoView · ziggui.SystemReport" },
             .mediaWeb => &.{"ziggui.WebView · ziggui.WebPage · ziggui.WebPageMessageCallback"},
             .mediaNative => &.{"ziggui.NativeView"},
-            .chat => &.{ "ziggui.StatusMark", "ziggui.Chip", "ziggui.Bubble · ziggui.CodeBlock · ziggui.Quote" },
-            .diffs => &.{ "ziggui.DiffView · ziggui.DiffLine", "ziggui.SelectableDiffView", "ziggui.SelectableDiffViewWithActions · ziggui.HunkAction · ziggui.DiffSelection · ziggui.FindableDiffView · ziggui.DiffFindState" },
+            .chat => &.{ "ziggui.StatusMark", "ziggui.Chip", "ziggui.Bubble · ziggui.CodeBlock · ziggui.Quote", chat_transcript_names },
+            .diffs => &.{ "ziggui.DiffView · ziggui.DiffLine · ziggui.DiffLineKind · ziggui.DiffAnchor · ziggui.DiffLayout · ziggui.diff_row_height", "ziggui.SelectableDiffView", "ziggui.SelectableDiffViewWithActions · ziggui.HunkAction · ziggui.DiffSelection · ziggui.FindableDiffView · ziggui.DiffFindState · ziggui.DiffMatch" },
             .scenes => &.{ "ziggui.SceneView · ziggui.Scene · ziggui.SceneNode · ziggui.SceneCameraInput · Scene.lighting_technique", "ziggui.SceneShaderModifier · ziggui.ScenePlaneTexture · ziggui.SceneEnvironment · ziggui.SceneToneMapping · SceneMaterial.emission · SceneNode.shadow_only · .reflected · .rendering_order · App.setFrameRateLimit" },
             .charts => &.{ "ziggui.LineChart · ziggui.ChartSeries · ziggui.ChartEmphasis", "ziggui.ChartDomain · LineChartOptions.x_domain · .y_domain · .baseline", "ziggui.ChartScaleType · LineChartOptions.y_scale_type", "ChartSeries.points · LineChartOptions.caption · .x_start_label · .x_end_label", "ChartSeries in the build arena", "ziggui.LineChartOptions", "ziggui.BarChart · ziggui.BarMark · ziggui.BarChartOptions", "BarMark.color · a value below zero" },
             .terminal => &.{"ziggui.TerminalView · ziggui.TerminalState · ziggui.TerminalColors · ziggui.VtScreen"},
@@ -283,6 +283,48 @@ const top_bar_segments = [_]ziggui.IconSegment{
     .{ .icon = .code, .title = "Files" },
     .{ .icon = .package, .title = "Deps" },
 };
+
+/// The Appearance pane card's names.
+const appearance_pane_names = "ziggui.AppearancePane · AppearancePane.page · AppearancePane.section · AppearancePane.tab · ziggui.AppearanceSettings";
+
+/// The Fonts pane card's names.
+const fonts_pane_names = "ziggui.FontsPane · FontsPane.page · FontsPane.section · FontsPane.tab · ziggui.FontSettings · .appFonts · BuildScope.setFonts · ziggui.DiffMetrics";
+
+/// The Power pane card's names.
+const power_pane_names = "ziggui.PowerPane · PowerPane.page · PowerPane.section · PowerPane.tab · ziggui.PowerSettings · ziggui.PowerAssertions";
+
+/// The chat transcript card's transcript's height, in points.
+const chat_transcript_height: f32 = 300;
+
+/// The chat transcript card's names.
+const chat_transcript_names = "ziggui.ChatTranscript · ziggui.ChatMessage · ziggui.ChatBlock · ziggui.ChatRole · ziggui.ChatTranscriptState · ziggui.ChatTranscriptOptions · ziggui.ChatMeasure";
+
+/// The chat transcript card's conversation: a question, a reply with code,
+/// a note from the app, and a follow-up quoting the reply.
+const chat_conversation = [_]ziggui.ChatMessage{
+    .{ .role = .user, .blocks = &.{.{ .text = "How do I keep a list's place when its rows change height?" }} },
+    .{ .role = .assistant, .blocks = &.{
+        .{ .text = "Tell the scroll position the new height before the list builds, so the same rows stay in view:" },
+        .{ .code = "scroll.followRowHeight(new_height);" },
+    } },
+    .{ .role = .system, .blocks = &.{.{ .text = "Session resumed" }} },
+    .{ .role = .user, .blocks = &.{
+        .{ .quote = "the same rows stay in view" },
+        .{ .text = "Even while the reader has scrolled away from the end?" },
+    } },
+    .{ .role = .assistant, .blocks = &.{.{ .text = "Yes: the offset is scaled with the rows, wherever it is." }} },
+};
+
+/// The window's top band cards' names, one line a card (`Gallery.topBarPanel`).
+const window_chrome_names = [_][]const u8{
+    "ziggui.WindowChrome · WindowChrome.topBar · WindowChrome.titleBar",
+    "ziggui.WindowChrome · WindowChrome.topBarLeading · WindowChrome.titleBarWith · ziggui.IconSegmentedControl",
+    "ziggui.WindowChrome · WindowChrome.topBarLeading · WindowChrome.titleBarWith",
+    "ziggui.WindowChrome · WindowChrome.topBarWith · WindowChrome.titleBarWith · ziggui.TopBarOptions · ziggui.DrawerToggle",
+};
+
+/// The appearance pickers card's names.
+const appearance_picker_names = "ziggui.AppearancePicker · ziggui.ThemePicker";
 
 /// The accent switcher's choices, in display order, as `ziggui.Accent.atChoice`
 /// names them (so the sidebar and the Settings `ThemePicker` agree): null
@@ -446,6 +488,12 @@ pub const Gallery = struct {
     /// The Windows section's top band's segmented control's selection.
     top_bar_mode: ziggui.State(i64),
 
+    /// The Windows section's top band's sidebar toggle's drawer (it slides nothing: the card shows the toggle).
+    top_bar_sidebar: ziggui.DrawerState = .{},
+
+    /// The Windows section's top band's inspector toggle's drawer.
+    top_bar_inspector: ziggui.DrawerState = .{},
+
     /// Whether the window draws in its dark appearance.
     dark: ziggui.State(bool),
 
@@ -463,7 +511,7 @@ pub const Gallery = struct {
     /// The gallery's fonts, kept as an app keeps its own: published each
     /// frame (`BuildScope.setFonts`) and drawn in by every section's content
     /// (`.appFonts()`), the sidebar and top bar keeping the platform's sizes.
-    /// Chosen on the Forms section's Fonts card, and with ⌘+, ⌘− and ⌘0
+    /// Chosen on the Forms & Settings section's Fonts card, and with ⌘+, ⌘− and ⌘0
     /// (Ctrl elsewhere) outside the Text Editor; in memory only, as the theme is.
     fonts: ziggui.FontSettings = .{},
 
@@ -476,20 +524,30 @@ pub const Gallery = struct {
     /// and ⌃⌘S, its edge dragged; in memory only, as the theme is.
     sidebar_drawer: ziggui.DrawerState = .{},
 
-    /// The Fonts card's controls over `fonts`, made again each frame where the gallery is.
-    font_controls: ?ziggui.FontControls = null,
+    /// The Fonts card's pane over `fonts`, made again each frame where the gallery is (`fontsPane`).
+    fonts_pane: ?ziggui.FontsPane = null,
 
     /// The Fonts card's sample diff's scroll position.
     fonts_diff_scroll: ziggui.ScrollState = .{},
 
     /// Whether the gallery lets the screensaver and sleep come while open (both, by default),
-    /// chosen on the Forms section's Power card or the Settings card's
+    /// chosen on the Forms & Settings section's Power card or the Settings window's
     /// Power page and applied at once
     /// (`PowerAssertions`); in memory only, as the theme is.
     power: ziggui.PowerSettings = .{},
 
-    /// The Power card's and Power page's controls over `power`, made again each frame where the gallery is (`powerControls`).
-    power_controls: ?ziggui.PowerControls = null,
+    /// The Power card's and Power page's pane over `power`, made again each frame where the gallery is (`powerPane`).
+    power_pane: ?ziggui.PowerPane = null,
+
+    /// The gallery's look as an app saves it, for the Appearance pane: its
+    /// family, accent and macOS look follow the theme switchers each frame
+    /// and a choice in the pane sets them (`adoptAppearance`); Light or Dark
+    /// sets the dark switch; High contrast draws the window in it. In memory
+    /// only, as the theme is.
+    appearance: ziggui.AppearanceSettings = .{},
+
+    /// The Appearance card's and page's pane over `appearance`, made again each frame where the gallery is (`appearancePane`).
+    appearance_pane: ?ziggui.AppearancePane = null,
 
     /// The detail pane's scroll position.
     scroll: ziggui.ScrollState = .{},
@@ -553,11 +611,23 @@ pub const Gallery = struct {
     /// The Settings panel and its state.
     settings: gallery.SettingsPanel,
 
+    /// Forms & Settings' Editing, Settings window and rows cards.
+    components_demo: gallery.ComponentsDemo,
+
     /// The Media Web panel: its page and bookmarks.
     web: gallery.WebPanel,
 
     /// Whether the Chat panel's tool call is unfolded.
     tool_open: bool = false,
+
+    /// The chat transcript card's transcript state.
+    chat_transcript: ziggui.ChatTranscriptState,
+
+    /// The chat transcript card's busy transcript, drawn beside the other under Every State.
+    chat_transcript_busy: ziggui.ChatTranscriptState,
+
+    /// The chat transcript card's Busy option.
+    chat_busy: ziggui.State(bool),
 
     /// Whether the Chat panel's thought is unfolded: open at first, so the
     /// card shows a group both folded and unfolded.
@@ -636,6 +706,9 @@ pub const Gallery = struct {
     /// The Windows section's title-bar card's two bars' menus (the second one folded).
     title_menus: [2]ziggui.MenuBarState = .{ .{}, .{} },
 
+    /// The Windows section's drawn title bars' menu bars, one a `WindowChrome` card.
+    top_bar_menus: [4]ziggui.MenuBarState = .{ .{}, .{}, .{}, .{} },
+
     /// What the Windows section's title-bar card's window buttons last did.
     window_said: []const u8 = "No window button pressed yet.",
 
@@ -661,11 +734,14 @@ pub const Gallery = struct {
         errdefer terminal_demo.deinit();
         var markdown_demo = try gallery.MarkdownDemo.init(allocator);
         errdefer markdown_demo.deinit();
+        var components_demo = try gallery.ComponentsDemo.init(allocator);
+        errdefer components_demo.deinit();
         const web = try gallery.WebPanel.init(allocator);
         var self = Self{
             .allocator = allocator,
             .terminal_demo = terminal_demo,
             .markdown_demo = markdown_demo,
+            .components_demo = components_demo,
             .image_loader_demo = gallery.ImageLoaderDemo.init(allocator),
             .section = ziggui.State(i64).init(allocator, 0),
             .dark = ziggui.State(bool).init(allocator, false),
@@ -692,6 +768,9 @@ pub const Gallery = struct {
             .files = ziggui.TableState.init(allocator),
             .diff_find = ziggui.DiffFindState.init(allocator),
             .diff_find_shown = ziggui.State(bool).init(allocator, false),
+            .chat_transcript = ziggui.ChatTranscriptState.init(allocator),
+            .chat_transcript_busy = ziggui.ChatTranscriptState.init(allocator),
+            .chat_busy = ziggui.State(bool).init(allocator, false),
         };
         // The third file starts selected, so the card shows a selection.
         try self.files.ids.put(allocator, 2, {});
@@ -705,7 +784,11 @@ pub const Gallery = struct {
     pub fn deinit(self: *Self) void {
         // Its query borrows the search field freed below.
         gallery.CardDisplay.shared().* = .{};
+        self.chat_busy.deinit();
+        self.chat_transcript_busy.deinit();
+        self.chat_transcript.deinit();
         self.task_demo.deinit();
+        self.components_demo.deinit();
         self.terminal_demo.deinit();
         self.markdown_demo.deinit();
         self.image_loader_demo.deinit();
@@ -743,8 +826,8 @@ pub const Gallery = struct {
     ///   dark scheme, in the chosen accent as the apps draw it
     ///   (`ziggui.Accent.themeForLook`), or its own.
     pub fn theme(self: *const Self) ziggui.Theme {
-        const accent = accents[self.accentIndex()] orelse return self.ownTheme();
-        return accent.themeForLook(self.family(), self.macosLook(), self.dark.get());
+        const chosen = if (accents[self.accentIndex()]) |accent| accent.themeForLook(self.family(), self.macosLook(), self.dark.get()) else self.ownTheme();
+        return if (self.appearance.high_contrast) ziggui.AppearanceSettings.withHighContrast(chosen) else chosen;
     }
 
     /// Builds the window's view tree: the sidebar beside the selected panel,
@@ -1130,7 +1213,7 @@ pub const Gallery = struct {
             .text => Self.cards(.{ self.showcase.typeScaleCard(active_theme), self.modifiers_demo.textStyleCard(active_theme), self.showcase.wrappedTextCard(active_theme), self.showcase.truncationCard(active_theme), self.showcase.richTextCard(active_theme), self.showcase.highlightedTextCard(active_theme), self.showcase.labelCard(active_theme), self.showcase.textFieldCard(active_theme), self.kit.searchFieldCard(active_theme), self.showcase.secureFieldCard(active_theme), self.modifiers_demo.plainFieldsCard(active_theme) }),
             .textEditor => self.editor.body(active_theme),
             .controls => Self.cards(.{ self.showcase.buttonsCard(active_theme, &self.kit), self.showcase.togglesCard(active_theme), self.showcase.sliderCard(active_theme), self.showcase.progressCard(active_theme), self.showcase.stepperCard(active_theme), self.showcase.controlGroupCard(active_theme), self.kit.badgeCard(active_theme), self.kit.keyCapCard(active_theme), self.modifiers_demo.accessibilityCard(active_theme) }),
-            .pickers => Self.cards(.{ self.pickers.panel(active_theme), self.pickers.colorCard(active_theme) }),
+            .pickers => Self.cards(.{ self.pickers.panel(active_theme), self.pickers.colorCard(active_theme), self.appearancePickerCard(active_theme) }),
             .images => Self.cards(.{ self.showcase.canvasPanel(active_theme), self.showcase.shapesCard(active_theme), self.showcase.gradientCard(active_theme), self.showcase.timelineCard(active_theme), self.image_loader_demo.card(active_theme), self.showcase.iconGalleryCard(active_theme) }),
             .layout => Self.cards(.{ self.showcase.stacksCard(active_theme), self.showcase.flowStackCard(active_theme), self.showcase.gridCard(active_theme), self.showcase.verticalGridCard(active_theme), self.showcase.horizontalGridCard(active_theme), self.showcase.dividersCard(active_theme), self.modifiers_demo.framesCard(active_theme), self.showcase.geometryPanel(active_theme), self.showcase.scrollViewsCard(active_theme), self.showcase.scrollIndicatorsCard(active_theme) }),
             .lists => Self.cards(.{ self.kit.rowsPanel(active_theme), self.kit.reorderPanel(active_theme), self.kit.outlinePanel(active_theme), self.kit.disclosureCard(active_theme), self.kit.editablePanel(active_theme), self.kit.checkListCard(active_theme), self.kit.listCard(active_theme), self.kit.paneCard(active_theme), self.kit.unavailableCard(active_theme), self.wideListCard(active_theme), self.guide_demo.card(active_theme), self.time_zone_demo.card(active_theme), self.virtualListCard(active_theme), self.modifiers_demo.hoverRowsCard(active_theme), self.modifiers_demo.logCard(active_theme) }),
@@ -1138,12 +1221,12 @@ pub const Gallery = struct {
             .navigation => self.showcase.navigationPanel(active_theme, section.label(), Self.cards(.{ self.showcase.tabViewCard(active_theme), self.showcase.tabBarCard(active_theme), self.splitPanel(active_theme) })),
             .presentations => Self.cards(.{ self.showcase.modalCard(active_theme), self.showcase.confirmAlertCard(active_theme), self.showcase.popoverCard(active_theme), self.showcase.passthroughCard(active_theme), self.showcase.onHoverCard(active_theme), self.hoverPanel(active_theme) }),
             .menus => Self.cards(.{ self.menuBarPanel(active_theme), self.recents.card(active_theme), self.showcase.menuCard(active_theme), self.showcase.contextMenuCard(active_theme), self.showcase.menuListCard(active_theme), self.showcase.keyUpsCard(active_theme), self.modifiers_demo.focusCard(active_theme) }),
-            .windows => Self.cards(.{ self.titleBarPanel(active_theme), self.topBarPanel(active_theme), self.showcase.customTitleBarCard(active_theme), Self.statusLinePanel(active_theme), self.kit.keyHintBarCard(active_theme), self.noticeBarCard(active_theme), self.windowsCard(active_theme), self.displaysCard(active_theme), self.notifications_demo.card(active_theme) }),
+            .windows => Self.cards(.{ self.titleBarPanel(active_theme), self.topBarPanel(active_theme), self.showcase.customTitleBarCard(active_theme, ziggui.WindowButtonStyle.forFamily(self.family())), Self.statusLinePanel(active_theme), self.noticeBarCard(active_theme), self.windowsCard(active_theme), self.displaysCard(active_theme), self.notifications_demo.card(active_theme) }),
             .terminal => Self.cards(.{self.terminal_demo.card(active_theme)}),
             .concurrency => Self.cards(.{ self.task_demo.card(active_theme), self.task_demo.observableCard(active_theme) }),
             .markdown => Self.cards(.{ self.markdown_demo.card(active_theme), self.markdown_demo.inlineCard(active_theme) }),
             .effects => Self.cards(.{ self.showcase.effectsPanel(active_theme), self.showcase.systemColorsCard(active_theme), self.showcase.materialCard(active_theme), self.modifiers_demo.fillCard(active_theme) }),
-            .forms => Self.cards(.{ self.kit.settingRowCard(active_theme), self.kit.groupedFormCard(active_theme), self.kit.labeledFieldCard(active_theme), self.kit.keyValueEditorCard(active_theme), self.kit.tokenFieldCard(active_theme), self.themeFamilyCard(active_theme), self.themeAccentCard(active_theme), self.fontsCard(active_theme), self.powerCard(active_theme), self.settings.panel(active_theme, self.theme_family.binding(), self.accent.binding(), self.macos_look.binding(), self.powerControls()), self.authentication_demo.card(active_theme) }),
+            .forms => Self.cards(.{ self.kit.settingRowCard(active_theme), self.kit.groupedFormCard(active_theme), self.kit.labeledFieldCard(active_theme), self.kit.keyValueEditorCard(active_theme), self.kit.tokenFieldCard(active_theme), self.themeFamilyCard(active_theme), self.themeAccentCard(active_theme), self.settings.panel(active_theme), self.appearancePaneCard(active_theme), self.fontsPaneCard(active_theme), self.components_demo.editingCard(active_theme), self.powerPaneCard(active_theme), self.components_demo.windowCard(active_theme, self.settingsPanes()), self.components_demo.rowsCard(active_theme), self.authentication_demo.card(active_theme) }),
             .files => self.kit.filesPanel(active_theme),
             .mediaAudio => self.media.audioPanel(active_theme),
             .mediaVideo => self.media.videoPanel(active_theme),
@@ -1226,7 +1309,29 @@ pub const Gallery = struct {
                 ziggui.CodeBlock("pub fn build(b: *std.Build) void {\n    // ...\n}"),
                 ziggui.Quote(ziggui.WrappedText("Tip: run zig build test after every change.").foregroundStyle(active_theme.colors.secondary_label)),
             }).spacing(10).alignment(.leading)),
+            self.chatTranscriptCard(active_theme),
         }).spacing(16);
+    }
+
+    /// The chat transcript card: a short conversation as `ChatTranscript`
+    /// draws it, the Busy option marking the newest reply; idle and busy side
+    /// by side under Every State.
+    ///
+    /// - `self`: the gallery.
+    /// - `active_theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    fn chatTranscriptCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
+        const title = "ChatTranscript: messages as bubbles, code and quotes inside, the newest kept in sight, only those in view built";
+        const options = gallery.Card.options(.{ziggui.Toggle("Busy", self.chat_busy.binding()).toggleStyle(.checkbox).help("Mark the newest reply as still being written")});
+        if (!gallery.CardDisplay.shared().showsEvery(chat_transcript_names)) {
+            const transcript = ziggui.ChatTranscript(&self.chat_transcript, &chat_conversation, .{ .busy = self.chat_busy.get() }).frameHeight(chat_transcript_height);
+            return gallery.Card.viewWith(active_theme, title, chat_transcript_names, options, gallery.Card.sample(active_theme, "ziggui.ChatTranscript", transcript));
+        }
+        const every = ziggui.HStack(.{
+            gallery.Card.state(active_theme, "Idle", ziggui.ChatTranscript(&self.chat_transcript, &chat_conversation, .{}).frameHeight(chat_transcript_height)),
+            gallery.Card.state(active_theme, "Busy", ziggui.ChatTranscript(&self.chat_transcript_busy, &chat_conversation, .{ .busy = true }).frameHeight(chat_transcript_height)),
+        }).spacing(16).alignment(.top).frameMaxWidth();
+        return gallery.Card.viewWith(active_theme, title, chat_transcript_names, options, every);
     }
 
     /// The virtual list card: 10,000 selectable rows, only those in view built.
@@ -1295,7 +1400,7 @@ pub const Gallery = struct {
             .{ .label = "Select", .callback = on_hunk },
             .{ .label = "Disabled", .callback = on_hunk, .disabled = true },
         }) catch @panic("oom");
-        return gallery.Card.view(active_theme, "SelectableDiffView with hunk links (tap a row for its hunk and line, drag for more, ⌘C copies)", "ziggui.SelectableDiffViewWithActions · ziggui.HunkAction · ziggui.DiffSelection · ziggui.FindableDiffView · ziggui.DiffFindState", ziggui.VStack(.{
+        return gallery.Card.view(active_theme, "SelectableDiffView with hunk links (tap a row for its hunk and line, drag for more, ⌘C copies)", "ziggui.SelectableDiffViewWithActions · ziggui.HunkAction · ziggui.DiffSelection · ziggui.FindableDiffView · ziggui.DiffFindState · ziggui.DiffMatch", ziggui.VStack(.{
             // ⌘F opens its find (`diffKeyDown`); closed, it draws as a SelectableDiffViewWithActions.
             ziggui.FindableDiffView(&sample_diff, self.hunk_selected, &self.diff_scroll, on_hunk, &self.diff_selection, actions, &self.diff_find, self.diff_find_shown.binding()),
         }).spacing(0).frameHeight(diff_rows_shown * ziggui.DiffMetrics.current().row_height));
@@ -1322,7 +1427,7 @@ pub const Gallery = struct {
     /// - Returns: the card.
     fn diffViewCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
         const on_hunk = ziggui.IndexCallback.init(Self, self, Self.selectHunk);
-        return gallery.Card.view(active_theme, "DiffView: a diff to read (tap a row for its hunk)", "ziggui.DiffView · ziggui.DiffLine", ziggui.VStack(.{
+        return gallery.Card.view(active_theme, "DiffView: a diff to read (tap a row for its hunk)", "ziggui.DiffView · ziggui.DiffLine · ziggui.DiffLineKind · ziggui.DiffAnchor · ziggui.DiffLayout · ziggui.diff_row_height", ziggui.VStack(.{
             ziggui.DiffView(&sample_diff, self.hunk_selected, &self.plain_diff_scroll, on_hunk),
         }).spacing(0).frameHeight(diff_rows_shown * ziggui.DiffMetrics.current().row_height));
     }
@@ -1452,31 +1557,57 @@ pub const Gallery = struct {
         }));
     }
 
-    /// The fonts card: `FontControls`' Fonts page over the gallery's own
-    /// fonts, which every section's content draws in, over a short diff in
-    /// the monospaced face and size chosen.
+    /// The appearance pickers card: `AppearancePicker` over the Appearance
+    /// pane's appearance and `ThemePicker` over the gallery's own family and
+    /// accent, so a choice redraws the window.
     ///
     /// - `self`: the gallery.
     /// - `active_theme`: the theme this frame draws with.
     /// - Returns: the card.
-    fn fontsCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
-        self.font_controls = .{ .settings = &self.fonts };
-        const rows: f32 = @floatFromInt(fonts_sample_diff.len);
-        return gallery.Card.view(active_theme, "FontControls: an app's Fonts page; the gallery's content draws in what it chooses (⌘+ ⌘− ⌘0 too, outside the Text Editor)", "ziggui.FontControls · ziggui.FontSettings · .appFonts · BuildScope.setFonts · ziggui.DiffMetrics", ziggui.VStack(.{
-            self.font_controls.?.page(),
-            ziggui.DiffView(&fonts_sample_diff, null, &self.fonts_diff_scroll, null).frameHeight(rows * ziggui.DiffMetrics.current().row_height),
-        }).spacing(12).alignment(.leading));
+    fn appearancePickerCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
+        const appearance_pane = self.appearancePane();
+        return gallery.Card.view(active_theme, "AppearancePicker and ThemePicker: the appearance as little windows, the theme families over their accents", appearance_picker_names, ziggui.Form(.{
+            ziggui.Section(.{
+                ziggui.LabeledContent("Appearance:", ziggui.AppearancePicker(appearance_pane.appearanceBinding())),
+                ziggui.LabeledContent("Theme:", ziggui.ThemePicker(self.theme_family.binding(), self.accent.binding())),
+            }),
+        }));
     }
 
-    /// The power card: `PowerControls`' toggles over the gallery's own
-    /// settings, which hold the screensaver and sleep off for this window as
-    /// they change, and a line saying whether anything can be held here.
+    /// The Appearance card: `AppearancePane` over the gallery's own look, so
+    /// a choice redraws the window.
     ///
     /// - `self`: the gallery.
     /// - `active_theme`: the theme this frame draws with.
     /// - Returns: the card.
-    fn powerCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
-        const controls = self.powerControls();
+    fn appearancePaneCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
+        const appearance_pane = self.appearancePane();
+        return gallery.ComponentsDemo.paneCard(active_theme, "AppearancePane: an app's Appearance page; the gallery draws in what it chooses", appearance_pane_names, "AppearancePane", &self.components_demo.appearance_shown, appearance_pane.page(), ziggui.Form(.{appearance_pane.section()}), null);
+    }
+
+    /// The Fonts card: `FontsPane` over the gallery's own fonts, which every
+    /// section's content draws in, over a short diff in the monospaced face
+    /// and size chosen.
+    ///
+    /// - `self`: the gallery.
+    /// - `active_theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    fn fontsPaneCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
+        const fonts_pane = self.fontsPane();
+        const rows: f32 = @floatFromInt(fonts_sample_diff.len);
+        const diff = ziggui.DiffView(&fonts_sample_diff, null, &self.fonts_diff_scroll, null).frameHeight(rows * ziggui.DiffMetrics.current().row_height);
+        return gallery.ComponentsDemo.paneCard(active_theme, "FontsPane: an app's Fonts page; the gallery's content draws in what it chooses (⌘+ ⌘− ⌘0 too, outside the Text Editor)", fonts_pane_names, "FontsPane", &self.components_demo.fonts_shown, fonts_pane.page(), ziggui.Form(.{fonts_pane.section()}), gallery.Card.sample(active_theme, "ziggui.DiffView · DiffMetrics.current", diff));
+    }
+
+    /// The Power card: `PowerPane` over the gallery's own settings, which
+    /// hold the screensaver and sleep off for this window as they change, and
+    /// a line saying whether anything can be held here.
+    ///
+    /// - `self`: the gallery.
+    /// - `active_theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    fn powerPaneCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
+        const power_pane = self.powerPane();
         const status = if (!ziggui.PowerAssertions.isAvailable())
             "No power assertions: the gallery runs headless, so nothing is held."
         else if (!self.power.allow_screensaver)
@@ -1485,20 +1616,68 @@ pub const Gallery = struct {
             "Kept away now: the computer's sleep; the display may still sleep."
         else
             "Nothing held: the screensaver and sleep come as the system's settings say.";
-        return gallery.Card.view(active_theme, "PowerControls: an app's Allow screensaver and Allow sleep, on by default; turned off, kept away while it is open", "ziggui.PowerControls · ziggui.PowerSettings · ziggui.PowerAssertions", ziggui.VStack(.{
-            ziggui.Form(.{controls.section()}),
-            ziggui.Text(status).foregroundStyle(active_theme.colors.secondary_label),
-        }).spacing(12).alignment(.leading));
+        return gallery.ComponentsDemo.paneCard(active_theme, "PowerPane: an app's Allow screensaver and Allow sleep, on by default; turned off, kept away while it is open", power_pane_names, "PowerPane", &self.components_demo.power_shown, power_pane.page(), ziggui.Form(.{power_pane.section()}), ziggui.Text(status).foregroundStyle(active_theme.colors.secondary_label));
     }
 
-    /// The power controls over `power`, made where the gallery is now,
-    /// since the gallery moves after `init`.
+    /// The gallery's panes, for the Settings window card's tabs.
     ///
     /// - `self`: the gallery.
-    /// - Returns: the controls, at a stable address for this frame.
-    fn powerControls(self: *Self) *ziggui.PowerControls {
-        self.power_controls = .{ .settings = &self.power };
-        return &self.power_controls.?;
+    /// - Returns: the panes, at stable addresses for this frame.
+    fn settingsPanes(self: *Self) gallery.SettingsPanes {
+        return .{ .appearance = self.appearancePane(), .fonts = self.fontsPane(), .power = self.powerPane() };
+    }
+
+    /// The appearance pane over `appearance`, made where the gallery is now,
+    /// since the gallery moves after `init`: its family, accent and macOS
+    /// look read from the theme switchers first, and Light or Dark from the
+    /// dark switch, so the pane shows what the window draws.
+    ///
+    /// - `self`: the gallery.
+    /// - Returns: the pane, at a stable address for this frame.
+    fn appearancePane(self: *Self) *ziggui.AppearancePane {
+        self.appearance.theme = self.family();
+        self.appearance.accent = accents[self.accentIndex()];
+        self.appearance.macos_look = self.macosLook();
+        // Auto follows the dark switch, which stands for the system here.
+        if (self.appearance.appearance != .automatic) self.appearance.appearance = if (self.dark.get()) .dark else .light;
+        // Restore Defaults puts back the look the gallery starts in: macOS in its own accent.
+        self.appearance_pane = .{ .settings = &self.appearance, .on_change = ziggui.Callback.init(Self, self, Self.adoptAppearance), .defaults = .{ .accent = null } };
+        return &self.appearance_pane.?;
+    }
+
+    /// Takes a choice the Appearance pane made: the theme switchers to its
+    /// family, accent and macOS look, the dark switch to Light or Dark.
+    ///
+    /// - `self`: the gallery.
+    fn adoptAppearance(self: *Self) void {
+        self.theme_family.set(self.appearance.familyIndex());
+        self.accent.set(self.appearance.accentChoice());
+        self.macos_look.set(self.appearance.macosLookIndex());
+        switch (self.appearance.appearance) {
+            .automatic => {},
+            .light => self.dark.set(false),
+            .dark => self.dark.set(true),
+        }
+    }
+
+    /// The fonts pane over `fonts`, made where the gallery is now, since the
+    /// gallery moves after `init`.
+    ///
+    /// - `self`: the gallery.
+    /// - Returns: the pane, at a stable address for this frame.
+    fn fontsPane(self: *Self) *ziggui.FontsPane {
+        self.fonts_pane = .{ .settings = &self.fonts };
+        return &self.fonts_pane.?;
+    }
+
+    /// The power pane over `power`, made where the gallery is now, since the
+    /// gallery moves after `init`.
+    ///
+    /// - `self`: the gallery.
+    /// - Returns: the pane, at a stable address for this frame.
+    fn powerPane(self: *Self) *ziggui.PowerPane {
+        self.power_pane = .{ .settings = &self.power };
+        return &self.power_pane.?;
     }
 
     /// The file at a position of the Table section's large table, in its
@@ -1666,40 +1845,43 @@ pub const Gallery = struct {
         }).spacing(0).border(active_theme.colors.separator, 1));
     }
 
-    /// The Windows section's title-bar card: a title bar with Windows' buttons, then a narrow
-    /// one with GNOME's and its menus folded, both over the theme family's
-    /// own bar; the buttons say what they would do.
+    /// The Windows section's title-bar cards: a title bar with the theme
+    /// family's window buttons (`WindowButtonStyle.forFamily`: macOS's
+    /// lights leading it, Windows' or GNOME's ending it), then a narrow one,
+    /// its window maximized and its menus folded, both over the family's own
+    /// bar; the buttons say what they would do.
     ///
     /// - `self`: the gallery.
     /// - `active_theme`: the theme this frame draws with.
     /// - Returns: the panel's view.
     fn titleBarPanel(self: *Self, active_theme: ziggui.Theme) ziggui.View {
         const foreground = active_theme.titleBarForeground();
-        const actions: ziggui.WindowActions = .{
-            .minimize = ziggui.Callback.init(Self, self, Self.minimizeTapped),
-            .maximize = ziggui.Callback.init(Self, self, Self.maximizeTapped),
-            .close = ziggui.Callback.init(Self, self, Self.closeTapped),
-        };
+        const actions = self.windowActions();
+        const style = ziggui.WindowButtonStyle.forFamily(self.family());
         const folded = ziggui.MenuBarMenu.fold(ziggui.BuildScope.shared().allocator(), self.barMenus()) catch @panic("oom");
         return ziggui.VStack(.{
-            gallery.Card.view(active_theme, "TitleBar with Windows' buttons (the theme colors the bar)", "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", ziggui.TitleBar(
-                ziggui.HStack(.{
-                    ziggui.Icon(.boxes, 16, foreground).paddingInsets(.{ .leading = 10 }),
-                    ziggui.MenuBar(&self.title_menus[0], self.barMenus(), .{ .foreground = foreground, .fill = false }),
-                }).spacing(4),
-                "~/src/mlavergn/ziggui",
-                ziggui.WindowButtons(.windows, false, actions),
-            ).border(active_theme.colors.separator, 1)),
-            gallery.Card.view(active_theme, "Narrow, with GNOME's buttons and the menus folded", "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", Self.leading(ziggui.TitleBar(
-                ziggui.HStack(.{
-                    ziggui.Icon(.boxes, 16, foreground).paddingInsets(.{ .leading = 10 }),
-                    ziggui.MenuBar(&self.title_menus[1], folded, .{ .foreground = foreground, .fill = false }),
-                }).spacing(4),
-                "~/src/mlavergn/ziggui",
-                ziggui.WindowButtons(.gnome, true, actions),
-            ).frameWidth(360).border(active_theme.colors.separator, 1))),
+            gallery.Card.view(active_theme, "TitleBar with the theme family's window buttons (the theme colors the bar)", "ziggui.TitleBar · ziggui.title_bar_height · ziggui.MenuBar · ziggui.WindowButtons · ziggui.WindowButtonStyle", Self.titleBarWith(style, ziggui.WindowButtons(style, false, actions), ziggui.HStack(.{
+                ziggui.Icon(.boxes, 16, foreground),
+                ziggui.MenuBar(&self.title_menus[0], self.barMenus(), .{ .foreground = foreground, .fill = false }),
+            }).spacing(4)).border(active_theme.colors.separator, 1)),
+            gallery.Card.view(active_theme, "Narrow, the window maximized and the menus folded", "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", Self.leading(Self.titleBarWith(style, ziggui.WindowButtons(style, true, actions), ziggui.HStack(.{
+                ziggui.Icon(.boxes, 16, foreground),
+                ziggui.MenuBar(&self.title_menus[1], folded, .{ .foreground = foreground, .fill = false }),
+            }).spacing(4)).frameWidth(360).border(active_theme.colors.separator, 1))),
             ziggui.Text(self.window_said).foregroundStyle(active_theme.colors.secondary_label).frameMaxWidth().frameAlign(.leading),
         }).spacing(16);
+    }
+
+    /// A title bar with its window buttons on the side their style takes
+    /// (`WindowButtonStyle.arrange`).
+    ///
+    /// - `style`: the buttons' style.
+    /// - `buttons`: the window buttons.
+    /// - `menus`: the icon and menus.
+    /// - Returns: the title bar.
+    fn titleBarWith(style: ziggui.WindowButtonStyle, buttons: ziggui.View, menus: ziggui.View) ziggui.View {
+        const sides = style.arrange(buttons, menus, null);
+        return ziggui.TitleBar(sides.leading, "~/src/mlavergn/ziggui", sides.trailing);
     }
 
     /// The sidebar's selection: the shown section's row in the sidebar's
@@ -1841,7 +2023,7 @@ pub const Gallery = struct {
     /// - `self`: the gallery.
     /// - Returns: true while one is presented.
     fn presentsModal(self: *const Self) bool {
-        return self.showcase.presentsModal() or self.settings.show_sheet.get() or self.editor.show_dialog.get();
+        return self.showcase.presentsModal() or self.settings.window.presented or self.editor.show_dialog.get();
     }
 
     /// Scrolls the sidebar's list just enough to show a row, once a frame has
@@ -1881,31 +2063,82 @@ pub const Gallery = struct {
         self.section.set(@backingInt(rows[row].section));
     }
 
-    /// The Windows section's top band: macOS's top band as a window draws it, its traffic
-    /// lights drawn in, first with the title alone, then with an icon
-    /// segmented control after the lights, wide and narrow.
+    /// The Windows section's `WindowChrome` cards, as a window on the theme
+    /// family's platform draws its frame: on macOS the top band clear of the
+    /// traffic lights (drawn in, as AppKit puts them); elsewhere the drawn
+    /// title bar a window with `AppConfig.custom_titlebar` shows, the app's
+    /// mark and menus, the title, and the family's window buttons. First
+    /// with the title alone, then with an icon segmented control at the
+    /// leading edge, wide and narrow, then laid out by a `TopBarOptions`
+    /// with both drawers' toggles.
     ///
     /// - `self`: the gallery.
     /// - `active_theme`: the theme this frame draws with.
     /// - Returns: the panel's view.
     fn topBarPanel(self: *Self, active_theme: ziggui.Theme) ziggui.View {
         const width = ziggui.IconSegment.controlWidth(top_bar_segments.len);
+        const mac = self.family() == .macos;
+        const segments = ziggui.IconSegmentedControl(self.top_bar_mode.binding(), &top_bar_segments);
+        const drawers: ziggui.TopBarOptions = .{
+            .sidebar = self.top_bar_sidebar.binding(),
+            .inspector = self.top_bar_inspector.binding(),
+            .leading = segments,
+            .leading_width = width,
+        };
         return ziggui.VStack(.{
-            gallery.Card.view(active_theme, "The top band: the title centered, clear of the traffic lights", "ziggui.WindowChrome.topBar", Self.macWindowBand(active_theme, ziggui.WindowChrome.topBar(Self.topBarTitle(active_theme), true))),
-            gallery.Card.view(active_theme, "A segmented control after the lights; the title still centered in the window", "ziggui.WindowChrome.topBarLeading · ziggui.IconSegmentedControl", Self.macWindowBand(active_theme, ziggui.WindowChrome.topBarLeading(
-                ziggui.IconSegmentedControl(self.top_bar_mode.binding(), &top_bar_segments),
-                width,
-                Self.topBarTitle(active_theme),
-                true,
-            ))),
-            gallery.Card.view(active_theme, "Narrow: the title truncates before it reaches the control", "ziggui.WindowChrome.topBarLeading", Self.leading(Self.macWindowBand(active_theme, ziggui.WindowChrome.topBarLeading(
-                ziggui.IconSegmentedControl(self.top_bar_mode.binding(), &top_bar_segments),
-                width,
-                Self.topBarTitle(active_theme),
-                true,
-            )).frameWidth(560))),
+            gallery.Card.view(active_theme, "WindowChrome: the window's top, its title centered (a band beside the lights on macOS)", window_chrome_names[0], if (mac)
+                Self.windowBand(active_theme, ziggui.WindowChrome.topBar(Self.topBarTitle(active_theme), true))
+            else
+                self.drawnTitleBar(active_theme, 0, null)),
+            gallery.Card.view(active_theme, "A segmented control at the leading edge (after the lights on macOS, the menus elsewhere); the title still centered", window_chrome_names[1], if (mac)
+                Self.windowBand(active_theme, ziggui.WindowChrome.topBarLeading(segments, width, Self.topBarTitle(active_theme), true))
+            else
+                self.drawnTitleBar(active_theme, 1, .{ .leading = segments, .leading_width = width })),
+            gallery.Card.view(active_theme, "Narrow: the title truncates before it reaches the control", window_chrome_names[2], Self.leading((if (mac)
+                Self.windowBand(active_theme, ziggui.WindowChrome.topBarLeading(segments, width, Self.topBarTitle(active_theme), true))
+            else
+                self.drawnTitleBar(active_theme, 2, .{ .leading = segments, .leading_width = width })).frameWidth(if (mac) 560 else 440))),
+            gallery.Card.view(active_theme, "TopBarOptions: the sidebar's toggle first, the inspector's last, the app's views beside them", window_chrome_names[3], if (mac)
+                Self.windowBand(active_theme, ziggui.WindowChrome.topBarWith(drawers, Self.topBarTitle(active_theme), true))
+            else
+                self.drawnTitleBar(active_theme, 3, drawers)),
             ziggui.Text(ziggui.BuildScope.shared().print("Mode: {s}", .{top_bar_segments[@intCast(std.math.clamp(self.top_bar_mode.get(), 0, top_bar_segments.len - 1))].title})).foregroundStyle(active_theme.colors.secondary_label).frameMaxWidth().frameAlign(.leading),
         }).spacing(16);
+    }
+
+    /// The title bar a window off macOS draws for itself
+    /// (`AppConfig.custom_titlebar`): `WindowChrome.titleBar`, or
+    /// `titleBarWith` given `options`, with the gallery's mark, the menus
+    /// (folded when the bar is given a leading view, as a narrow window
+    /// folds them) and the theme family's window buttons.
+    ///
+    /// - `self`: the gallery.
+    /// - `active_theme`: the theme this frame draws with.
+    /// - `card`: which card's menu bar state it keeps (`top_bar_menus`).
+    /// - `options`: the views and drawers at its sides, or null for `titleBar`'s plain bar.
+    /// - Returns: the bar, bordered.
+    fn drawnTitleBar(self: *Self, active_theme: ziggui.Theme, card: usize, options: ?ziggui.TopBarOptions) ziggui.View {
+        const style = ziggui.WindowButtonStyle.forFamily(self.family());
+        const buttons = ziggui.WindowButtons(style, false, self.windowActions());
+        const menus = if (options == null) self.barMenus() else ziggui.MenuBarMenu.fold(ziggui.BuildScope.shared().allocator(), self.barMenus()) catch @panic("oom");
+        const menu_bar = ziggui.MenuBar(&self.top_bar_menus[card], menus, .{ .foreground = active_theme.titleBarForeground(), .fill = false });
+        const title = "~/src/mlavergn/ziggui/gallery";
+        const given = options orelse return ziggui.WindowChrome.titleBar(gallery.GalleryMark.image, menu_bar, title, buttons).border(active_theme.colors.separator, 1);
+        var styled = given;
+        styled.button_style = style;
+        return ziggui.WindowChrome.titleBarWith(gallery.GalleryMark.image, menu_bar, title, styled, buttons).border(active_theme.colors.separator, 1);
+    }
+
+    /// What the Windows section's window buttons do: say which was pressed.
+    ///
+    /// - `self`: the gallery.
+    /// - Returns: the actions.
+    fn windowActions(self: *Self) ziggui.WindowActions {
+        return .{
+            .minimize = ziggui.Callback.init(Self, self, Self.minimizeTapped),
+            .maximize = ziggui.Callback.init(Self, self, Self.maximizeTapped),
+            .close = ziggui.Callback.init(Self, self, Self.closeTapped),
+        };
     }
 
     /// The Windows section's top band's title: a path, as ziggit shows its repository's.
@@ -1921,9 +2154,9 @@ pub const Gallery = struct {
     /// 9pt apart, centred in the band), on the window's ground.
     ///
     /// - `active_theme`: the theme this frame draws with.
-    /// - `band`: the band (`WindowChrome.topBar` or `topBarLeading`).
+    /// - `band`: the band (`WindowChrome.topBar`, `topBarLeading` or `topBarWith`).
     /// - Returns: the band with its lights.
-    fn macWindowBand(active_theme: ziggui.Theme, band: ziggui.View) ziggui.View {
+    fn windowBand(active_theme: ziggui.Theme, band: ziggui.View) ziggui.View {
         const lights = ziggui.HStack(.{
             ziggui.Circle(ziggui.Color.fromRgb8(255, 95, 87)).frame(14, 14),
             ziggui.Circle(ziggui.Color.fromRgb8(254, 188, 46)).frame(14, 14),
@@ -1946,7 +2179,7 @@ pub const Gallery = struct {
         const typing = [_]ziggui.KeyHint{ .{ .key = "enter", .action = "send" }, .{ .key = "shift+enter", .action = "new line" }, .{ .key = "esc", .action = "stop" }, .{ .key = "/", .action = "commands" } };
         const listing = [_]ziggui.KeyHint{ .{ .key = "↑↓", .action = "rows" }, .{ .key = "space", .action = "stage" }, .{ .key = "ctrl+N", .action = "new" }, .{ .key = "alt", .action = "menus" } };
         return ziggui.VStack(.{
-            gallery.Card.view(active_theme, "StatusLine while typing", "ziggui.StatusLine", ziggui.VStack(.{
+            gallery.Card.view(active_theme, "StatusLine while typing", "ziggui.StatusLine · ziggui.KeyHint · ziggui.status_line_height", ziggui.VStack(.{
                 ziggui.Text("Sent to claude-ziggui.").font(.footnote).foregroundStyle(active_theme.colors.secondary_label).frameMaxWidth().frameAlign(.leading).padding(6),
                 ziggui.StatusLine(&typing),
             }).spacing(0).border(active_theme.colors.separator, 1)),
@@ -2698,11 +2931,11 @@ const ViewConstructors = struct {
         }
     }
 
-    /// Whether a card's names line names a component: `ziggui.<name>` among
+    /// Whether a card's names line names a public name: `ziggui.<name>` among
     /// its ` · `-separated names.
     ///
     /// - `line`: the names line.
-    /// - `name`: the component's name.
+    /// - `name`: the name.
     /// - Returns: true when the line names it.
     fn lineNames(line: []const u8, name: []const u8) bool {
         var parts = std.mem.splitSequence(u8, line, " · ");
@@ -2727,6 +2960,69 @@ test "every view constructor ziggui offers is named on a gallery card" {
             missing += 1;
         }
     }
+    try std.testing.expectEqual(@as(usize, 0), missing);
+}
+
+/// Finds the names the components and window modules export, for the test
+/// that every one is on a card under its flat public name.
+const ModuleNames = struct {
+    const Self = @This();
+
+    /// Every public declaration of `ziggui.components`' groups (`diff`,
+    /// `settings`, `timegrid`, …).
+    ///
+    /// - Returns: their names.
+    fn components() []const []const u8 {
+        comptime {
+            @setEvalBranchQuota(40_000);
+            var found: []const []const u8 = &.{};
+            for (@typeInfo(ziggui.components).@"struct".decl_names) |group_name| {
+                const group = @field(ziggui.components, group_name);
+                if (@TypeOf(group) != type) continue;
+                for (@typeInfo(group).@"struct".decl_names) |name| found = found ++ .{name};
+            }
+            const result = found;
+            return result;
+        }
+    }
+
+    /// Every public declaration of `ziggui.window`, a flat module.
+    ///
+    /// - Returns: their names.
+    fn window() []const []const u8 {
+        comptime {
+            @setEvalBranchQuota(20_000);
+            var found: []const []const u8 = &.{};
+            for (@typeInfo(ziggui.window).@"struct".decl_names) |name| found = found ++ .{name};
+            const result = found;
+            return result;
+        }
+    }
+
+    /// Whether any section's names line names a public name.
+    ///
+    /// - `name`: the name, after `ziggui.`.
+    /// - Returns: true when one does.
+    fn shown(name: []const u8) bool {
+        for (0..Section.items.len) |index| {
+            for (Section.at(@intCast(index)).names()) |line| {
+                if (ViewConstructors.lineNames(line, name)) return true;
+            }
+        }
+        return false;
+    }
+};
+
+test "every name the components and window modules export is on a gallery card" {
+    var missing: usize = 0;
+    inline for (comptime ModuleNames.components() ++ ModuleNames.window()) |name| {
+        if (!ModuleNames.shown(name)) {
+            std.debug.print("ziggui.{s} is on no gallery card\n", .{name});
+            missing += 1;
+        }
+    }
+    try std.testing.expect(comptime ModuleNames.components().len >= 25);
+    try std.testing.expect(comptime ModuleNames.window().len >= 15);
     try std.testing.expectEqual(@as(usize, 0), missing);
 }
 

@@ -1,6 +1,8 @@
 //! The controls: text, buttons, switches, sliders, steppers, progress bars,
 //! pickers, segmented controls and radio groups, text fields and editors,
-//! labels, badges and key caps. View constructors over the view engine in
+//! labels, badges, key caps, the text blocks a reply or a document is drawn
+//! with (a code block, a quote), and a chat's pieces (a status mark, a chip,
+//! a bubble). View constructors over the view engine in
 //! `core/`; images, shapes, icons and drawings are in `drawing/`.
 
 const std = @import("std");
@@ -65,6 +67,18 @@ pub const IconSegmentedControl = @import("segmented_control.zig").IconSegmentedC
 pub const IconSegment = @import("icon_segment.zig").IconSegment;
 /// A color picker: a title and a row of swatches.
 pub const ColorPicker = @import("color_picker.zig").ColorPicker;
+/// Preformatted text on a tinted panel, wrapped and selectable.
+pub const CodeBlock = @import("text_blocks.zig").CodeBlock;
+/// A round mark for a row's state.
+pub const StatusMark = @import("chat.zig").StatusMark;
+/// Where the thing a `StatusMark` stands for is.
+pub const StatusMarkState = @import("status_mark_state.zig").StatusMarkState;
+/// A small capsule: a mode, a model, an attachment.
+pub const Chip = @import("chat.zig").Chip;
+/// A message bubble.
+pub const Bubble = @import("chat.zig").Bubble;
+/// A quoted block behind a bar.
+pub const Quote = @import("text_blocks.zig").Quote;
 /// A vertical group of radio buttons.
 pub const RadioGroup = @import("radio_group.zig").RadioGroup;
 /// A pill around related controls (SwiftUI's `ControlGroup`).
@@ -145,6 +159,8 @@ pub const FrameClock = mod.FrameClock;
 pub const Canvas = mod.Canvas;
 /// A filled circle (from the views module).
 pub const Circle = mod.Circle;
+/// A filled rectangle, a quote's bar (from the views module).
+pub const Rectangle = mod.Rectangle;
 /// An icon from the icon font (from the views module).
 pub const Icon = mod.Icon;
 /// A tappable icon (from the views module).
@@ -179,6 +195,9 @@ test {
     _ = @import("key_cap.zig");
     _ = @import("segmented_control.zig");
     _ = @import("color_picker.zig");
+    _ = @import("text_blocks.zig");
+    _ = @import("chat.zig");
+    _ = @import("status_mark_state.zig");
     _ = @import("radio_group.zig");
     _ = @import("icon_segment.zig");
 }

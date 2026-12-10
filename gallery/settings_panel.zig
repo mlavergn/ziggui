@@ -6,22 +6,22 @@ const ziggui = @import("ziggui");
 /// Where the General page opens files.
 const open_options = [_][]const u8{ "New window", "Current window" };
 
-/// The Editing page's indent widths.
-const indent_options = [_][]const u8{ "2 spaces", "4 spaces", "Tabs" };
-
 /// The Advanced page's log levels.
 const log_options = [_][]const u8{ "Errors", "Warnings", "Info", "Debug" };
 
-/// The Settings panel: an app's settings, as `ziggui.Settings` draws them,
-/// shown in place and presented in a sheet, and the state its pages bind to.
+/// The Settings panel: an app's settings, as `ziggui.Settings` draws them
+/// over two pages of the app's own, shown in place (`ziggui.SettingsWindow`)
+/// and presented in a sheet (`ziggui.SettingsSheet`), and the state its pages
+/// bind to. The Settings window card after it builds the same over
+/// ready-made panes.
 pub const SettingsPanel = struct {
     const Self = @This();
 
-    /// The selected page.
-    tab: ziggui.State(i64),
+    /// The card's names.
+    pub const names = "ziggui.Settings · ziggui.Form · ziggui.Section · ziggui.LabeledContent · ziggui.Toggle · ziggui.Picker";
 
-    /// Whether the settings are presented in a sheet.
-    show_sheet: ziggui.State(bool),
+    /// The selected page, whether the sheet is presented, and the width.
+    window: ziggui.SettingsWindowState = .{},
 
     /// General: reopen the last session's windows.
     reopen: ziggui.State(bool),
@@ -32,26 +32,11 @@ pub const SettingsPanel = struct {
     /// General: include beta releases (only while checking for updates).
     beta_updates: ziggui.State(bool),
 
-    /// General: the appearance, a `ziggui.Appearance`'s index.
-    appearance: ziggui.State(i64),
-
     /// General: where files open (`open_options`).
     open_in: ziggui.State(i64),
 
     /// General: send anonymous crash reports.
     crash_reports: ziggui.State(bool),
-
-    /// Editing: show line numbers.
-    line_numbers: ziggui.State(bool),
-
-    /// Editing: wrap long lines.
-    wrap_lines: ziggui.State(bool),
-
-    /// Editing: the indent width (`indent_options`).
-    indent: ziggui.State(i64),
-
-    /// Editing: trim trailing spaces on save.
-    trim_spaces: ziggui.State(bool),
 
     /// Advanced: the log level (`log_options`).
     log_level: ziggui.State(i64),
@@ -66,18 +51,11 @@ pub const SettingsPanel = struct {
     pub fn init(allocator: std.mem.Allocator) Self {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         const self = Self{
-            .tab = ziggui.State(i64).init(allocator, 0),
-            .show_sheet = ziggui.State(bool).init(allocator, false),
             .reopen = ziggui.State(bool).init(allocator, true),
             .check_updates = ziggui.State(bool).init(allocator, true),
             .beta_updates = ziggui.State(bool).init(allocator, false),
-            .appearance = ziggui.State(i64).init(allocator, 0),
             .open_in = ziggui.State(i64).init(allocator, 0),
             .crash_reports = ziggui.State(bool).init(allocator, false),
-            .line_numbers = ziggui.State(bool).init(allocator, true),
-            .wrap_lines = ziggui.State(bool).init(allocator, false),
-            .indent = ziggui.State(i64).init(allocator, 1),
-            .trim_spaces = ziggui.State(bool).init(allocator, true),
             .log_level = ziggui.State(i64).init(allocator, 1),
             .gpu = ziggui.State(bool).init(allocator, true),
         };
@@ -90,97 +68,55 @@ pub const SettingsPanel = struct {
     pub fn deinit(self: *Self) void {
         self.gpu.deinit();
         self.log_level.deinit();
-        self.trim_spaces.deinit();
-        self.indent.deinit();
-        self.wrap_lines.deinit();
-        self.line_numbers.deinit();
         self.crash_reports.deinit();
         self.open_in.deinit();
-        self.appearance.deinit();
         self.beta_updates.deinit();
         self.check_updates.deinit();
         self.reopen.deinit();
-        self.show_sheet.deinit();
-        self.tab.deinit();
     }
 
     /// The Settings panel: the settings drawn as a window would show them,
-    /// and a button that presents them in a sheet. Their theme and accent are
-    /// the gallery's own, so a choice there redraws the whole window.
+    /// and a button that presents them in a sheet.
     ///
     /// - `self`: the panel.
     /// - `theme`: the theme this frame draws with.
-    /// - `family`: the gallery's theme family, its index in `ziggui.ThemeFamily.all`.
-    /// - `accent`: the gallery's accent, its choice index (`ziggui.Accent.atChoice`).
-    /// - `macos_look`: the gallery's macOS look, its index in `ziggui.MacosLook.all`.
-    /// - `power`: the gallery's power controls, for the Power page; what it chooses holds for the gallery.
     /// - Returns: the panel's view.
-    pub fn panel(self: *Self, theme: ziggui.Theme, family: ziggui.Binding(i64), accent: ziggui.Binding(i64), macos_look: ziggui.Binding(i64), power: *ziggui.PowerControls) ziggui.View {
+    pub fn panel(self: *Self, theme: ziggui.Theme) ziggui.View {
         const tokens = ziggui.BuildScope.shared().tokens();
-        const window = self.settings(family, accent, macos_look, power)
-            .frameWidth(500)
+        const window = ziggui.SettingsWindow(&self.window, self.tabs())
             .background(theme.colors.window_background)
             .cornerRadius(10)
             .border(theme.colors.separator, theme.metrics.hairline);
-        // Built only while presented: the settings are a whole tree of forms.
-        const sheet = if (self.show_sheet.get()) ziggui.VStack(.{
-            self.settings(family, accent, macos_look, power),
-            ziggui.HStack(.{
-                ziggui.Spacer(),
-                ziggui.ButtonRoled("Done", .prominent, ziggui.Callback.init(Self, self, Self.closeSheet)).help("Close the settings; every change is already kept"),
-            }).paddingInsets(.{ .leading = 20, .bottom = 16, .trailing = 20 }),
-        }).spacing(0).frameWidth(500) else ziggui.Empty();
+        const trigger = ziggui.HStack(.{
+            ziggui.Button("Present in a sheet", ziggui.Callback.init(ziggui.SettingsWindowState, &self.window, ziggui.SettingsWindowState.present)).help("Show these settings in a sheet, as an app's Settings window opens"),
+            ziggui.Spacer(),
+        });
+        // The sheet's pages are built only while it is presented: the
+        // settings are a whole tree of forms.
+        const sheet_tabs: []const ziggui.Tab = if (self.window.presented) self.tabs() else &.{};
         return ziggui.VStack(.{
             ziggui.HStack(.{ ziggui.Spacer(), window, ziggui.Spacer() }).frameMaxWidth(),
-            gallery.CardName.shared().view("ziggui.Settings · ziggui.Form · ziggui.Section · ziggui.LabeledContent · ziggui.Toggle · ziggui.AppearancePicker · ziggui.ThemePicker · PowerControls.tab", tokens.secondary_label),
-            ziggui.HStack(.{
-                ziggui.Button("Present in a sheet", ziggui.Callback.init(Self, self, Self.openSheet)).help("Show these settings in a sheet, as an app's Settings window opens"),
-                ziggui.Spacer(),
-            }).sheet(self.show_sheet.binding(), sheet),
+            gallery.CardName.shared().view(names, tokens.secondary_label),
+            ziggui.SettingsSheet(trigger, &self.window, sheet_tabs),
         }).spacing(12);
     }
 
-    /// The settings: General, Editing, Power and Advanced pages.
+    /// The settings' pages: General and Advanced.
     ///
     /// - `self`: the panel.
-    /// - `family`: the theme family's index, for the General page's theme picker.
-    /// - `accent`: the accent's choice index, for the same picker.
-    /// - `macos_look`: the macOS look's index, for the General page's look picker.
-    /// - `power`: the power controls, whose tab is the Power page.
-    /// - Returns: the settings view.
-    fn settings(self: *Self, family: ziggui.Binding(i64), accent: ziggui.Binding(i64), macos_look: ziggui.Binding(i64), power: *ziggui.PowerControls) ziggui.View {
-        const tabs = ziggui.BuildScope.shared().allocator().dupe(ziggui.Tab, &.{
-            .{ .label = "General", .icon = .settings, .content = self.generalPage(family, accent, macos_look), .help = "Startup, updates, appearance and theme" },
-            .{ .label = "Editing", .icon = .pencilLine, .content = self.editingPage(), .help = "Line numbers, wrapping, indentation and saving" },
-            power.tab(),
+    /// - Returns: the tabs, in the build arena.
+    fn tabs(self: *Self) []const ziggui.Tab {
+        return ziggui.BuildScope.shared().allocator().dupe(ziggui.Tab, &.{
+            .{ .label = "General", .icon = .settings, .content = self.generalPage(), .help = "Startup, updates, files and crash reports" },
             .{ .label = "Advanced", .icon = .slidersHorizontal, .content = self.advancedPage(), .help = "Logging and how the window draws" },
         }) catch @panic("oom");
-        return ziggui.Settings(self.tab.binding(), tabs);
     }
 
     /// The General page.
     ///
     /// - `self`: the panel.
-    /// - `family`: the theme family's index, for the theme picker.
-    /// - `accent`: the accent's choice index, for the theme picker.
-    /// - `macos_look`: the macOS look's index, for its picker while the family is macOS.
     /// - Returns: the page.
-    fn generalPage(self: *Self, family: ziggui.Binding(i64), accent: ziggui.Binding(i64), macos_look: ziggui.Binding(i64)) ziggui.View {
-        // The theme rows: the look picker only while the family is macOS, as `AppearanceControls.section` shows it.
-        const allocator = ziggui.BuildScope.shared().allocator();
-        const look_names = allocator.alloc([]const u8, ziggui.MacosLook.all.len) catch @panic("oom");
-        for (ziggui.MacosLook.all, look_names) |look, *name| name.* = look.displayName();
-        const theme_rows = allocator.alloc(ziggui.View, 4) catch @panic("oom");
-        theme_rows[0] = ziggui.LabeledContent("Appearance:", ziggui.VStack(.{
-            ziggui.AppearancePicker(self.appearance.binding()).help("Draw light, dark, or as the system does"),
-            Self.help(self.appearanceHelp()),
-        }).spacing(4).alignment(.leading));
-        theme_rows[1] = ziggui.LabeledContent("Theme:", ziggui.ThemePicker(family, accent).help("The look the window takes, and its accent color"));
-        const last_family: i64 = ziggui.ThemeFamily.all.len - 1;
-        const shows_look = ziggui.ThemeFamily.all[@intCast(std.math.clamp(family.get(), 0, last_family))] == .macos;
-        theme_rows[2] = ziggui.LabeledContent("macOS look:", ziggui.Picker(macos_look, look_names).help("Draw as this Mac does, or always as Liquid Glass or flat"));
-        theme_rows[if (shows_look) 3 else 2] = ziggui.LabeledContent("Open files in:", ziggui.Picker(self.open_in.binding(), &open_options).help("Whether a file you open goes in a new window or the current one"));
-        const shown_rows: []const ziggui.View = theme_rows[0..if (shows_look) 4 else 3];
+    fn generalPage(self: *Self) ziggui.View {
         return ziggui.Form(.{
             ziggui.Section(.{
                 ziggui.LabeledContent("Startup:", ziggui.VStack(.{
@@ -194,48 +130,14 @@ pub const SettingsPanel = struct {
                         .help(if (self.check_updates.get()) "Offer beta versions too; they may be less stable" else "Turn on automatic updates to include beta releases"),
                 }).spacing(8).alignment(.leading)),
             }),
-            ziggui.Section(shown_rows),
+            ziggui.Section(.{
+                ziggui.LabeledContent("Open files in:", ziggui.Picker(self.open_in.binding(), &open_options).help("Whether a file you open goes in a new window or the current one")),
+            }),
             ziggui.Section(.{
                 ziggui.LabeledContent("", ziggui.VStack(.{
                     ziggui.Toggle("Send anonymous crash reports", self.crash_reports.binding()).help("Send a report when the app crashes, so the fault can be fixed"),
                     Self.help("Reports hold no file names or contents."),
                 }).spacing(4).alignment(.leading)),
-            }),
-        });
-    }
-
-    /// What the chosen appearance draws in (`Appearance.resolved`), the
-    /// window's own scheme standing in for the system's.
-    ///
-    /// - `self`: the panel.
-    /// - Returns: the help line, in the build arena.
-    fn appearanceHelp(self: *const Self) []const u8 {
-        const appearance = ziggui.Appearance.at(self.appearance.get());
-        const system = ziggui.BuildScope.shared().theme().scheme;
-        const scheme = appearance.resolved(system);
-        const name = if (scheme == .dark) "dark" else "light";
-        const allocator = ziggui.BuildScope.shared().allocator();
-        return (if (appearance == .automatic)
-            allocator.print("Follows the system: draws {s} now.", .{name})
-        else
-            allocator.print("Always draws {s}.", .{name})) catch @panic("oom");
-    }
-
-    /// The Editing page.
-    ///
-    /// - `self`: the panel.
-    /// - Returns: the page.
-    fn editingPage(self: *Self) ziggui.View {
-        return ziggui.Form(.{
-            ziggui.Section(.{
-                ziggui.LabeledContent("Show:", ziggui.VStack(.{
-                    ziggui.Toggle("Line numbers", self.line_numbers.binding()).help("Number each line in the margin"),
-                    ziggui.Toggle("Wrap long lines", self.wrap_lines.binding()).help("Wrap a line wider than the editor onto the next row, rather than scroll sideways"),
-                }).spacing(8).alignment(.leading)),
-                ziggui.LabeledContent("Indent with:", ziggui.Picker(self.indent.binding(), &indent_options).help("What Tab inserts: spaces, or a tab character")),
-            }),
-            ziggui.Section(.{
-                ziggui.LabeledContent("On save:", ziggui.Toggle("Trim trailing spaces", self.trim_spaces.binding()).help("Remove spaces at the ends of lines each time a file is saved")),
             }),
         });
     }
@@ -256,20 +158,6 @@ pub const SettingsPanel = struct {
         });
     }
 
-    /// Presents the settings in a sheet.
-    ///
-    /// - `self`: the panel.
-    fn openSheet(self: *Self) void {
-        self.show_sheet.set(true);
-    }
-
-    /// Dismisses the sheet.
-    ///
-    /// - `self`: the panel.
-    fn closeSheet(self: *Self) void {
-        self.show_sheet.set(false);
-    }
-
     /// A control's help: smaller and secondary, under it.
     ///
     /// - `text`: the help.
@@ -287,13 +175,32 @@ test {
     _ = gallery;
 }
 
-test "settings panel: the sheet opens and closes" {
+test "settings panel: Present in a sheet presents the settings, and Done dismisses them" {
     var panel = SettingsPanel.init(std.testing.allocator);
     defer panel.deinit();
-    panel.openSheet();
-    try std.testing.expect(panel.show_sheet.get());
-    panel.closeSheet();
-    try std.testing.expect(!panel.show_sheet.get());
+    const window = try ziggui.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    window.begin(ziggui.MacosTheme.light);
+    const closed = panel.panel(ziggui.MacosTheme.light);
+    window.end();
+    var closed_frame = try window.render(closed, 600, 900);
+    defer closed_frame.deinit();
+    try std.testing.expectEqual(@as(usize, 0), window.overlays.items.len);
+    // The button is the panel's last tap region, under the settings and their names.
+    const button = window.hits.items[window.hits.items.len - 1].rect;
+    try std.testing.expect(window.tap(.{ .x = button.midX(), .y = button.midY() }));
+    try std.testing.expect(panel.window.presented);
+
+    window.begin(ziggui.MacosTheme.light);
+    const open = panel.panel(ziggui.MacosTheme.light);
+    window.end();
+    var open_frame = try window.render(open, 600, 900);
+    defer open_frame.deinit();
+    try std.testing.expectEqual(@as(usize, 1), window.overlays.items.len);
+    // The sheet's Done is the frame's last tap region, drawn over everything.
+    const done = window.hits.items[window.hits.items.len - 1].rect;
+    try std.testing.expect(window.tap(.{ .x = done.midX(), .y = done.midY() }));
+    try std.testing.expect(!panel.window.presented);
 }
 
 test "settings panel: beta releases are offered only while updates are checked" {
@@ -301,18 +208,10 @@ test "settings panel: beta releases are offered only while updates are checked" 
     defer panel.deinit();
     const window = try ziggui.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    var family = ziggui.State(i64).init(std.testing.allocator, 0);
-    defer family.deinit();
-    var accent = ziggui.State(i64).init(std.testing.allocator, 0);
-    defer accent.deinit();
-    var look = ziggui.State(i64).init(std.testing.allocator, 0);
-    defer look.deinit();
-    var power_settings: ziggui.PowerSettings = .{};
-    var power: ziggui.PowerControls = .{ .settings = &power_settings };
     for ([_]bool{ true, false }) |checking| {
         panel.check_updates.set(checking);
         window.begin(ziggui.MacosTheme.light);
-        const view = panel.settings(family.binding(), accent.binding(), look.binding(), &power);
+        const view = ziggui.SettingsWindow(&panel.window, panel.tabs());
         window.end();
         var frame = try window.render(view, 500, 640);
         defer frame.deinit();
@@ -325,16 +224,4 @@ test "settings panel: beta releases are offered only while updates are checked" 
         }
         try std.testing.expectEqual(@as(usize, 4), toggles);
     }
-}
-
-test "settings panel: the appearance's help says what it draws in" {
-    var panel = SettingsPanel.init(std.testing.allocator);
-    defer panel.deinit();
-    const window = try ziggui.TestWindow.create(std.testing.allocator);
-    defer window.destroy();
-    window.begin(ziggui.MacosTheme.dark);
-    defer window.end();
-    try std.testing.expectEqualStrings("Follows the system: draws dark now.", panel.appearanceHelp());
-    panel.appearance.set(1);
-    try std.testing.expectEqualStrings("Always draws light.", panel.appearanceHelp());
 }

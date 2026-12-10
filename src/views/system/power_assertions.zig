@@ -38,7 +38,7 @@ pub const PowerAssertions = struct {
     /// Asks the system to keep away what the settings do not allow, and lets
     /// go of what they allow again; an app calls it as it starts with its
     /// saved settings (before `App.run` too: they are held as the loop
-    /// starts), and `PowerControls` with each change.
+    /// starts), and `PowerPane` with each change.
     ///
     /// - `settings`: what to allow.
     pub fn apply(settings: mod.PowerSettings) void {
