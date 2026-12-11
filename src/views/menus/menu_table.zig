@@ -198,6 +198,27 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
             }
         };
 
+        /// What a built macOS menu asks to know whether it shows: the table,
+        /// the context and the menu's title, in the menus' allocator.
+        const MenuShown = struct {
+            const Self = @This();
+
+            /// The table.
+            table: *const MenuTable(Context, Action),
+            /// What the question reads.
+            context: *Context,
+            /// The menu's title.
+            title: []const u8,
+
+            /// Whether the menu shows now.
+            ///
+            /// - `self`: the question.
+            /// - Returns: the table's `menu_shown` answer.
+            fn shown(self: *MenuShown) bool {
+                return self.table.shows(self.context, self.title);
+            }
+        };
+
         /// Every entry, menu by menu, in order.
         entries: []const Entry,
         /// The menus on macOS, after the application menu, in order.
@@ -211,6 +232,29 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
         /// - `context`: the app's context.
         /// - `action`: the chosen entry's action.
         perform: *const fn (context: *Context, action: Action) void,
+        /// Whether a menu shows now (a Deck menu only while a pad is
+        /// connected); null shows every menu. A menu it says no to is gone
+        /// from both bars, its shortcuts with it (`chooseKey`): `barMenus`
+        /// leaves it out, so the app builds the drawn bar again when the
+        /// answer changes (an open menu follows its title, `MenuBarState.follow`);
+        /// macOS's bar holds every menu and hides this one (`CommandMenu.shown_when`,
+        /// asked as the bar is built and again at each pass of the loop).
+        ///
+        /// - `context`: what the question reads (the app).
+        /// - `title`: the menu's title.
+        /// - Returns: true when it shows.
+        menu_shown: ?*const fn (context: *Context, title: []const u8) bool = null,
+
+        /// Whether a menu shows now: `menu_shown`'s answer, or always.
+        ///
+        /// - `self`: the table.
+        /// - `context`: what the question reads.
+        /// - `title`: the menu's title.
+        /// - Returns: true when it shows.
+        pub fn shows(self: *const Self, context: *Context, title: []const u8) bool {
+            const shown = self.menu_shown orelse return true;
+            return shown(context, title);
+        }
 
         /// The menus on this system, in order.
         ///
@@ -256,8 +300,9 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
         /// without Shift when no entry has Shift with it, so Ctrl++ (Shift and
         /// =, on most keyboards) is still its shortcut. AltGr typing a
         /// layout's character (`Key.alt_graph`) is no shortcut, nor is a
-        /// disabled entry's: the key goes on, as macOS passes a disabled
-        /// item's key equivalent to the window.
+        /// disabled entry's, nor one in a menu `menu_shown` hides: the key
+        /// goes on, as macOS passes a disabled or hidden item's key
+        /// equivalent to the window.
         ///
         /// - `self`: the table.
         /// - `context`: what the action acts on.
@@ -274,7 +319,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                 if (!entry.hasShortcut(mac) or !entry.shows(mac) or std.ascii.toLower(entry.shortcut[0]) != char) continue;
                 if (entry.option != key.alt or entry.control != key.control) continue;
                 if (entry.shift != key.shift and (exact or entry.shift or letter)) continue;
-                if (!entry.isEnabled(context)) continue;
+                if (!entry.isEnabled(context) or !self.shows(context, entry.menu)) continue;
                 self.choose(context, entry);
                 return true;
             };
@@ -291,7 +336,8 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
             return null;
         }
 
-        /// The window's drawn menu bar: each menu with the entries shown on this system, keyed as `Entry.keyText` spells them.
+        /// The window's drawn menu bar: each menu shown now (`shows`) with the
+        /// entries shown on this system, keyed as `Entry.keyText` spells them.
         ///
         /// - `self`: the table; a `const` that outlives the menus.
         /// - `allocator`: owns the menus; they live as long as the app keeps them.
@@ -299,7 +345,11 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
         /// - `mac`: this is macOS (a headless check draws the bar there too).
         /// - Returns: the menus; propagates allocation failure.
         pub fn barMenus(self: *const Self, allocator: std.mem.Allocator, context: *Context, mac: bool) ![]const mod.MenuBarMenu {
-            const titles = self.titlesFor(mac);
+            const all = self.titlesFor(mac);
+            var kept: std.ArrayList([]const u8) = .empty;
+            defer kept.deinit(allocator);
+            for (all) |title| if (self.shows(context, title)) try kept.append(allocator, title);
+            const titles = kept.items;
             const menus = try allocator.alloc(mod.MenuBarMenu, titles.len);
             for (menus, titles) |*menu, title| {
                 var items: std.ArrayList(mod.MenuBarItem) = .empty;
@@ -329,7 +379,9 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
         }
 
         /// macOS's menu bar after the application menu: each entry shown there,
-        /// its hint beside its title when it has no ⌘ shortcut (which macOS draws itself).
+        /// its hint beside its title when it has no ⌘ shortcut (which macOS
+        /// draws itself), and every menu, each asking `menu_shown` whether it
+        /// shows (`CommandMenu.shown_when`) when the table has one.
         ///
         /// - `self`: the table; a `const` that outlives the menus.
         /// - `allocator`: owns the menus, for the process's life.
@@ -363,7 +415,12 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                         .action = mod.Callback.init(Choice, choice, Choice.fire),
                     });
                 }
-                menu.* = .{ .title = try allocator.dupeSentinel(u8, title, 0), .items = try items.toOwnedSlice(allocator) };
+                const shown_when: ?mod.EnabledCallback = if (self.menu_shown == null) null else shown: {
+                    const question = try allocator.create(MenuShown);
+                    question.* = .{ .table = self, .context = context, .title = title };
+                    break :shown mod.EnabledCallback.init(MenuShown, question, MenuShown.shown);
+                };
+                menu.* = .{ .title = try allocator.dupeSentinel(u8, title, 0), .items = try items.toOwnedSlice(allocator), .shown_when = shown_when };
             }
             return menus;
         }
@@ -441,6 +498,8 @@ const TestMenus = struct {
         recents: []const []const u8 = &.{},
         /// The recent chosen last.
         opened: ?usize = null,
+        /// Whether the Keys menu shows (`showsMenu`).
+        keys_shown: bool = true,
 
         /// Notes a recent chosen.
         ///
@@ -483,6 +542,15 @@ const TestMenus = struct {
         }
         return items;
     }
+    /// Shows the Keys menu only while the app says so.
+    ///
+    /// - `app`: the test app.
+    /// - `title`: the menu.
+    /// - Returns: true when it shows.
+    fn showsMenu(app: *App, title: []const u8) bool {
+        return app.keys_shown or !std.mem.eql(u8, title, "Keys");
+    }
+
     /// The table type.
     const Table = MenuTable(App, Action);
 
@@ -540,6 +608,43 @@ test "menu table builds both menu bars from one table, and routes a choice to th
     try std.testing.expectEqual(@as(?TestMenus.Action, .quit), app.last);
     try std.testing.expect(!TestMenus.table.chooseShortcut(&app, 'q', true));
     try std.testing.expect(TestMenus.table.find("Open…") != null);
+}
+
+test "a menu the app hides is gone from both bars, and its shortcuts with it" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var app: TestMenus.App = .{ .keys_shown = false };
+    var table = TestMenus.table;
+    table.menu_shown = TestMenus.showsMenu;
+
+    const hidden = try table.barMenus(allocator, &app, false);
+    try std.testing.expectEqual(@as(usize, 2), hidden.len);
+    try std.testing.expectEqualStrings("Go", hidden[1].title);
+    // macOS's bar holds every menu, each asking whether it shows.
+    const native = try table.commandMenus(allocator, &app);
+    try std.testing.expectEqual(@as(usize, 3), native.len);
+    try std.testing.expect(native[0].shown_when.?.call());
+    try std.testing.expect(!native[2].shown_when.?.call());
+    // A hidden menu's shortcut is no shortcut, on either system.
+    try std.testing.expect(!table.chooseKey(&app, .{ .char = 'U', .command = true, .shift = true }, false));
+    try std.testing.expect(!table.chooseKey(&app, .{ .char = 'U', .command = true, .shift = true }, true));
+    try std.testing.expectEqual(@as(?TestMenus.Action, null), app.last);
+
+    app.keys_shown = true;
+    const shown = try table.barMenus(allocator, &app, false);
+    try std.testing.expectEqual(@as(usize, 3), shown.len);
+    try std.testing.expectEqualStrings("Keys", shown[2].title);
+    try std.testing.expect(native[2].shown_when.?.call());
+    try std.testing.expect(table.chooseKey(&app, .{ .char = 'U', .command = true, .shift = true }, false));
+    try std.testing.expectEqual(@as(?TestMenus.Action, .usage), app.last);
+}
+
+test "a table that hides no menu asks macOS's menus nothing" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var app: TestMenus.App = .{};
+    for (try TestMenus.table.commandMenus(arena.allocator(), &app)) |menu| try std.testing.expect(menu.shown_when == null);
 }
 
 test "menu table shortcuts carry Shift, Option and Control" {

@@ -28,8 +28,12 @@ pub const FileDialogOutcome = @import("platform.zig").FileDialogOutcome;
 pub const Showcase = @import("showcase.zig").Showcase;
 /// A plain-text editor with a find bar and a path dialog, folded in from zigui's edit example.
 pub const Editor = @import("editor.zig").Editor;
-/// The design-kit panels (badges, key caps, keyed buttons, segmented controls, forms, rows), and their state.
-pub const Kit = @import("kit.zig").Kit;
+/// The Lists section's row, outline, disclosure and pane cards, and their state.
+pub const ListsDemo = @import("lists_demo.zig").ListsDemo;
+/// The Forms section's cards and the Settings section's setting rows, and their state.
+pub const FormsDemo = @import("forms_demo.zig").FormsDemo;
+/// The Files section's file browser and file dialogs, and their state.
+pub const FilesDemo = @import("files_demo.zig").FilesDemo;
 /// The Media Video panel: a `VideoPlayer` and its player.
 pub const Media = @import("media.zig").Media;
 /// The Scenes section's 3D card: a `SceneView` and its scene.
@@ -42,7 +46,7 @@ pub const SkyDemo = @import("sky_demo.zig").SkyDemo;
 pub const RowKeys = @import("row_keys.zig").RowKeys;
 /// The Charts section's cards: `LineChart` and its options.
 pub const ChartsDemo = @import("charts_demo.zig").ChartsDemo;
-/// The Forms & Settings section's Touch ID card: an `AuthenticationContext` and its prompt.
+/// The Forms section's Touch ID card: an `AuthenticationContext` and its prompt.
 pub const AuthenticationDemo = @import("authentication_demo.zig").AuthenticationDemo;
 /// The Windows section's notifications card: `UserNotifications`, its prompt, a post and the last click.
 pub const NotificationsDemo = @import("notifications_demo.zig").NotificationsDemo;
@@ -70,7 +74,7 @@ pub const VoiceMemos = @import("voice_memos.zig").VoiceMemos;
 pub const GalleryMark = @import("gallery_mark.zig").GalleryMark;
 /// The Settings panel: an app's settings (`ziggui.Settings`), and their state.
 pub const SettingsPanel = @import("settings_panel.zig").SettingsPanel;
-/// Forms & Settings' component and window cards: the Editing pane, the Settings window and the rows the panes share.
+/// The Settings section's component and window cards: the Editing pane, the Settings window and the rows the panes share.
 pub const ComponentsDemo = @import("components_demo.zig").ComponentsDemo;
 /// The gallery's panes the Settings window card is made of.
 pub const SettingsPanes = @import("components_demo.zig").SettingsPanes;

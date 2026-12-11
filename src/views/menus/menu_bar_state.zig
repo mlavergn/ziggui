@@ -90,6 +90,10 @@ pub const MenuBarState = struct {
     /// Whether the last `shown` gave the folded menus; null before the first.
     folded: ?bool = null,
 
+    /// The open menu's title, hashed, so it is found again when the menus
+    /// change around it (`follow`); null until the menus are next seen.
+    menu_title: ?u64 = null,
+
     /// The menus to draw and to pass the other methods at `width`: the
     /// folded `☰` below `menus.fold_below`, else every menu. A fold or an
     /// unfold closes an open menu, whose index would point at another menu.
@@ -201,6 +205,7 @@ pub const MenuBarState = struct {
     pub fn open(self: *Self, index: usize) void {
         self.menu = index;
         self.item = null;
+        self.menu_title = null;
     }
 
     /// Closes the open menu.
@@ -209,6 +214,37 @@ pub const MenuBarState = struct {
     pub fn close(self: *Self) void {
         self.menu = null;
         self.item = null;
+        self.menu_title = null;
+    }
+
+    /// Keeps the open menu open across a change of the menus (a menu an app's
+    /// `MenuTable.menu_shown` hides or shows again, renumbering those after
+    /// it): the open menu is found again by its title, its highlight kept
+    /// while it still lands on an entry the keys can choose, and closed when
+    /// it is gone. `MenuBar` and `key` call it with the menus they are given.
+    ///
+    /// - `self`: the state.
+    /// - `menus`: the bar's menus now.
+    pub fn follow(self: *Self, menus: []const mod.MenuBarMenu) void {
+        const current = self.menu orelse return;
+        const wanted = self.menu_title orelse {
+            if (current < menus.len) {
+                self.menu_title = Self.titleHash(menus[current].title);
+            } else {
+                self.close();
+            }
+            return;
+        };
+        if (current < menus.len and Self.titleHash(menus[current].title) == wanted) return;
+        for (menus, 0..) |menu, index| {
+            if (Self.titleHash(menu.title) != wanted) continue;
+            self.menu = index;
+            if (self.item) |at| {
+                if (at >= menu.items.len or !menu.items[at].selectable()) self.item = null;
+            }
+            return;
+        }
+        self.close();
     }
 
     /// A click on title `index`: opens its menu, or closes it when it is the open one.
@@ -237,6 +273,7 @@ pub const MenuBarState = struct {
     /// - `pressed`: the key.
     /// - Returns: true when the key was used; false with no menu open.
     pub fn key(self: *Self, menus: []const mod.MenuBarMenu, pressed: MenuBarKey) bool {
+        self.follow(menus);
         const current = self.menu orelse return false;
         if (current >= menus.len) {
             self.close();
@@ -317,6 +354,16 @@ pub const MenuBarState = struct {
     fn openByKey(self: *Self, menus: []const mod.MenuBarMenu, index: usize) void {
         self.menu = index;
         self.item = menus[index].nextSelectable(0, 1);
+        self.menu_title = Self.titleHash(menus[index].title);
+    }
+
+    /// What `follow` knows a menu by: its title, hashed, as the title's
+    /// memory is the app's and may not outlive the frame.
+    ///
+    /// - `title`: the menu's title.
+    /// - Returns: the hash.
+    fn titleHash(title: []const u8) u64 {
+        return std.hash.Wyhash.hash(0, title);
     }
 };
 
@@ -505,4 +552,38 @@ test "an Alt tap opens the first menu or closes the open one; Alt with another k
     bar.altDown();
     try std.testing.expect(bar.altUp(&mod.TestMenus.menus));
     try std.testing.expect(!bar.isOpen());
+}
+
+test "an open menu follows its title when the menus change around it, and closes when it goes" {
+    const file = [_]mod.MenuBarItem{.{ .title = "Open" }};
+    const deck = [_]mod.MenuBarItem{.{ .title = "Next" }};
+    const go = [_]mod.MenuBarItem{ .{ .title = "Back" }, .{ .title = "Forward" } };
+    const all = [_]mod.MenuBarMenu{ .{ .title = "File", .items = &file }, .{ .title = "Deck", .items = &deck }, .{ .title = "Go", .items = &go } };
+    const without_deck = [_]mod.MenuBarMenu{ .{ .title = "File", .items = &file }, .{ .title = "Go", .items = &go } };
+    var state: MenuBarState = .{};
+
+    // Go is open, its second entry lit; Deck goes: Go is still open, now second.
+    state.open(2);
+    state.follow(&all);
+    state.item = 1;
+    state.follow(&without_deck);
+    try std.testing.expectEqual(@as(?usize, 1), state.menu);
+    try std.testing.expectEqual(@as(?usize, 1), state.item);
+    // Deck comes back: Go moves with it.
+    state.follow(&all);
+    try std.testing.expectEqual(@as(?usize, 2), state.menu);
+    // The keys follow it too: ↑ moves within Go, not within whatever is third.
+    try std.testing.expect(state.key(&without_deck, .up));
+    try std.testing.expectEqual(@as(?usize, 1), state.menu);
+    try std.testing.expectEqual(@as(?usize, 0), state.item);
+
+    // Deck is open and goes: the menu closes rather than open another.
+    state.open(1);
+    state.follow(&all);
+    state.follow(&without_deck);
+    try std.testing.expect(!state.isOpen());
+    // Opened past the end of the menus it is next given, it closes too.
+    state.open(5);
+    state.follow(&all);
+    try std.testing.expect(!state.isOpen());
 }

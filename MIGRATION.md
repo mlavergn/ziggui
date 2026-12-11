@@ -1,3 +1,17 @@
+# Keys that scroll a document, and Markdown's images (the release after 5.3.0)
+
+| Before | After |
+|---|---|
+| a Markdown paragraph of images alone was a `.paragraph` of `[image: description]` runs | it is an `.images` block of `MarkdownImage`s (`url`, `alt`, `link`): an exhaustive `switch` over `MarkdownBlock` needs an `.images` arm; `MarkdownView` draws it as the descriptions, as before |
+| `App.setMenuShown(title, shown)`, called by the app on macOS whenever its `MenuTable.menu_shown` answer changed | gone: the native bar follows `menu_shown` itself (`CommandMenu.shown_when`, asked as the bar is built and at each pass), so delete the call and the bookkeeping around it; a hidden menu's shortcuts now do nothing in the drawn bar too (`chooseKey`) |
+| `.scaledToFit()` on an `Image` framed in one direction only kept its pixels' height (or width), letterboxed | it takes what it is offered with its aspect kept: a width offered sets its height; framed both ways (`.frame(w, h)`) it draws as before |
+
+New: `MarkdownViewWith(&document, .{ .images = source, .image_max_width = 640 })` draws a paragraph of images alone (a logo, a row of badges, each perhaps a link's whole text) from the app's `MarkdownImageSource` (`init(T, context, method)`: an address as the Markdown gives it to a `MarkdownImagePixels`, the pixels and their `scale`, pixels per point, 2 for a @2x image, or null while loading), in a `FlowStack`, each at its size in points (its pixels over its scale; the Markdown says nothing of scale, so an image drawn a pixel a point, as a browser does, unless the app says otherwise) scaled down with its aspect kept to `image_max_width` and to the width the view is given, a linked one opening its link on a tap; with no pixels, `[image: description]`. The fetching and caching are the app's (an `ImageLoader` over its own fetch). `MarkdownView(&document)` is `MarkdownViewWith(&document, .{})`. An image inside prose still reads as `[image: description]`.
+
+New: `MenuTable.menu_shown` hides a menu while the app says so (a Deck menu only while a pad is connected), in both bars and with its shortcuts; the drawn bar's open menu follows its title as the menus around it come and go (`MenuBarState.follow`), and closes when it goes.
+
+New: `ScrollState.scrollForKey(key)`, a document scroll view's keys as AppKit's `NSScrollView` takes them: ↑ ↓ by `ScrollState.key_line_step` (40 points), Page Up, Page Down, Space and ⇧Space by the viewport less one step, Home and End (⌘↑ ⌘↓, Ctrl elsewhere) to the top and the bottom. It returns whether the key scrolls (true even at an edge), so a handler answers `.handled` or `.ignored`; Option, Control and any other key are not its. Hand it the keys a focusable `ScrollViewState` hears (`.focusable(true).onKeyPress(…)`, as the gallery's Markdown card's view pane does), or an app's own key handler's. The scrollbar does not flash for a key, as for `scrollBy`.
+
 # Views, components and the window (the release after 5.2.0)
 
 `src/` is now split by the level of a UI construct, and every name stays flat in `ziggui`, so apart from the renames below nothing changes for an app.

@@ -53,6 +53,50 @@ const WrappedTextMeasure = struct {
     }
 };
 
+/// A scaled-to-fit image's size for a proposal: as large as the proposal
+/// allows with its aspect kept, so an image offered a width is as tall as
+/// that width makes it (SwiftUI's `.resizable().aspectRatio(contentMode: .fit)`),
+/// and its pixels' size when nothing is proposed.
+const ImageFitMeasure = struct {
+    const Self = @This();
+
+    /// The image's width, in pixels.
+    width: f32,
+
+    /// The image's height, in pixels.
+    height: f32,
+
+    /// The image's size fitted to the proposal.
+    ///
+    /// - `pointer`: the `ImageFitMeasure`.
+    /// - `proposal`: the proposed size; an infinite or missing length leaves that side open.
+    /// - Returns: the fitted size; zero for an empty image.
+    fn measure(pointer: *const anyopaque, proposal: renderer.Proposal) renderer.Size {
+        const self: *const Self = @ptrCast(@alignCast(pointer));
+        if (self.width <= 0 or self.height <= 0) return .{};
+        const across = Self.bounded(proposal.width);
+        const down = Self.bounded(proposal.height);
+        const scale = if (across != null and down != null)
+            @min(across.? / self.width, down.? / self.height)
+        else if (across) |width|
+            width / self.width
+        else if (down) |height|
+            height / self.height
+        else
+            1;
+        return .{ .width = self.width * scale, .height = self.height * scale };
+    }
+
+    /// A proposed length a fit can scale to: finite and not negative.
+    ///
+    /// - `length`: the proposed length, or null.
+    /// - Returns: the length, or null when it leaves the side open.
+    fn bounded(length: ?f32) ?f32 {
+        const value = length orelse return null;
+        return if (std.math.isFinite(value) and value >= 0) value else null;
+    }
+};
+
 /// Measurement state captured for a scroll view that fits its content
 /// (`ScrollStateData.fits_content`) when it is lowered to a measured node.
 /// The content is lowered only when a measure needs its height: offered a
@@ -302,15 +346,14 @@ pub const ViewLowering = struct {
             .image => |image| {
                 const image_width: f32 = @floatFromInt(image.image.width);
                 const image_height: f32 = @floatFromInt(image.image.height);
-                // A scaled-to-fit image may shrink to 0 or grow to fill whatever frame
-                // it's offered (it's drawn aspect-fit). A plain image is rigid at its
-                // native pixel size.
+                // A scaled-to-fit image takes as much of what it is offered as
+                // its aspect allows, shrinking to 0 or growing past its pixels
+                // (it's drawn aspect-fit), so a width offered sets its height.
+                // A plain image is rigid at its native pixel size.
                 if (view.modifiers.scaled_to_fit) {
-                    return .{ .leaf = .{
-                        .min = .{},
-                        .ideal = .{ .width = image_width, .height = image_height },
-                        .max = .{ .width = infinity, .height = infinity },
-                    } };
+                    const measure = try context.arena.create(ImageFitMeasure);
+                    measure.* = .{ .width = image_width, .height = image_height };
+                    return .{ .measured = .{ .context = measure, .measure_fn = ImageFitMeasure.measure } };
                 }
                 return .{ .leaf = renderer.SizingHints.fixedSize(.{ .width = image_width, .height = image_height }) };
             },
@@ -626,4 +669,22 @@ test "a line limit caps a wrapped paragraph's height at its lines" {
     measure.line_limit = 2;
     const limited = WrappedTextMeasure.measure(&measure, .{ .width = 80 });
     try std.testing.expectEqual(2 * line_height, limited.height);
+}
+
+test "a scaled-to-fit image takes what it is offered with its aspect kept" {
+    const measure: ImageFitMeasure = .{ .width = 200, .height = 100 };
+    // Nothing offered: its pixels.
+    try std.testing.expectEqual(renderer.Size{ .width = 200, .height = 100 }, ImageFitMeasure.measure(&measure, .{}));
+    // A width alone sets its height, smaller or larger.
+    try std.testing.expectEqual(renderer.Size{ .width = 80, .height = 40 }, ImageFitMeasure.measure(&measure, .{ .width = 80 }));
+    try std.testing.expectEqual(renderer.Size{ .width = 400, .height = 200 }, ImageFitMeasure.measure(&measure, .{ .width = 400 }));
+    // A height alone sets its width; both, the tighter of the two.
+    const by_height = ImageFitMeasure.measure(&measure, .{ .height = 30 });
+    try std.testing.expectApproxEqAbs(@as(f32, 60), by_height.width, 0.001);
+    try std.testing.expectApproxEqAbs(@as(f32, 30), by_height.height, 0.001);
+    try std.testing.expectEqual(renderer.Size{ .width = 100, .height = 50 }, ImageFitMeasure.measure(&measure, .{ .width = 100, .height = 96 }));
+    // An infinite side is no bound; an empty image takes no room.
+    try std.testing.expectEqual(renderer.Size{ .width = 80, .height = 40 }, ImageFitMeasure.measure(&measure, .{ .width = 80, .height = std.math.inf(f32) }));
+    const empty: ImageFitMeasure = .{ .width = 0, .height = 100 };
+    try std.testing.expectEqual(renderer.Size{}, ImageFitMeasure.measure(&empty, .{ .width = 80 }));
 }

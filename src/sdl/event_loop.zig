@@ -1187,6 +1187,9 @@ pub fn EventLoop(comptime AppState: type) type {
                 while (index < app.opened_windows.items.len) : (index += 1) {
                     if (app.opened_windows.items[index].draw()) drew_windows = true;
                 }
+                // The native menu bar follows what the app's state says now
+                // (`CommandMenu.shown_when`), before this pass's keys reach it.
+                if (mod.os_tag == .macos) mod.macos.Cocoa.shared().followMenus();
 
                 // Event handling. Hit/scroll regions stay in design points
                 // (renderScaled leaves them unscaled); SDL reports mouse coordinates

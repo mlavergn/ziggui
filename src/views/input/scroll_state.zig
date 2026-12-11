@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scroll_state);
+const mod = @import("module.zig");
 const renderer = @import("renderer");
 
 /// A span of rows to bring into view once the painter has measured this
@@ -63,6 +64,10 @@ pub const ScrollState = struct {
     /// Where it last found the row a ⇧ run starts from (`ListSelection.anchor`).
     anchor_row_hint: usize = 0,
 
+    /// How far ↑ and ↓ scroll (`scrollForKey`), in points: about two lines
+    /// of body text, as AppKit's arrow keys scroll a document.
+    pub const key_line_step: f32 = 40;
+
     /// The furthest the content can be scrolled (0 when it fits the viewport).
     ///
     /// - `self`: the scroll position.
@@ -103,6 +108,39 @@ pub const ScrollState = struct {
     pub fn scrollToBottom(self: *Self) void {
         self.pending_reveal = null;
         self.offset = self.maxOffset();
+    }
+
+    /// Scrolls as a document's scroll view does for its keys (AppKit's
+    /// `NSScrollView`): ↑ ↓ by `key_line_step`; Page Up, Page Down, Space
+    /// and ⇧Space by the viewport less one step, so a line of the last page
+    /// stays in sight; Home and End, and ⌘↑ ⌘↓ (Ctrl elsewhere), to the top
+    /// and the bottom. An app hands it the keys a scroll view with the
+    /// keyboard hears (`.onKeyPress`, or its own key handler).
+    ///
+    /// - `self`: the scroll position.
+    /// - `key`: the key.
+    /// - Returns: whether the key scrolls (taken even at an edge, so it
+    ///   reaches nothing behind); false for any other key, and for these
+    ///   with Option or Control.
+    pub fn scrollForKey(self: *Self, key: mod.Key) bool {
+        if (key.alt or key.control) return false;
+        const name = key.name orelse return false;
+        const page = @max(self.viewport_height - key_line_step, key_line_step);
+        if (key.command) switch (name) {
+            .up, .home => self.scrollBy(-self.offset),
+            .down, .end => self.scrollToBottom(),
+            else => return false,
+        } else switch (name) {
+            .up => self.scrollBy(-key_line_step),
+            .down => self.scrollBy(key_line_step),
+            .pageUp => self.scrollBy(-page),
+            .pageDown => self.scrollBy(page),
+            .space => self.scrollBy(if (key.shift) -page else page),
+            .home => self.scrollBy(-self.offset),
+            .end => self.scrollToBottom(),
+            else => return false,
+        }
+        return true;
     }
 
     /// Scrolls just enough that row `index` of a list of `row_height`-tall rows
@@ -246,4 +284,36 @@ test "a scroll position follows its rows' height, keeping the same row in view" 
     // A height that is no height changes nothing.
     scroll.followRowHeight(0);
     try std.testing.expectEqual(@as(f32, 24), scroll.row_height);
+}
+
+test "view: ScrollState scrollForKey steps by a line, a page and to either end" {
+    var state = ScrollState{ .content_height = 1000, .viewport_height = 200 };
+    try std.testing.expect(state.scrollForKey(.{ .name = .down }));
+    try std.testing.expectEqual(ScrollState.key_line_step, state.offset);
+    try std.testing.expect(state.scrollForKey(.{ .name = .pageDown }));
+    try std.testing.expectEqual(@as(f32, 200), state.offset);
+    try std.testing.expect(state.scrollForKey(.{ .name = .space, .shift = true }));
+    try std.testing.expectEqual(ScrollState.key_line_step, state.offset);
+    try std.testing.expect(state.scrollForKey(.{ .name = .end }));
+    try std.testing.expectEqual(@as(f32, 800), state.offset);
+    // At the bottom ↓ is still taken, and stays.
+    try std.testing.expect(state.scrollForKey(.{ .name = .down }));
+    try std.testing.expectEqual(@as(f32, 800), state.offset);
+    try std.testing.expect(state.scrollForKey(.{ .name = .up, .command = true }));
+    try std.testing.expectEqual(@as(f32, 0), state.offset);
+    try std.testing.expect(state.scrollForKey(.{ .name = .down, .command = true }));
+    try std.testing.expectEqual(@as(f32, 800), state.offset);
+    try std.testing.expect(state.scrollForKey(.{ .name = .home }));
+    try std.testing.expectEqual(@as(f32, 0), state.offset);
+    // Not its keys: a character, ← →, Option or Control held, ⌘ with a page key.
+    try std.testing.expect(!state.scrollForKey(.{ .char = 'j' }));
+    try std.testing.expect(!state.scrollForKey(.{ .name = .left }));
+    try std.testing.expect(!state.scrollForKey(.{ .name = .down, .alt = true }));
+    try std.testing.expect(!state.scrollForKey(.{ .name = .down, .control = true }));
+    try std.testing.expect(!state.scrollForKey(.{ .name = .pageDown, .command = true }));
+    try std.testing.expectEqual(@as(f32, 0), state.offset);
+    // Before the first paint (no viewport) a page is a line.
+    var unmeasured = ScrollState{};
+    try std.testing.expect(unmeasured.scrollForKey(.{ .name = .pageDown }));
+    try std.testing.expectEqual(@as(f32, 0), unmeasured.offset);
 }

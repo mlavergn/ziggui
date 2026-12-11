@@ -39,6 +39,16 @@ pub const MarkdownHeading = @import("markdown_document.zig").MarkdownHeading;
 pub const MarkdownTable = @import("markdown_document.zig").MarkdownTable;
 /// A parsed document drawn as views.
 pub const MarkdownView = @import("markdown_view.zig").MarkdownView;
+/// `MarkdownView` with options: a paragraph of images drawn from the app's source.
+pub const MarkdownViewWith = @import("markdown_view.zig").MarkdownViewWith;
+/// How a `MarkdownViewWith` draws a document's images.
+pub const MarkdownViewOptions = @import("markdown_view_options.zig").MarkdownViewOptions;
+/// Where a `MarkdownViewWith` gets an image's pixels: the app's function.
+pub const MarkdownImageSource = @import("markdown_image_source.zig").MarkdownImageSource;
+/// An image's pixels as a `MarkdownImageSource` answers them, with their scale (pixels per point).
+pub const MarkdownImagePixels = @import("markdown_image_pixels.zig").MarkdownImagePixels;
+/// An image in a paragraph of images alone: its address, description and link.
+pub const MarkdownImage = @import("markdown_document.zig").MarkdownImage;
 
 // -----------------------------------------------------------------------------
 // Unit Tests
@@ -47,12 +57,15 @@ test {
     std.testing.refAllDecls(@This());
     _ = @import("markdown_document.zig");
     _ = @import("markdown_view.zig");
+    _ = @import("markdown_view_options.zig");
     _ = @import("markdown_inline.zig");
     _ = @import("markdown_inline_parser.zig");
     _ = @import("markdown_inline_spans.zig");
     _ = @import("markdown_inline_text.zig");
     _ = @import("markdown_inline_walker.zig");
     _ = @import("markdown_gfm_parser.zig");
+    _ = @import("markdown_image_source.zig");
+    _ = @import("markdown_image_pixels.zig");
     // Nothing here does I/O to trace.
     _ = log;
 }

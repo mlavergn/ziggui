@@ -156,7 +156,9 @@ const Entries = struct {
 /// clicking another title switches to it, and a click anywhere else closes
 /// it. Choosing an entry closes the menu, then runs its action. A disabled
 /// bar (`.disabled(true)`, as under a modal) takes no clicks and no hovers.
-/// A narrow window passes `MenuBarMenu.fold`'s one `☰` menu instead.
+/// A narrow window passes `MenuBarMenu.fold`'s one `☰` menu instead. When
+/// the menus change (an app hides one), the open menu stays open by its
+/// title, or closes when it is gone (`MenuBarState.follow`).
 ///
 /// - `state`: the bar's state; must outlive the frame.
 /// - `menus`: the menus, in the bar's order; must outlive the frame.
@@ -164,6 +166,8 @@ const Entries = struct {
 /// - Returns: the bar, `menu_bar_height` tall; as wide as it is given, or with
 ///   `.fill = false` as wide as its titles.
 pub fn MenuBar(state: *mod.MenuBarState, menus: []const mod.MenuBarMenu, options: mod.MenuBarOptions) mod.View {
+    // The menus may have changed since the last frame (one hidden or shown again).
+    state.follow(menus);
     const tokens = mod.BuildScope.shared().tokens();
     const allocator = mod.BuildScope.shared().allocator();
     const foreground = options.foreground orelse tokens.label;

@@ -478,7 +478,9 @@ pub const AppKitNativeHost = struct {
     /// equivalent is `character` with exactly `wanted` modifiers (an
     /// uppercase equivalent carrying Shift). Each candidate's menu is
     /// validated as it is reached (`update`: its items' targets asked, as
-    /// AppKit does as it opens), and a disabled one passed over.
+    /// AppKit does as it opens), and a disabled one passed over. A hidden
+    /// item is passed over with all it holds, as AppKit takes no key
+    /// equivalent from a hidden item or one under a hidden item.
     ///
     /// - `menu`: the menu.
     /// - `character`: the key, lowercase as SDL names it.
@@ -490,6 +492,7 @@ pub const AppKitNativeHost = struct {
         while (index < count) : (index += 1) {
             const item = mod.ObjectiveC.send(mod.Id, menu, "itemAtIndex:", .{index});
             if (item == null) continue;
+            if (mod.ObjectiveC.send(u8, item, "isHidden", .{}) != 0) continue;
             const submenu = mod.ObjectiveC.send(mod.Id, item, "submenu", .{});
             if (submenu != null) {
                 const found = Self.menuItemFor(submenu, character, wanted);
@@ -677,6 +680,12 @@ test "a menu key goes to the item with that key equivalent and modifiers, in a s
     try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'h', AppKitNativeHost.menuModifiers(sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_ALT)) == hide_others);
     try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'h', command) == null);
     try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'q', AppKitNativeHost.menuModifiers(sdl_c.SDL_KMOD_GUI | sdl_c.SDL_KMOD_SHIFT)) == null);
+    // A hidden menu (`CommandMenu.shown_when`) takes no key, nor does a hidden item.
+    mod.ObjectiveC.send(void, holder, "setHidden:", .{@as(u8, 1)});
+    try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'q', command) == null);
+    mod.ObjectiveC.send(void, holder, "setHidden:", .{@as(u8, 0)});
+    mod.ObjectiveC.send(void, quit, "setHidden:", .{@as(u8, 1)});
+    try std.testing.expect(AppKitNativeHost.menuItemFor(main_menu, 'q', command) == null);
 }
 
 test "a menu key passes over a disabled item to the next with the same key" {

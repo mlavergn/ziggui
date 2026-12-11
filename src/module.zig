@@ -1578,6 +1578,16 @@ pub const MarkdownHeading = if (config.with_markdown) markdown.MarkdownHeading e
 pub const MarkdownTable = if (config.with_markdown) markdown.MarkdownTable else void;
 /// A parsed `MarkdownDocument` drawn as views: headings, wrapped selectable prose, code, quotes, lists, tables on a `Grid`.
 pub const MarkdownView = if (config.with_markdown) markdown.MarkdownView else void;
+/// `MarkdownView` with options (`MarkdownViewOptions`): a paragraph of images drawn from the app's `MarkdownImageSource`.
+pub const MarkdownViewWith = if (config.with_markdown) markdown.MarkdownViewWith else void;
+/// How a `MarkdownViewWith` draws a document's images: their source and the widest they draw.
+pub const MarkdownViewOptions = if (config.with_markdown) markdown.MarkdownViewOptions else void;
+/// Where a `MarkdownViewWith` gets an image's pixels: the app's function, answering at once (pixels and their scale, or null while it loads).
+pub const MarkdownImageSource = if (config.with_markdown) markdown.MarkdownImageSource else void;
+/// An image's pixels as a `MarkdownImageSource` answers them, with their scale (pixels per point: 2 for a @2x image).
+pub const MarkdownImagePixels = if (config.with_markdown) markdown.MarkdownImagePixels else void;
+/// An image in a Markdown paragraph of images alone: its address, its description and the link it sits in.
+pub const MarkdownImage = if (config.with_markdown) markdown.MarkdownImage else void;
 
 // -----------------------------------------------------------------------------
 // Terminal (`void` unless the build asks for it: `has_terminal`)

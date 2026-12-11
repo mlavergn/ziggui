@@ -352,8 +352,8 @@ const Arguments = struct {
         if (self.every_state) shown.every_state.set(true);
         if (self.dialog) shown.editor.openDialog();
         if (self.select) shown.editor.selectBetween("const greeting", "// Click");
-        if (self.rename) shown.kit.rename_on_show = 1;
-        if (self.path_entry) shown.kit.path_entry_on_show = true;
+        if (self.rename) shown.lists_demo.rename_on_show = 1;
+        if (self.path_entry) shown.files_demo.path_entry_on_show = true;
         if (self.search) |text| shown.search.field.setText(text) catch |err| log.err("search not typed: {s}", .{@errorName(err)});
         if (self.video) |video| shown.media.sample = video;
         if (self.ray_traced) {
@@ -404,7 +404,7 @@ pub fn main(init: std.process.Init) !void {
     shown.task_demo.io = init.io;
     shown.image_loader_demo.io = init.io;
     // The Files section's path bar takes `~` for the user's home (the map lives as long as the process).
-    shown.kit.files.home = init.environ_map.get("HOME") orelse init.environ_map.get("USERPROFILE");
+    shown.files_demo.files.home = init.environ_map.get("HOME") orelse init.environ_map.get("USERPROFILE");
 
     shown.section.set(arguments.section);
     shown.theme_family.set(arguments.theme);
@@ -1217,8 +1217,8 @@ const Window = struct {
         gallery.CardName.shared().copy_fn = Self.copyText;
         defer gallery.CardName.shared().copy_fn = null;
         // The Files section's Open and Save buttons show the system's panels.
-        target.kit.platform = platform;
-        defer target.kit.platform = .{};
+        target.files_demo.platform = platform;
+        defer target.files_demo.platform = .{};
         // The recent-projects card's Window menu (macOS) closes the window.
         target.recents.platform = platform;
         defer target.recents.platform = .{};

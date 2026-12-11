@@ -58,8 +58,8 @@ pub const Section = enum {
     /// Animation, liquid glass, materials, opacity, borders and corners.
     effects,
 
-    /// Setting rows, a key/value editor, a token field, and an app's settings window (`Settings`,
-    /// `Form`, `AppearancePicker`, `ThemePicker`).
+    /// Grouped forms, labeled fields, a key/value editor, a macro pad's board, a token field, and
+    /// Touch ID.
     forms,
 
     /// A `FileBrowser` over the fixture folder with a filter, and the system's open and save
@@ -103,6 +103,11 @@ pub const Section = enum {
     /// A live Markdown editor: the source typed into a `TextEditor`, drawn by
     /// `MarkdownView` as it changes (Edit and View).
     markdown,
+
+    /// An app's settings: setting rows, the theme and accent pickers, the
+    /// Appearance, Fonts, Editing and Power panes, the rows they share, and
+    /// the Settings window (`Settings`, `SettingsWindow`, `SettingsSheet`).
+    settings,
 
     /// Every section, as sidebar rows, in the enum's order: a section's index
     /// (`--section`, the screenshots) is its place here.
@@ -154,7 +159,7 @@ pub const Section = enum {
             .menus => "Menus & Commands",
             .windows => "Windows",
             .effects => "Effects & Animation",
-            .forms => "Forms & Settings",
+            .forms => "Forms",
             .files => "Files",
             .mediaAudio => "Media Audio",
             .mediaVideo => "Media Video",
@@ -167,6 +172,7 @@ pub const Section = enum {
             .terminal => "Terminal",
             .concurrency => "Concurrency",
             .markdown => "Markdown",
+            .settings => "Settings",
         };
     }
 
@@ -202,6 +208,7 @@ pub const Section = enum {
             .terminal => .squareTerminal,
             .concurrency => .cpu,
             .markdown => .bookOpenText,
+            .settings => .slidersHorizontal,
         };
     }
 
@@ -224,10 +231,10 @@ pub const Section = enum {
             .table => &.{ "ziggui.Table · ziggui.TableColumn", "ziggui.TableState · ziggui.TableOptions · ziggui.SortColumn", "TableOptions.header_accessory · .empty", "TableOptions.highlighted · .row_height", "ziggui.TableRows · ziggui.TableLayout", "ziggui.Visibility · TableOptions.column_headers", "ziggui.TableSelectionMode · ziggui.TableCell" },
             .navigation => &.{ "ziggui.TabView", "ziggui.TabBar · ziggui.TabBarItem · ziggui.TabBarState", "ziggui.HSplitView · ziggui.VSplitView", "ziggui.NavigationLinkIcon · ziggui.NavigationPath", "ziggui.NavigationLink · ziggui.NavigationBackButton", "ziggui.NavigationSplitView · ziggui.Sidebar", gallery.Showcase.drawers_names, "ziggui.NavigationSplitViewStyle · ziggui.SidebarStyled" },
             .presentations => &.{ ".sheet · .alert · .presentationPlacement", "ziggui.ConfirmAlert · ziggui.Confirm", ".popover", ".popover · .popoverPassthrough", ".onHover", "ziggui.HoverPopover" },
-            .menus => &.{ "ziggui.MenuBar", "ziggui.MenuTable · Entry.listing · Entry.enabled · ziggui.ListedMenuItem · App.replaceSubmenu", "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem · .disabled", "ziggui.App.setKeyUpHandler · ziggui.Toggle", gallery.ModifiersDemo.focus_names },
+            .menus => &.{ "ziggui.MenuBar", gallery.RecentMenus.names, "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem · .disabled", "ziggui.App.setKeyUpHandler · ziggui.Toggle", gallery.ModifiersDemo.focus_names },
             .windows => &.{ "ziggui.TitleBar · ziggui.title_bar_height · ziggui.MenuBar · ziggui.WindowButtons · ziggui.WindowButtonStyle", "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", window_chrome_names[0], window_chrome_names[1], window_chrome_names[2], window_chrome_names[3], "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine · ziggui.KeyHint · ziggui.status_line_height", "ziggui.StatusLine", "ziggui.NoticeBar", "ziggui.App.openWindow · ziggui.Window · ziggui.WindowSpecification · ziggui.WindowId · App.keyWindow · App.mainWindow · App.windows · Window.close · Window.performClose", "App.displayUsableBounds · App.setDisplayHandler · Window.setFrame", "ziggui.UserNotifications · ziggui.UserNotification · ziggui.UserNotificationAction · ziggui.UserNotificationResponse" },
             .effects => &.{ "ziggui.Animator · ziggui.ProgressView", ".glassEffect", ".opacity · .border · .borderDashed · .replacingBackground · .cornerRadius", "BuildTokens.system · ziggui.SystemColors", ".backgroundMaterial(.regular)", ".backgroundFill · ziggui.Fill · ziggui.GradientFill" },
-            .forms => &.{ "ziggui.SettingRow", "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor · ziggui.KeyValueState · ziggui.KeyValueRow", "ziggui.TokenField", "ziggui.ThemeFamilyPicker", "ziggui.ThemeFamilyChoices · ziggui.ThemeFamilyChoicesWithContrast · ziggui.AccentPicker", gallery.SettingsPanel.names, "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType", appearance_pane_names, fonts_pane_names, gallery.ComponentsDemo.editing_names, power_pane_names, gallery.ComponentsDemo.window_names, gallery.ComponentsDemo.rows_names },
+            .forms => &.{ "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor · ziggui.KeyValueState · ziggui.KeyValueRow", "ziggui.TokenField", "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType" },
             .files => &.{ "ziggui.FileBrowser · FileBrowserState.shows_file", "ziggui.FileDialog.open · .saveFile · .takeResult" },
             .mediaAudio => &.{ "ziggui.AudioPlayerControls · ziggui.AudioPlayerControlsState · ziggui.Player", "ziggui.AudioRecorder · ziggui.AudioClipPlayer · ziggui.AudioClip · ziggui.AudioDevices", "ziggui.AudioInfoView · ziggui.AudioOutputs" },
             .mediaVideo => &.{ "ziggui.VideoPlayer · ziggui.VideoPlayerControls · ziggui.Player", "ziggui.VideoPlayerControlsWith · ziggui.VideoPlayerControlButton · ziggui.VideoPlayerControlMenu", "ziggui.VideoInfoView · ziggui.SystemInfo", "ziggui.SystemInfoView · ziggui.SystemReport" },
@@ -240,6 +247,7 @@ pub const Section = enum {
             .terminal => &.{"ziggui.TerminalView · ziggui.TerminalState · ziggui.TerminalColors · ziggui.VtScreen"},
             .concurrency => &.{ "ziggui.Task · Task.init · Task.detached · Task.main · .after_ms · task.cancel · Task.forget", "ziggui.Observable · .set · .get · .update · .borrow · App.waker" },
             .markdown => &.{ gallery.MarkdownDemo.names, gallery.MarkdownDemo.inline_names },
+            .settings => &.{ "ziggui.SettingRow", "ziggui.ThemeFamilyPicker", "ziggui.ThemeFamilyChoices · ziggui.ThemeFamilyChoicesWithContrast · ziggui.AccentPicker", gallery.SettingsPanel.names, appearance_pane_names, fonts_pane_names, gallery.ComponentsDemo.editing_names, power_pane_names, gallery.ComponentsDemo.window_names, gallery.ComponentsDemo.rows_names },
         };
     }
 
@@ -511,7 +519,7 @@ pub const Gallery = struct {
     /// The gallery's fonts, kept as an app keeps its own: published each
     /// frame (`BuildScope.setFonts`) and drawn in by every section's content
     /// (`.appFonts()`), the sidebar and top bar keeping the platform's sizes.
-    /// Chosen on the Forms & Settings section's Fonts card, and with ⌘+, ⌘− and ⌘0
+    /// Chosen on the Settings section's Fonts card, and with ⌘+, ⌘− and ⌘0
     /// (Ctrl elsewhere) outside the Text Editor; in memory only, as the theme is.
     fonts: ziggui.FontSettings = .{},
 
@@ -531,7 +539,7 @@ pub const Gallery = struct {
     fonts_diff_scroll: ziggui.ScrollState = .{},
 
     /// Whether the gallery lets the screensaver and sleep come while open (both, by default),
-    /// chosen on the Forms & Settings section's Power card or the Settings window's
+    /// chosen on the Settings section's Power card or the Settings window's
     /// Power page and applied at once
     /// (`PowerAssertions`); in memory only, as the theme is.
     power: ziggui.PowerSettings = .{},
@@ -586,9 +594,12 @@ pub const Gallery = struct {
     /// The Text Editor section's editor.
     editor: gallery.Editor,
 
-    /// The design-kit cards and panels (in Controls, Pickers, Lists, Forms &
-    /// Settings, Files) and their state.
-    kit: gallery.Kit,
+    /// The Lists section's row, outline, disclosure and pane cards, and their state.
+    lists_demo: gallery.ListsDemo,
+    /// The Forms section's cards and the Settings section's setting rows, and their state.
+    forms_demo: gallery.FormsDemo,
+    /// The Files section's file browser and file dialogs, and their state.
+    files_demo: gallery.FilesDemo,
     /// The Scenes section's 3D scene.
     scene_demo: gallery.SceneDemo,
     /// The Scenes section's sky scene.
@@ -597,7 +608,7 @@ pub const Gallery = struct {
     modifiers_demo: gallery.ModifiersDemo,
     /// The Charts section's cards and the state of its sliders' chart.
     charts_demo: gallery.ChartsDemo,
-    /// The Forms & Settings section's Touch ID card and its prompt.
+    /// The Forms section's Touch ID card and its prompt.
     authentication_demo: gallery.AuthenticationDemo,
     /// The Windows section's notifications card and the last click.
     notifications_demo: gallery.NotificationsDemo = .{},
@@ -611,7 +622,7 @@ pub const Gallery = struct {
     /// The Settings panel and its state.
     settings: gallery.SettingsPanel,
 
-    /// Forms & Settings' Editing, Settings window and rows cards.
+    /// The Settings section's Editing, Settings window and rows cards.
     components_demo: gallery.ComponentsDemo,
 
     /// The Media Web panel: its page and bookmarks.
@@ -724,8 +735,12 @@ pub const Gallery = struct {
         errdefer showcase.deinit();
         var editor = try gallery.Editor.init(allocator);
         errdefer editor.deinit();
-        var kit = try gallery.Kit.init(allocator);
-        errdefer kit.deinit();
+        var lists_demo = try gallery.ListsDemo.init(allocator);
+        errdefer lists_demo.deinit();
+        var forms_demo = try gallery.FormsDemo.init(allocator);
+        errdefer forms_demo.deinit();
+        var files_demo = try gallery.FilesDemo.init(allocator);
+        errdefer files_demo.deinit();
         var scene_demo = try gallery.SceneDemo.init(allocator);
         errdefer scene_demo.deinit();
         var sky_demo = try gallery.SkyDemo.init(allocator);
@@ -754,7 +769,9 @@ pub const Gallery = struct {
             .top_bar_mode = ziggui.State(i64).init(allocator, 0),
             .showcase = showcase,
             .editor = editor,
-            .kit = kit,
+            .lists_demo = lists_demo,
+            .forms_demo = forms_demo,
+            .files_demo = files_demo,
             .scene_demo = scene_demo,
             .sky_demo = sky_demo,
             .modifiers_demo = gallery.ModifiersDemo.init(allocator),
@@ -805,7 +822,9 @@ pub const Gallery = struct {
         self.modifiers_demo.deinit();
         self.sky_demo.deinit();
         self.scene_demo.deinit();
-        self.kit.deinit();
+        self.files_demo.deinit();
+        self.forms_demo.deinit();
+        self.lists_demo.deinit();
         self.editor.deinit();
         self.showcase.deinit();
         self.top_bar_mode.deinit();
@@ -928,7 +947,7 @@ pub const Gallery = struct {
         // themselves while they have the focus (`.focusable`, `.onMoveCommand`).
         return switch (Section.at(self.section.get())) {
             .textEditor => self.editor.keyDown(keycode, modifiers),
-            .lists => self.kit.editableKeyDown(keycode, modifiers),
+            .lists => self.lists_demo.editableKeyDown(keycode, modifiers),
             .mediaAudio => self.media.memos.keyDown(keycode, modifiers),
             .table => self.tableKeyDown(),
             .diffs => self.diffKeyDown(keycode, modifiers),
@@ -1210,13 +1229,13 @@ pub const Gallery = struct {
     /// - Returns: the panel's view.
     fn panel(self: *Self, section: Section, active_theme: ziggui.Theme) ziggui.View {
         return switch (section) {
-            .text => Self.cards(.{ self.showcase.typeScaleCard(active_theme), self.modifiers_demo.textStyleCard(active_theme), self.showcase.wrappedTextCard(active_theme), self.showcase.truncationCard(active_theme), self.showcase.richTextCard(active_theme), self.showcase.highlightedTextCard(active_theme), self.showcase.labelCard(active_theme), self.showcase.textFieldCard(active_theme), self.kit.searchFieldCard(active_theme), self.showcase.secureFieldCard(active_theme), self.modifiers_demo.plainFieldsCard(active_theme) }),
+            .text => Self.cards(.{ self.showcase.typeScaleCard(active_theme), self.modifiers_demo.textStyleCard(active_theme), self.showcase.wrappedTextCard(active_theme), self.showcase.truncationCard(active_theme), self.showcase.richTextCard(active_theme), self.showcase.highlightedTextCard(active_theme), self.showcase.labelCard(active_theme), self.showcase.textFieldCard(active_theme), self.showcase.searchFieldCard(active_theme), self.showcase.secureFieldCard(active_theme), self.modifiers_demo.plainFieldsCard(active_theme) }),
             .textEditor => self.editor.body(active_theme),
-            .controls => Self.cards(.{ self.showcase.buttonsCard(active_theme, &self.kit), self.showcase.togglesCard(active_theme), self.showcase.sliderCard(active_theme), self.showcase.progressCard(active_theme), self.showcase.stepperCard(active_theme), self.showcase.controlGroupCard(active_theme), self.kit.badgeCard(active_theme), self.kit.keyCapCard(active_theme), self.modifiers_demo.accessibilityCard(active_theme) }),
+            .controls => Self.cards(.{ self.showcase.buttonsCard(active_theme), self.showcase.togglesCard(active_theme), self.showcase.sliderCard(active_theme), self.showcase.progressCard(active_theme), self.showcase.stepperCard(active_theme), self.showcase.controlGroupCard(active_theme), self.showcase.badgeCard(active_theme), self.showcase.keyCapCard(active_theme), self.modifiers_demo.accessibilityCard(active_theme) }),
             .pickers => Self.cards(.{ self.pickers.panel(active_theme), self.pickers.colorCard(active_theme), self.appearancePickerCard(active_theme) }),
             .images => Self.cards(.{ self.showcase.canvasPanel(active_theme), self.showcase.shapesCard(active_theme), self.showcase.gradientCard(active_theme), self.showcase.timelineCard(active_theme), self.image_loader_demo.card(active_theme), self.showcase.iconGalleryCard(active_theme) }),
             .layout => Self.cards(.{ self.showcase.stacksCard(active_theme), self.showcase.flowStackCard(active_theme), self.showcase.gridCard(active_theme), self.showcase.verticalGridCard(active_theme), self.showcase.horizontalGridCard(active_theme), self.showcase.dividersCard(active_theme), self.modifiers_demo.framesCard(active_theme), self.showcase.geometryPanel(active_theme), self.showcase.scrollViewsCard(active_theme), self.showcase.scrollIndicatorsCard(active_theme) }),
-            .lists => Self.cards(.{ self.kit.rowsPanel(active_theme), self.kit.reorderPanel(active_theme), self.kit.outlinePanel(active_theme), self.kit.disclosureCard(active_theme), self.kit.editablePanel(active_theme), self.kit.checkListCard(active_theme), self.kit.listCard(active_theme), self.kit.paneCard(active_theme), self.kit.unavailableCard(active_theme), self.wideListCard(active_theme), self.guide_demo.card(active_theme), self.time_zone_demo.card(active_theme), self.virtualListCard(active_theme), self.modifiers_demo.hoverRowsCard(active_theme), self.modifiers_demo.logCard(active_theme) }),
+            .lists => Self.cards(.{ self.lists_demo.rowsPanel(active_theme), self.lists_demo.reorderPanel(active_theme), self.lists_demo.outlinePanel(active_theme), self.lists_demo.disclosureCard(active_theme), self.lists_demo.editablePanel(active_theme), self.lists_demo.checkListCard(active_theme), self.lists_demo.listCard(active_theme), self.lists_demo.paneCard(active_theme), self.lists_demo.unavailableCard(active_theme), self.wideListCard(active_theme), self.guide_demo.card(active_theme), self.time_zone_demo.card(active_theme), self.virtualListCard(active_theme), self.modifiers_demo.hoverRowsCard(active_theme), self.modifiers_demo.logCard(active_theme) }),
             .table => Self.cards(.{ self.showcase.tableCard(active_theme), self.manyRowsTableCard(active_theme), self.showcase.filterTableCard(active_theme), self.showcase.highlightTableCard(active_theme), self.showcase.fittedTableCard(active_theme), self.showcase.headerlessTableCard(active_theme), self.showcase.cellTableCard(active_theme) }),
             .navigation => self.showcase.navigationPanel(active_theme, section.label(), Self.cards(.{ self.showcase.tabViewCard(active_theme), self.showcase.tabBarCard(active_theme), self.splitPanel(active_theme) })),
             .presentations => Self.cards(.{ self.showcase.modalCard(active_theme), self.showcase.confirmAlertCard(active_theme), self.showcase.popoverCard(active_theme), self.showcase.passthroughCard(active_theme), self.showcase.onHoverCard(active_theme), self.hoverPanel(active_theme) }),
@@ -1226,8 +1245,9 @@ pub const Gallery = struct {
             .concurrency => Self.cards(.{ self.task_demo.card(active_theme), self.task_demo.observableCard(active_theme) }),
             .markdown => Self.cards(.{ self.markdown_demo.card(active_theme), self.markdown_demo.inlineCard(active_theme) }),
             .effects => Self.cards(.{ self.showcase.effectsPanel(active_theme), self.showcase.systemColorsCard(active_theme), self.showcase.materialCard(active_theme), self.modifiers_demo.fillCard(active_theme) }),
-            .forms => Self.cards(.{ self.kit.settingRowCard(active_theme), self.kit.groupedFormCard(active_theme), self.kit.labeledFieldCard(active_theme), self.kit.keyValueEditorCard(active_theme), self.kit.tokenFieldCard(active_theme), self.themeFamilyCard(active_theme), self.themeAccentCard(active_theme), self.settings.panel(active_theme), self.appearancePaneCard(active_theme), self.fontsPaneCard(active_theme), self.components_demo.editingCard(active_theme), self.powerPaneCard(active_theme), self.components_demo.windowCard(active_theme, self.settingsPanes()), self.components_demo.rowsCard(active_theme), self.authentication_demo.card(active_theme) }),
-            .files => self.kit.filesPanel(active_theme),
+            .forms => Self.cards(.{ self.forms_demo.groupedFormCard(active_theme), self.forms_demo.labeledFieldCard(active_theme), self.forms_demo.keyValueEditorCard(active_theme), self.forms_demo.tokenFieldCard(active_theme), self.authentication_demo.card(active_theme) }),
+            .settings => Self.cards(.{ self.forms_demo.settingRowCard(active_theme), self.themeFamilyCard(active_theme), self.themeAccentCard(active_theme), self.settings.panel(active_theme), self.appearancePaneCard(active_theme), self.fontsPaneCard(active_theme), self.components_demo.editingCard(active_theme), self.powerPaneCard(active_theme), self.components_demo.windowCard(active_theme, self.settingsPanes()), self.components_demo.rowsCard(active_theme) }),
+            .files => self.files_demo.filesPanel(active_theme),
             .mediaAudio => self.media.audioPanel(active_theme),
             .mediaVideo => self.media.videoPanel(active_theme),
             .mediaWeb => self.web.panel(active_theme, section.label()),
@@ -2330,9 +2350,9 @@ test "the sidebar lists the sections by label; each keeps its index" {
     var search = gallery.SectionSearch.init(std.testing.allocator);
     defer search.deinit();
     for (Section.sorted, search.shown()) |section, row| try std.testing.expectEqual(section, row.section);
-    // Indices are the enum's, whatever the rows: Text first, Markdown last.
+    // Indices are the enum's, whatever the rows: Text first, Settings last.
     try std.testing.expectEqual(Section.text, Section.at(0));
-    try std.testing.expectEqual(Section.markdown, Section.at(@intCast(Section.items.len - 1)));
+    try std.testing.expectEqual(Section.settings, Section.at(@intCast(Section.items.len - 1)));
     try std.testing.expectEqualStrings("Charts", Section.sorted[0].label());
 }
 
@@ -2810,15 +2830,15 @@ test "the arrow keys walk the sidebar's rows while it has the focus, unless a fi
 
     // A focused field keeps them.
     try frame.draw(&shown);
-    ziggui.Focus.shared().set(&shown.kit.search);
+    ziggui.Focus.shared().set(&shown.showcase.search);
     try std.testing.expect(!frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0));
     ziggui.Focus.shared().clear();
 
     // A press on the File Browser's list gives them to it; a press on the sidebar takes them back.
     shown.section.set(@backingInt(Section.files));
     try frame.draw(&shown);
-    try std.testing.expect(frame.pressRegion(@intFromPtr(&shown.kit.files)));
-    try std.testing.expect(ziggui.Focus.shared().holdsView(&shown.kit.files));
+    try std.testing.expect(frame.pressRegion(@intFromPtr(&shown.files_demo.files)));
+    try std.testing.expect(ziggui.Focus.shared().holdsView(&shown.files_demo.files));
     _ = frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0);
     try std.testing.expectEqual(Section.files, Section.at(shown.section.get()));
     try std.testing.expect(frame.pressRegion(@intFromPtr(&shown.sidebar_scroll)));

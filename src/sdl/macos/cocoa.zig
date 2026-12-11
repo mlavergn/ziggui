@@ -23,13 +23,19 @@ const MenuAction = struct {
     /// equivalent matches it, and before `callback` runs
     /// (`CommandItem.enabled_when`); null leaves `enabled` standing.
     enabled_when: ?views.EnabledCallback = null,
+    /// Whether the bar menu holding the item shows now
+    /// (`CommandMenu.shown_when`): a hidden menu's items are chosen neither
+    /// from the menu nor by a key equivalent; null always shows.
+    menu_shown: ?views.EnabledCallback = null,
 
     /// Whether the item can be chosen now.
     ///
     /// - `self`: the action.
-    /// - Returns: false when built disabled, else `enabled_when`'s answer, or true.
+    /// - Returns: false when built disabled or its menu is hidden, else
+    ///   `enabled_when`'s answer, or true.
     fn allowed(self: *const Self) bool {
         if (!self.enabled) return false;
+        if (self.menu_shown) |shown| if (!shown.call()) return false;
         return if (self.enabled_when) |query| query.call() else true;
     }
 };
@@ -45,6 +51,22 @@ const ReplaceableMenu = struct {
     menu: mod.Id,
     /// Its entries' actions, by the low part of each one's tag (`Cocoa.replaceable_tag`).
     actions: std.ArrayList(MenuAction) = .empty,
+    /// Whether the bar menu holding it shows now, given to the entries each
+    /// swap puts in it; null always shows.
+    menu_shown: ?views.EnabledCallback = null,
+};
+
+/// A menu-bar menu that shows only at times (`CommandMenu.shown_when`):
+/// hidden and shown again as its question's answer changes (`followMenus`).
+const ShownMenu = struct {
+    const Self = @This();
+
+    /// The bar's item holding the menu, which the bar keeps.
+    holder: mod.Id,
+    /// Whether the menu shows now.
+    shown_when: views.EnabledCallback,
+    /// The answer the item was last given.
+    shown: bool,
 };
 
 /// The Objective-C bridge and the AppKit objects it keeps: menu actions and
@@ -66,6 +88,9 @@ pub const Cocoa = struct {
 
     /// The submenus the app can swap the entries of, in the order built.
     replaceables: std.ArrayList(ReplaceableMenu) = .empty,
+
+    /// The bar's menus that show only at times, in the order built.
+    shown_menus: std.ArrayList(ShownMenu) = .empty,
 
     /// The one object every menu item targets (`menuTarget`), made once.
     menu_target: mod.Id = null,
@@ -280,8 +305,10 @@ pub const Cocoa = struct {
     /// the key window; an entry of the app's is asked for its state
     /// (`validateMenuItem:`, from `CommandItem.enabled` and `enabled_when`)
     /// as its menu opens or a key equivalent matches it: nothing is asked
-    /// otherwise. Called again, it replaces the menus and their actions, and
-    /// the Settings action in place.
+    /// otherwise. A menu that shows only at times (`CommandMenu.shown_when`)
+    /// is hidden now if it says so, then followed by `followMenus`. Called
+    /// again, it replaces the menus and their actions, and the Settings
+    /// action in place.
     ///
     /// - `self`: the bridge.
     /// - `menus`: the menus after the application menu.
@@ -293,6 +320,8 @@ pub const Cocoa = struct {
             while (mod.ObjectiveC.send(i64, bar, "numberOfItems", .{}) > 1) mod.ObjectiveC.send(void, bar, "removeItemAtIndex:", .{@as(i64, 1)});
             // Their items went with the menus: none of their actions is asked for again.
             self.actions.clearRetainingCapacity();
+            // Their holders went with the menus: none is left to hide.
+            self.shown_menus.clearRetainingCapacity();
             // Their submenus went with the menus: none is left to swap.
             for (self.replaceables.items) |*replaceable| {
                 std.heap.page_allocator.free(replaceable.title);
@@ -329,20 +358,39 @@ pub const Cocoa = struct {
         }
         for (menus) |menu| {
             const holder = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenuItem"), "new", .{});
+            // Titled as its menu, as AppKit's own are; the bar shows the submenu's title.
+            mod.ObjectiveC.send(void, holder, "setTitle:", .{Self.menuString(menu.title)});
             const submenu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{Self.menuString(menu.title)});
             const is_window = std.mem.eql(u8, menu.title, "Window");
             if (is_window) Self.addWindowItems(submenu);
-            self.addItems(submenu, menu.items, target, null);
+            self.addItems(submenu, menu.items, target, null, menu.shown_when);
             // AppKit's own: the Window menu lists the windows (and adds Fill,
             // Center, Move & Resize, Bring All to Front); the Help menu takes
             // the search field.
             if (is_window) mod.ObjectiveC.send(void, ns_app, "setWindowsMenu:", .{submenu});
             if (std.mem.eql(u8, menu.title, "Help")) mod.ObjectiveC.send(void, ns_app, "setHelpMenu:", .{submenu});
             mod.ObjectiveC.send(void, holder, "setSubmenu:", .{submenu});
+            if (menu.shown_when) |shown_when| self.keepShownMenu(holder, shown_when, menu.title);
             mod.ObjectiveC.send(void, bar, "addItem:", .{holder});
             // The bar holds the holder and the holder its submenu, as `addItems` leaves its own.
             mod.ObjectiveC.release(submenu);
             mod.ObjectiveC.release(holder);
+        }
+    }
+
+    /// Hides or shows each menu-bar menu that shows only at times
+    /// (`CommandMenu.shown_when`) as its answer now says: the loop calls it at
+    /// each pass, after the frame is drawn, so the bar follows the app's
+    /// state before the next key reaches it. Only a changed answer touches
+    /// AppKit.
+    ///
+    /// - `self`: the bridge.
+    pub fn followMenus(self: *Self) void {
+        for (self.shown_menus.items) |*shown_menu| {
+            const shown = shown_menu.shown_when.call();
+            if (shown == shown_menu.shown) continue;
+            shown_menu.shown = shown;
+            mod.ObjectiveC.send(void, shown_menu.holder, "setHidden:", .{@as(u8, @intFromBool(!shown))});
         }
     }
 
@@ -362,7 +410,7 @@ pub const Cocoa = struct {
             if (!std.mem.eql(u8, replaceable.title, title)) continue;
             mod.ObjectiveC.send(void, replaceable.menu, "removeAllItems", .{});
             replaceable.actions.clearRetainingCapacity();
-            self.addItems(replaceable.menu, items, self.menuTarget(), owner);
+            self.addItems(replaceable.menu, items, self.menuTarget(), owner, replaceable.menu_shown);
             return;
         }
         // A title no submenu has: the swap is lost, so say so.
@@ -402,7 +450,8 @@ pub const Cocoa = struct {
     /// - `target`: the object the bridge's entries' actions go to.
     /// - `owner`: the replaceable submenu `menu` is, whose list keeps the
     ///   actions; null keeps them with the menus.
-    fn addItems(self: *Self, menu: mod.Id, items: []const views.CommandItem, target: mod.Id, owner: ?usize) void {
+    /// - `menu_shown`: whether the bar menu holding them shows now; null always shows.
+    fn addItems(self: *Self, menu: mod.Id, items: []const views.CommandItem, target: mod.Id, owner: ?usize, menu_shown: ?views.EnabledCallback) void {
         for (items) |entry| {
             if (entry.title.len == 0) {
                 mod.ObjectiveC.send(void, menu, "addItem:", .{mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenuItem"), "separatorItem", .{})});
@@ -431,8 +480,8 @@ pub const Cocoa = struct {
                 // Inside a replaceable submenu a replaceable one stays plain:
                 // the outer swap frees it, and `replaceables` would keep a
                 // dangling pointer (and a new entry each swap).
-                const nested: ?usize = if (entry.replaceable and owner == null) self.keepReplaceable(entry.title, submenu) else owner;
-                self.addItems(submenu, entry.submenu, target, nested);
+                const nested: ?usize = if (entry.replaceable and owner == null) self.keepReplaceable(entry.title, submenu, menu_shown) else owner;
+                self.addItems(submenu, entry.submenu, target, nested, menu_shown);
                 mod.ObjectiveC.send(void, item, "setSubmenu:", .{submenu});
                 // The item holds the submenu now (`replaceables` keeps a weak pointer).
                 mod.ObjectiveC.release(submenu);
@@ -440,7 +489,7 @@ pub const Cocoa = struct {
             // The bridge's entries are tagged: `fire:` and `validateMenuItem:` find them by it.
             const acts = !opens and entry.selector == null and entry.action != null;
             const gated = opens and (!entry.enabled or entry.enabled_when != null);
-            if (acts or gated) self.keepAction(item, .{ .callback = if (acts) entry.action else null, .enabled = entry.enabled, .enabled_when = entry.enabled_when }, target, owner, entry.title);
+            if (acts or gated) self.keepAction(item, .{ .callback = if (acts) entry.action else null, .enabled = entry.enabled, .enabled_when = entry.enabled_when, .menu_shown = menu_shown }, target, owner, entry.title);
             // AppKit enables an entry holding a submenu without asking anyone
             // while its action is the one `setSubmenu:` gives it: given the
             // bridge's, it is asked too (and still opens its submenu; `fire:`
@@ -513,19 +562,36 @@ pub const Cocoa = struct {
         return if (repaired != null) repaired else mod.ObjectiveC.string(views.DisplayText.replacement);
     }
 
+    /// Records a bar menu that shows only at times and hides it now if its
+    /// answer says so; one that cannot be kept stays shown, logged.
+    ///
+    /// - `self`: the bridge.
+    /// - `holder`: the bar's item holding the menu.
+    /// - `shown_when`: whether it shows now.
+    /// - `title`: its title, for the log.
+    fn keepShownMenu(self: *Self, holder: mod.Id, shown_when: views.EnabledCallback, title: []const u8) void {
+        const shown = shown_when.call();
+        self.shown_menus.append(std.heap.page_allocator, .{ .holder = holder, .shown_when = shown_when, .shown = shown }) catch |err| {
+            log.warn("cannot follow whether the menu {s} shows [{t}]", .{ title, err });
+            return;
+        };
+        if (!shown) mod.ObjectiveC.send(void, holder, "setHidden:", .{@as(u8, 1)});
+    }
+
     /// Records a replaceable submenu.
     ///
     /// - `self`: the bridge.
     /// - `title`: the title of the entry that opens it.
     /// - `menu`: the `NSMenu`.
+    /// - `menu_shown`: whether the bar menu holding it shows now; null always shows.
     /// - Returns: its index in `replaceables`; null when it cannot be kept,
     ///   its entries' actions then kept for the process.
-    fn keepReplaceable(self: *Self, title: []const u8, menu: mod.Id) ?usize {
+    fn keepReplaceable(self: *Self, title: []const u8, menu: mod.Id, menu_shown: ?views.EnabledCallback) ?usize {
         const name = std.heap.page_allocator.dupe(u8, title) catch |err| {
             log.warn("cannot keep the submenu {s} [{t}]", .{ title, err });
             return null;
         };
-        self.replaceables.append(std.heap.page_allocator, .{ .title = name, .menu = menu }) catch |err| {
+        self.replaceables.append(std.heap.page_allocator, .{ .title = name, .menu = menu, .menu_shown = menu_shown }) catch |err| {
             std.heap.page_allocator.free(name);
             log.warn("cannot keep the submenu {s} [{t}]", .{ title, err });
             return null;
@@ -730,7 +796,7 @@ test "a replaceable submenu inside another stays plain, so swaps keep one record
     const items = [_]views.CommandItem{.{ .title = "Outer", .submenu = &inner, .replaceable = true }};
     const menu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("File")});
     defer mod.ObjectiveC.release(menu);
-    cocoa.addItems(menu, &items, null, null);
+    cocoa.addItems(menu, &items, null, null, null);
     try std.testing.expectEqual(1, cocoa.replaceables.items.len);
     // Swapping the outer submenu, its new entries holding a replaceable one
     // again, records nothing more.
@@ -771,16 +837,19 @@ const SharedActions = struct {
     saved_replaceables: std.ArrayList(ReplaceableMenu),
     /// The Settings action it had.
     saved_settings: ?MenuAction,
+    /// The menus that show only at times it had.
+    saved_shown_menus: std.ArrayList(ShownMenu),
 
     /// Empties the shared bridge's actions, keeping what it had.
     ///
     /// - Returns: what to hand back.
     fn take() Self {
         const cocoa = Cocoa.shared();
-        const self: Self = .{ .saved = cocoa.actions, .saved_replaceables = cocoa.replaceables, .saved_settings = cocoa.settings_action };
+        const self: Self = .{ .saved = cocoa.actions, .saved_replaceables = cocoa.replaceables, .saved_settings = cocoa.settings_action, .saved_shown_menus = cocoa.shown_menus };
         cocoa.actions = .empty;
         cocoa.replaceables = .empty;
         cocoa.settings_action = null;
+        cocoa.shown_menus = .empty;
         return self;
     }
 
@@ -795,9 +864,11 @@ const SharedActions = struct {
         }
         cocoa.replaceables.deinit(std.heap.page_allocator);
         cocoa.actions.deinit(std.heap.page_allocator);
+        cocoa.shown_menus.deinit(std.heap.page_allocator);
         cocoa.actions = self.saved;
         cocoa.replaceables = self.saved_replaceables;
         cocoa.settings_action = self.saved_settings;
+        cocoa.shown_menus = self.saved_shown_menus;
     }
 };
 
@@ -823,7 +894,7 @@ test "the menus enable their items as AppKit does, the app's entries by their an
     };
     const menu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("File")});
     defer mod.ObjectiveC.release(menu);
-    cocoa.addItems(menu, &items, target, null);
+    cocoa.addItems(menu, &items, target, null, null);
     // AppKit validates menu items only with an application.
     _ = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSApplication"), "sharedApplication", .{});
     // AppKit enables the items, asking the bridge for its own: no delegate.
@@ -866,7 +937,7 @@ test "a swapped submenu's entries are enabled as each says" {
     const items = [_]views.CommandItem{.{ .title = "Recent", .replaceable = true }};
     const menu = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("File")});
     defer mod.ObjectiveC.release(menu);
-    cocoa.addItems(menu, &items, cocoa.menuTarget(), null);
+    cocoa.addItems(menu, &items, cocoa.menuTarget(), null, null);
     // AppKit validates menu items only with an application.
     _ = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSApplication"), "sharedApplication", .{});
     cocoa.replaceSubmenu("Recent", &.{
@@ -919,4 +990,52 @@ test "setting the menu bar again keeps one Settings entry and no stale actions" 
     // The bar holds the application menu and one File menu, whose two actions alone are kept.
     try std.testing.expectEqual(@as(i64, 2), mod.ObjectiveC.send(i64, bar, "numberOfItems", .{}));
     try std.testing.expectEqual(@as(usize, 2), cocoa.actions.items.len);
+}
+
+test "a menu that shows only at times is hidden as built, its items refused, and followed as its answer changes" {
+    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    const pool = mod.ObjectiveC.pushPool();
+    defer mod.ObjectiveC.popPool(pool);
+    var taken = SharedActions.take();
+    defer taken.restore();
+    const ns_app = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSApplication"), "sharedApplication", .{});
+    const previous = mod.ObjectiveC.send(mod.Id, ns_app, "mainMenu", .{});
+    if (previous != null) _ = mod.ObjectiveC.send(mod.Id, previous, "retain", .{});
+    defer {
+        mod.ObjectiveC.send(void, ns_app, "setMainMenu:", .{previous});
+        if (previous != null) mod.ObjectiveC.release(previous);
+    }
+    const bar = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenu"), "alloc", .{}), "initWithTitle:", .{mod.ObjectiveC.string("Main")});
+    defer mod.ObjectiveC.release(bar);
+    const app_item = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSMenuItem"), "new", .{});
+    defer mod.ObjectiveC.release(app_item);
+    mod.ObjectiveC.send(void, bar, "addItem:", .{app_item});
+    mod.ObjectiveC.send(void, ns_app, "setMainMenu:", .{bar});
+
+    EnabledProbe.answer = false;
+    defer EnabledProbe.answer = false;
+    const cocoa = Cocoa.shared();
+    const action: views.Callback = .{ .function = EnabledProbe.pick };
+    const shown_when: views.EnabledCallback = .{ .function = EnabledProbe.ask };
+    const menus = [_]views.CommandMenu{
+        .{ .title = "File", .items = &.{.{ .title = "Open", .action = action }} },
+        .{ .title = "Deck", .items = &.{.{ .title = "Next", .key = "n", .action = action }}, .shown_when = shown_when },
+    };
+    cocoa.setMenuBar(&menus, null);
+    const file = mod.ObjectiveC.send(mod.Id, bar, "itemAtIndex:", .{@as(i64, 1)});
+    const deck = mod.ObjectiveC.send(mod.Id, bar, "itemAtIndex:", .{@as(i64, 2)});
+    const next = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, deck, "submenu", .{}), "itemAtIndex:", .{@as(i64, 0)});
+    // Hidden as built, its entry refused (its key equivalent with it); File untouched.
+    try std.testing.expectEqual(@as(u8, 1), mod.ObjectiveC.send(u8, deck, "isHidden", .{}));
+    try std.testing.expectEqual(@as(u8, 0), mod.ObjectiveC.send(u8, file, "isHidden", .{}));
+    try std.testing.expectEqual(@as(u8, 0), Cocoa.validateMenuItem(null, null, next));
+    // The answer changes: the next pass shows it, and its entry can be chosen.
+    EnabledProbe.answer = true;
+    try std.testing.expectEqual(@as(u8, 1), Cocoa.validateMenuItem(null, null, next));
+    cocoa.followMenus();
+    try std.testing.expectEqual(@as(u8, 0), mod.ObjectiveC.send(u8, deck, "isHidden", .{}));
+    // And hides it again.
+    EnabledProbe.answer = false;
+    cocoa.followMenus();
+    try std.testing.expectEqual(@as(u8, 1), mod.ObjectiveC.send(u8, deck, "isHidden", .{}));
 }

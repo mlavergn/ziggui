@@ -4,7 +4,8 @@
 //! bar's File menu by `main.zig`, which swaps its Open Recent submenu
 //! through `App.replaceSubmenu` as the list changes. Close Project is
 //! enabled only while a project is open (`Entry.enabled`), greyed in the
-//! drawn bar and, on macOS, in the menu bar. A macOS-only Window
+//! drawn bar and, on macOS, in the menu bar; the Project menu shows only
+//! while one is open (`MenuTable.menu_shown`), in both bars. A macOS-only Window
 //! menu adds Close Window below the Minimize and Zoom every installed Window
 //! menu opens with, since installing menus replaces SDL's own.
 
@@ -26,6 +27,8 @@ pub const RecentMenuAction = enum {
     closeProject,
     /// Asks to close the window (macOS's Window menu).
     closeWindow,
+    /// Builds the open project (the Project menu, shown only while one is open).
+    buildProject,
 };
 
 /// One recent project's entry under Open Recent: what choosing it opens, in
@@ -58,22 +61,29 @@ pub const RecentMenus = struct {
     /// submenu to `App.replaceSubmenu`.
     pub const open_recent = "Open Recent";
 
+    /// The card's names line: the table, what its entries and menus ask, and
+    /// what the drawn bar does as its menus change.
+    pub const names = "ziggui.MenuTable · Entry.listing · Entry.enabled · MenuTable.menu_shown · ziggui.ListedMenuItem · App.replaceSubmenu · MenuBarState.follow";
+
     /// The card's table type.
     pub const Table = ziggui.MenuTable(Self, RecentMenuAction);
 
-    /// The card's menus: File, with Open Recent's listing, everywhere, and
-    /// Window on macOS only. A `const`, as `MenuTable` asks.
+    /// The card's menus: File, with Open Recent's listing, and Project,
+    /// while a project is open, everywhere, and Window on macOS only. A
+    /// `const`, as `MenuTable` asks.
     pub const table: Table = .{
         .entries = &.{
             .{ .menu = "File", .title = "Open Sample Project", .does = .openSample },
             .{ .menu = "File", .title = open_recent, .listing = Self.recentItems },
             .{ .menu = "File", .title = "Close Project", .does = .closeProject, .enabled = Self.hasProject },
+            .{ .menu = "Project", .title = "Build Project", .does = .buildProject },
             .{ .menu = "Window", .title = "Close Window", .shortcut = "w", .does = .closeWindow, .only = .mac },
         },
-        .mac_titles = &.{ "File", "Window" },
-        .other_titles = &.{"File"},
+        .mac_titles = &.{ "File", "Project", "Window" },
+        .other_titles = &.{ "File", "Project" },
         .width = 240,
         .perform = Self.perform,
+        .menu_shown = Self.showsMenu,
     };
 
     /// The card's drawn bar.
@@ -87,6 +97,8 @@ pub const RecentMenus = struct {
     next: usize = 0,
     /// The project opened last; null before any.
     opened: ?usize = null,
+    /// The project built last (Project → Build Project); null before any.
+    built: ?usize = null,
     /// The recents changed since `takeChange` last ran: macOS's Open Recent
     /// wants its entries swapped.
     changed: bool = false,
@@ -105,11 +117,13 @@ pub const RecentMenus = struct {
         const scope = ziggui.BuildScope.shared();
         // The drawn bar as off macOS, so the card looks the same everywhere.
         const menus = Self.table.barMenus(scope.allocator(), self, false) catch @panic("oom");
-        const said = if (self.opened) |project|
+        const said = if (self.built) |project|
+            scope.allocator().print("Built {s}.", .{projects[project]}) catch @panic("oom")
+        else if (self.opened) |project|
             scope.allocator().print("Opened {s}; it leads File → Open Recent now.", .{projects[project]}) catch @panic("oom")
         else
             "Nothing opened yet: open a sample project, then find it under File → Open Recent.";
-        return gallery.Card.view(theme, "MenuTable with a list the app refills (File → Open Recent)", "ziggui.MenuTable · Entry.listing · Entry.enabled · ziggui.ListedMenuItem · App.replaceSubmenu", ziggui.VStack(.{
+        return gallery.Card.view(theme, "MenuTable with a list the app refills (File → Open Recent)", Self.names, ziggui.VStack(.{
             ziggui.MenuBar(&self.bar, menus, .{}),
             ziggui.Divider(),
             ziggui.VStack(.{
@@ -119,7 +133,7 @@ pub const RecentMenus = struct {
                     ziggui.Button("Clear Recents", ziggui.Callback.init(Self, self, Self.clear)),
                     ziggui.Spacer(),
                 }).spacing(8),
-                ziggui.WrappedText("File → Close Project stays greyed until a project is open (Entry.enabled). On macOS the same table is the menu bar's File menu, its Open Recent submenu swapped through App.replaceSubmenu as the list changes.")
+                ziggui.WrappedText("File → Close Project stays greyed until a project is open (Entry.enabled), and the Project menu shows only then (MenuTable.menu_shown). On macOS the same table is the menu bar's File and Project menus, its Open Recent submenu swapped through App.replaceSubmenu as the list changes.")
                     .foregroundStyle(theme.colors.secondary_label).frameMaxWidth().frameAlign(.leading),
                 ziggui.Spacer(),
             }).spacing(10).alignment(.leading).padding(12).frameHeight(200),
@@ -166,6 +180,7 @@ pub const RecentMenus = struct {
     /// - `self`: the card's state.
     pub fn closeProject(self: *Self) void {
         self.opened = null;
+        self.built = null;
     }
 
     /// Reports whether a project is open: Close Project's `Entry.enabled`.
@@ -174,6 +189,16 @@ pub const RecentMenus = struct {
     /// - Returns: true while one is open.
     fn hasProject(self: *Self) bool {
         return self.opened != null;
+    }
+
+    /// Reports whether a menu shows now: the Project menu only while a
+    /// project is open (the table's `menu_shown`), every other always.
+    ///
+    /// - `self`: the card's state.
+    /// - `title`: the menu's title.
+    /// - Returns: true when it shows.
+    fn showsMenu(self: *Self, title: []const u8) bool {
+        return self.opened != null or !std.mem.eql(u8, title, "Project");
     }
 
     /// Reports whether the recents changed since the last call, and forgets
@@ -214,6 +239,7 @@ pub const RecentMenus = struct {
             .openSample => self.openSample(),
             .closeProject => self.closeProject(),
             .closeWindow => self.platform.requestClose(),
+            .buildProject => self.built = self.opened,
         }
     }
 };
@@ -266,9 +292,9 @@ test "Open Recent lists the recents, chosen from either bar, or a disabled line 
     drawn[0].items[3].action.?.call();
     try std.testing.expectEqualSlices(usize, &.{ 0, 1 }, menus.order[0..menus.count]);
 
-    // macOS's: File and Window, Open Recent a replaceable submenu.
+    // macOS's: File, Project and Window, Open Recent a replaceable submenu.
     const native = try RecentMenus.table.commandMenus(allocator, &menus);
-    try std.testing.expectEqual(2, native.len);
+    try std.testing.expectEqual(3, native.len);
     const recent = native[0].items[1];
     try std.testing.expect(recent.replaceable);
     try std.testing.expectEqual(4, recent.submenu.len);
@@ -299,4 +325,35 @@ test "Close Project is greyed until a project is open, in either bar" {
     try std.testing.expect(native_item.isEnabled());
     native_item.action.?.call();
     try std.testing.expectEqual(@as(?usize, null), menus.opened);
+}
+
+test "the Project menu shows only while a project is open, in either bar" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var menus: RecentMenus = .{};
+
+    // None open: the drawn bar is File alone; macOS's Project menu says it is hidden.
+    try std.testing.expectEqual(1, (try RecentMenus.table.barMenus(allocator, &menus, false)).len);
+    const native = try RecentMenus.table.commandMenus(allocator, &menus);
+    try std.testing.expectEqualStrings("Project", native[1].title);
+    try std.testing.expect(!native[1].shown_when.?.call());
+
+    // One open: both show it, and Build Project builds it.
+    menus.openSample();
+    const drawn = try RecentMenus.table.barMenus(allocator, &menus, false);
+    try std.testing.expectEqual(2, drawn.len);
+    try std.testing.expectEqualStrings("Project", drawn[1].title);
+    try std.testing.expect(native[1].shown_when.?.call());
+    drawn[1].items[0].action.?.call();
+    try std.testing.expectEqual(@as(?usize, 0), menus.built);
+
+    // Its menu open, the project closes: the bar drops it, and the open menu closes with it.
+    menus.bar.open(1);
+    menus.bar.follow(drawn);
+    menus.closeProject();
+    const closed = try RecentMenus.table.barMenus(allocator, &menus, false);
+    menus.bar.follow(closed);
+    try std.testing.expect(!menus.bar.isOpen());
+    try std.testing.expect(!native[1].shown_when.?.call());
 }

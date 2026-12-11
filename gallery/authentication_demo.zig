@@ -1,4 +1,4 @@
-//! The Forms & Settings section's Touch ID card: an `AuthenticationContext`
+//! The Forms section's Touch ID card: an `AuthenticationContext`
 //! asked whether Touch ID can be used, two buttons that show the system's
 //! prompt (Touch ID alone, its fallback button hidden; or Touch ID else the
 //! login password, which the prompt's "Use Password…" asks for), Cancel

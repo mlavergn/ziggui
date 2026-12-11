@@ -1,4 +1,4 @@
-//! The Forms & Settings section's component and window cards and their state:
+//! The Settings section's component and window cards and their state:
 //! the Editing pane over an
 //! editor's settings of its own, a small editor drawn in them, the Settings
 //! window in place and in a sheet, and the rows every pane shares. The
@@ -34,7 +34,7 @@ pub const SettingsPanes = struct {
     power: *ziggui.PowerPane,
 };
 
-/// What Forms & Settings' Editing, Settings window and rows cards keep.
+/// What the Settings section's Editing, Settings window and rows cards keep.
 pub const ComponentsDemo = struct {
     const Self = @This();
 

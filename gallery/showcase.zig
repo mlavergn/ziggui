@@ -339,6 +339,12 @@ pub const Showcase = struct {
 
     /// Whether the Buttons card draws its buttons disabled (its Disabled option).
     buttons_disabled: ziggui.State(bool),
+
+    /// What the last keyed button did.
+    pressed: []const u8 = "No button pressed yet.",
+
+    /// The Text section's search field.
+    search: ziggui.TextFieldState,
     /// The Grid card's alignment: 0 leading, 1 centre, 2 trailing.
     grid_alignment: ziggui.State(i64),
 
@@ -501,6 +507,7 @@ pub const Showcase = struct {
             },
             .control_alignment = ziggui.State(i64).init(allocator, 0),
             .buttons_disabled = ziggui.State(bool).init(allocator, false),
+            .search = ziggui.TextFieldState.init(allocator),
             .grid_alignment = ziggui.State(i64).init(allocator, 0),
             .name = ziggui.TextFieldState.init(allocator),
             .password = ziggui.TextFieldState.init(allocator),
@@ -526,6 +533,7 @@ pub const Showcase = struct {
         self.picture_pixels = try allocator.alloc(u8, picture_width * picture_height * 4);
         Self.paintPattern(self.picture_pixels, true);
         try self.disabled_name.setText("Ada Lovelace");
+        try self.search.setText("releases");
         // The first row selected, and in the cell mode card a cell, shown as
         // the cursor while that table has the keyboard.
         self.table.select(0);
@@ -559,6 +567,7 @@ pub const Showcase = struct {
         self.password.deinit();
         self.name.deinit();
         self.grid_alignment.deinit();
+        self.search.deinit();
         self.buttons_disabled.deinit();
         self.control_alignment.deinit();
         for (&self.control_styles) |*style| style.deinit();
@@ -653,21 +662,91 @@ pub const Showcase = struct {
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
-    /// - `kit`: the kit, which keeps the keyed buttons' presses.
     /// - Returns: the card.
-    pub fn buttonsCard(self: *Self, theme: ziggui.Theme, kit: *gallery.Kit) ziggui.View {
+    pub fn buttonsCard(self: *Self, theme: ziggui.Theme) ziggui.View {
         const options = gallery.Card.options(.{
             ziggui.Toggle("Disabled", self.buttons_disabled.binding()).toggleStyle(.checkbox),
         });
         const content = if (gallery.CardDisplay.shared().showsEvery(buttons_names)) ziggui.VStack(.{
-            gallery.Card.state(theme, "Enabled", self.buttonRows(theme, kit, false)),
-            gallery.Card.state(theme, "Disabled", self.buttonRows(theme, kit, true)),
-            kit.pressedNote(theme),
+            gallery.Card.state(theme, "Enabled", self.buttonRows(theme, false)),
+            gallery.Card.state(theme, "Disabled", self.buttonRows(theme, true)),
+            self.pressedNote(theme),
         }).spacing(16) else ziggui.VStack(.{
-            self.buttonRows(theme, kit, self.buttons_disabled.get()),
-            kit.pressedNote(theme),
+            self.buttonRows(theme, self.buttons_disabled.get()),
+            self.pressedNote(theme),
         }).spacing(16);
         return gallery.Card.viewWith(theme, "Buttons", buttons_names, options, content);
+    }
+
+    /// The Badge card: every tone.
+    ///
+    /// - `self`: the showcase.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    pub fn badgeCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        _ = self;
+        return gallery.Card.view(theme, "Badge in each tone (.monospaced() for a code)", "ziggui.Badge", ziggui.HStack(.{
+            ziggui.Badge("idle", .neutral),
+            ziggui.Badge("connected", .success),
+            ziggui.Badge("refused", .danger),
+            ziggui.Badge("version mismatch", .warning),
+            ziggui.Badge("2026-07-28", .info),
+            ziggui.Badge("active", .accent),
+            ziggui.Badge("-32601", .danger).monospaced(),
+            ziggui.Spacer(),
+        }).spacing(6));
+    }
+
+    /// The KeyCap card.
+    ///
+    /// - `self`: the showcase.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    pub fn keyCapCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        _ = self;
+        return gallery.Card.view(theme, "KeyCap", "ziggui.KeyCap", ziggui.HStack(.{
+            ziggui.KeyCap("⌘K"),
+            ziggui.KeyCap("esc"),
+            ziggui.KeyCap("↩"),
+            ziggui.KeyCap("tab"),
+            ziggui.KeyCap("↑↓"),
+            ziggui.KeyCap("ctrl+S"),
+            ziggui.Spacer(),
+        }).spacing(6));
+    }
+
+    /// The Buttons card's keyed buttons: one in each role, its key in a cap
+    /// after its title, each named under it.
+    ///
+    /// - `self`: the showcase.
+    /// - `theme`: the theme this frame draws with.
+    /// - `disabled`: whether they draw and act disabled.
+    /// - Returns: the row.
+    pub fn keyedButtons(self: *Self, theme: ziggui.Theme, disabled: bool) ziggui.View {
+        return ziggui.FlowStack(.{
+            gallery.Card.sample(theme, "ziggui.ButtonKeyed(.prominent)", ziggui.ButtonKeyed("Save", "↩", .prominent, ziggui.Callback.init(Self, self, Self.saved)).disabled(disabled)),
+            gallery.Card.sample(theme, "ziggui.ButtonKeyed(.normal)", ziggui.ButtonKeyed("Cancel", "esc", .normal, ziggui.Callback.init(Self, self, Self.cancelled)).disabled(disabled)),
+            gallery.Card.sample(theme, "ziggui.ButtonKeyed(.destructive)", ziggui.ButtonKeyed("Delete", "⌫", .destructive, ziggui.Callback.init(Self, self, Self.deleted)).disabled(disabled)),
+            gallery.Card.sample(theme, "ziggui.ButtonKeyed(.plain)", ziggui.ButtonKeyed("Find", "⌘F", .plain, ziggui.Callback.init(Self, self, Self.found)).disabled(disabled)),
+        }).spacing(12).frameMaxWidth().frameAlign(.leading);
+    }
+
+    /// What the last keyed button pressed was, under the Buttons card's buttons.
+    ///
+    /// - `self`: the showcase.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the note.
+    pub fn pressedNote(self: *const Self, theme: ziggui.Theme) ziggui.View {
+        return ziggui.Text(self.pressed).font(.footnote).foregroundStyle(theme.colors.secondary_label).frameMaxWidth().frameAlign(.leading);
+    }
+
+    /// The SearchField card.
+    ///
+    /// - `self`: the showcase.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    pub fn searchFieldCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        return gallery.Card.view(theme, "SearchField (× clears)", "ziggui.SearchField", ziggui.SearchField("Filter this folder", &self.search, null, null));
     }
 
     /// The Toggles card: two switches in rows and the first again disabled,
@@ -1736,10 +1815,9 @@ pub const Showcase = struct {
     ///
     /// - `self`: the showcase.
     /// - `theme`: the theme this frame draws with.
-    /// - `kit`: the kit, which draws the keyed buttons.
     /// - `disabled`: whether they draw and act disabled.
     /// - Returns: the rows.
-    fn buttonRows(self: *Self, theme: ziggui.Theme, kit: *gallery.Kit, disabled: bool) ziggui.View {
+    fn buttonRows(self: *Self, theme: ziggui.Theme, disabled: bool) ziggui.View {
         const ignore = ziggui.Callback.init(Self, self, Self.noop);
         return ziggui.VStack(.{
             ziggui.FlowStack(.{
@@ -1757,7 +1835,7 @@ pub const Showcase = struct {
                 gallery.Card.sample(theme, "ziggui.ButtonIconRoled(.prominent)", ziggui.ButtonIconRoled("Download", .download, .prominent, ignore).disabled(disabled)),
                 gallery.Card.sample(theme, "ziggui.ButtonIconRoled(.destructive)", ziggui.ButtonIconRoled("Remove", .trash, .destructive, ignore).disabled(disabled)),
             }).spacing(12).frameMaxWidth().frameAlign(.leading),
-            kit.keyedButtons(theme, disabled),
+            self.keyedButtons(theme, disabled),
             gallery.Card.sample(theme, ".buttonStyle(.link)", ziggui.HStack(.{
                 ziggui.Text("Read the guide, or"),
                 ziggui.Button("learn more", ignore).buttonStyle(.link).disabled(disabled),
@@ -2007,6 +2085,34 @@ pub const Showcase = struct {
     /// - `self`: the showcase.
     fn noop(self: *Self) void {
         _ = self;
+    }
+
+    /// The Save button: says it was pressed.
+    ///
+    /// - `self`: the showcase.
+    fn saved(self: *Self) void {
+        self.pressed = "Save";
+    }
+
+    /// The Cancel button: says it was pressed.
+    ///
+    /// - `self`: the showcase.
+    fn cancelled(self: *Self) void {
+        self.pressed = "Cancel";
+    }
+
+    /// The Delete button: says it was pressed.
+    ///
+    /// - `self`: the showcase.
+    fn deleted(self: *Self) void {
+        self.pressed = "Delete";
+    }
+
+    /// The Find button: says it was pressed.
+    ///
+    /// - `self`: the showcase.
+    fn found(self: *Self) void {
+        self.pressed = "Find";
     }
 
     /// The macOS 26 toolbar pill cluster: glass icon buttons and icon-label
@@ -2528,13 +2634,20 @@ test "a showcase failing to make itself at any allocation frees exactly what it 
     try std.testing.checkAllAllocationFailures(std.testing.allocator, Probe.makeAndRelease, .{});
 }
 
+test "the keyed buttons say what they did" {
+    var showcase = try Showcase.init(std.testing.allocator);
+    defer showcase.deinit();
+    showcase.saved();
+    try std.testing.expectEqualStrings("Save", showcase.pressed);
+    showcase.found();
+    try std.testing.expectEqualStrings("Find", showcase.pressed);
+}
+
 test "every showcase panel and card builds and draws headless" {
     const allocator = std.testing.allocator;
 
     var showcase = try Showcase.init(allocator);
     defer showcase.deinit();
-    var kit = try gallery.Kit.init(allocator);
-    defer kit.deinit();
     const window = try ziggui.TestWindow.create(allocator);
     defer window.destroy();
 
@@ -2542,7 +2655,7 @@ test "every showcase panel and card builds and draws headless" {
     for (0..9) |index| {
         window.begin(theme);
         const panel = switch (index) {
-            0 => ziggui.VStack(.{ showcase.buttonsCard(theme, &kit), showcase.togglesCard(theme), showcase.sliderCard(theme), showcase.progressCard(theme), showcase.stepperCard(theme), showcase.controlGroupCard(theme), showcase.textFieldCard(theme) }),
+            0 => ziggui.VStack(.{ showcase.buttonsCard(theme), showcase.togglesCard(theme), showcase.sliderCard(theme), showcase.progressCard(theme), showcase.stepperCard(theme), showcase.controlGroupCard(theme), showcase.textFieldCard(theme) }),
             1 => ziggui.VStack(.{ showcase.typeScaleCard(theme), showcase.wrappedTextCard(theme), showcase.highlightedTextCard(theme), showcase.labelCard(theme), showcase.iconGalleryCard(theme) }),
             2 => ziggui.VStack(.{ showcase.shapesCard(theme), showcase.gradientCard(theme), showcase.dividersCard(theme), showcase.materialCard(theme) }),
             3 => ziggui.VStack(.{ showcase.stacksCard(theme), showcase.flowStackCard(theme), showcase.verticalGridCard(theme), showcase.horizontalGridCard(theme), showcase.tabViewCard(theme), showcase.scrollIndicatorsCard(theme) }),

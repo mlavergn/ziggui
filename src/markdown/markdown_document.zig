@@ -45,6 +45,21 @@ pub const MarkdownTable = struct {
     }
 };
 
+/// An image in a paragraph of images alone (a logo, a row of badges):
+/// where it is, what it shows, and where a click on it goes.
+pub const MarkdownImage = struct {
+    const Self = @This();
+
+    /// Where the image is, as the Markdown gives it: a path beside the
+    /// document or a URL, for the app to fetch (`MarkdownImageSource`).
+    url: []const u8,
+    /// Its description, plain (the alt text); empty for none.
+    alt: []const u8,
+    /// Where a click on it goes, when the image is a link's whole text (a
+    /// badge); null for none.
+    link: ?[]const u8 = null,
+};
+
 /// A heading: its level and its runs.
 pub const MarkdownHeading = struct {
     const Self = @This();
@@ -73,6 +88,11 @@ pub const MarkdownBlock = union(enum) {
     rule,
     /// A table (GFM's extension).
     table: MarkdownTable,
+    /// A paragraph of images alone, each perhaps a link's whole text, with
+    /// only spaces and line breaks between: drawn as the images where the app
+    /// gives them (`MarkdownViewWith`), else as their descriptions. An image
+    /// in a paragraph with text reads as `[image: description]` there.
+    images: []const MarkdownImage,
 };
 
 /// A Markdown text parsed once (GitHub Flavored Markdown with its table,
@@ -189,7 +209,10 @@ pub const MarkdownDocument = struct {
     /// - Returns: the block, or null for one with nothing to show; propagates failures.
     fn blockOf(walker: *const mod.MarkdownInlineWalker, node: *zigmarkgfm.Node, depth: usize) anyerror!?MarkdownBlock {
         switch (node.node_type) {
-            .paragraph => return .{ .paragraph = try Self.inlinesOf(walker, node) },
+            .paragraph => {
+                if (try Self.imagesOf(walker, node)) |images| return .{ .images = images };
+                return .{ .paragraph = try Self.inlinesOf(walker, node) };
+            },
             .heading => return .{ .heading = .{ .level = @intCast(std.math.clamp(node.getHeadingLevel(), 1, 6)), .runs = try Self.inlinesOf(walker, node) } },
             .codeBlock, .htmlBlock => return .{ .code = std.mem.trimEnd(u8, try walker.literalOf(node), "\n") },
             .thematicBreak => return .rule,
@@ -300,6 +323,58 @@ pub const MarkdownDocument = struct {
             try rows.append(walker.scratch, cells);
         }
         return .{ .table = .{ .header_rows = header_rows, .alignments = alignments, .rows = try walker.arena.dupe([]const []const mod.MarkdownInline, rows.items) } };
+    }
+
+    /// A paragraph's images, when it holds nothing else: each an image, or a
+    /// link whose one child is an image, with only spaces and line breaks
+    /// between.
+    ///
+    /// - `walker`: owns the images and reads their descriptions.
+    /// - `node`: the paragraph.
+    /// - Returns: the images, or null for a paragraph with anything else in
+    ///   it (or an image whose address may not be loaded); propagates
+    ///   allocation failure.
+    fn imagesOf(walker: *const mod.MarkdownInlineWalker, node: *zigmarkgfm.Node) std.mem.Allocator.Error!?[]const MarkdownImage {
+        var images: std.ArrayList(MarkdownImage) = .empty;
+        var child = node.first_child;
+        while (child) |inline_node| : (child = inline_node.next) {
+            switch (inline_node.node_type) {
+                .softbreak, .linebreak => {},
+                .image => try images.append(walker.scratch, (try Self.imageOf(walker, inline_node, null)) orelse return null),
+                .link => {
+                    const only = inline_node.first_child orelse return null;
+                    if (only.node_type != .image or only.next != null) return null;
+                    const target = inline_node.getUrl() catch |err| return mod.MarkdownInlineWalker.outOfMemory(err);
+                    const link = if (target) |url| (if (mod.MarkdownInlineWalker.isSafeLink(url)) try walker.arena.dupe(u8, url) else null) else null;
+                    try images.append(walker.scratch, (try Self.imageOf(walker, only, link)) orelse return null);
+                },
+                .text => {
+                    const literal = (inline_node.getLiteral() catch |err| return mod.MarkdownInlineWalker.outOfMemory(err)) orelse "";
+                    if (std.mem.trim(u8, literal, " \t").len > 0) return null;
+                },
+                else => return null,
+            }
+        }
+        if (images.items.len == 0) return null;
+        return try walker.arena.dupe(MarkdownImage, images.items);
+    }
+
+    /// One image: its address and its description as plain text.
+    ///
+    /// - `walker`: owns the image and reads its description.
+    /// - `node`: the image.
+    /// - `link`: where a click on it goes, in the walker's arena; null for none.
+    /// - Returns: the image, or null for one with no address or one that may
+    ///   not be loaded (`MarkdownInlineWalker.isSafeLink`: no `javascript:`,
+    ///   no `data:` but a picture's); propagates allocation failure.
+    fn imageOf(walker: *const mod.MarkdownInlineWalker, node: *zigmarkgfm.Node, link: ?[]const u8) std.mem.Allocator.Error!?MarkdownImage {
+        const url = (node.getUrl() catch |err| return mod.MarkdownInlineWalker.outOfMemory(err)) orelse return null;
+        if (url.len == 0 or !mod.MarkdownInlineWalker.isSafeLink(url)) return null;
+        var runs: std.ArrayList(mod.MarkdownInline) = .empty;
+        try walker.append(&runs, node, .{ .text = "" });
+        var alt: std.ArrayList(u8) = .empty;
+        for (runs.items) |run| try alt.appendSlice(walker.scratch, run.text);
+        return .{ .url = try walker.arena.dupe(u8, url), .alt = try walker.arena.dupe(u8, alt.items), .link = link };
     }
 
     /// A node's inline children as styled runs.
@@ -452,4 +527,33 @@ test "markdown document: quotes and lists nested ten thousand deep stop nesting 
         // 100 deep, so the rest of a list's markers are text).
         try std.testing.expect(std.mem.endsWith(u8, blocks[0].paragraph[0].text, "deep text"));
     }
+}
+
+test "markdown document: a paragraph of images alone is an images block, linked ones keeping their links" {
+    var document = try MarkdownDocument.init(std.testing.allocator,
+        \\![The *logo*](docs/logo.png)
+        \\
+        \\[![build](https://img.example/ci.png)](https://example.com/ci) [![docs](badge.png)](docs/)
+        \\
+        \\Text and ![an icon](icon.png) together.
+        \\
+        \\![bad](javascript:alert(1))
+    );
+    defer document.deinit();
+    const blocks = document.blocks;
+    try std.testing.expectEqual(@as(usize, 4), blocks.len);
+    const logo = blocks[0].images;
+    try std.testing.expectEqual(@as(usize, 1), logo.len);
+    try std.testing.expectEqualStrings("docs/logo.png", logo[0].url);
+    try std.testing.expectEqualStrings("The logo", logo[0].alt);
+    try std.testing.expectEqual(null, logo[0].link);
+    const badges = blocks[1].images;
+    try std.testing.expectEqual(@as(usize, 2), badges.len);
+    try std.testing.expectEqualStrings("https://img.example/ci.png", badges[0].url);
+    try std.testing.expectEqualStrings("https://example.com/ci", badges[0].link.?);
+    try std.testing.expectEqualStrings("docs/", badges[1].link.?);
+    // With text around it an image stays its description in the prose; an
+    // address that may not be loaded is never an image block.
+    try std.testing.expect(blocks[2] == .paragraph);
+    try std.testing.expect(blocks[3] == .paragraph);
 }

@@ -227,9 +227,13 @@ pub const View = struct {
         return view;
     }
 
-    /// Lets an `Image` scale to fill the frame it's given (pair with
-    /// `frameMaxWidth`/`frameMaxHeight`), preserving aspect ratio and centering —
-    /// instead of rendering at fixed native pixels and overflowing.
+    /// Lets an `Image` scale to the room it's given, preserving its aspect
+    /// ratio and centered (SwiftUI's `.resizable().aspectRatio(contentMode: .fit)`),
+    /// instead of rendering at fixed native pixels and overflowing: offered a
+    /// width, it is as tall as that width makes it; offered both, it fits
+    /// inside them; offered nothing, it is its pixels' size. Pair it with a
+    /// frame: `.frame(w, h)` to fit a box, `.frameCap(w)` to draw at most `w`
+    /// wide and narrower when that is all there is.
     ///
     /// - `self`: the view.
     /// - Returns: the scaling view.

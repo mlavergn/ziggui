@@ -1,5 +1,5 @@
 const std = @import("std");
-const log = std.log.scoped(.ziggui_gallery_kit);
+const log = std.log.scoped(.ziggui_gallery_lists_demo);
 const gallery = @import("module.zig");
 const ziggui = @import("ziggui");
 
@@ -75,30 +75,16 @@ const outline_nodes = [_]ziggui.OutlineNode{
     .{ .key = "README.md" },
 };
 
-/// The design-kit panels: badges, key caps, keyed buttons and segmented
-/// controls; setting rows and the form editors;
-/// selectable rows and a pane header; reorderable rows; the file browser;
-/// an outline's folding rows, with the state they bind to.
-pub const Kit = struct {
+/// The Lists section's cards built from rows: selectable, labeled,
+/// reorderable, outline and renamed rows, disclosure groups, a check list,
+/// a `List`, a pane's title and what an empty pane says, with the state
+/// they bind to.
+pub const ListsDemo = struct {
     const Self = @This();
-
-    /// Allocates the state the panels bind to.
-    allocator: std.mem.Allocator,
-
-    /// The Forms & Settings section's first setting.
-    skip_initialize: ziggui.State(bool),
-
-    /// The Forms & Settings section's second setting.
-    strip_auth: ziggui.State(bool),
-
-    /// The Forms & Settings section's header rows.
-    headers: ziggui.KeyValueState,
-
-    /// The Forms & Settings section's toolsets.
-    toolsets: ziggui.TokenFieldState,
 
     /// The Lists section's rows card's selected row.
     row_selection: ziggui.State(i64),
+
     /// The Lists section's labeled rows card's selected row.
     labeled_selected: usize = 0,
 
@@ -124,12 +110,6 @@ pub const Kit = struct {
     /// The List card's selected rows, by their IDs: none at first.
     list_selection: ziggui.ListSelection,
 
-    /// What the last keyed button did.
-    pressed: []const u8 = "No button pressed yet.",
-
-    /// The Forms & Settings section's search field.
-    search: ziggui.TextFieldState,
-
     /// The Lists section's rename card's rows' names, renamed in place.
     rename_items: [rename_start.len]ziggui.EditableTextState,
 
@@ -150,226 +130,60 @@ pub const Kit = struct {
     /// (`--rename`): after the frame's section change, which drops the keyboard.
     rename_on_show: ?usize = null,
 
-    /// Whether the Files section's path bar turns into its field as the panel
-    /// next builds (`--path-entry`): after the first frame's section change,
-    /// which drops the keyboard.
-    path_entry_on_show: bool = false,
-
     /// Whether the Lists section's first disclosure group shows its content.
     disclosure_open: bool = true,
 
     /// Whether the Lists section's disclosure group with an accessory shows its content.
     accessory_open: bool = false,
 
-    /// The Files section's folder: `fixtures/file_browser` at start.
-    files: ziggui.FileBrowserState,
-
-    /// Whether the Files section shows only text files (`FileBrowserState.shows_file`).
-    text_only: ziggui.State(bool),
-
-    /// The window the Files section's Open and Save buttons show the
-    /// system's panels over; `main.zig` fills it, and headless it stays empty.
-    platform: gallery.Platform = .{},
-
-    /// Where the dialog on show started, held until its outcome is taken (SDL
-    /// may read it until then); null with none on show.
-    dialog_location: ?[:0]u8 = null,
-
-    /// What the last dialog left, in words; null before one finished.
-    dialog_said: ?[]u8 = null,
-
-    /// Constructs the panels' state with sample rows and tokens.
+    /// Constructs the cards' state with the sample rows' selections.
     ///
-    /// - `allocator`: allocator for the state; must outlive the kit.
-    /// - Returns: the kit; propagates allocation failure.
+    /// - `allocator`: allocator for the state; must outlive the demo.
+    /// - Returns: the demo; propagates allocation failure.
     pub fn init(allocator: std.mem.Allocator) !Self {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
 
         // The only part that can fail before the rest exists, so it cleans up after itself.
         const rename_items = try Self.renameItems(allocator);
         var self = Self{
-            .allocator = allocator,
-            .skip_initialize = ziggui.State(bool).init(allocator, false),
-            .strip_auth = ziggui.State(bool).init(allocator, true),
-            .headers = ziggui.KeyValueState.init(allocator),
-            .toolsets = ziggui.TokenFieldState.init(allocator),
             .row_selection = ziggui.State(i64).init(allocator, 1),
             .reorder_selection = ziggui.State(i64).init(allocator, 0),
             .outline = .init(allocator, false),
             .outline_selection = ziggui.State(i64).init(allocator, 5),
             .list_selection = ziggui.ListSelection.init(allocator),
-            .search = ziggui.TextFieldState.init(allocator),
-            // The gallery has no `Io` of its own to hand down; the global one
-            // cannot run work concurrently, so the fixture folder is listed in
-            // place and shows in the first frame of a screenshot.
-            .files = ziggui.FileBrowserState.init(allocator, std.Io.Threaded.global_single_threaded.io()),
-            .text_only = ziggui.State(bool).init(allocator, false),
             .rename_items = rename_items,
             .rename_selection = ziggui.State(i64).init(allocator, 0),
             .rename_focused = ziggui.State(bool).init(allocator, false),
             .check_choice = ziggui.State(i64).init(allocator, 0),
         };
         errdefer self.deinit();
-        try self.files.open(gallery.fixtures_path);
         try self.outline.setExpanded("src/", true);
-        try self.search.setText("releases");
-        try self.headers.setPairs(&.{ .{ "Accept", "application/json" }, .{ "X-Trace-Id", "7f3a" } });
-        try self.toolsets.setTokens(&.{ "repos", "issues", "pull_requests" });
         return self;
     }
 
-    /// Releases the panels' state; the fields leave the focus as they go.
+    /// Releases the cards' state; the rename fields leave the focus as they go.
     ///
-    /// - `self`: the kit to tear down.
+    /// - `self`: the lists demo to tear down.
     pub fn deinit(self: *Self) void {
         self.check_choice.deinit();
         self.rename_focused.deinit();
         self.rename_selection.deinit();
-        if (self.dialog_said) |said| self.allocator.free(said);
-        if (self.dialog_location) |location| self.allocator.free(location);
-        self.text_only.deinit();
-        self.files.deinit();
-        self.search.deinit();
         self.list_selection.deinit();
         self.outline_selection.deinit();
         self.outline.deinit();
         self.reorder_selection.deinit();
         self.row_selection.deinit();
-        self.toolsets.deinit();
-        self.headers.deinit();
-        self.strip_auth.deinit();
-        self.skip_initialize.deinit();
         for (&self.rename_items) |*item| item.deinit();
-    }
-
-    /// The Badge card: every tone.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    pub fn badgeCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        _ = self;
-        return gallery.Card.view(theme, "Badge in each tone (.monospaced() for a code)", "ziggui.Badge", ziggui.HStack(.{
-            ziggui.Badge("idle", .neutral),
-            ziggui.Badge("connected", .success),
-            ziggui.Badge("refused", .danger),
-            ziggui.Badge("version mismatch", .warning),
-            ziggui.Badge("2026-07-28", .info),
-            ziggui.Badge("active", .accent),
-            ziggui.Badge("-32601", .danger).monospaced(),
-            ziggui.Spacer(),
-        }).spacing(6));
-    }
-
-    /// The KeyCap card.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    pub fn keyCapCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        _ = self;
-        return gallery.Card.view(theme, "KeyCap", "ziggui.KeyCap", ziggui.HStack(.{
-            ziggui.KeyCap("⌘K"),
-            ziggui.KeyCap("esc"),
-            ziggui.KeyCap("↩"),
-            ziggui.KeyCap("tab"),
-            ziggui.KeyCap("↑↓"),
-            ziggui.KeyCap("ctrl+S"),
-            ziggui.Spacer(),
-        }).spacing(6));
-    }
-
-    /// The Buttons card's keyed buttons: one in each role, its key in a cap
-    /// after its title, each named under it.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - `disabled`: whether they draw and act disabled.
-    /// - Returns: the row.
-    pub fn keyedButtons(self: *Self, theme: ziggui.Theme, disabled: bool) ziggui.View {
-        return ziggui.FlowStack(.{
-            gallery.Card.sample(theme, "ziggui.ButtonKeyed(.prominent)", ziggui.ButtonKeyed("Save", "↩", .prominent, ziggui.Callback.init(Self, self, Self.saved)).disabled(disabled)),
-            gallery.Card.sample(theme, "ziggui.ButtonKeyed(.normal)", ziggui.ButtonKeyed("Cancel", "esc", .normal, ziggui.Callback.init(Self, self, Self.cancelled)).disabled(disabled)),
-            gallery.Card.sample(theme, "ziggui.ButtonKeyed(.destructive)", ziggui.ButtonKeyed("Delete", "⌫", .destructive, ziggui.Callback.init(Self, self, Self.deleted)).disabled(disabled)),
-            gallery.Card.sample(theme, "ziggui.ButtonKeyed(.plain)", ziggui.ButtonKeyed("Find", "⌘F", .plain, ziggui.Callback.init(Self, self, Self.found)).disabled(disabled)),
-        }).spacing(12).frameMaxWidth().frameAlign(.leading);
-    }
-
-    /// What the last keyed button pressed was, under the Buttons card's buttons.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the note.
-    pub fn pressedNote(self: *const Self, theme: ziggui.Theme) ziggui.View {
-        return ziggui.Text(self.pressed).font(.footnote).foregroundStyle(theme.colors.secondary_label).frameMaxWidth().frameAlign(.leading);
-    }
-
-    /// The SettingRow card.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    pub fn settingRowCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "SettingRow", "ziggui.SettingRow", ziggui.VStack(.{
-            ziggui.SettingRow("Skip initialize", "Send standalone requests to a legacy server, without the initialize handshake or a session.", ziggui.Toggle("", self.skip_initialize.binding())),
-            ziggui.Divider(),
-            ziggui.SettingRow("Strip inbound auth", "", ziggui.Toggle("", self.strip_auth.binding())),
-        }).spacing(10));
-    }
-
-    /// The grouped form card: two sections, each a bold header over a card
-    /// of rows, as SwiftUI's `Form { … }.formStyle(.grouped)`.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    pub fn groupedFormCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "A grouped form: sections of rows on cards", "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", ziggui.GroupedForm(.{
-            ziggui.GroupedSection("Connection", .{
-                ziggui.SettingRow("Skip initialize", "Send standalone requests to a legacy server.", ziggui.Toggle("", self.skip_initialize.binding())),
-                ziggui.SettingRow("Strip inbound auth", "", ziggui.Toggle("", self.strip_auth.binding())),
-            }),
-            ziggui.GroupedSectionFooter("", .{
-                ziggui.WrappedText("A section without a header is its card alone.").font(.caption),
-            }, "A footer sits below its card."),
-        }));
-    }
-
-    /// The KeyValueEditor card.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    pub fn keyValueEditorCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "KeyValueEditor", "ziggui.KeyValueEditor · ziggui.KeyValueState · ziggui.KeyValueRow", ziggui.KeyValueEditor(&self.headers, "Header", "Value"));
-    }
-
-    /// The TokenField card.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    pub fn tokenFieldCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "TokenField (Enter commits; commas split)", "ziggui.TokenField", ziggui.TokenField(&self.toolsets, "Add toolsets"));
-    }
-
-    /// The SearchField card.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    pub fn searchFieldCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(theme, "SearchField (× clears)", "ziggui.SearchField", ziggui.SearchField("Filter this folder", &self.search, null, null));
     }
 
     /// The Lists section's rows card: a pane header with its accessory, and
     /// selectable rows in a focused and an unfocused list.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the panel's view.
     pub fn rowsPanel(self: *Self, theme: ziggui.Theme) ziggui.View {
-        const call = ziggui.Callback.init(Self, self, Self.saved);
+        const call = ziggui.Callback.init(Self, self, Self.acted);
         return ziggui.VStack(.{
             gallery.Card.view(theme, "PaneHeader", "ziggui.PaneHeader", ziggui.StackBuilder.make(.vertical, 0, .leading, .{ziggui.PaneHeader("deepwiki", "https://mcp.deepwiki.com/mcp · legacy, 2025-11-25", ziggui.HStack(.{
                 ziggui.Badge("connected", .success),
@@ -388,23 +202,11 @@ pub const Kit = struct {
         }).spacing(16);
     }
 
-    /// The labeled field card: a label over a field drawn in the chrome a
-    /// composed field draws around itself, with help under it.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    pub fn labeledFieldCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        _ = self;
-        const field = ziggui.FieldChrome(ziggui.Text("https://mcp.deepwiki.com/mcp").truncated().padding(6).frameMaxWidth().frameAlign(.leading));
-        return gallery.Card.view(theme, "LabeledField, around a field drawn in FieldChrome", "ziggui.LabeledField · ziggui.FieldChrome", ziggui.LabeledField("Server", field, "Where the client connects; only https is allowed.").frameMaxWidth());
-    }
-
     /// The List card: rows in a scrolling list with hairlines between them,
     /// selecting several: a tap selects one and gives the list the arrow
     /// keys, ⇧ with a tap or an arrow extends the run, ⌘-tap toggles a row.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn listCard(self: *Self, theme: ziggui.Theme) ziggui.View {
@@ -420,11 +222,11 @@ pub const Kit = struct {
     /// The pane card: a pane's title over a divider, accented while the pane
     /// has the focus, with a trailing action, over what the empty pane says.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn paneCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        const call = ziggui.Callback.init(Self, self, Self.saved);
+        const call = ziggui.Callback.init(Self, self, Self.acted);
         return gallery.Card.view(theme, "A pane's title, and what an empty pane says", "ziggui.PaneTitle · ziggui.EmptyState", ziggui.VStack(.{
             ziggui.PaneTitle("Inbox", true, ziggui.Button("Refresh", call)),
             ziggui.EmptyState("No messages", "New mail shows up here."),
@@ -434,11 +236,11 @@ pub const Kit = struct {
     /// The content-unavailable card: a pane's glyph, bold title, centered
     /// description and action, as SwiftUI's `ContentUnavailableView`.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn unavailableCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        const call = ziggui.Callback.init(Self, self, Self.saved);
+        const call = ziggui.Callback.init(Self, self, Self.acted);
         return gallery.Card.view(theme, "What a pane shows until it has content", "ziggui.ContentUnavailableView · .multilineTextAlignment", ziggui.ContentUnavailableView("No plans yet", .map, "Describe what you want to build or change, and the plan turns it into steps.", .{
             ziggui.ButtonRoled("New Plan", .prominent, call),
         }).frameHeight(220).background(theme.colors.window_background).cornerRadius(theme.metrics.corner_radius));
@@ -447,7 +249,7 @@ pub const Kit = struct {
     /// The Lists section's reorder cards: a list whose rows drag up and down, and one held
     /// mid-drag. The live list's finished drag reorders it here.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the panel's view.
     pub fn reorderPanel(self: *Self, theme: ziggui.Theme) ziggui.View {
@@ -462,7 +264,7 @@ pub const Kit = struct {
     /// The Lists section's outline: a folder tree whose folders fold (a tap on a
     /// folder's row), collapsed at first, with expand all and collapse all.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the panel's view.
     pub fn outlinePanel(self: *Self, theme: ziggui.Theme) ziggui.View {
@@ -489,47 +291,10 @@ pub const Kit = struct {
         }).spacing(16);
     }
 
-    /// The Files section: a `FileBrowser` over the fixture folder with a
-    /// text-files-only filter, what it would pick, and the system's open and
-    /// save panels (`FileDialog`) started in the folder on show.
-    ///
-    /// - `self`: the kit.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the panel's view.
-    pub fn filesPanel(self: *Self, theme: ziggui.Theme) ziggui.View {
-        const allocator = ziggui.BuildScope.shared().allocator();
-        const secondary = ziggui.BuildScope.shared().tokens().secondary_label;
-        self.takeDialog() catch @panic("oom");
-        self.files.shows_file = if (self.text_only.get()) Self.isText else null;
-        if (self.path_entry_on_show) {
-            self.path_entry_on_show = false;
-            self.files.beginPathEntry() catch @panic("oom");
-        }
-        const said = if (self.files.pickAlloc(allocator) catch @panic("oom")) |pick|
-            allocator.print("Picks the {s} {s}", .{ if (pick.kind == .directory) "folder" else "file", pick.path }) catch @panic("oom")
-        else
-            "Picks nothing: the selection does not show (hidden, or filtered out).";
-        return ziggui.VStack(.{
-            gallery.Card.view(theme, "FileBrowser: a tap selects and gives it the arrow keys, a double-click or Return opens a folder", "ziggui.FileBrowser · FileBrowserState.shows_file", ziggui.VStack(.{
-                ziggui.FileBrowser(&self.files).frameHeight(200),
-                ziggui.Toggle("Only .txt and .md files (folders always show)", self.text_only.binding()).toggleStyle(.checkbox),
-            }).spacing(10).alignment(.leading)),
-            ziggui.Text(said).foregroundStyle(secondary).truncated().frameMaxWidth().frameAlign(.leading),
-            gallery.Card.view(theme, "FileDialog: the system's open and save panels, started in the folder on show", "ziggui.FileDialog.open · .saveFile · .takeResult", ziggui.VStack(.{
-                ziggui.HStack(.{
-                    ziggui.Button("Open File…", ziggui.Callback.attempt(Self, self, Self.openFile, "open panel not shown")),
-                    ziggui.Button("Save As…", ziggui.Callback.attempt(Self, self, Self.saveFile, "save panel not shown")),
-                    ziggui.Spacer(),
-                }).spacing(10),
-                ziggui.Text(self.dialog_said orelse "No panel shown yet.").foregroundStyle(secondary).truncated().frameMaxWidth().frameAlign(.leading),
-            }).spacing(10).alignment(.leading)),
-        }).spacing(16);
-    }
-
     /// The Lists section's rename card: rows selected by a click, each name renamed
     /// in place by a further click on it, and what was renamed last.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the panel's view.
     pub fn editablePanel(self: *Self, theme: ziggui.Theme) ziggui.View {
@@ -576,7 +341,7 @@ pub const Kit = struct {
     /// The DisclosureGroup card: a header whose chevron folds its content
     /// away, and one with an accessory (a count) at its trailing edge.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn disclosureCard(self: *Self, theme: ziggui.Theme) ziggui.View {
@@ -601,7 +366,7 @@ pub const Kit = struct {
     /// The CheckList card: a choice as macOS lists one, the chosen row checked;
     /// a tap anywhere on a row chooses it.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `theme`: the theme this frame draws with.
     /// - Returns: the card.
     pub fn checkListCard(self: *Self, theme: ziggui.Theme) ziggui.View {
@@ -618,7 +383,7 @@ pub const Kit = struct {
 
     /// Gives a key to the Lists section's rename card's row being renamed: Esc cancels it.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `keycode`: the key's `SDL_Keycode`.
     /// - `modifiers`: its `SDL_Keymod` mask.
     /// - Returns: true when a row took it.
@@ -635,7 +400,7 @@ pub const Kit = struct {
     /// The labeled rows card's list: each row's icon and title, its value
     /// at the trailing edge, the selected row in a focused list.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - Returns: the list.
     fn labeledList(self: *Self) ziggui.View {
         const id = @intFromPtr(&self.labeled_selected);
@@ -651,7 +416,7 @@ pub const Kit = struct {
 
     /// Reads the labeled rows card's selected row.
     ///
-    /// - `context`: the kit.
+    /// - `context`: the lists demo.
     /// - Returns: its position.
     fn boundLabeled(context: *anyopaque) i64 {
         const self: *Self = @ptrCast(@alignCast(context));
@@ -660,7 +425,7 @@ pub const Kit = struct {
 
     /// Selects a row of the labeled rows card.
     ///
-    /// - `context`: the kit.
+    /// - `context`: the lists demo.
     /// - `index`: its position.
     fn bindLabeled(context: *anyopaque, index: i64) void {
         const self: *Self = @ptrCast(@alignCast(context));
@@ -669,7 +434,7 @@ pub const Kit = struct {
 
     /// A click on a row of the Lists section's labeled rows card: selects it.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `index`: the row.
     fn labeledTapped(self: *Self, index: usize) void {
         self.labeled_selected = index;
@@ -677,14 +442,14 @@ pub const Kit = struct {
 
     /// Opens or folds the DisclosureGroup card's first group.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     fn toggleDisclosure(self: *Self) void {
         self.disclosure_open = !self.disclosure_open;
     }
 
     /// Opens or folds the DisclosureGroup card's group with an accessory.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     fn toggleAccessory(self: *Self) void {
         self.accessory_open = !self.accessory_open;
     }
@@ -707,7 +472,7 @@ pub const Kit = struct {
 
     /// A tap on a CheckList row: chooses it.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `index`: the row.
     fn checkChosen(self: *Self, index: usize) void {
         self.check_choice.set(@intCast(index));
@@ -715,7 +480,7 @@ pub const Kit = struct {
 
     /// A click on a row of the Lists section's rename card, or on its name: selects it.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `index`: the row.
     fn renameTapped(self: *Self, index: usize) void {
         self.rename_selection.set(@intCast(index));
@@ -723,7 +488,7 @@ pub const Kit = struct {
 
     /// A row of the Lists section's rename card had its name committed changed.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `index`: the row.
     fn renamed(self: *Self, index: usize) void {
         self.renamed_last = index;
@@ -732,83 +497,10 @@ pub const Kit = struct {
 
     /// Return in the rename card's list: renames the selected row.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     fn renameSelected(self: *Self) void {
         const index: usize = @intCast(std.math.clamp(self.rename_selection.get(), 0, @as(i64, rename_start.len - 1)));
         self.rename_items[index].beginEditing() catch |err| log.warn("cannot rename: {s}", .{@errorName(err)});
-    }
-
-    /// Whether the Files section's filter shows a file: a `.txt` or `.md` one.
-    ///
-    /// - `name`: the file's name.
-    /// - Returns: true for a text file.
-    fn isText(name: []const u8) bool {
-        return std.mem.endsWith(u8, name, ".txt") or std.mem.endsWith(u8, name, ".md");
-    }
-
-    /// Shows the system's open-file panel in the folder on show.
-    ///
-    /// - `self`: the kit.
-    /// - Returns: nothing; propagates allocation failure.
-    fn openFile(self: *Self) std.mem.Allocator.Error!void {
-        const location = try self.allocator.dupeSentinel(u8, self.files.path.items, 0);
-        try self.showDialog(location, self.platform.openFile(location));
-    }
-
-    /// Shows the system's save panel in the folder on show, its name "Untitled.txt".
-    ///
-    /// - `self`: the kit.
-    /// - Returns: nothing; propagates allocation failure.
-    fn saveFile(self: *Self) std.mem.Allocator.Error!void {
-        const location = try std.Io.Dir.path.joinZ(self.allocator, &.{ self.files.path.items, "Untitled.txt" });
-        try self.showDialog(location, self.platform.saveFile(location));
-    }
-
-    /// Keeps a shown dialog's starting place until its outcome is taken, or
-    /// says why none showed.
-    ///
-    /// - `self`: the kit.
-    /// - `location`: where it was asked to start, owned by `self.allocator`.
-    /// - `shown`: whether the platform showed it.
-    /// - Returns: nothing; propagates allocation failure.
-    fn showDialog(self: *Self, location: [:0]u8, shown: bool) std.mem.Allocator.Error!void {
-        if (!shown) {
-            self.allocator.free(location);
-            try self.say(if (self.dialog_location == null) "No window to show a panel over." else "A panel is already up.");
-            return;
-        }
-        self.dialog_location = location;
-    }
-
-    /// Takes a finished dialog's outcome into `dialog_said`, and lets its
-    /// starting place go.
-    ///
-    /// - `self`: the kit.
-    /// - Returns: nothing; propagates allocation failure.
-    fn takeDialog(self: *Self) std.mem.Allocator.Error!void {
-        switch (self.platform.takeFile(self.allocator)) {
-            .none => return,
-            .canceled => try self.say("Cancelled."),
-            .picked => |path| {
-                defer self.allocator.free(path);
-                const words = try self.allocator.print("Picked {s}", .{path});
-                defer self.allocator.free(words);
-                try self.say(words);
-            },
-        }
-        if (self.dialog_location) |location| self.allocator.free(location);
-        self.dialog_location = null;
-    }
-
-    /// Replaces what the Files section says about its dialogs.
-    ///
-    /// - `self`: the kit.
-    /// - `words`: the new words, copied.
-    /// - Returns: nothing; propagates allocation failure.
-    fn say(self: *Self, words: []const u8) std.mem.Allocator.Error!void {
-        const copy = try self.allocator.dupe(u8, words);
-        if (self.dialog_said) |said| self.allocator.free(said);
-        self.dialog_said = copy;
     }
 
     /// One sample list: a row for each of `order`'s items, the one `selection`
@@ -843,7 +535,7 @@ pub const Kit = struct {
     /// One Outline row: the node's name, a folder or file glyph, selected by a
     /// tap, a folder's tap folding it too.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `index`: the node, by index into `outline_nodes`.
     /// - `selected`: whether it shows the selection (`OutlineState.shownNode`).
     /// - `focused`: whether the outline has the keyboard focus (the selection's fill).
@@ -866,7 +558,7 @@ pub const Kit = struct {
     /// (`OutlineState.handleKey`): ↑ and ↓ move, → opens or steps in, ←
     /// closes or goes up, Home and End go to the ends.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `key`: the key.
     /// - Returns: handled when the outline took it.
     fn outlineKeyPress(self: *Self, key: ziggui.Key) ziggui.KeyPressResult {
@@ -882,7 +574,7 @@ pub const Kit = struct {
 
     /// A tap on an Outline row: selects it, and folds or unfolds a folder.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     /// - `index`: the node, by index into `outline_nodes`.
     fn outlineTapped(self: *Self, index: usize) void {
         self.outline_selection.set(@intCast(index));
@@ -892,44 +584,24 @@ pub const Kit = struct {
 
     /// Expand All: every folder opens.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     fn expandedAll(self: *Self) void {
         self.outline.expandAll();
     }
 
     /// Collapse All: every folder closes.
     ///
-    /// - `self`: the kit.
+    /// - `self`: the lists demo.
     fn collapsedAll(self: *Self) void {
         self.outline.collapseAll();
     }
 
-    /// The Save button: says it was pressed.
+    /// The buttons on the Lists cards' panes (Disconnect, Call, Refresh, New
+    /// Plan): they do nothing, as the cards show the rows and panes around them.
     ///
-    /// - `self`: the kit.
-    fn saved(self: *Self) void {
-        self.pressed = "Save (or Call)";
-    }
-
-    /// The Cancel button: says it was pressed.
-    ///
-    /// - `self`: the kit.
-    fn cancelled(self: *Self) void {
-        self.pressed = "Cancel";
-    }
-
-    /// The Delete button: says it was pressed.
-    ///
-    /// - `self`: the kit.
-    fn deleted(self: *Self) void {
-        self.pressed = "Delete";
-    }
-
-    /// The Find button: says it was pressed.
-    ///
-    /// - `self`: the kit.
-    fn found(self: *Self) void {
-        self.pressed = "Find";
+    /// - `self`: the lists demo.
+    fn acted(self: *Self) void {
+        _ = self;
     }
 };
 
@@ -938,62 +610,51 @@ pub const Kit = struct {
 
 test {
     std.testing.refAllDecls(@This());
-    std.testing.refAllDecls(Kit);
-}
-
-test "the kit's buttons say what they did" {
-    var kit = try Kit.init(std.testing.allocator);
-    defer kit.deinit();
-    kit.saved();
-    try std.testing.expectEqualStrings("Save (or Call)", kit.pressed);
-    kit.found();
-    try std.testing.expectEqualStrings("Find", kit.pressed);
-    try std.testing.expectEqual(@as(usize, 2), kit.headers.count());
-    try std.testing.expectEqual(@as(usize, 3), kit.toolsets.tokens().len);
+    std.testing.refAllDecls(ListsDemo);
 }
 
 test "the Reorder panel's list reorders on a drag and selects on a tap" {
-    var kit = try Kit.init(std.testing.allocator);
-    defer kit.deinit();
+    var lists_demo = try ListsDemo.init(std.testing.allocator);
+    defer lists_demo.deinit();
     const window = try ziggui.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     const input = ziggui.PointerInput.shared();
     defer input.endDrag();
 
     window.begin(ziggui.MacosTheme.light);
-    var list = Kit.sampleList(&kit.reorder_order, &kit.reorder_selection, @intFromPtr(&kit.reorder_selection), &kit.reorder);
+    var list = ListsDemo.sampleList(&lists_demo.reorder_order, &lists_demo.reorder_selection, @intFromPtr(&lists_demo.reorder_selection), &lists_demo.reorder);
     window.end();
     var frame = try window.render(list, 300, 150);
     frame.deinit();
     // A tap selects the third row's item.
     try std.testing.expect(window.tap(.{ .x = 100, .y = 2 * reorder_pitch + 10 }));
     input.endDrag();
-    try std.testing.expectEqual(@as(i64, 2), kit.reorder_selection.get());
+    try std.testing.expectEqual(@as(i64, 2), lists_demo.reorder_selection.get());
     // Drag the first row three rows down: it lands fourth.
     try std.testing.expect(window.tap(.{ .x = 100, .y = 10 }));
     input.drag(window.hits.items, .{ .x = 100, .y = 10 + 3 * reorder_pitch });
     input.endDrag();
 
     window.begin(ziggui.MacosTheme.light);
-    _ = kit.reorderPanel(ziggui.MacosTheme.light);
-    list = Kit.sampleList(&kit.reorder_order, &kit.reorder_selection, @intFromPtr(&kit.reorder_selection), &kit.reorder);
+    _ = lists_demo.reorderPanel(ziggui.MacosTheme.light);
+    list = ListsDemo.sampleList(&lists_demo.reorder_order, &lists_demo.reorder_selection, @intFromPtr(&lists_demo.reorder_selection), &lists_demo.reorder);
     window.end();
-    try std.testing.expectEqualSlices(usize, &.{ 1, 2, 3, 0, 4 }, &kit.reorder_order);
+    try std.testing.expectEqualSlices(usize, &.{ 1, 2, 3, 0, 4 }, &lists_demo.reorder_order);
     // The selection follows its item, not its place.
-    try std.testing.expectEqual(@as(i64, 0), kit.reorder_selection.get());
+    try std.testing.expectEqual(@as(i64, 0), lists_demo.reorder_selection.get());
     frame = try window.render(list, 300, 150);
     frame.deinit();
 }
 
 test "the Outline panel takes the keyboard on a press: ↑↓ move, → opens, ← closes or goes up" {
-    var kit = try Kit.init(std.testing.allocator);
-    defer kit.deinit();
+    var lists_demo = try ListsDemo.init(std.testing.allocator);
+    defer lists_demo.deinit();
     const window = try ziggui.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     const focus = ziggui.Focus.shared();
     defer focus.clear();
     window.begin(ziggui.MacosTheme.light);
-    const panel = kit.outlinePanel(ziggui.MacosTheme.light);
+    const panel = lists_demo.outlinePanel(ziggui.MacosTheme.light);
     window.end();
     var frame = try window.render(panel, 400, 600);
     defer frame.deinit();
@@ -1001,176 +662,107 @@ test "the Outline panel takes the keyboard on a press: ↑↓ move, → opens, �
     try std.testing.expect(!window.key(.{ .name = .down }));
 
     // A press on the outline gives it the keys; then, from every folder closed, src/ selected:
-    const at = ziggui.FocusRegion.find(window.focuses.items, @intFromPtr(&kit.outline), 0).?;
+    const at = ziggui.FocusRegion.find(window.focuses.items, @intFromPtr(&lists_demo.outline), 0).?;
     const outline = window.focuses.items[at].rect;
     _ = window.press(.{ .x = outline.midX(), .y = outline.midY() });
-    try std.testing.expect(focus.holdsView(&kit.outline));
-    kit.outline.collapseAll();
-    kit.outline_selection.set(5);
-    try std.testing.expect(!kit.outline.isExpanded("src/"));
+    try std.testing.expect(focus.holdsView(&lists_demo.outline));
+    lists_demo.outline.collapseAll();
+    lists_demo.outline_selection.set(5);
+    try std.testing.expect(!lists_demo.outline.isExpanded("src/"));
     try std.testing.expect(window.key(.{ .name = .right }));
-    try std.testing.expect(kit.outline.isExpanded("src/"));
+    try std.testing.expect(lists_demo.outline.isExpanded("src/"));
     try std.testing.expect(window.key(.{ .name = .right }));
-    try std.testing.expectEqual(@as(i64, 6), kit.outline_selection.get());
+    try std.testing.expectEqual(@as(i64, 6), lists_demo.outline_selection.get());
     try std.testing.expect(window.key(.{ .name = .down }));
-    try std.testing.expectEqual(@as(i64, 8), kit.outline_selection.get());
+    try std.testing.expectEqual(@as(i64, 8), lists_demo.outline_selection.get());
     try std.testing.expect(window.key(.{ .name = .left }));
-    try std.testing.expectEqual(@as(i64, 5), kit.outline_selection.get());
+    try std.testing.expectEqual(@as(i64, 5), lists_demo.outline_selection.get());
     try std.testing.expect(window.key(.{ .name = .left }));
-    try std.testing.expect(!kit.outline.isExpanded("src/"));
+    try std.testing.expect(!lists_demo.outline.isExpanded("src/"));
     try std.testing.expect(window.key(.{ .name = .up }));
-    try std.testing.expectEqual(@as(i64, 3), kit.outline_selection.get());
+    try std.testing.expectEqual(@as(i64, 3), lists_demo.outline_selection.get());
     // A letter is not the outline's.
     try std.testing.expect(!window.key(.{ .char = 'j' }));
 }
 
 test "the Outline panel starts collapsed but for src/, folds on a tap, and expands and collapses all" {
-    var kit = try Kit.init(std.testing.allocator);
-    defer kit.deinit();
+    var lists_demo = try ListsDemo.init(std.testing.allocator);
+    defer lists_demo.deinit();
     const window = try ziggui.TestWindow.create(std.testing.allocator);
     defer window.destroy();
 
-    const top = try kit.outline.visible(std.testing.allocator, &outline_nodes);
+    const top = try lists_demo.outline.visible(std.testing.allocator, &outline_nodes);
     defer std.testing.allocator.free(top);
     // .zig-cache/, cli/, src/ and its six, build.zig, README.md.
     try std.testing.expectEqual(11, top.len);
 
-    kit.outlineTapped(3);
-    try std.testing.expect(kit.outline.isExpanded("cli/"));
-    try std.testing.expectEqual(@as(i64, 3), kit.outline_selection.get());
-    kit.outlineTapped(4);
-    try std.testing.expect(kit.outline.isExpanded("cli/"));
-    kit.expandedAll();
-    const all = try kit.outline.visible(std.testing.allocator, &outline_nodes);
+    lists_demo.outlineTapped(3);
+    try std.testing.expect(lists_demo.outline.isExpanded("cli/"));
+    try std.testing.expectEqual(@as(i64, 3), lists_demo.outline_selection.get());
+    lists_demo.outlineTapped(4);
+    try std.testing.expect(lists_demo.outline.isExpanded("cli/"));
+    lists_demo.expandedAll();
+    const all = try lists_demo.outline.visible(std.testing.allocator, &outline_nodes);
     defer std.testing.allocator.free(all);
     try std.testing.expectEqual(outline_nodes.len, all.len);
     // A file folded away keeps the selection, shown on its top folder.
-    kit.outlineTapped(9);
-    kit.collapsedAll();
-    const none = try kit.outline.visible(std.testing.allocator, &outline_nodes);
+    lists_demo.outlineTapped(9);
+    lists_demo.collapsedAll();
+    const none = try lists_demo.outline.visible(std.testing.allocator, &outline_nodes);
     defer std.testing.allocator.free(none);
     try std.testing.expectEqual(5, none.len);
-    try std.testing.expectEqual(@as(i64, 9), kit.outline_selection.get());
-    try std.testing.expectEqual(5, kit.outline.shownNode(&outline_nodes, 9));
+    try std.testing.expectEqual(@as(i64, 9), lists_demo.outline_selection.get());
+    try std.testing.expectEqual(5, lists_demo.outline.shownNode(&outline_nodes, 9));
 
     window.begin(ziggui.MacosTheme.light);
-    const panel = kit.outlinePanel(ziggui.MacosTheme.light);
+    const panel = lists_demo.outlinePanel(ziggui.MacosTheme.light);
     window.end();
     var frame = try window.render(panel, 400, 400);
     frame.deinit();
 }
 
-test "the File Browser panel opens the fixture folder, listed at once" {
-    var kit = try Kit.init(std.testing.allocator);
-    defer kit.deinit();
-    try std.testing.expect(!kit.files.loading());
-    try std.testing.expect(kit.files.failure == null);
-    try std.testing.expect(std.mem.endsWith(u8, kit.files.path.items, "file_browser"));
-    // Folders first, by name; the hidden `.settings` listed but not shown.
-    try std.testing.expectEqualStrings("Documents", kit.files.nodes[0].name);
-    try std.testing.expectEqualStrings("Photos", kit.files.nodes[1].name);
-    try std.testing.expectEqualStrings("Projects", kit.files.nodes[2].name);
-    try std.testing.expectEqualStrings(".settings", kit.files.nodes[3].name);
-    try std.testing.expect(!kit.files.shows(kit.files.nodes[3]));
-}
-
-test "the File Browser panel's filter keeps folders and text files, and its panels say what they left" {
-    const Probe = struct {
-        const Self = @This();
-
-        /// Whether the last panel was asked to start at the name "Untitled.txt".
-        var asked_untitled = false;
-
-        /// Shows a panel: notes whether it starts at "Untitled.txt".
-        ///
-        /// - `location`: where it starts.
-        /// - Returns: true.
-        fn show(location: [:0]const u8) bool {
-            Self.asked_untitled = std.mem.endsWith(u8, location, "Untitled.txt");
-            return true;
-        }
-
-        /// The panel picked a file.
-        ///
-        /// - `allocator`: owns the path.
-        /// - Returns: a picked path.
-        fn picked(allocator: std.mem.Allocator) gallery.FileDialogOutcome {
-            return .{ .picked = allocator.dupe(u8, "/tmp/notes.txt") catch @panic("oom") };
-        }
-    };
-    var kit = try Kit.init(std.testing.allocator);
-    defer kit.deinit();
-    const window = try ziggui.TestWindow.create(std.testing.allocator);
-    defer window.destroy();
-
-    // Headless, the buttons show nothing and say so.
-    try kit.openFile();
-    try std.testing.expectEqualStrings("No window to show a panel over.", kit.dialog_said.?);
-    try std.testing.expect(kit.dialog_location == null);
-
-    kit.text_only.set(true);
-    window.begin(ziggui.MacosTheme.light);
-    _ = kit.filesPanel(ziggui.MacosTheme.light);
-    window.end();
-    for (kit.files.nodes) |node| {
-        const shown = (node.kind == .directory and !node.hidden) or std.mem.eql(u8, node.name, "readme.txt");
-        try std.testing.expectEqual(shown, kit.files.shows(node));
-    }
-
-    // A panel starts in the folder on show and keeps that place until its outcome is taken.
-    kit.platform = .{ .save_file_fn = Probe.show, .take_file_fn = Probe.picked };
-    try kit.saveFile();
-    try std.testing.expect(Probe.asked_untitled);
-    try std.testing.expect(kit.dialog_location != null);
-    window.begin(ziggui.MacosTheme.light);
-    _ = kit.filesPanel(ziggui.MacosTheme.light);
-    window.end();
-    try std.testing.expectEqualStrings("Picked /tmp/notes.txt", kit.dialog_said.?);
-    try std.testing.expect(kit.dialog_location == null);
-}
-
 test "the Lists section's rename card selects a row on a click, renames it on a later one, and Esc cancels" {
-    var kit = try Kit.init(std.testing.allocator);
-    defer kit.deinit();
+    var lists_demo = try ListsDemo.init(std.testing.allocator);
+    defer lists_demo.deinit();
     defer ziggui.Focus.shared().clear();
     defer ziggui.App.setTimestamp(0);
     const window = try ziggui.TestWindow.create(std.testing.allocator);
     defer window.destroy();
 
     // A click on the second row's name selects it and arms nothing.
-    kit.rename_items[1].press();
-    try std.testing.expect(kit.rename_items[1].armed_at == null);
-    kit.renameTapped(1);
+    lists_demo.rename_items[1].press();
+    try std.testing.expect(lists_demo.rename_items[1].armed_at == null);
+    lists_demo.renameTapped(1);
 
     // Drawn selected, a later click with the pointer resting arms the edit, which starts after the delay.
     ziggui.App.setTimestamp(500);
     window.begin(ziggui.MacosTheme.light);
-    _ = kit.editablePanel(ziggui.MacosTheme.light);
+    _ = lists_demo.editablePanel(ziggui.MacosTheme.light);
     window.end();
-    ziggui.EditableTextState.hoverChanged(&kit.rename_items[1], true);
-    kit.rename_items[1].press();
+    ziggui.EditableTextState.hoverChanged(&lists_demo.rename_items[1], true);
+    lists_demo.rename_items[1].press();
     ziggui.App.setTimestamp(500 + ziggui.EditableTextState.edit_delay_ms);
     window.begin(ziggui.MacosTheme.light);
-    _ = kit.editablePanel(ziggui.MacosTheme.light);
+    _ = lists_demo.editablePanel(ziggui.MacosTheme.light);
     window.end();
-    try std.testing.expect(kit.rename_items[1].editing);
+    try std.testing.expect(lists_demo.rename_items[1].editing);
 
     // Esc, through the panel's keys, puts the name back.
-    try kit.rename_items[1].field.setText("Draft.txt");
-    try std.testing.expect(kit.editableKeyDown(ziggui.SdlKey.escape, 0));
-    try std.testing.expectEqualStrings("Notes.txt", kit.rename_items[1].text());
+    try lists_demo.rename_items[1].field.setText("Draft.txt");
+    try std.testing.expect(lists_demo.editableKeyDown(ziggui.SdlKey.escape, 0));
+    try std.testing.expectEqualStrings("Notes.txt", lists_demo.rename_items[1].text());
 
     // A committed change is what the panel reports.
-    try kit.rename_items[1].beginEditing();
-    try kit.rename_items[1].field.setText("Ideas.txt");
-    kit.rename_items[1].commit();
-    try std.testing.expectEqual(@as(?usize, 1), kit.renamed_last);
-    try std.testing.expectEqualStrings("Ideas.txt", kit.rename_items[1].text());
+    try lists_demo.rename_items[1].beginEditing();
+    try lists_demo.rename_items[1].field.setText("Ideas.txt");
+    lists_demo.rename_items[1].commit();
+    try std.testing.expectEqual(@as(?usize, 1), lists_demo.renamed_last);
+    try std.testing.expectEqualStrings("Ideas.txt", lists_demo.rename_items[1].text());
 }
 
 test "every Lists list takes the arrow keys once pressed: the sample rows, the labeled rows, and Return renames" {
-    var kit = try Kit.init(std.testing.allocator);
-    defer kit.deinit();
+    var lists_demo = try ListsDemo.init(std.testing.allocator);
+    defer lists_demo.deinit();
     const window = try ziggui.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     const focus = ziggui.Focus.shared();
@@ -1178,37 +770,37 @@ test "every Lists list takes the arrow keys once pressed: the sample rows, the l
 
     // The sample rows: a press gives the list the keys, ↓ selects the next item in its order.
     window.begin(ziggui.MacosTheme.light);
-    const rows = kit.rowsPanel(ziggui.MacosTheme.light);
+    const rows = lists_demo.rowsPanel(ziggui.MacosTheme.light);
     window.end();
     var rows_frame = try window.render(rows, 600, 500);
     rows_frame.deinit();
-    const sample_at = ziggui.FocusRegion.find(window.focuses.items, @intFromPtr(&kit.row_selection), 0).?;
+    const sample_at = ziggui.FocusRegion.find(window.focuses.items, @intFromPtr(&lists_demo.row_selection), 0).?;
     const sample = window.focuses.items[sample_at].rect;
     _ = window.press(.{ .x = sample.midX(), .y = sample.minY() + 4 });
-    try std.testing.expect(focus.isFocusedView(@intFromPtr(&kit.row_selection), 0));
-    const before = kit.row_selection.get();
+    try std.testing.expect(focus.isFocusedView(@intFromPtr(&lists_demo.row_selection), 0));
+    const before = lists_demo.row_selection.get();
     try std.testing.expect(window.key(.{ .name = .end }));
-    try std.testing.expect(kit.row_selection.get() != before);
+    try std.testing.expect(lists_demo.row_selection.get() != before);
     // The labeled rows likewise.
-    const labeled_at = ziggui.FocusRegion.find(window.focuses.items, @intFromPtr(&kit.labeled_selected), 0).?;
+    const labeled_at = ziggui.FocusRegion.find(window.focuses.items, @intFromPtr(&lists_demo.labeled_selected), 0).?;
     const labeled = window.focuses.items[labeled_at].rect;
     _ = window.press(.{ .x = labeled.midX(), .y = labeled.minY() + 4 });
     try std.testing.expect(window.key(.{ .name = .down }));
-    try std.testing.expectEqual(@as(usize, 1), kit.labeled_selected);
+    try std.testing.expectEqual(@as(usize, 1), lists_demo.labeled_selected);
 
     // The rename list: ↓ moves, Return renames the selected row in place.
     window.begin(ziggui.MacosTheme.light);
-    const renames = kit.editablePanel(ziggui.MacosTheme.light);
+    const renames = lists_demo.editablePanel(ziggui.MacosTheme.light);
     window.end();
     var rename_frame = try window.render(renames, 600, 400);
     rename_frame.deinit();
-    const rename_at = ziggui.FocusRegion.find(window.focuses.items, @intFromPtr(&kit.rename_selection), 0).?;
+    const rename_at = ziggui.FocusRegion.find(window.focuses.items, @intFromPtr(&lists_demo.rename_selection), 0).?;
     const rename = window.focuses.items[rename_at].rect;
     _ = window.press(.{ .x = rename.maxX() - 4, .y = rename.minY() + 4 });
-    kit.rename_selection.set(0);
+    lists_demo.rename_selection.set(0);
     try std.testing.expect(window.key(.{ .name = .down }));
-    try std.testing.expectEqual(@as(i64, 1), kit.rename_selection.get());
+    try std.testing.expectEqual(@as(i64, 1), lists_demo.rename_selection.get());
     try std.testing.expect(window.key(.{ .name = .enter }));
-    try std.testing.expect(kit.rename_items[1].editing);
-    try std.testing.expectEqual(@as(?*ziggui.TextFieldState, &kit.rename_items[1].field), focus.focused());
+    try std.testing.expect(lists_demo.rename_items[1].editing);
+    try std.testing.expectEqual(@as(?*ziggui.TextFieldState, &lists_demo.rename_items[1].field), focus.focused());
 }

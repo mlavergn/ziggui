@@ -76,6 +76,12 @@ pub const CommandMenu = struct {
 
     /// Its entries, top to bottom.
     items: []const CommandItem,
+
+    /// Whether it shows now, asked as the bar is built and at each pass of
+    /// the loop after the frame is drawn: false hides it (`NSMenuItem.hidden`),
+    /// and with it its key equivalents (a `MenuTable`'s `menu_shown`); null
+    /// always shows it.
+    shown_when: ?mod.EnabledCallback = null,
 };
 
 // -----------------------------------------------------------------------------

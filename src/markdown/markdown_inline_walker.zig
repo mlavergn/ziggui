@@ -171,6 +171,16 @@ pub const MarkdownInlineWalker = struct {
         return if (cleaned.ptr == literal.ptr) self.arena.dupe(u8, literal) else cleaned;
     }
 
+    /// A zigmarkgfm accessor's failure as an allocation failure, the only one
+    /// it reports.
+    ///
+    /// - `err`: the failure.
+    /// - Returns: `error.OutOfMemory`.
+    pub fn outOfMemory(err: anyerror) std.mem.Allocator.Error {
+        log.debug("zigmarkgfm failed [{t}]", .{err});
+        return error.OutOfMemory;
+    }
+
     /// Closes an image's description with `]` when images are marked.
     ///
     /// - `self`: the walker.
@@ -182,16 +192,6 @@ pub const MarkdownInlineWalker = struct {
         var mark = style;
         mark.text = "]";
         try runs.append(self.scratch, mark);
-    }
-
-    /// A zigmarkgfm accessor's failure as an allocation failure, the only one
-    /// it reports.
-    ///
-    /// - `err`: the failure.
-    /// - Returns: `error.OutOfMemory`.
-    fn outOfMemory(err: anyerror) std.mem.Allocator.Error {
-        log.debug("zigmarkgfm failed [{t}]", .{err});
-        return error.OutOfMemory;
     }
 };
 
