@@ -21,7 +21,7 @@ pub const SceneTextureFormat = enum(u8) {
     /// The bytes a pixel takes.
     ///
     /// - `self`: the format.
-    /// - Returns: 4 or 8.
+    /// - Returns: 2, 4 or 8.
     pub fn bytesPerPixel(self: *const Self) u64 {
         return switch (self.*) {
             .srgb8 => 4,
@@ -56,8 +56,8 @@ pub const SceneTextureRegion = struct {
 };
 
 /// A texture: an RGBA image (sRGB bytes, or for a shader modifier's data
-/// half floats or two linear bytes: `format`), in the app's memory, which must outlive every
-/// frame that draws it. The GPU keeps a copy (with
+/// half floats or two linear bytes: `format`), in the app's memory, which
+/// must outlive every frame that draws it. The GPU keeps a copy (with
 /// mipmaps) keyed by the pixels and `generation`: change `generation` after
 /// changing the pixels in place.
 pub const SceneTexture = struct {
@@ -114,6 +114,30 @@ pub const SceneTexture = struct {
     pub fn isWhole(self: *const Self) bool {
         return self.byteLength() <= self.image.pixels.len;
     }
+
+    /// Its average color, linear, from at most `max_samples` pixels spread
+    /// across it: what a reflection that cannot sample it shows it as.
+    ///
+    /// - `self`: the texture.
+    /// - `max_samples`: the most pixels read.
+    /// - Returns: the average, or null when it has no pixels to read or
+    ///   they are not colors (`format` other than `.srgb8`).
+    pub fn average(self: *const Self, max_samples: usize) ?mod.Vec3 {
+        const image = self.image;
+        if (self.format != .srgb8 or image.width == 0 or image.height == 0 or !self.isWhole()) return null;
+        const pixel_count: usize = @as(usize, image.width) * image.height;
+        const step = @max(pixel_count / @max(max_samples, 1), 1);
+        var sum = mod.Vec3.zero;
+        var samples: f32 = 0;
+        var index: usize = 0;
+        while (index < pixel_count) : (index += step) {
+            const pixel = image.pixels[index * 4 ..][0..4];
+            const color = renderer.Color{ .r = @as(f32, @floatFromInt(pixel[0])) / 255, .g = @as(f32, @floatFromInt(pixel[1])) / 255, .b = @as(f32, @floatFromInt(pixel[2])) / 255 };
+            sum = sum.add(mod.SceneFrame.linear(color));
+            samples += 1;
+        }
+        return sum.scale(1 / samples);
+    }
 };
 
 /// A surface lit as Blinn-Phong: a diffuse base color (times the texture's)
@@ -143,6 +167,16 @@ pub const SceneMaterial = struct {
     /// for a light brighter than white (a sky, a flame), shown as such through
     /// the scene's exposure and tone mapping. Metal; elsewhere 1.
     emission_strength: f32 = 1,
+    /// The share, 0 to 1, of the ambient light and of the lights that cast no
+    /// shadow the surface receives: below 1 for a surface those lights'
+    /// missing shadows would light too brightly (a room's walls, which the
+    /// sky's fill, shadowless, would light as if outdoors). The lights that
+    /// cast shadows, and emission, are unaffected; traced reflections show
+    /// the surface so. A light counts as casting a shadow only where one is
+    /// drawn: rasterized, no point light does (only ray tracing shadows
+    /// them), so a lamp `casts_shadows` dims by this share unless the scene
+    /// is ray traced. Every backend.
+    indirect: f32 = 1,
     /// GPU code that moves the surface's vertices, or recomputes its
     /// texture coordinates, normal and tint per pixel, as it is drawn, or
     /// null for none; it must outlive the frames that draw the material, and
@@ -158,12 +192,32 @@ pub const SceneMaterial = struct {
         return if (self.emission > 0) @min(self.emission, 1) else 0;
     }
 
-    /// The emission strength as the shaders take it: 1 for one not a number or not above 0.
+    /// How much of the scene the surface mirrors, kept between 0 and 1; 0
+    /// for one that is not a number (`clamp` would make NaN 1, a mirror).
+    ///
+    /// - `self`: the material.
+    /// - Returns: the share.
+    pub fn reflectivityShare(self: *const Self) f32 {
+        return if (self.reflectivity > 0) @min(self.reflectivity, 1) else 0;
+    }
+
+    /// The emission strength as the shaders take it: 1 for one not a
+    /// finite number above 0.
     ///
     /// - `self`: the material.
     /// - Returns: the strength.
     pub fn emissionStrength(self: *const Self) f32 {
         return if (self.emission_strength > 0 and std.math.isFinite(self.emission_strength)) self.emission_strength else 1;
+    }
+
+    /// The indirect share kept between 0 and 1; 1 for one that is not a
+    /// number (lit as by default).
+    ///
+    /// - `self`: the material.
+    /// - Returns: the share.
+    pub fn indirectShare(self: *const Self) f32 {
+        if (std.math.isNan(self.indirect)) return 1;
+        return std.math.clamp(self.indirect, 0, 1);
     }
 
     /// Whether the surface blends with what is behind it: drawn after the
@@ -202,4 +256,41 @@ test "a material's emission is kept between 0 and 1, and one that is not a numbe
     try std.testing.expectEqual(@as(f32, 0.25), (SceneMaterial{ .emission = 0.25 }).emissionShare());
     try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{ .emission = 4 }).emissionShare());
     try std.testing.expectEqual(@as(f32, 0), (SceneMaterial{ .emission = std.math.nan(f32) }).emissionShare());
+}
+
+test "a material's indirect share is kept between 0 and 1, and one that is not a number is lit as by default" {
+    try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{}).indirectShare());
+    try std.testing.expectEqual(@as(f32, 0.3), (SceneMaterial{ .indirect = 0.3 }).indirectShare());
+    try std.testing.expectEqual(@as(f32, 0), (SceneMaterial{ .indirect = -2 }).indirectShare());
+    try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{ .indirect = 4 }).indirectShare());
+    try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{ .indirect = std.math.nan(f32) }).indirectShare());
+}
+
+test "a material's emission strength is kept above 0, and one that is not a finite number is 1" {
+    try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{}).emissionStrength());
+    try std.testing.expectEqual(@as(f32, 3), (SceneMaterial{ .emission_strength = 3 }).emissionStrength());
+    try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{ .emission_strength = 0 }).emissionStrength());
+    try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{ .emission_strength = -2 }).emissionStrength());
+    try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{ .emission_strength = std.math.inf(f32) }).emissionStrength());
+    try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{ .emission_strength = std.math.nan(f32) }).emissionStrength());
+}
+
+test "a material's reflectivity is kept between 0 and 1, and one that is not a number reflects nothing" {
+    try std.testing.expectEqual(@as(f32, 0.5), (SceneMaterial{ .reflectivity = 0.5 }).reflectivityShare());
+    try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{ .reflectivity = 3 }).reflectivityShare());
+    try std.testing.expectEqual(@as(f32, 0), (SceneMaterial{ .reflectivity = -1 }).reflectivityShare());
+    try std.testing.expectEqual(@as(f32, 0), (SceneMaterial{ .reflectivity = std.math.nan(f32) }).reflectivityShare());
+}
+
+test "a texture's average reads only colors it holds whole" {
+    const pixels = [_]u8{ 255, 0, 0, 255, 255, 0, 0, 255 };
+    const image = renderer.Image{ .width = 2, .height = 1, .pixels = &pixels };
+    const red = (SceneTexture{ .image = image }).average(16).?;
+    try std.testing.expectEqual(@as(f32, 1), red.x);
+    try std.testing.expectEqual(@as(f32, 0), red.y);
+    // Two pixels of RG data, or one of half floats: not colors.
+    try std.testing.expect((SceneTexture{ .image = image, .format = .rg8 }).average(16) == null);
+    try std.testing.expect((SceneTexture{ .image = .{ .width = 1, .height = 1, .pixels = &pixels }, .format = .float16 }).average(16) == null);
+    // Short of its pixels.
+    try std.testing.expect((SceneTexture{ .image = .{ .width = 2, .height = 2, .pixels = &pixels } }).average(16) == null);
 }

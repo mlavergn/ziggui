@@ -26,7 +26,7 @@ layout(set = 3, binding = 0) uniform SceneLights {
 layout(set = 3, binding = 1) uniform SceneSurface {
     vec4 base_color; // linear rgb; a the alpha
     vec4 surface;    // x the specular; y the shininess; z 1 when it receives shadows
-    vec4 emission;   // x the share of its color it gives off itself
+    vec4 emission;   // x the share of its color it gives off itself; z the share of ambient and shadowless light it receives
 } surface;
 
 layout(location = 0) in vec3 v_world;
@@ -86,7 +86,8 @@ void main() {
     float shininess = max(surface.surface.y, 1.0);
     bool receives = surface.surface.z > 0.5;
 
-    vec3 color = lights.ambient.rgb * albedo;
+    float indirect = surface.emission.z;
+    vec3 color = lights.ambient.rgb * albedo * indirect;
     int directional_count = int(lights.eye.w);
     for (int index = 0; index < 4; index++) {
         if (index >= directional_count) break;
@@ -96,7 +97,8 @@ void main() {
         float highlight = pow(max(dot(normal, normalize(to_light + to_eye)), 0.0), shininess) * specular;
         int map = int(lights.directional_direction[index].w);
         float lit = (receives && map >= 0) ? shadowOf(map, v_world) : 1.0;
-        color += (albedo * diffuse + highlight) * lights.directional_color[index].rgb * lit;
+        float own = map >= 0 ? 1.0 : indirect;
+        color += (albedo * diffuse + highlight) * lights.directional_color[index].rgb * lit * own;
     }
     int point_count = int(lights.ambient.w);
     for (int index = 0; index < 8; index++) {
@@ -110,7 +112,8 @@ void main() {
         if (diffuse <= 0.0) continue;
         float fade = 1.0 - separation / range;
         float highlight = pow(max(dot(normal, normalize(to_light + to_eye)), 0.0), shininess) * specular;
-        color += (albedo * diffuse + highlight) * lights.point_color[index].rgb * fade * fade;
+        float own = lights.point_color[index].w >= 0.0 ? 1.0 : indirect;
+        color += (albedo * diffuse + highlight) * lights.point_color[index].rgb * fade * fade * own;
     }
 
     // An emissive surface shows its own color, unlit, by its share.

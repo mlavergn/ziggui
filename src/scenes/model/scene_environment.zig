@@ -31,6 +31,15 @@ pub const SceneEnvironment = struct {
     /// Textures on planes laid over it, later over earlier; the slice must
     /// outlive the frames that draw the scene.
     overlays: []const mod.ScenePlaneTexture = &.{},
+
+    /// The strength as the shaders take it: 1 for one not a finite number
+    /// above 0.
+    ///
+    /// - `self`: the environment.
+    /// - Returns: the strength.
+    pub fn effectiveStrength(self: *const Self) f32 {
+        return if (self.strength > 0 and std.math.isFinite(self.strength)) self.strength else 1;
+    }
 };
 
 // -----------------------------------------------------------------------------
@@ -40,4 +49,14 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
+}
+
+test "an environment's strength is 1 unless it is a finite number above 0" {
+    const pixels: [4]u8 = @splat(255);
+    const texture = mod.SceneTexture{ .image = .{ .width = 1, .height = 1, .pixels = &pixels } };
+    try std.testing.expectEqual(@as(f32, 2.5), (SceneEnvironment{ .texture = texture, .strength = 2.5 }).effectiveStrength());
+    try std.testing.expectEqual(@as(f32, 1), (SceneEnvironment{ .texture = texture, .strength = 0 }).effectiveStrength());
+    try std.testing.expectEqual(@as(f32, 1), (SceneEnvironment{ .texture = texture, .strength = -3 }).effectiveStrength());
+    try std.testing.expectEqual(@as(f32, 1), (SceneEnvironment{ .texture = texture, .strength = std.math.nan(f32) }).effectiveStrength());
+    try std.testing.expectEqual(@as(f32, 1), (SceneEnvironment{ .texture = texture, .strength = std.math.inf(f32) }).effectiveStrength());
 }

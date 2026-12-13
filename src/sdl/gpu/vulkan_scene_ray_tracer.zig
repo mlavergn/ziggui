@@ -31,7 +31,6 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_vulkan_scene_ray_tracer);
 const mod = @import("module.zig");
-const renderer = @import("renderer");
 const scenes = @import("scenes");
 const sdl_c = @import("sdl_c");
 const vulkan_c = @import("vulkan_c");
@@ -65,6 +64,12 @@ const HitInstance = extern struct {
     texture: i32,
     /// How much of its color it gives off itself (`SceneMaterial.emissionShare`).
     emission: f32 = 0,
+    /// The share of the ambient light and of the lights that cast no shadow
+    /// it receives (`SceneMaterial.indirectShare`), so a reflected room's
+    /// wall is as dark as one seen.
+    indirect: f32 = 1,
+    /// Padding to the shader's stride (std430 rounds the struct to 16 bytes).
+    unused: [3]f32 = .{ 0, 0, 0 },
 };
 
 /// What the traced shader reads at uniform slot 2, as `SceneTracing` (std140:
@@ -828,6 +833,7 @@ pub const VulkanSceneRayTracer = struct {
                 .shininess = shape.material.shininess,
                 .texture = sampled,
                 .emission = shape.material.emissionShare(),
+                .indirect = shape.material.indirectShare(),
             };
         }
         const frame_set = &self.sets.items[set_index];
@@ -855,7 +861,8 @@ pub const VulkanSceneRayTracer = struct {
     ///
     /// - `self`: the ray tracer.
     /// - `texture`: the texture.
-    /// - Returns: the average, white when it has no pixels to read.
+    /// - Returns: the average (`SceneTexture.average`), white when it has
+    ///   no colors to read.
     fn tintOf(self: *Self, texture: scenes.SceneTexture) scenes.Vec3 {
         const key = texture.key();
         for (self.tints.items) |*tint| {
@@ -863,21 +870,7 @@ pub const VulkanSceneRayTracer = struct {
             tint.used_in = self.frame_number;
             return tint.color;
         }
-        const image = texture.image;
-        const white = scenes.Vec3.init(1, 1, 1);
-        if (image.width == 0 or image.height == 0 or !image.isWhole()) return white;
-        const pixel_count: usize = @as(usize, image.width) * image.height;
-        const step = @max(pixel_count / tint_samples, 1);
-        var sum = scenes.Vec3.zero;
-        var samples: f32 = 0;
-        var index: usize = 0;
-        while (index < pixel_count) : (index += step) {
-            const pixel = image.pixels[index * 4 ..][0..4];
-            const color = renderer.Color{ .r = @as(f32, @floatFromInt(pixel[0])) / 255, .g = @as(f32, @floatFromInt(pixel[1])) / 255, .b = @as(f32, @floatFromInt(pixel[2])) / 255 };
-            sum = sum.add(scenes.SceneFrame.linear(color));
-            samples += 1;
-        }
-        const average = sum.scale(1 / samples);
+        const average = texture.average(tint_samples) orelse return scenes.Vec3.init(1, 1, 1);
         self.tints.append(self.allocator, .{ .key = key, .color = average, .used_in = self.frame_number }) catch |err| {
             log.warn("texture's average not kept: {s}", .{@errorName(err)});
         };
@@ -1046,7 +1039,8 @@ test "the instance, surface, triangle and tracing records have the shader's layo
     try std.testing.expectEqual(@as(usize, 64), @sizeOf(InstanceRecord));
     try std.testing.expectEqual(@as(usize, 48), @offsetOf(InstanceRecord, "custom_index_and_mask"));
     try std.testing.expectEqual(@as(usize, 56), @offsetOf(InstanceRecord, "structure"));
-    try std.testing.expectEqual(@as(usize, 80), @sizeOf(HitInstance));
+    try std.testing.expectEqual(@as(usize, 96), @sizeOf(HitInstance));
+    try std.testing.expectEqual(@as(usize, 80), @offsetOf(HitInstance, "indirect"));
     try std.testing.expectEqual(@as(usize, 64), @offsetOf(HitInstance, "first_triangle"));
     try std.testing.expectEqual(@as(usize, 72), @offsetOf(HitInstance, "texture"));
     try std.testing.expectEqual(@as(usize, 80), @sizeOf(HitTriangle));

@@ -1,8 +1,10 @@
 //! The Scenes section's 3D card: a `SceneView` of a spinning,
 //! textured cube on a floor, lit by a directional light that casts its
-//! shadow and a warm point light, beside a sphere and a translucent pane,
-//! with a toggle that ray traces it where the GPU can: soft shadows from the
-//! sun and the lamp, and the floor and sphere reflecting the scene.
+//! shadow and a warm point light, beside a sphere, a translucent pane and an
+//! open-fronted nook, with a toggle that ray traces it where the GPU can:
+//! soft shadows from the sun and the lamp, and the floor and sphere
+//! reflecting the scene; and one that shades the nook's walls as a room's
+//! (`SceneMaterial.indirect`).
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_scene_demo);
@@ -34,15 +36,28 @@ pub const SceneDemo = struct {
 
     /// The cube's turn per millisecond of the frame clock, in radians.
     const spin_per_ms = 0.0006;
+    /// The share of the ambient and shadowless light the nook's walls take
+    /// while shaded (`SceneMaterial.indirect`).
+    const nook_indirect: f32 = 0.25;
+    /// The nook's walls' color.
+    const nook_color = ziggui.Color.hex(0xe8dcc8);
+
+    /// The card's names: what it can show, searched and recorded.
+    pub const names = "ziggui.SceneView · ziggui.Scene · ziggui.SceneNode · ziggui.SceneCameraInput · Scene.lighting_technique · SceneMaterial.indirect";
 
     /// The scene the card shows.
     scene: ziggui.Scene,
     /// The spinning cube.
     cube: ziggui.SceneNodeId,
+    /// The nook's back wall, sides and roof.
+    nook_walls: [4]ziggui.SceneNodeId,
     /// Whether the scene asks to be ray traced (`Scene.lighting_technique`).
     ray_traced: ziggui.State(bool),
+    /// Whether the nook's walls take only `nook_indirect` of the ambient and
+    /// shadowless light, as a room's walls do, rather than all of it.
+    nook_shaded: ziggui.State(bool),
 
-    /// Builds the scene: the camera, floor, cube, sphere, pane and lights.
+    /// Builds the scene: the camera, floor, cube, sphere, pane, nook and lights.
     ///
     /// - `allocator`: what the scene keeps its nodes with.
     /// - Returns: the demo; propagates allocation failure.
@@ -85,6 +100,20 @@ pub const SceneDemo = struct {
             .transform = .{ .position = ziggui.Vec3.init(-1.6, 0.6, 0.9), .rotation = ziggui.Quaternion.fromAxisAngle(ziggui.Vec3.up, 0.5) },
         });
 
+        // An open-fronted nook at the back, turned toward the camera: its inside
+        // is lit by the ambient light and the lamp, which cast no shadow there.
+        const nook = try scene.addChild(root, .{
+            .name = "nook",
+            .transform = .{ .position = ziggui.Vec3.init(2.3, 0, -1.8), .rotation = ziggui.Quaternion.fromAxisAngle(ziggui.Vec3.up, -0.3) },
+        });
+        const wall_material = ziggui.SceneMaterial{ .base_color = nook_color, .specular = 0.1, .indirect = nook_indirect };
+        const nook_walls = [4]ziggui.SceneNodeId{
+            try scene.addChild(nook, .{ .name = "nook back", .geometry = .{ .box = .{ .width = 1.6, .height = 1.2, .length = 0.08 } }, .material = wall_material, .transform = .{ .position = ziggui.Vec3.init(0, 0.6, -0.51) } }),
+            try scene.addChild(nook, .{ .name = "nook left", .geometry = .{ .box = .{ .width = 0.08, .height = 1.2, .length = 1.1 } }, .material = wall_material, .transform = .{ .position = ziggui.Vec3.init(-0.76, 0.6, 0) } }),
+            try scene.addChild(nook, .{ .name = "nook right", .geometry = .{ .box = .{ .width = 0.08, .height = 1.2, .length = 1.1 } }, .material = wall_material, .transform = .{ .position = ziggui.Vec3.init(0.76, 0.6, 0) } }),
+            try scene.addChild(nook, .{ .name = "nook roof", .geometry = .{ .box = .{ .width = 1.76, .height = 0.08, .length = 1.24 } }, .material = wall_material, .transform = .{ .position = ziggui.Vec3.init(0, 1.24, 0.02) } }),
+        };
+
         var sun = ziggui.SceneNode{ .name = "sun", .light = .{ .kind = .{ .directional = .{ .angular_diameter = 4 } }, .intensity = 0.9 }, .transform = .{ .position = ziggui.Vec3.init(3, 6, 4) } };
         sun.lookAt(ziggui.Vec3.zero, ziggui.Vec3.up);
         _ = try scene.addChild(root, sun);
@@ -94,7 +123,13 @@ pub const SceneDemo = struct {
             .transform = .{ .position = ziggui.Vec3.init(-2, 2, 2) },
         });
 
-        const self = Self{ .scene = scene, .cube = cube, .ray_traced = ziggui.State(bool).init(allocator, false) };
+        const self = Self{
+            .scene = scene,
+            .cube = cube,
+            .nook_walls = nook_walls,
+            .ray_traced = ziggui.State(bool).init(allocator, false),
+            .nook_shaded = ziggui.State(bool).init(allocator, true),
+        };
         return self;
     }
 
@@ -102,6 +137,7 @@ pub const SceneDemo = struct {
     ///
     /// - `self`: the demo.
     pub fn deinit(self: *Self) void {
+        self.nook_shaded.deinit();
         self.ray_traced.deinit();
         self.scene.deinit();
     }
@@ -109,7 +145,8 @@ pub const SceneDemo = struct {
     /// The 3D card: the cube turned for the frame clock's time, drawn with
     /// camera control on (drag to orbit; pinch or ⌘-scroll to zoom), over a
     /// toggle between rasterized and ray-traced lighting, greyed out with a
-    /// hint where the GPU cannot trace rays (`SystemInfo.ray_tracing`).
+    /// hint where the GPU cannot trace rays (`SystemInfo.ray_tracing`), and
+    /// one that shades the nook's walls (`SceneMaterial.indirect`).
     ///
     /// - `self`: the demo.
     /// - `theme`: the theme this frame draws with.
@@ -122,6 +159,10 @@ pub const SceneDemo = struct {
             cube.transform.rotation = ziggui.Quaternion.fromAxisAngle(ziggui.Vec3.init(0.3, 1, 0.1), turn);
         }
         self.scene.lighting_technique = if (self.ray_traced.get()) .rayTraced else .rasterized;
+        const indirect: f32 = if (self.nook_shaded.get()) nook_indirect else 1;
+        for (self.nook_walls) |wall| if (self.scene.node(wall)) |node| {
+            node.material.indirect = indirect;
+        };
         const traces = ziggui.SystemInfo.shared().ray_tracing;
         const hint = if (traces)
             "Trace rays for soft shadows from the sun and the lamp, and reflections in the floor and the sphere."
@@ -129,11 +170,15 @@ pub const SceneDemo = struct {
             "Needs Metal ray tracing on Apple silicon: this GPU draws shadow maps and no reflections.";
         return gallery.Card.view(
             theme,
-            "SceneView: a lit, textured cube casting a shadow, a translucent pane (drag to orbit; pinch or ⌘-scroll to zoom)",
-            "ziggui.SceneView · ziggui.Scene · ziggui.SceneNode · ziggui.SceneCameraInput · Scene.lighting_technique",
+            "SceneView: a lit, textured cube casting a shadow, a translucent pane, a shaded nook (drag to orbit; pinch or ⌘-scroll to zoom)",
+            names,
             ziggui.VStack(.{
                 ziggui.SceneView(&self.scene, .{ .allows_camera_control = true, .animating = true }).frameMaxWidth().frameHeight(440),
-                ziggui.Toggle("Ray tracing", self.ray_traced.binding()).toggleStyle(.checkbox).disabled(!traces).help(hint),
+                ziggui.HStack(.{
+                    ziggui.Toggle("Ray tracing", self.ray_traced.binding()).toggleStyle(.checkbox).disabled(!traces).help(hint),
+                    ziggui.Toggle("Shaded nook", self.nook_shaded.binding()).toggleStyle(.checkbox).help("The nook's walls take a quarter of the ambient light and of the lights that cast no shadow, as a room's walls do; off, they are lit as if outdoors (SceneMaterial.indirect)."),
+                    ziggui.Spacer(),
+                }).spacing(16),
             }).spacing(10).alignment(.leading),
         );
     }
@@ -152,10 +197,24 @@ test "the demo's scene holds its camera, shapes and lights, and casts the sun's 
     defer demo.deinit();
     var frame = try ziggui.SceneFrame.gather(allocator, &demo.scene, 2);
     defer frame.deinit(allocator);
-    try std.testing.expectEqual(@as(usize, 3), frame.opaque_count);
-    try std.testing.expectEqual(@as(usize, 4), frame.draws.len);
+    try std.testing.expectEqual(@as(usize, 7), frame.opaque_count);
+    try std.testing.expectEqual(@as(usize, 8), frame.draws.len);
     try std.testing.expectEqual(@as(usize, 1), frame.directional_lights.len);
     try std.testing.expect(frame.directional_lights[0].shadow != null);
     try std.testing.expectEqual(@as(usize, 1), frame.point_lights.len);
     try std.testing.expect(frame.eye.approxEql(ziggui.Vec3.init(0, 2.6, 6), 1e-5));
+}
+
+test "the nook's walls are shaded as a room's until the toggle lights them as if outdoors" {
+    const allocator = std.testing.allocator;
+    var demo = try SceneDemo.init(allocator);
+    defer demo.deinit();
+    for (demo.nook_walls) |wall| try std.testing.expectEqual(SceneDemo.nook_indirect, demo.scene.node(wall).?.material.indirectShare());
+    demo.nook_shaded.set(false);
+    const window = try ziggui.TestWindow.create(allocator);
+    defer window.destroy();
+    window.begin(ziggui.MacosTheme.light);
+    _ = demo.card(ziggui.MacosTheme.light);
+    window.end();
+    for (demo.nook_walls) |wall| try std.testing.expectEqual(@as(f32, 1), demo.scene.node(wall).?.material.indirectShare());
 }

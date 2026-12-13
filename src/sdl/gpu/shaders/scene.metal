@@ -146,13 +146,15 @@ struct MappedLighting {
 // surface `receives` shadows, and by `direct`, the share of direct light
 // the surface lets reach the point (its own fine shadows, a modifier's), on
 // the lights that cast shadows only (a sky's fill casts none, so a dent's
-// floor keeps it).
+// floor keeps it), and by `indirect`, the share of the ambient light and of
+// the lights that cast no shadow the surface receives (a room's walls, kept
+// from the sky's fill that has no shadow to keep it out).
 // `normal` faces the eye; `pixel` turns the samples of a soft ray-traced shadow.
 template <typename Lighting>
 static float3 light_point(constant SceneLights &lights, thread const Lighting &lighting, float3 albedo,
                           float3 world, float3 normal, float3 to_eye, float specular, float shininess,
-                          bool receives, float2 pixel, float direct) {
-    float3 color = lights.ambient.rgb * albedo;
+                          bool receives, float2 pixel, float direct, float indirect) {
+    float3 color = lights.ambient.rgb * albedo * indirect;
     int directional_count = int(lights.eye.w);
     for (int index = 0; index < 4; index++) {
         if (index >= directional_count) break;
@@ -162,7 +164,7 @@ static float3 light_point(constant SceneLights &lights, thread const Lighting &l
         float highlight = pow(max(dot(normal, normalize(to_light + to_eye)), 0.0), shininess) * specular;
         float3 lit = float3(1.0);
         if (receives) lit = float3(lighting.directional(lights, index, to_light, world, normal, pixel));
-        const float own = lights.directional_direction[index].w >= 0.0 ? direct : 1.0;
+        const float own = lights.directional_direction[index].w >= 0.0 ? direct : indirect;
         color += (albedo * diffuse + highlight) * lights.directional_color[index].rgb * lit * own;
     }
     int point_count = int(lights.ambient.w);
@@ -179,7 +181,7 @@ static float3 light_point(constant SceneLights &lights, thread const Lighting &l
         float highlight = pow(max(dot(normal, normalize(to_light + to_eye)), 0.0), shininess) * specular;
         float lit = 1.0;
         if (receives) lit = lighting.point(lights, index, world, normal, pixel);
-        const float own = lights.point_color[index].w >= 0.0 ? direct : 1.0;
+        const float own = lights.point_color[index].w >= 0.0 ? direct : indirect;
         color += (albedo * diffuse + highlight) * lights.point_color[index].rgb * fade * fade * lit * own;
     }
     return color;
@@ -209,7 +211,7 @@ static float4 shade(SceneVaryings in, constant SceneLights &lights, constant Sce
     float shininess = max(surface.surface.y, 1.0);
     bool receives = surface.surface.z > 0.5;
 
-    float3 color = light_point(lights, lighting, albedo, in.world, normal, to_eye, specular, shininess, receives, in.position.xy, direct);
+    float3 color = light_point(lights, lighting, albedo, in.world, normal, to_eye, specular, shininess, receives, in.position.xy, direct, surface.emission.z);
     color = lighting.reflected(lights, surface, color, in.world, normal, to_eye, in.position.xy);
 
     // An emissive surface shows its own color, unlit, by its share.

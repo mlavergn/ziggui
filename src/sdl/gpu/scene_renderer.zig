@@ -312,7 +312,8 @@ const SurfaceUniforms = extern struct {
     base_color: [4]f32,
     /// Its specular, shininess, whether it receives shadows, and its reflectivity when traced.
     surface: [4]f32,
-    /// x the emission (`SceneMaterial.emissionShare`), y its strength; z, w unused.
+    /// x the emission (`SceneMaterial.emissionShare`), y its strength, z the
+    /// indirect share (`SceneMaterial.indirectShare`); w unused.
     emission: [4]f32,
 };
 
@@ -620,8 +621,8 @@ pub const SceneRenderer = struct {
             const base = scenes.SceneFrame.linear(shape.material.base_color);
             const surface = SurfaceUniforms{
                 .base_color = .{ base.x, base.y, base.z, std.math.clamp(shape.material.base_color.a, 0, 1) },
-                .surface = .{ @max(shape.material.specular, 0), shape.material.shininess, if (shape.receives_shadows) 1 else 0, if (traced) Self.reflectivityOf(shape.material) else 0 },
-                .emission = .{ shape.material.emissionShare(), shape.material.emissionStrength(), 0, 0 },
+                .surface = .{ @max(shape.material.specular, 0), shape.material.shininess, if (shape.receives_shadows) 1 else 0, if (traced) shape.material.reflectivityShare() else 0 },
+                .emission = .{ shape.material.emissionShare(), shape.material.emissionStrength(), shape.material.indirectShare(), 0 },
             };
             sdl_c.SDL_PushGPUFragmentUniformData(command_buffer, 1, &surface, @sizeOf(SurfaceUniforms));
             sdl_c.SDL_DrawGPUIndexedPrimitives(pass, entry.index_count, 1, 0, 0, 0);
@@ -977,7 +978,7 @@ pub const SceneRenderer = struct {
         var needs_rays = false;
         for (frame.directional_lights) |light| needs_rays = needs_rays or light.shadow != null;
         for (frame.point_lights) |light| needs_rays = needs_rays or light.casts_shadows;
-        for (frame.draws) |shape| needs_rays = needs_rays or Self.reflectivityOf(shape.material) > 0;
+        for (frame.draws) |shape| needs_rays = needs_rays or shape.material.reflectivityShare() > 0;
         if (!needs_rays) return false;
         var shapes: std.ArrayList(mod.SceneRayShape) = .empty;
         for (frame.draws[0..frame.opaque_count], meshes[0..frame.opaque_count], textures[0..frame.opaque_count]) |shape, mesh, texture| {
@@ -1011,30 +1012,12 @@ pub const SceneRenderer = struct {
         return true;
     }
 
-    /// A light's multiplier as the shaders take it: 1 for one that is not a
-    /// finite number above 0 (an emission's or an environment's strength).
-    ///
-    /// - `factor`: the multiplier asked for.
-    /// - Returns: the multiplier used.
-    fn factorOf(factor: f32) f32 {
-        return if (factor > 0 and std.math.isFinite(factor)) factor else 1;
-    }
-
     /// The most rays a soft shadow sends: 4 to 32, in fours (rounded down).
     ///
     /// - `rays`: the rays asked for.
     /// - Returns: the rays sent.
     fn softRays(rays: u32) u32 {
         return std.math.clamp(rays / 4 * 4, 4, 32);
-    }
-
-    /// How much a surface reflects, 0 to 1; 0 for a reflectivity that is not
-    /// a number (`clamp` would make NaN 1, a mirror).
-    ///
-    /// - `material`: the surface.
-    /// - Returns: the reflectivity.
-    fn reflectivityOf(material: scenes.SceneMaterial) f32 {
-        return if (material.reflectivity > 0) @min(material.reflectivity, 1) else 0;
     }
 
     /// What a reflection that meets nothing shows: the scene's background,
@@ -1210,7 +1193,7 @@ pub const SceneRenderer = struct {
         if (reads_planes) if (frame.environment) |surroundings| {
             const sky_texture = self.textureFor(arena, command_buffer, &copy, &made, surroundings.texture) orelse return false;
             if (sky_texture) |sky| {
-                var found = mod.SceneRayEnvironment{ .texture = sky, .max_polar = std.math.degreesToRadians(std.math.clamp(surroundings.max_polar_deg, 1, 180)), .strength = Self.factorOf(surroundings.strength), .blur = @max(surroundings.blur, 0) };
+                var found = mod.SceneRayEnvironment{ .texture = sky, .max_polar = std.math.degreesToRadians(std.math.clamp(surroundings.max_polar_deg, 1, 180)), .strength = surroundings.effectiveStrength(), .blur = @max(surroundings.blur, 0) };
                 for (surroundings.overlays) |overlay| {
                     if (found.overlay_count == mod.SceneRayEnvironment.max_overlays) break;
                     if (!overlay.isUsable()) continue;
@@ -2331,21 +2314,6 @@ test "a ray-traced mirror samples the reflected shape's texture, not its average
     // average would be about 214 red, 156 green.
     const mirrored = try drawn.at(tracing.arena.allocator(), &scene, scenes.Vec3.zero);
     try std.testing.expect(mirrored[1] > 200 and mirrored[0] < 150);
-}
-
-test "a reflectivity is kept between 0 and 1, and one that is not a number reflects nothing" {
-    try std.testing.expectEqual(@as(f32, 0.5), SceneRenderer.reflectivityOf(.{ .reflectivity = 0.5 }));
-    try std.testing.expectEqual(@as(f32, 1), SceneRenderer.reflectivityOf(.{ .reflectivity = 3 }));
-    try std.testing.expectEqual(@as(f32, 0), SceneRenderer.reflectivityOf(.{ .reflectivity = -1 }));
-    try std.testing.expectEqual(@as(f32, 0), SceneRenderer.reflectivityOf(.{ .reflectivity = std.math.nan(f32) }));
-}
-
-test "a light's multiplier is 1 unless it is a finite number above 0" {
-    try std.testing.expectEqual(@as(f32, 2.5), SceneRenderer.factorOf(2.5));
-    try std.testing.expectEqual(@as(f32, 1), SceneRenderer.factorOf(0));
-    try std.testing.expectEqual(@as(f32, 1), SceneRenderer.factorOf(-3));
-    try std.testing.expectEqual(@as(f32, 1), SceneRenderer.factorOf(std.math.nan(f32)));
-    try std.testing.expectEqual(@as(f32, 1), SceneRenderer.factorOf(std.math.inf(f32)));
 }
 
 test "a soft shadow sends 4 to 32 rays, in fours" {

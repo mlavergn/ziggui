@@ -38,7 +38,8 @@ struct SceneHitInstance {
     float shininess;
     int texture;
     float emission;
-    // x the emission's strength; y, z, w unused.
+    // x the emission's strength, y the share of the ambient light and of the
+    // lights that cast no shadow it receives (`SceneMaterial.indirect`); z, w unused.
     float4 glow;
 };
 
@@ -344,7 +345,7 @@ struct TracedLighting {
             albedo *= textures[instance.texture].sample(reflected_sampler, uv, level(0.0)).rgb;
         }
         Unshadowed unshadowed = { tracing, cookie };
-        float3 color = light_point(lights, unshadowed, albedo, world, normal, to_viewer, instance.color.w, max(instance.shininess, 1.0), true, float2(0.0), 1.0);
+        float3 color = light_point(lights, unshadowed, albedo, world, normal, to_viewer, instance.color.w, max(instance.shininess, 1.0), true, float2(0.0), 1.0, instance.glow.y);
         // An emissive surface shows its own color, unlit, by its share.
         // Unclamped, at its strength: the surface reflecting it tone maps it with the rest.
         return mix(color, albedo * instance.glow.x, instance.emission);

@@ -52,7 +52,7 @@ layout(set = 3, binding = 0) uniform SceneLights {
 layout(set = 3, binding = 1) uniform SceneSurface {
     vec4 base_color; // linear rgb; a the alpha
     vec4 surface;    // x the specular; y the shininess; z 1 when it receives shadows; w the reflectivity
-    vec4 emission;   // x the share of its color it gives off itself
+    vec4 emission;   // x the share of its color it gives off itself; z the share of ambient and shadowless light it receives
 } surface;
 
 // One instance's surface, as a reflection ray meets it; in the instances'
@@ -64,6 +64,7 @@ struct SceneHitInstance {
     float shininess;
     int texture;         // the reflected texture it samples, -1 for none
     float emission;      // the share of its color it gives off itself
+    float indirect;      // the share of ambient and shadowless light it receives (std430 pads the struct to 96 bytes)
 };
 
 // A mesh triangle's three vertex normals, in the mesh's space, and their
@@ -204,9 +205,10 @@ float pointLit(int index, vec3 world, vec3 normal, vec2 pixel) {
 // lights, unclamped: ambient, then each directional and point light's
 // diffuse and highlight, each dimmed by its traced shadow where the surface
 // `receives` shadows and `shadowed` (false for what a reflection shows,
-// which would cost a ray a light to shadow). `normal` faces the eye.
-vec3 lightPoint(vec3 albedo, vec3 world, vec3 normal, vec3 to_eye, float specular, float shininess, bool receives, bool shadowed, vec2 pixel) {
-    vec3 color = lights.ambient.rgb * albedo;
+// which would cost a ray a light to shadow), and the ambient light and the
+// lights that cast no shadow by `indirect`. `normal` faces the eye.
+vec3 lightPoint(vec3 albedo, vec3 world, vec3 normal, vec3 to_eye, float specular, float shininess, bool receives, bool shadowed, vec2 pixel, float indirect) {
+    vec3 color = lights.ambient.rgb * albedo * indirect;
     int directional_count = int(lights.eye.w);
     for (int index = 0; index < 4; index++) {
         if (index >= directional_count) break;
@@ -215,7 +217,8 @@ vec3 lightPoint(vec3 albedo, vec3 world, vec3 normal, vec3 to_eye, float specula
         if (diffuse <= 0.0) continue;
         float highlight = pow(max(dot(normal, normalize(to_light + to_eye)), 0.0), shininess) * specular;
         float lit = (receives && shadowed) ? directionalLit(index, to_light, world, normal, pixel) : 1.0;
-        color += (albedo * diffuse + highlight) * lights.directional_color[index].rgb * lit;
+        float own = lights.directional_direction[index].w >= 0.0 ? 1.0 : indirect;
+        color += (albedo * diffuse + highlight) * lights.directional_color[index].rgb * lit * own;
     }
     int point_count = int(lights.ambient.w);
     for (int index = 0; index < 8; index++) {
@@ -230,7 +233,8 @@ vec3 lightPoint(vec3 albedo, vec3 world, vec3 normal, vec3 to_eye, float specula
         float fade = 1.0 - separation / range;
         float highlight = pow(max(dot(normal, normalize(to_light + to_eye)), 0.0), shininess) * specular;
         float lit = (receives && shadowed) ? pointLit(index, world, normal, pixel) : 1.0;
-        color += (albedo * diffuse + highlight) * lights.point_color[index].rgb * fade * fade * lit;
+        float own = lights.point_color[index].w >= 0.0 ? 1.0 : indirect;
+        color += (albedo * diffuse + highlight) * lights.point_color[index].rgb * fade * fade * lit * own;
     }
     return color;
 }
@@ -265,7 +269,7 @@ vec3 litHit(uint instance_id, uint primitive_id, vec2 barycentric, vec3 world, v
         vec2 uv = triangle.uvs[0] * first + triangle.uvs[1] * barycentric.x + triangle.uvs[2] * barycentric.y;
         albedo *= reflectedTexel(instance.texture, uv);
     }
-    vec3 color = lightPoint(albedo, world, normal, to_viewer, instance.color.w, max(instance.shininess, 1.0), false, false, vec2(0.0));
+    vec3 color = lightPoint(albedo, world, normal, to_viewer, instance.color.w, max(instance.shininess, 1.0), false, false, vec2(0.0), instance.indirect);
     // An emissive surface shows its own color, unlit, by its share.
     return clamp(mix(color, albedo, instance.emission), 0.0, 1.0);
 }
@@ -320,7 +324,7 @@ void main() {
     float shininess = max(surface.surface.y, 1.0);
     bool receives = surface.surface.z > 0.5;
 
-    vec3 color = lightPoint(albedo, v_world, normal, to_eye, specular, shininess, receives, true, gl_FragCoord.xy);
+    vec3 color = lightPoint(albedo, v_world, normal, to_eye, specular, shininess, receives, true, gl_FragCoord.xy, surface.emission.z);
     color = reflected(color, v_world, normal, to_eye);
 
     // An emissive surface shows its own color, unlit, by its share.

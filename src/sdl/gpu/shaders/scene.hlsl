@@ -111,7 +111,8 @@ float4 scene_fragment(SceneVaryings input) : SV_Target0 {
     float shininess = max(surface.surface.y, 1.0);
     bool receives = surface.surface.z > 0.5;
 
-    float3 color = lights.ambient.rgb * albedo;
+    float indirect = surface.emission.z;
+    float3 color = lights.ambient.rgb * albedo * indirect;
     int directional_count = int(lights.eye.w);
     [unroll] for (int index = 0; index < 4; index++) {
         if (index >= directional_count) break;
@@ -125,7 +126,8 @@ float4 scene_fragment(SceneVaryings input) : SV_Target0 {
         if (receives && map == 1) lit = soft_shadow(shadow_map1, shadow_sampler1, lights.shadow[1], input.world);
         if (receives && map == 2) lit = soft_shadow(shadow_map2, shadow_sampler2, lights.shadow[2], input.world);
         if (receives && map == 3) lit = soft_shadow(shadow_map3, shadow_sampler3, lights.shadow[3], input.world);
-        color += (albedo * diffuse + highlight) * lights.directional_color[index].rgb * lit;
+        float own = map >= 0 ? 1.0 : indirect;
+        color += (albedo * diffuse + highlight) * lights.directional_color[index].rgb * lit * own;
     }
     int point_count = int(lights.ambient.w);
     [unroll] for (int light_index = 0; light_index < 8; light_index++) {
@@ -139,7 +141,8 @@ float4 scene_fragment(SceneVaryings input) : SV_Target0 {
         if (diffuse <= 0.0) continue;
         float fade = 1.0 - separation / range;
         float highlight = pow(max(dot(normal, normalize(to_light + to_eye)), 0.0), shininess) * specular;
-        color += (albedo * diffuse + highlight) * lights.point_color[light_index].rgb * fade * fade;
+        float own = lights.point_color[light_index].w >= 0.0 ? 1.0 : indirect;
+        color += (albedo * diffuse + highlight) * lights.point_color[light_index].rgb * fade * fade * own;
     }
 
     // An emissive surface shows its own color, unlit, by its share.

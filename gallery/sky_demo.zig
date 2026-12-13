@@ -7,7 +7,10 @@
 //! casts its shadow, and, ray traced on Metal, the sun shining through a
 //! cloud cookie, reflections of an environment with the clouds laid over it,
 //! a point light whose shadows are traced only near it, exposure, a filmic
-//! tone curve and the soft-shadow ray count; with a cap on the frame rate.
+//! tone curve and the soft-shadow ray count; with a cap on the frame rate,
+//! and toggles for the lamp's glow (`SceneMaterial.emission_strength`) and
+//! foam on the waves' crests, read from a two-channel data texture
+//! (`SceneTextureFormat.rg8`).
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_sky_demo);
@@ -116,6 +119,22 @@ const SkyAssets = struct {
         return pixels;
     }
 
+    /// The foam on the waves as data, two bytes a texel (`SceneTextureFormat.rg8`):
+    /// red how frothy the water is, unthresholded noise; green where the
+    /// froth gathers, the cloud pattern shifted so the two don't line up.
+    ///
+    /// - Returns: the pixels.
+    fn foam() [cloud_side * cloud_side * 2]u8 {
+        @setEvalBranchQuota(4_000_000);
+        var pixels: [cloud_side * cloud_side * 2]u8 = undefined;
+        for (0..cloud_side) |y| for (0..cloud_side) |x| {
+            const fine = 0.6 * Self.noise(@as(f32, @floatFromInt(x)) * 16 / cloud_side, @as(f32, @floatFromInt(y)) * 16 / cloud_side, 16) + 0.4 * Self.noise(@as(f32, @floatFromInt(x)) * 32 / cloud_side, @as(f32, @floatFromInt(y)) * 32 / cloud_side, 32);
+            const gathered = Self.density((x + 23) % cloud_side, (y + 41) % cloud_side);
+            pixels[(y * cloud_side + x) * 2 ..][0..2].* = .{ @intFromFloat(fine * 255), @intFromFloat(gathered * 255) };
+        };
+        return pixels;
+    }
+
     /// The sky reflections see: equirectangular, a deep blue overhead paling
     /// to a hazy horizon, the sea's gray-blue below it.
     ///
@@ -189,6 +208,8 @@ const cloud_pixels = SkyAssets.clouds();
 const shade_pixels = SkyAssets.shade();
 /// The sky reflections see.
 const sky_pixels = SkyAssets.sky();
+/// The foam's data, red and green.
+const foam_pixels = SkyAssets.foam();
 /// The sea's positions.
 const sea_positions = SkyAssets.seaPositions();
 /// The sea's normals: straight up (its modifiers write the real ones).
@@ -221,6 +242,16 @@ const wave_surface =
     \\float dx = ripple_height(world.xz + float2(e, 0.0), t, a) - ripple_height(world.xz - float2(e, 0.0), t, a);
     \\float dz = ripple_height(world.xz + float2(0.0, e), t, a) - ripple_height(world.xz - float2(0.0, e), t, a);
     \\normal = normalize(float3(-dx, 2.0 * e, -dz));
+;
+
+/// Foam on the waves' crests, after `wave_surface`: values[1] is (one over
+/// the sea's linear color, the foam's tile), so the tint mixed toward it
+/// makes the sea's color white; textures[0] is the foam's red and green.
+const foam_surface =
+    \\float2 froth = textures[0].sample(samplers[0], world.xz / values[1].w + float2(t * 0.03, t * 0.01)).rg;
+    \\float crest = saturate((ripple_height(world.xz, t, a) / a - 0.8) * 2.5);
+    \\float cover = crest * smoothstep(0.45, 0.75, froth.r) * (0.3 + 0.7 * froth.g);
+    \\tint.rgb = mix(tint.rgb, values[1].xyz, cover);
 ;
 
 /// The sky's colors by direction, a pale haze at the horizon.
@@ -261,6 +292,16 @@ pub const SkyDemo = struct {
     const drift_per_second: f64 = 0.9;
     /// The waves' height.
     const wave_amplitude: f32 = 0.18;
+    /// One repeat of the foam's texture, each way.
+    const foam_tile: f32 = 6;
+    /// The sea's color.
+    const sea_color = ziggui.Color.hex(0x1d4f73);
+    /// How much brighter than white the lamp glows while the glow is on
+    /// (`SceneMaterial.emission_strength`).
+    const lamp_strength: f32 = 3;
+
+    /// The card's names: what it can show, searched and recorded.
+    pub const names = "ziggui.SceneShaderModifier · ziggui.ScenePlaneTexture · ziggui.SceneEnvironment · ziggui.SceneToneMapping · SceneMaterial.emission · SceneMaterial.emission_strength · SceneTextureFormat.rg8 · SceneNode.shadow_only · .reflected · .rendering_order · App.setFrameRateLimit";
     /// The soft-shadow ray counts the picker offers.
     const soft_ray_choices = [_]u32{ 4, 16, 32 };
     /// The frame-rate caps the picker offers, 0 for the display's own.
@@ -272,6 +313,8 @@ pub const SkyDemo = struct {
     allocator: std.mem.Allocator,
     /// The sea's modifier: the waves, per vertex and per pixel.
     waves: *ziggui.SceneShaderModifier,
+    /// The sea's modifier with foam: the waves, and froth on their crests.
+    foamy_waves: *ziggui.SceneShaderModifier,
     /// The sky dome's modifier: its gradient.
     sky: *ziggui.SceneShaderModifier,
     /// The cloud layer's modifier: its drift and haze.
@@ -280,6 +323,10 @@ pub const SkyDemo = struct {
     overlays: *[1]ziggui.ScenePlaneTexture,
     /// The sun, whose cookie drifts with the clouds.
     sun: ziggui.SceneNodeId,
+    /// The sea, whose modifier the foam toggle picks.
+    sea: ziggui.SceneNodeId,
+    /// The lighthouse's lamp, whose strength the glow toggle sets.
+    lamp: ziggui.SceneNodeId,
     /// Whether the scene asks to be ray traced.
     ray_traced: ziggui.State(bool),
     /// The scene's exposure (`Scene.exposure`).
@@ -292,6 +339,10 @@ pub const SkyDemo = struct {
     soft_rays: ziggui.State(i64),
     /// The frame-rate cap chosen, an index into `frame_rate_choices`.
     frame_rate: ziggui.State(i64),
+    /// Whether the lamp glows `lamp_strength` times brighter than white.
+    glow: ziggui.State(bool),
+    /// Whether the waves' crests froth (`foamy_waves`).
+    foam: ziggui.State(bool),
 
     /// Builds the scene: the camera, the sky, its clouds, the sea, the island
     /// and its lighthouse, an unseen post, the sun and the lamp.
@@ -304,6 +355,13 @@ pub const SkyDemo = struct {
         errdefer allocator.destroy(waves);
         waves.* = .{ .geometry = wave_geometry, .surface = wave_surface, .declarations = wave_declarations };
         waves.values[0] = .{ 0, wave_amplitude, 0, 0 };
+        const foamy_waves = try allocator.create(ziggui.SceneShaderModifier);
+        errdefer allocator.destroy(foamy_waves);
+        foamy_waves.* = .{ .geometry = wave_geometry, .surface = wave_surface ++ "\n" ++ foam_surface, .declarations = wave_declarations };
+        foamy_waves.values[0] = waves.values[0];
+        const sea_linear = ziggui.SceneFrame.linear(sea_color);
+        foamy_waves.values[1] = .{ 1 / sea_linear.x, 1 / sea_linear.y, 1 / sea_linear.z, foam_tile };
+        foamy_waves.textures[0] = .{ .image = .{ .width = SkyAssets.cloud_side, .height = SkyAssets.cloud_side, .pixels = &foam_pixels }, .format = .rg8 };
         const sky = try allocator.create(ziggui.SceneShaderModifier);
         errdefer allocator.destroy(sky);
         sky.* = .{ .surface = sky_surface, .declarations = sky_declarations };
@@ -348,10 +406,10 @@ pub const SkyDemo = struct {
             .rendering_order = -1,
         });
         const sea_bounds = ziggui.SceneBounds.init(ziggui.Vec3.init(-SkyAssets.sea_side / 2, -1, -SkyAssets.sea_side / 2), ziggui.Vec3.init(SkyAssets.sea_side / 2, 1, SkyAssets.sea_side / 2));
-        _ = try scene.addChild(root, .{
+        const sea = try scene.addChild(root, .{
             .name = "sea",
             .geometry = .{ .mesh = .{ .positions = &sea_positions, .normals = &sea_normals, .uvs = &sea_uvs, .indices = &sea_indices, .bounds = sea_bounds } },
-            .material = .{ .base_color = ziggui.Color.hex(0x1d4f73), .specular = 0.9, .shininess = 96, .reflectivity = 0.35, .shader_modifier = waves },
+            .material = .{ .base_color = sea_color, .specular = 0.9, .shininess = 96, .reflectivity = 0.35, .shader_modifier = waves },
             .casts_shadows = false,
         });
         _ = try scene.addChild(root, .{
@@ -367,10 +425,10 @@ pub const SkyDemo = struct {
             .transform = .{ .position = ziggui.Vec3.init(-4, 2.6, -6) },
         });
         // Its lamp glows brighter than white, so a filmic curve shows its form.
-        _ = try scene.addChild(root, .{
+        const lamp = try scene.addChild(root, .{
             .name = "lamp",
             .geometry = .{ .sphere = .{ .radius = 0.32 } },
-            .material = .{ .base_color = ziggui.Color.hex(0xffd38a), .emission = 1, .emission_strength = 3 },
+            .material = .{ .base_color = ziggui.Color.hex(0xffd38a), .emission = 1, .emission_strength = lamp_strength },
             .transform = .{ .position = ziggui.Vec3.init(-4, 4.9, -6) },
             .casts_shadows = false,
         });
@@ -395,16 +453,21 @@ pub const SkyDemo = struct {
             .scene = scene,
             .allocator = allocator,
             .waves = waves,
+            .foamy_waves = foamy_waves,
             .sky = sky,
             .clouds = clouds,
             .overlays = overlays,
             .sun = sun,
+            .sea = sea,
+            .lamp = lamp,
             .ray_traced = ziggui.State(bool).init(allocator, false),
             .exposure = ziggui.State(f32).init(allocator, 1),
             .exposure_editing = ziggui.State(bool).init(allocator, false),
             .filmic = ziggui.State(bool).init(allocator, true),
             .soft_rays = ziggui.State(i64).init(allocator, 1),
             .frame_rate = ziggui.State(i64).init(allocator, 0),
+            .glow = ziggui.State(bool).init(allocator, true),
+            .foam = ziggui.State(bool).init(allocator, false),
         };
         return self;
     }
@@ -413,6 +476,8 @@ pub const SkyDemo = struct {
     ///
     /// - `self`: the demo.
     pub fn deinit(self: *Self) void {
+        self.foam.deinit();
+        self.glow.deinit();
         self.frame_rate.deinit();
         self.soft_rays.deinit();
         self.filmic.deinit();
@@ -423,13 +488,14 @@ pub const SkyDemo = struct {
         self.allocator.destroy(self.overlays);
         self.allocator.destroy(self.clouds);
         self.allocator.destroy(self.sky);
+        self.allocator.destroy(self.foamy_waves);
         self.allocator.destroy(self.waves);
     }
 
     /// The sky card: the scene moved on to the frame clock's time (the waves,
     /// the clouds and their shadows drifting; still headless), its controls
-    /// under it: ray tracing, exposure, a filmic curve, the soft-shadow rays
-    /// and the frame-rate cap.
+    /// under it: ray tracing, a filmic curve, the lamp's glow, the waves'
+    /// foam, exposure, the soft-shadow rays and the frame-rate cap.
     ///
     /// - `self`: the demo.
     /// - `theme`: the theme this frame draws with.
@@ -446,12 +512,14 @@ pub const SkyDemo = struct {
         return gallery.Card.view(
             theme,
             "SceneView: a sea, sky and clouds drawn by shader modifiers, a lamp brighter than white (drag to orbit)",
-            "ziggui.SceneShaderModifier · ziggui.ScenePlaneTexture · ziggui.SceneEnvironment · ziggui.SceneToneMapping · SceneMaterial.emission · SceneNode.shadow_only · .reflected · .rendering_order · App.setFrameRateLimit",
+            names,
             ziggui.VStack(.{
                 ziggui.SceneView(&self.scene, .{ .allows_camera_control = true, .animating = true, .label = "A lighthouse on an island under drifting clouds" }).frameMaxWidth().frameHeight(400),
                 ziggui.HStack(.{
                     ziggui.Toggle("Ray tracing", self.ray_traced.binding()).toggleStyle(.checkbox).disabled(!traces).help(hint),
                     ziggui.Toggle("Filmic", self.filmic.binding()).toggleStyle(.checkbox).help("A film's curve rolls the lamp's glow off toward white rather than clipping it (Metal)."),
+                    ziggui.Toggle("Lamp glow", self.glow.binding()).toggleStyle(.checkbox).help("The lamp gives off three times white, brought into range by the exposure and the filmic curve; off, white at most (SceneMaterial.emission_strength, Metal)."),
+                    ziggui.Toggle("Foam (RG8)", self.foam.binding()).toggleStyle(.checkbox).help("Froth on the waves' crests, read by the sea's shader modifier from a two-channel data texture (SceneTextureFormat.rg8, Metal)."),
                     ziggui.Spacer(),
                 }).spacing(16),
                 Self.row("Exposure", ziggui.HStack(.{
@@ -484,6 +552,9 @@ pub const SkyDemo = struct {
         const drift: f32 = @floatCast(@mod(seconds * drift_per_second, cloud_tile));
         const waves_time: f32 = @floatCast(@mod(seconds, 1000 * std.math.pi));
         self.waves.values[0][0] = waves_time;
+        self.foamy_waves.values[0][0] = waves_time;
+        if (self.scene.node(self.sea)) |sea| sea.material.shader_modifier = if (self.foam.get()) self.foamy_waves else self.waves;
+        if (self.scene.node(self.lamp)) |lamp| lamp.material.emission_strength = if (self.glow.get()) lamp_strength else 1;
         self.clouds.values[0][0] = drift;
         self.overlays[0] = Self.cloudPlane(&cloud_pixels, true, drift);
         if (self.scene.node(self.sun)) |sun| if (sun.light) |*light| switch (light.kind) {
@@ -572,4 +643,22 @@ test "the sky's cloud textures tile, and the sea's grid is whole" {
     try std.testing.expectApproxEqAbs(SkyAssets.density(0, 7), SkyAssets.density(SkyAssets.cloud_side, 7), 1e-6);
     const mesh = ziggui.SceneMesh{ .positions = &sea_positions, .normals = &sea_normals, .uvs = &sea_uvs, .indices = &sea_indices };
     try mesh.validate();
+}
+
+test "the sky card's toggles dim the lamp to white and froth the sea from its RG data" {
+    const allocator = std.testing.allocator;
+    var demo = try SkyDemo.init(allocator);
+    defer demo.deinit();
+    const texture = demo.foamy_waves.textures[0].?;
+    try std.testing.expectEqual(ziggui.SceneTextureFormat.rg8, texture.format);
+    try std.testing.expect(texture.isWhole());
+    demo.glow.set(false);
+    demo.foam.set(true);
+    const window = try ziggui.TestWindow.create(allocator);
+    defer window.destroy();
+    window.begin(ziggui.MacosTheme.light);
+    _ = demo.card(ziggui.MacosTheme.light);
+    window.end();
+    try std.testing.expectEqual(@as(f32, 1), demo.scene.node(demo.lamp).?.material.emission_strength);
+    try std.testing.expectEqual(demo.foamy_waves, demo.scene.node(demo.sea).?.material.shader_modifier.?);
 }
