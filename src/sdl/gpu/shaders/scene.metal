@@ -49,8 +49,8 @@ struct SceneSurface {
 };
 
 // `tint` multiplies the surface's color and alpha: white but where a
-// geometry modifier sets it; `custom` is what a modifier's geometry body
-// hands its surface body (zero otherwise).
+// geometry modifier sets it; `custom` and `custom2` are what a modifier's
+// geometry body hands its surface body (zero otherwise).
 struct SceneVaryings {
     float4 position [[position]];
     float3 world;
@@ -58,6 +58,7 @@ struct SceneVaryings {
     float2 uv;
     float4 tint;
     float4 custom;
+    float4 custom2;
 };
 
 vertex SceneVaryings scene_vertex(SceneVertexIn in [[stage_in]],
@@ -70,6 +71,7 @@ vertex SceneVaryings scene_vertex(SceneVertexIn in [[stage_in]],
     out.uv = in.uv;
     out.tint = float4(1.0);
     out.custom = float4(0.0);
+    out.custom2 = float4(0.0);
     out.position = u.view_projection * world;
     return out;
 }

@@ -53,16 +53,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("audio_output.zig");
-    _ = @import("audio_output_backend.zig");
-    _ = @import("audio_outputs.zig");
-    _ = @import("audio_output_collector.zig");
-    _ = @import("audio_clip.zig");
-    _ = @import("audio_direction.zig");
-    _ = @import("audio_device.zig");
-    _ = @import("audio_device_backend.zig");
-    _ = @import("audio_devices.zig");
-    _ = @import("audio_recorder.zig");
-    _ = @import("audio_clip_player.zig");
-    _ = @import("test_audio_devices.zig");
 }

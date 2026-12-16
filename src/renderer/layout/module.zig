@@ -57,19 +57,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("proposal.zig");
-    _ = @import("sizing_hints.zig");
-    _ = @import("direction.zig");
-    _ = @import("stack_node.zig");
-    _ = @import("padding_node.zig");
-    _ = @import("frame_node.zig");
-    _ = @import("spacer_node.zig");
-    _ = @import("measured_node.zig");
-    _ = @import("node.zig");
-    _ = @import("layout_result.zig");
-    _ = @import("flex_item.zig");
-    _ = @import("scratch.zig");
-    _ = @import("space_distributor.zig");
-    _ = @import("layout_engine.zig");
-    _ = @import("grid_layout.zig");
 }

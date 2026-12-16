@@ -251,11 +251,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("geometry/module.zig");
-    _ = @import("layout/module.zig");
-    _ = @import("render/module.zig");
-    _ = @import("parallel/module.zig");
-    _ = @import("state/module.zig");
-    _ = @import("text/module.zig");
-    _ = @import("theme/module.zig");
 }

@@ -119,25 +119,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("pointer_input.zig");
-    _ = @import("focus.zig");
-    _ = @import("key_responder.zig");
-    _ = @import("focus_region.zig");
-    _ = @import("move_command_direction.zig");
-    _ = @import("key_press_result.zig");
-    _ = @import("row_motion.zig");
-    _ = @import("hit_region.zig");
-    _ = @import("hit_action.zig");
-    _ = @import("hover_region.zig");
-    _ = @import("select_hit.zig");
-    _ = @import("text_click.zig");
-    _ = @import("scroll_region.zig");
-    _ = @import("scroll_state.zig");
-    _ = @import("scroll_memory.zig");
-    _ = @import("scroll_target.zig");
-    _ = @import("zoom_state.zig");
-    _ = @import("scene_camera_input.zig");
-    _ = @import("text_selection.zig");
-    _ = @import("key.zig");
-    _ = @import("sdl_key.zig");
 }

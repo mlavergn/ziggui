@@ -22,10 +22,6 @@ pub const RunLoop = @import("run_loop.zig").RunLoop;
 
 test {
     std.testing.refAllDecls(@This());
-    _ = @import("run_loop_source.zig");
-    _ = @import("run_loop_sources.zig");
-    _ = @import("run_loop.zig");
-    _ = @import("spin_lock.zig");
     // Nothing here does I/O to trace.
     _ = log;
 }

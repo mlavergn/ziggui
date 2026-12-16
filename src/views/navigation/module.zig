@@ -115,17 +115,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("navigation.zig");
-    _ = @import("navigation_path.zig");
-    _ = @import("sidebar.zig");
-    _ = @import("sidebar_item.zig");
-    _ = @import("sidebar_style.zig");
-    _ = @import("tab_view.zig");
-    _ = @import("tab.zig");
-    _ = @import("navigation_split_view_options.zig");
-    _ = @import("navigation_split_view_visibility.zig");
-    _ = @import("navigation_split_view_style.zig");
-    _ = @import("drawer_state.zig");
-    _ = @import("drawer_layout.zig");
-    _ = @import("drawer_toggle.zig");
 }

@@ -124,16 +124,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("command_menu.zig");
-    _ = @import("enabled_callback.zig");
-    _ = @import("menu.zig");
-    _ = @import("menu_bar.zig");
-    _ = @import("menu_bar_menu.zig");
-    _ = @import("menu_bar_menus.zig");
-    _ = @import("menu_bar_options.zig");
-    _ = @import("menu_bar_state.zig");
-    _ = @import("menu_table.zig");
-    _ = @import("test_menus.zig");
-    _ = @import("picker_menu.zig");
-    _ = @import("text_context_menu.zig");
 }

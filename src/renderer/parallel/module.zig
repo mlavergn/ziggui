@@ -18,7 +18,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("worker_pool.zig");
-    _ = @import("row_band.zig");
-    _ = @import("row_bands.zig");
 }

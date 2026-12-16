@@ -118,11 +118,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("descriptor_watcher.zig");
-    _ = @import("descriptor_set.zig");
-    _ = @import("watched_source.zig");
-    _ = @import("libdbus.zig");
-    _ = @import("dbus_source.zig");
-    _ = @import("dbus_owner.zig");
-    _ = @import("dbus.zig");
 }

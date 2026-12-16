@@ -14,7 +14,6 @@ pub const AppRuntime = @import("app_runtime.zig").AppRuntime;
 
 test {
     std.testing.refAllDecls(@This());
-    _ = @import("app_runtime.zig");
     // Nothing here does I/O to trace.
     _ = log;
 }

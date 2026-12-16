@@ -134,21 +134,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("list.zig");
-    _ = @import("list_keys.zig");
-    _ = @import("list_options.zig");
-    _ = @import("list_selection.zig");
-    _ = @import("virtual_list.zig");
-    _ = @import("virtual_list_options.zig");
-    _ = @import("row_range.zig");
-    _ = @import("selectable_row_style.zig");
-    _ = @import("selectable_row.zig");
-    _ = @import("outline_state.zig");
-    _ = @import("outline_row.zig");
-    _ = @import("reorder_state.zig");
-    _ = @import("reorderable_row.zig");
-    _ = @import("check_list.zig");
-    _ = @import("disclosure_group.zig");
-    _ = @import("editable_text_state.zig");
-    _ = @import("editable_text.zig");
 }

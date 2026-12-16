@@ -20,5 +20,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("scene_camera_control.zig");
 }

@@ -12,18 +12,20 @@ const mod = @import("module.zig");
 ///
 /// `geometry` runs per vertex: the body of a Metal function with these in
 /// scope: `thread float3 &position`, `thread float3 &normal` and `thread
-/// float2 &uv` (the vertex's, in the node's space, to change), `thread float4 &tint`
-/// (white; it multiplies the surface's color and alpha, blended across each
-/// triangle: a fade, say), `thread float4 &custom` (zero; blended across the
-/// triangle into the surface body's `custom`, for what it hands on), and
-/// `constant float4 *values` (`values`). A mesh may carry anything in its
-/// normals and texture coordinates for the modifier to read, so long as the
-/// modifier writes the real ones.
+/// float2 &uv` (the vertex's, in the node's space, to change), `thread
+/// float4 &tint` (white; it multiplies the surface's color and alpha,
+/// blended across each triangle: a fade, say), `thread float4 &custom` and
+/// `thread float4 &custom2` (zero; each blended across the triangle into the
+/// surface body's of the same name, for what it hands on), and `constant
+/// float4 *values` (`values`). A mesh may carry anything in its normals and
+/// texture coordinates for the modifier to read, so long as the modifier
+/// writes the real ones.
 ///
 /// Both bodies have `textures` and `samplers` in scope:
-/// `textures[i].sample(samplers[i], uv)` reads `textures[i]`; per vertex give a level (`level(0.0)`, or a coarser
-/// one where the mesh is too coarse for the texture's detail), as a vertex
-/// has no screen footprint to choose one.
+/// `textures[i].sample(samplers[i], uv)` reads `textures[i]`; per vertex
+/// give a level (`level(0.0)`, or a coarser one where the mesh is too coarse
+/// for the texture's detail), as a vertex has no screen footprint to choose
+/// one.
 ///
 /// `surface` runs per pixel, before the surface is lit: the body of a Metal
 /// function with `thread float3 &world` (the point, in the scene's space: it
@@ -33,14 +35,14 @@ const mod = @import("module.zig");
 /// shadow what lies under it), `thread float &direct` (1: the share of
 /// direct light the surface lets reach the point, for its own fine shadows,
 /// on the lights that cast shadows; the others and the ambient are
-/// unaffected), `float3
-/// eye` (the camera's position), `thread float3 &normal` (in the scene's
-/// space) and `thread float2 &uv` (blended from the vertices', to change:
-/// the texture is sampled at `uv` after it), `thread float4 &tint` (as the
-/// vertices left it), `float4 custom` (what the geometry body handed on)
-/// and `constant float4 *values` in scope. What changes fast across a
-/// triangle belongs here: a texture's coordinates found along the view (clouds on a
-/// dome), a sparkle, a pattern too fine for the mesh.
+/// unaffected), `float3 eye` (the camera's position), `thread float3
+/// &normal` (in the scene's space) and `thread float2 &uv` (blended from the
+/// vertices', to change: the texture is sampled at `uv` after it), `thread
+/// float4 &tint` (as the vertices left it), `float4 custom` and `float4
+/// custom2` (what the geometry body handed on) and `constant float4 *values`
+/// in scope. What changes fast across a triangle belongs here: a texture's
+/// coordinates found along the view (clouds on a dome), a sparkle, a pattern
+/// too fine for the mesh.
 ///
 /// `declarations` is Metal placed before those functions, at file scope:
 /// the helper functions and constants the bodies call (Metal has no

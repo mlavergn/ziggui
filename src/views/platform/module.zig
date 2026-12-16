@@ -98,15 +98,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("app_hooks.zig");
-    _ = @import("window_memory.zig");
-    _ = @import("window_place.zig");
-    _ = @import("window_hit.zig");
-    _ = @import("window_hit_area.zig");
-    _ = @import("desktop_entry.zig");
-    _ = @import("window_actions.zig");
-    _ = @import("desktop_entry_state.zig");
-    _ = @import("headless_platform.zig");
-    _ = @import("native_view.zig");
-    _ = @import("window_id.zig");
 }

@@ -68,22 +68,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("audio_backend.zig");
-    _ = @import("video_backend.zig");
-    _ = @import("web_backend.zig");
-    _ = @import("native_backend.zig");
-    _ = @import("native_host_stub.zig");
-    _ = @import("local_authentication_backend.zig");
-    _ = @import("system_keychain_backend.zig");
-    _ = @import("sdl_clipboard.zig");
-    _ = @import("sdl_time_zone.zig");
-    _ = @import("sdl_image_decoder.zig");
-    _ = @import("sdl_file_dialog.zig");
-    _ = @import("sdl_audio_devices.zig");
-    _ = @import("file_manager.zig");
-    _ = @import("system_theme.zig");
-    _ = @import("accessibility_reduce_motion.zig");
-    _ = @import("system_power_assertions.zig");
-    _ = @import("web_origin.zig");
-    _ = @import("video_underlay.zig");
 }

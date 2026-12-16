@@ -62,18 +62,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("ttf_font.zig");
-    _ = @import("font_family.zig");
-    _ = @import("font_registry.zig");
-    _ = @import("raster_glyph.zig");
-    _ = @import("external_face.zig");
-    _ = @import("glyph_cache.zig");
-    _ = @import("positioned_glyph.zig");
-    _ = @import("wrapped_line.zig");
-    _ = @import("text_shaper.zig");
-    _ = @import("font_file.zig");
-    _ = @import("text_painter.zig");
-    _ = @import("font_style.zig");
-    _ = @import("font_set.zig");
-    _ = @import("icon_name.zig");
 }

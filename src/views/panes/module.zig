@@ -60,8 +60,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("pane_title.zig");
-    _ = @import("pane_header.zig");
-    _ = @import("empty_state.zig");
-    _ = @import("content_unavailable_view.zig");
 }

@@ -29,12 +29,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("point.zig");
-    _ = @import("size.zig");
-    _ = @import("rect.zig");
-    _ = @import("edge_insets.zig");
-    _ = @import("horizontal_alignment.zig");
-    _ = @import("vertical_alignment.zig");
-    _ = @import("alignment.zig");
-    _ = @import("axis.zig");
 }

@@ -1,8 +1,9 @@
 //! The SDL_GPU drawing code: the UI's `Gpu` backend, the 3D `SceneRenderer`,
-//! the Vulkan interop and ray tracer, and the shapes, cookies, planes and
-//! environments every ray tracer takes. The parent module re-exports each
-//! under the same name; the few `sdl` names these files use come back from it
-//! at the end.
+//! the Vulkan interop and ray tracer, the bookkeeping both ray tracers share,
+//! and the shapes, cookies, planes and environments every ray tracer takes.
+//! The parent module re-exports each under the same name; the few `sdl`
+//! names these files use come back from it at the end.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gpu_module);
 const mod = @import("../module.zig");
@@ -25,6 +26,14 @@ pub const VulkanMemory = @import("vulkan_interop.zig").VulkanMemory;
 pub const VulkanSceneRayTracer = @import("vulkan_scene_ray_tracer.zig").VulkanSceneRayTracer;
 /// The ray tracer where SDL is built with neither interop: never made.
 pub const SceneRayTracerStub = @import("scene_ray_tracer_stub.zig").SceneRayTracerStub;
+/// The bookkeeping both ray tracers share over their structure handle: kept structures, placement, layout, tints.
+pub const SceneRayBook = @import("scene_ray_book.zig").SceneRayBook;
+/// A mesh's primitive structure as a ray tracer keeps it (`SceneRayBook.Primitive`).
+pub const SceneRayPrimitive = @import("scene_ray_book.zig").SceneRayPrimitive;
+/// An instance's surface as both ray tracers' shaders read it, before each lays it out.
+pub const SceneRaySurface = @import("scene_ray_book.zig").SceneRaySurface;
+/// A mesh triangle's vertex normals and texture coordinates, as both ray tracers' shaders read them.
+pub const SceneHitTriangle = @import("scene_hit_triangle.zig").SceneHitTriangle;
 /// An opaque shape rays meet, as `SceneRayTracer.prepare` takes it.
 pub const SceneRayShape = @import("scene_ray_shape.zig").SceneRayShape;
 /// A directional light's cookie, as `SceneRayTracer.bind` takes it.

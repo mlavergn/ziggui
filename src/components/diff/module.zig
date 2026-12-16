@@ -42,11 +42,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("diff_find_state.zig");
-    _ = @import("diff_layout.zig");
-    _ = @import("diff_metrics.zig");
-    _ = @import("diff_line.zig");
-    _ = @import("diff_selection.zig");
-    _ = @import("hunk_action.zig");
-    _ = @import("diff_view.zig");
 }

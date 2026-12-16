@@ -19,8 +19,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("vec3.zig");
-    _ = @import("vec4.zig");
-    _ = @import("mat4.zig");
-    _ = @import("quaternion.zig");
 }

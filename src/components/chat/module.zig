@@ -27,10 +27,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("chat_role.zig");
-    _ = @import("chat_block.zig");
-    _ = @import("chat_message.zig");
-    _ = @import("chat_transcript_options.zig");
-    _ = @import("chat_transcript_state.zig");
-    _ = @import("chat_transcript.zig");
 }

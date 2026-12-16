@@ -80,6 +80,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("file_browser_state.zig");
-    _ = @import("file_browser.zig");
 }

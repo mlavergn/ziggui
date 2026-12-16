@@ -97,11 +97,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("table.zig");
-    _ = @import("table_column.zig");
-    _ = @import("table_options.zig");
-    _ = @import("table_rows.zig");
-    _ = @import("table_state.zig");
-    _ = @import("sort_column.zig");
-    _ = @import("sort_order.zig");
 }

@@ -75,6 +75,12 @@ pub const SceneMesh = struct {
     indices: []const u32,
     /// Changes when the data changes in place.
     generation: u64 = 0,
+    /// Whether a new generation only moves the vertices (the same arrays,
+    /// counts and triangles): cloth, a flag. Where rays are traced (Metal),
+    /// its structure is then refitted and its normals patched in place,
+    /// rather than built again with every mesh's normals copied anew, so
+    /// it can change every frame. Elsewhere it is built again as any mesh.
+    deforming: bool = false,
     /// The box the mesh fills, when the app knows it: null measures every
     /// position each frame the mesh draws, which a large mesh feels. Give it
     /// for a static mesh, and with room to spare for one a geometry modifier
@@ -82,7 +88,9 @@ pub const SceneMesh = struct {
     bounds: ?mod.SceneBounds = null,
 
     /// Checks the mesh can be drawn: normals (and uvs) for every position,
-    /// whole triangles, and every index in range.
+    /// whole triangles, every index in range, and every position, normal
+    /// and uv a finite number (a mesh read from a file may hold anything).
+    /// It reads every vertex, so the renderer checks a mesh as it uploads it.
     ///
     /// - `self`: the mesh.
     /// - Returns: nothing; `error.InvalidMesh` when it cannot be drawn.
@@ -91,6 +99,19 @@ pub const SceneMesh = struct {
         if (self.uvs) |uvs| if (uvs.len != self.positions.len) return error.InvalidMesh;
         if (self.indices.len == 0 or self.indices.len % 3 != 0) return error.InvalidMesh;
         for (self.indices) |index| if (index >= self.positions.len) return error.InvalidMesh;
+        for (self.positions, self.normals) |position, normal| {
+            if (!Self.isFinite(&position) or !Self.isFinite(&normal)) return error.InvalidMesh;
+        }
+        if (self.uvs) |uvs| for (uvs) |uv| if (!Self.isFinite(&uv)) return error.InvalidMesh;
+    }
+
+    /// Whether every component of a vector is a finite number.
+    ///
+    /// - `components`: the vector's components.
+    /// - Returns: false when any is NaN or infinite.
+    fn isFinite(components: []const f32) bool {
+        for (components) |component| if (!std.math.isFinite(component)) return false;
+        return true;
     }
 };
 
@@ -147,7 +168,9 @@ pub const SceneGeometry = union(enum) {
             .plane => |plane| hasher.update(std.mem.asBytes(&plane)),
             .cylinder => |cylinder| hasher.update(std.mem.asBytes(&cylinder)),
             .mesh => |mesh| {
-                const identity = [_]u64{ @intFromPtr(mesh.positions.ptr), mesh.positions.len, @intFromPtr(mesh.indices.ptr), mesh.indices.len, mesh.generation };
+                // Every array, as `source` reads them: meshes sharing positions and indices but not normals or uvs draw apart.
+                const uvs: []const [2]f32 = mesh.uvs orelse &.{};
+                const identity = [_]u64{ @intFromPtr(mesh.positions.ptr), mesh.positions.len, @intFromPtr(mesh.normals.ptr), mesh.normals.len, @intFromPtr(uvs.ptr), uvs.len, @intFromPtr(mesh.indices.ptr), mesh.indices.len, mesh.generation };
                 hasher.update(std.mem.asBytes(&identity));
             },
         }
@@ -155,11 +178,12 @@ pub const SceneGeometry = union(enum) {
     }
 
     /// What identifies a mesh's arrays (positions, normals, uvs and indices)
-    /// whatever their generation, so a
-    /// renderer can let a mesh's earlier uploads go once a new generation
-    /// replaces them (a surface animated every frame); 0 for a primitive.
+    /// whatever their generation, so a renderer can let a mesh's earlier
+    /// uploads go once a new generation replaces them (a surface animated
+    /// every frame); 0 for a primitive.
     /// The ray tracers still keep each generation's structure a while, so an
-    /// opaque mesh animated every frame is best moved by a geometry modifier.
+    /// opaque mesh animated every frame is best marked `SceneMesh.deforming`
+    /// (or moved by a geometry modifier).
     ///
     /// - `self`: the geometry.
     /// - Returns: the identity.
@@ -228,7 +252,8 @@ pub const SceneGeometry = union(enum) {
     /// - `box`: the box.
     /// - Returns: the data; propagates allocation failure.
     fn buildBox(allocator: std.mem.Allocator, box: SceneBox) error{OutOfMemory}!SceneGeometryData {
-        const half = [3]f32{ box.width / 2, box.height / 2, box.length / 2 };
+        // A negative size is its magnitude, as `bounds` reads it: never inside out.
+        const half = [3]f32{ @abs(box.width) / 2, @abs(box.height) / 2, @abs(box.length) / 2 };
         // Each face: its normal, then the axes its u and v run along.
         const faces = [6][3][3]f32{
             .{ .{ 1, 0, 0 }, .{ 0, 0, -1 }, .{ 0, -1, 0 } },
@@ -266,6 +291,7 @@ pub const SceneGeometry = union(enum) {
     /// - Returns: the data; propagates allocation failure.
     fn buildSphere(allocator: std.mem.Allocator, sphere: SceneSphere) error{OutOfMemory}!SceneGeometryData {
         const columns = segments + 1;
+        const radius = @abs(sphere.radius);
         const vertices = try allocator.alloc(SceneVertex, (rings + 1) * columns);
         errdefer allocator.free(vertices);
         const indices = try allocator.alloc(u32, rings * segments * 6);
@@ -277,7 +303,7 @@ pub const SceneGeometry = union(enum) {
                 const azimuth = around * 2 * std.math.pi;
                 const normal = [3]f32{ @sin(polar) * @sin(azimuth), @cos(polar), @sin(polar) * @cos(azimuth) };
                 vertices[ring * columns + segment] = .{
-                    .position = .{ normal[0] * sphere.radius, normal[1] * sphere.radius, normal[2] * sphere.radius },
+                    .position = .{ normal[0] * radius, normal[1] * radius, normal[2] * radius },
                     .normal = normal,
                     .uv = .{ around, down },
                 };
@@ -297,8 +323,8 @@ pub const SceneGeometry = union(enum) {
     /// - `plane`: the plane.
     /// - Returns: the data; propagates allocation failure.
     fn buildPlane(allocator: std.mem.Allocator, plane: ScenePlane) error{OutOfMemory}!SceneGeometryData {
-        const half_width = plane.width / 2;
-        const half_height = plane.height / 2;
+        const half_width = @abs(plane.width) / 2;
+        const half_height = @abs(plane.height) / 2;
         const vertices = try allocator.dupe(SceneVertex, &.{
             .{ .position = .{ -half_width, half_height, 0 }, .normal = .{ 0, 0, 1 }, .uv = .{ 0, 0 } },
             .{ .position = .{ -half_width, -half_height, 0 }, .normal = .{ 0, 0, 1 }, .uv = .{ 0, 1 } },
@@ -324,14 +350,15 @@ pub const SceneGeometry = union(enum) {
         const vertices = try allocator.alloc(SceneVertex, side_count + cap_count * 2);
         errdefer allocator.free(vertices);
         const indices = try allocator.alloc(u32, segments * 6 + segments * 3 * 2);
-        const half = cylinder.height / 2;
+        const radius = @abs(cylinder.radius);
+        const half = @abs(cylinder.height) / 2;
         for (0..columns) |segment| {
             const around = @as(f32, @floatFromInt(segment)) / segments;
             const azimuth = around * 2 * std.math.pi;
             const x = @sin(azimuth);
             const z = @cos(azimuth);
-            vertices[segment * 2] = .{ .position = .{ x * cylinder.radius, half, z * cylinder.radius }, .normal = .{ x, 0, z }, .uv = .{ around, 0 } };
-            vertices[segment * 2 + 1] = .{ .position = .{ x * cylinder.radius, -half, z * cylinder.radius }, .normal = .{ x, 0, z }, .uv = .{ around, 1 } };
+            vertices[segment * 2] = .{ .position = .{ x * radius, half, z * radius }, .normal = .{ x, 0, z }, .uv = .{ around, 0 } };
+            vertices[segment * 2 + 1] = .{ .position = .{ x * radius, -half, z * radius }, .normal = .{ x, 0, z }, .uv = .{ around, 1 } };
         }
         for (0..segments) |segment| {
             const top: u32 = @intCast(segment * 2);
@@ -345,7 +372,7 @@ pub const SceneGeometry = union(enum) {
                 const azimuth = @as(f32, @floatFromInt(segment)) / segments * 2 * std.math.pi;
                 const x = @sin(azimuth);
                 const z = @cos(azimuth);
-                vertices[center + 1 + segment] = .{ .position = .{ x * cylinder.radius, half * side, z * cylinder.radius }, .normal = .{ 0, side, 0 }, .uv = .{ 0.5 + x / 2, 0.5 - z * side / 2 } };
+                vertices[center + 1 + segment] = .{ .position = .{ x * radius, half * side, z * radius }, .normal = .{ 0, side, 0 }, .uv = .{ 0.5 + x / 2, 0.5 - z * side / 2 } };
             }
             const fans = indices[segments * 6 + cap * segments * 3 ..][0 .. segments * 3];
             for (0..segments) |segment| {
@@ -499,6 +526,9 @@ test "a mesh's source stays across generations while its key changes; a primitiv
     const uvs = [_][2]f32{ .{ 0, 0 }, .{ 1, 0 }, .{ 0, 1 } };
     try std.testing.expect((SceneGeometry{ .mesh = .{ .positions = &positions, .normals = &flipped, .indices = &indices } }).source() != first.source());
     try std.testing.expect((SceneGeometry{ .mesh = .{ .positions = &positions, .normals = &normals, .uvs = &uvs, .indices = &indices } }).source() != first.source());
+    // Their keys are apart too, so neither draws with the other's buffers.
+    try std.testing.expect((SceneGeometry{ .mesh = .{ .positions = &positions, .normals = &flipped, .indices = &indices } }).key() != first.key());
+    try std.testing.expect((SceneGeometry{ .mesh = .{ .positions = &positions, .normals = &normals, .uvs = &uvs, .indices = &indices } }).key() != first.key());
 }
 
 test "a mesh's known bounds are used as given, else measured" {
@@ -510,4 +540,38 @@ test "a mesh's known bounds are used as given, else measured" {
     const given = mod.SceneBounds.init(mod.Vec3.init(-5, -5, -5), mod.Vec3.init(5, 5, 5));
     const known = (SceneGeometry{ .mesh = .{ .positions = &positions, .normals = &normals, .indices = &indices, .bounds = given } }).bounds();
     try std.testing.expectEqual(@as(f32, 5), known.max.z);
+}
+
+test "a mesh holding a value that is not a finite number cannot be drawn" {
+    const positions = [_][3]f32{ .{ 0, 0, 0 }, .{ 1, 0, 0 }, .{ 0, 1, 0 } };
+    const normals = [_][3]f32{ .{ 0, 0, 1 }, .{ 0, 0, 1 }, .{ 0, 0, 1 } };
+    const indices = [_]u32{ 0, 1, 2 };
+    const far = [_][3]f32{ .{ 0, 0, 0 }, .{ std.math.inf(f32), 0, 0 }, .{ 0, 1, 0 } };
+    const unset = [_][3]f32{ .{ 0, 0, 1 }, .{ 0, std.math.nan(f32), 1 }, .{ 0, 0, 1 } };
+    const uvs = [_][2]f32{ .{ 0, 0 }, .{ 1, 0 }, .{ std.math.nan(f32), 1 } };
+    try std.testing.expectError(error.InvalidMesh, (SceneMesh{ .positions = &far, .normals = &normals, .indices = &indices }).validate());
+    try std.testing.expectError(error.InvalidMesh, (SceneMesh{ .positions = &positions, .normals = &unset, .indices = &indices }).validate());
+    try std.testing.expectError(error.InvalidMesh, (SceneMesh{ .positions = &positions, .normals = &normals, .uvs = &uvs, .indices = &indices }).validate());
+}
+
+test "a primitive given negative sizes is drawn at their magnitudes, facing out" {
+    const allocator = std.testing.allocator;
+    const shapes = [_]SceneGeometry{
+        .{ .box = .{ .width = -2, .height = 1, .length = -3 } },
+        .{ .sphere = .{ .radius = -1.5 } },
+        .{ .plane = .{ .width = -4, .height = 2 } },
+        .{ .cylinder = .{ .radius = -0.5, .height = -2 } },
+    };
+    for (shapes) |shape| {
+        var data = try shape.build(allocator);
+        defer data.deinit(allocator);
+        try TestGeometry.expectWellFormed(data);
+        const box = shape.bounds();
+        for (data.vertices) |vertex| {
+            const position = mod.Vec3.init(vertex.position[0], vertex.position[1], vertex.position[2]);
+            try std.testing.expect(position.x >= box.min.x - 1e-5 and position.x <= box.max.x + 1e-5);
+            try std.testing.expect(position.y >= box.min.y - 1e-5 and position.y <= box.max.y + 1e-5);
+            try std.testing.expect(position.z >= box.min.z - 1e-5 and position.z <= box.max.z + 1e-5);
+        }
+    }
 }

@@ -90,19 +90,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("color.zig");
-    _ = @import("rgba8.zig");
-    _ = @import("coverage.zig");
-    _ = @import("image.zig");
-    _ = @import("draw_command.zig");
-    _ = @import("display_list.zig");
-    _ = @import("framebuffer.zig");
-    _ = @import("rasterizer.zig");
-    _ = @import("raster_plan.zig");
-    _ = @import("parallel_rasterizer.zig");
-    _ = @import("instance.zig");
-    _ = @import("step.zig");
-    _ = @import("atlas_upload.zig");
-    _ = @import("texture_atlas.zig");
-    _ = @import("gpu_scene.zig");
 }

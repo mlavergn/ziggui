@@ -111,27 +111,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("system_report.zig");
-    _ = @import("system_info.zig");
-    _ = @import("authentication_backend.zig");
-    _ = @import("authentication_context.zig");
-    _ = @import("test_authentication.zig");
-    _ = @import("file_dialog_backend.zig");
-    _ = @import("file_dialog.zig");
-    _ = @import("test_file_dialog.zig");
-    _ = @import("clipboard_backend.zig");
-    _ = @import("clipboard.zig");
-    _ = @import("time_zone_backend.zig");
-    _ = @import("time_zone.zig");
-    _ = @import("date_components.zig");
-    _ = @import("test_clipboard.zig");
-    _ = @import("keychain_backend.zig");
-    _ = @import("keychain.zig");
-    _ = @import("test_keychain.zig");
-    _ = @import("user_notification_backend.zig");
-    _ = @import("user_notifications.zig");
-    _ = @import("test_user_notifications.zig");
-    _ = @import("power_settings.zig");
-    _ = @import("power_assertion_backend.zig");
-    _ = @import("power_assertions.zig");
 }

@@ -26,7 +26,7 @@ pub const SceneRayTracerStub = struct {
     /// Never anything.
     triangles: ?*anyopaque = null,
     /// Never anything.
-    instances: ?*anyopaque = null,
+    instance_structure: ?*anyopaque = null,
 
     /// No ray tracer.
     ///

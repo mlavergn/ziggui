@@ -1054,31 +1054,7 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("core/module.zig");
-    _ = @import("headless/module.zig");
-    _ = @import("text/module.zig");
-    _ = @import("controls/module.zig");
-    _ = @import("drawing/module.zig");
-    _ = @import("layout/module.zig");
-    _ = @import("lists/module.zig");
-    _ = @import("presentations/module.zig");
-    _ = @import("panes/module.zig");
-    _ = @import("platform/module.zig");
-    _ = @import("menus/module.zig");
-    _ = @import("media/module.zig");
-    _ = @import("web/module.zig");
-    _ = @import("audio/module.zig");
-    _ = @import("system/module.zig");
-    _ = @import("forms/module.zig");
-    _ = @import("find/module.zig");
-    _ = @import("files/module.zig");
     _ = @import("view_engine_test.zig");
     _ = @import("integration_test.zig");
     _ = @import("focus_test.zig");
-    _ = @import("accessibility/module.zig");
-    _ = @import("appearance/module.zig");
-    _ = @import("input/module.zig");
-    _ = @import("navigation/module.zig");
-    _ = @import("style/module.zig");
-    _ = @import("table/module.zig");
 }

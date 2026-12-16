@@ -82,12 +82,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("accent.zig");
-    _ = @import("appearance.zig");
-    _ = @import("appearance_settings.zig");
-    _ = @import("appearance_picker.zig");
-    _ = @import("theme_picker.zig");
-    _ = @import("thumbnail_choice.zig");
-    _ = @import("text_editor_settings.zig");
-    _ = @import("font_settings.zig");
 }

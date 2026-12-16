@@ -96,21 +96,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("timeline_view.zig");
-    _ = @import("timeline_schedule.zig");
-    _ = @import("timeline_context.zig");
-    _ = @import("graphics_context.zig");
-    _ = @import("canvas_markers.zig");
-    _ = @import("annotation_state.zig");
-    _ = @import("canvas.zig");
-    _ = @import("image.zig");
-    _ = @import("image_decoder.zig");
-    _ = @import("image_decoder_backend.zig");
-    _ = @import("image_loader.zig");
-    _ = @import("zoomable_image.zig");
-    _ = @import("zoom_picture.zig");
-    _ = @import("shapes.zig");
-    _ = @import("linear_gradient.zig");
-    _ = @import("icon.zig");
-    _ = @import("scene_view.zig");
 }

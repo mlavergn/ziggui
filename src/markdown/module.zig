@@ -55,17 +55,6 @@ pub const MarkdownImage = @import("markdown_document.zig").MarkdownImage;
 
 test {
     std.testing.refAllDecls(@This());
-    _ = @import("markdown_document.zig");
-    _ = @import("markdown_view.zig");
-    _ = @import("markdown_view_options.zig");
-    _ = @import("markdown_inline.zig");
-    _ = @import("markdown_inline_parser.zig");
-    _ = @import("markdown_inline_spans.zig");
-    _ = @import("markdown_inline_text.zig");
-    _ = @import("markdown_inline_walker.zig");
-    _ = @import("markdown_gfm_parser.zig");
-    _ = @import("markdown_image_source.zig");
-    _ = @import("markdown_image_pixels.zig");
     // Nothing here does I/O to trace.
     _ = log;
 }

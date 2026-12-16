@@ -73,21 +73,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("span.zig");
-    _ = @import("highlight_spans.zig");
-    _ = @import("rich_run.zig");
-    _ = @import("rich_line.zig");
-    _ = @import("rich_layout.zig");
-    _ = @import("rich_faces.zig");
-    _ = @import("text_field_state.zig");
-    _ = @import("display_text.zig");
-    _ = @import("notice_text.zig");
-    _ = @import("text_lines.zig");
-    _ = @import("editor_metrics.zig");
-    _ = @import("text_history.zig");
-    _ = @import("text_indentation.zig");
-    _ = @import("line_ending.zig");
-    _ = @import("text_search.zig");
-    _ = @import("text_match.zig");
-    _ = @import("text_range.zig");
 }

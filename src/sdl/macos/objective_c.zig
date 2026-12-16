@@ -117,7 +117,7 @@ pub const ObjectiveC = struct {
         return objc_getClass(name);
     }
 
-    /// Sends an Objective-C message with zero to four arguments, typed as the
+    /// Sends an Objective-C message with zero to five arguments, typed as the
     /// method's C prototype (structs by value, `BOOL` as `u8`).
     ///
     /// - `Result`: the method's return type.
@@ -132,7 +132,8 @@ pub const ObjectiveC = struct {
             2 => fn (Id, Id, @TypeOf(arguments[0]), @TypeOf(arguments[1])) callconv(.c) Result,
             3 => fn (Id, Id, @TypeOf(arguments[0]), @TypeOf(arguments[1]), @TypeOf(arguments[2])) callconv(.c) Result,
             4 => fn (Id, Id, @TypeOf(arguments[0]), @TypeOf(arguments[1]), @TypeOf(arguments[2]), @TypeOf(arguments[3])) callconv(.c) Result,
-            else => @compileError("zero to four arguments"),
+            5 => fn (Id, Id, @TypeOf(arguments[0]), @TypeOf(arguments[1]), @TypeOf(arguments[2]), @TypeOf(arguments[3]), @TypeOf(arguments[4])) callconv(.c) Result,
+            else => @compileError("zero to five arguments"),
         };
         return @call(.auto, Self.messenger(Function), .{ target, Self.selectorNamed(selector) } ++ arguments);
     }
@@ -146,7 +147,7 @@ pub const ObjectiveC = struct {
     }
 
     /// `objc_msgSend` typed as `Function`, for a method `send` cannot take
-    /// (more than four arguments): the receiver, the selector, then its
+    /// (more than five arguments): the receiver, the selector, then its
     /// arguments, in the method's C prototype.
     ///
     /// - `Function`: the method's prototype, `callconv(.c)`.

@@ -100,7 +100,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("math/module.zig");
-    _ = @import("model/module.zig");
-    _ = @import("camera/module.zig");
 }

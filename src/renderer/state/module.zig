@@ -24,10 +24,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("observer.zig");
-    _ = @import("state.zig");
-    _ = @import("binding.zig");
-    _ = @import("easing.zig");
-    _ = @import("tween.zig");
-    _ = @import("animator.zig");
 }

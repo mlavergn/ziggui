@@ -59,9 +59,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("confirm.zig");
-    _ = @import("confirm_alert.zig");
-    _ = @import("hover_popover.zig");
-    _ = @import("hover_state.zig");
-    _ = @import("help_tip.zig");
 }

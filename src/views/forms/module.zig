@@ -95,12 +95,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("field_chrome.zig");
-    _ = @import("form.zig");
-    _ = @import("grouped_form.zig");
-    _ = @import("labeled_field.zig");
-    _ = @import("setting_row.zig");
-    _ = @import("settings.zig");
-    _ = @import("token_field.zig");
-    _ = @import("token_field_state.zig");
 }

@@ -69,9 +69,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("screenshot.zig");
-    _ = @import("screenshot_frame.zig");
-    _ = @import("screenshot_options.zig");
-    _ = @import("test_window.zig");
-    _ = @import("test_environment.zig");
 }

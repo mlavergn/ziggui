@@ -246,9 +246,10 @@ const wave_surface =
 
 /// Foam on the waves' crests, after `wave_surface`: values[1] is (one over
 /// the sea's linear color, the foam's tile), so the tint mixed toward it
-/// makes the sea's color white; textures[0] is the foam's red and green.
+/// makes the sea's color white; values[2].xy is the foam's drift, in tiles;
+/// textures[0] is the foam's red and green.
 const foam_surface =
-    \\float2 froth = textures[0].sample(samplers[0], world.xz / values[1].w + float2(t * 0.03, t * 0.01)).rg;
+    \\float2 froth = textures[0].sample(samplers[0], world.xz / values[1].w + values[2].xy).rg;
     \\float crest = saturate((ripple_height(world.xz, t, a) / a - 0.8) * 2.5);
     \\float cover = crest * smoothstep(0.45, 0.75, froth.r) * (0.3 + 0.7 * froth.g);
     \\tint.rgb = mix(tint.rgb, values[1].xyz, cover);
@@ -294,6 +295,8 @@ pub const SkyDemo = struct {
     const wave_amplitude: f32 = 0.18;
     /// One repeat of the foam's texture, each way.
     const foam_tile: f32 = 6;
+    /// How far the foam drifts across its tile each second, along X and Z.
+    const foam_drift_per_second = [2]f64{ 0.03, 0.01 };
     /// The sea's color.
     const sea_color = ziggui.Color.hex(0x1d4f73);
     /// How much brighter than white the lamp glows while the glow is on
@@ -553,6 +556,8 @@ pub const SkyDemo = struct {
         const waves_time: f32 = @floatCast(@mod(seconds, 1000 * std.math.pi));
         self.waves.values[0][0] = waves_time;
         self.foamy_waves.values[0][0] = waves_time;
+        // Its own drift, whole tiles dropped in f64: wrapping the waves' time would make it jump.
+        for (0..2) |axis| self.foamy_waves.values[2][axis] = @floatCast(@mod(seconds * foam_drift_per_second[axis], 1));
         if (self.scene.node(self.sea)) |sea| sea.material.shader_modifier = if (self.foam.get()) self.foamy_waves else self.waves;
         if (self.scene.node(self.lamp)) |lamp| lamp.material.emission_strength = if (self.glow.get()) lamp_strength else 1;
         self.clouds.values[0][0] = drift;

@@ -50,15 +50,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("key_hint.zig");
-    _ = @import("notice_bar.zig");
-    _ = @import("status_line.zig");
-    _ = @import("tab_bar.zig");
-    _ = @import("tab_bar_item.zig");
-    _ = @import("tab_bar_state.zig");
-    _ = @import("title_bar.zig");
-    _ = @import("window_button_style.zig");
-    _ = @import("window_chrome.zig");
-    _ = @import("settings_window_state.zig");
-    _ = @import("settings_window.zig");
 }

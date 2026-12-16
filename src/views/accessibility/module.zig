@@ -17,7 +17,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("a11y_node.zig");
-    _ = @import("a11y_role.zig");
-    _ = @import("accessibility_traits.zig");
 }

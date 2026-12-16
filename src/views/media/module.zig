@@ -88,15 +88,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("audio_player_controls.zig");
-    _ = @import("audio_player_controls_state.zig");
-    _ = @import("media_control_style.zig");
-    _ = @import("player.zig");
-    _ = @import("player_backend.zig");
-    _ = @import("player_observation.zig");
-    _ = @import("player_track.zig");
-    _ = @import("video_player.zig");
-    _ = @import("video_player_controls.zig");
-    _ = @import("video_player_controls_accessories.zig");
-    _ = @import("video_player_controls_state.zig");
 }

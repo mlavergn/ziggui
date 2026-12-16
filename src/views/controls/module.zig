@@ -175,29 +175,6 @@ pub const AccessibilityTraits = mod.AccessibilityTraits;
 
 test {
     std.testing.refAllDecls(@This());
-    _ = @import("control_keys.zig");
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("text.zig");
-    _ = @import("loading_dots.zig");
-    _ = @import("spinner.zig");
-    _ = @import("button.zig");
-    _ = @import("toggle.zig");
-    _ = @import("slider.zig");
-    _ = @import("stepper.zig");
-    _ = @import("progress_view.zig");
-    _ = @import("picker.zig");
-    _ = @import("text_field.zig");
-    _ = @import("text_editor.zig");
-    _ = @import("label.zig");
-    _ = @import("badge.zig");
-    _ = @import("badge_tone.zig");
-    _ = @import("key_cap.zig");
-    _ = @import("segmented_control.zig");
-    _ = @import("color_picker.zig");
-    _ = @import("text_blocks.zig");
-    _ = @import("chat.zig");
-    _ = @import("status_mark_state.zig");
-    _ = @import("radio_group.zig");
-    _ = @import("icon_segment.zig");
 }

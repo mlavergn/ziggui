@@ -15,6 +15,11 @@ pub const SceneRayShape = struct {
 
     /// The mesh's key (`SceneGeometry.key`): its primitive structure is kept by it.
     key: u64,
+    /// The mesh's arrays whatever their generation (`SceneGeometry.source`), 0 for a primitive.
+    source: u64 = 0,
+    /// Whether a new generation only moves its vertices (`SceneMesh.deforming`):
+    /// Metal refits its structure in place; Vulkan builds it again.
+    deforming: bool = false,
     /// The mesh's geometry, built again for its triangles' normals when its structure is.
     geometry: scenes.SceneGeometry,
     /// The mesh's vertices (`scenes.SceneVertex`, position first). Metal

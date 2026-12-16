@@ -53,15 +53,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("web_page_backend.zig");
-    _ = @import("web_page_open_callback.zig");
-    _ = @import("web_page_download_state.zig");
-    _ = @import("web_page_download.zig");
-    _ = @import("web_page_download_callback.zig");
-    _ = @import("web_page_script_result.zig");
-    _ = @import("web_page_script_callback.zig");
-    _ = @import("web_page_snapshot.zig");
-    _ = @import("web_page_snapshot_callback.zig");
-    _ = @import("web_page.zig");
-    _ = @import("web_view.zig");
 }

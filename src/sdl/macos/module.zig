@@ -7,6 +7,7 @@
 //! `LocalAuthenticationBackend`, `SystemKeychainBackend`), the macOS
 //! branch of `SdlFileDialog` and the macOS branches of `App` and the event
 //! loop, so their builds never link the Objective-C runtime.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_macos_module);
 const mod = @import("../module.zig");

@@ -80,17 +80,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("app_window.zig");
-    _ = @import("window_painter.zig");
-    _ = @import("window_resources.zig");
-    _ = @import("window_specification.zig");
-    _ = @import("window_frame.zig");
-    _ = @import("window.zig");
-    _ = @import("window_hit_test.zig");
-    _ = @import("window_icon.zig");
-    _ = @import("popover_window.zig");
-    _ = @import("popover_window_specification.zig");
-    _ = @import("resize_settle.zig");
-    _ = @import("menu_bar_extra.zig");
-    _ = @import("status_item.zig");
 }

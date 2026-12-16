@@ -5,13 +5,18 @@
 //! indices (uploaded to one buffer of their own, since SDL's lack the usage
 //! a build reads, and retired once the build is recorded: a structure is
 //! never refitted) and kept by its key with its triangles' vertex normals until it
-//! goes unused, and each frame a top-level structure placing the opaque
+//! goes unused or a newer generation of the same arrays replaces it (retired
+//! then, once no frame in flight reads it, so a mesh changing every frame
+//! keeps one), and each frame a top-level structure placing the opaque
 //! shapes, which the traced fragment shader (`scene_traced.frag`) meets ray
 //! queries against: shadow rays see only the shapes that cast shadows
 //! (instance mask bit 0), reflection rays every opaque shape (bit 1), shaded
 //! from each instance's surface and its triangle's normals and texture
 //! coordinates. A frame's first `reflected_texture_count` textures are sampled
 //! where a reflection meets them; past them a texture shows as its average.
+//! The bookkeeping (structures by key, by structure and by source, the
+//! frame's placed structures, the layout, the tints) is `SceneRayBook`'s,
+//! shared with `MetalSceneRayTracer`.
 //!
 //! A frame builds its structures on SDL's command buffer between its passes
 //! (`prepare`, no pass open), with a barrier between the meshes' builds and
@@ -34,19 +39,6 @@ const mod = @import("module.zig");
 const scenes = @import("scenes");
 const sdl_c = @import("sdl_c");
 const vulkan_c = @import("vulkan_c");
-
-/// A mesh triangle's vertex normals and texture coordinates, as
-/// `SceneHitTriangle` in the shader (std430).
-const HitTriangle = extern struct {
-    const Self = @This();
-
-    /// The three vertices' normals, in the mesh's space (w unused).
-    normals: [3][4]f32,
-    /// The three vertices' texture coordinates.
-    uvs: [3][2]f32,
-    /// Padding to the shader's layout.
-    unused: [2]f32 = .{ 0, 0 },
-};
 
 /// An instance's surface, as `SceneHitInstance` in the shader (std430).
 const HitInstance = extern struct {
@@ -106,36 +98,16 @@ const InstanceRecord = extern struct {
     structure: u64,
 };
 
-/// A mesh's bottom-level structure, its buffers, and its triangles' normals.
-const PrimitiveStructure = struct {
+/// What a bottom-level structure keeps beside it (`SceneRayPrimitive.resources`).
+const StructureStorage = struct {
     const Self = @This();
 
-    /// The mesh's key.
-    key: u64,
-    /// The structure.
-    structure: vulkan_c.VkAccelerationStructureKHR,
-    /// Its device address, which instances name.
+    /// The structure's device address, which instances name.
     address: u64,
     /// The buffer holding it. The vertices and indices it was built from are
     /// not kept: a structure is never refitted, so they are retired once its
     /// build is recorded.
     storage: mod.VulkanBuffer,
-    /// Each triangle's vertex normals, owned.
-    triangles: []HitTriangle,
-    /// The frame it was last placed in.
-    used_in: u64,
-};
-
-/// A texture's average color, which a reflection shows it as.
-const TextureTint = struct {
-    const Self = @This();
-
-    /// `SceneTexture.key`.
-    key: u64,
-    /// Its pixels' average, linear.
-    color: scenes.Vec3,
-    /// The frame it was last used in.
-    used_in: u64,
 };
 
 /// What a frame made or replaced, freed once that frame is surely done.
@@ -147,7 +119,7 @@ const RetiredObject = struct {
     /// An acceleration structure, or null.
     structure: vulkan_c.VkAccelerationStructureKHR = null,
     /// The frame it was retired in.
-    made_in: u64,
+    retired_in: u64,
 };
 
 /// What one scene's frame needs for itself: its top-level structure and the
@@ -176,6 +148,19 @@ const FrameSet = struct {
     mesh_scratch_used: usize = 0,
     /// The frame that last used it.
     used_in: u64,
+
+    /// Frees its structure and buffers. The GPU must be done with them.
+    ///
+    /// - `self`: the set.
+    /// - `interop`: the device they were made on.
+    fn deinit(self: *Self, interop: *mod.VulkanInterop) void {
+        if (self.structure != null) interop.functions.vkDestroyAccelerationStructureKHR.?(interop.vulkan_device, self.structure, null);
+        if (self.storage) |buffer| interop.releaseBuffer(buffer);
+        if (self.instances) |buffer| interop.releaseBuffer(buffer);
+        if (self.surfaces) |buffer| interop.releaseBuffer(buffer);
+        if (self.scratch) |buffer| interop.releaseBuffer(buffer);
+        if (self.mesh_scratch) |buffer| interop.releaseBuffer(buffer);
+    }
 };
 
 /// Builds and binds the opaque shapes' acceleration structures of each
@@ -183,17 +168,18 @@ const FrameSet = struct {
 pub const VulkanSceneRayTracer = struct {
     const Self = @This();
 
+    /// The bookkeeping both tracers share, over `VkAccelerationStructureKHR`
+    /// with each structure's storage beside it.
+    const Book = mod.SceneRayBook(vulkan_c.VkAccelerationStructureKHR, StructureStorage);
+
     /// How many textures reflections sample (the shader's `reflected0` to `reflected7`, bindings 1 to 8).
-    const reflected_texture_count = 8;
+    const reflected_texture_count = Book.reflected_texture_count;
     /// The uniform slot the shader reads `Tracing` at.
     const tracing_slot = 2;
     /// The instance mask bit shadow rays test (`shadow_mask` in the shader).
     const shadow_mask: u32 = 1;
     /// The instance mask bit reflection rays test (`reflection_mask`).
     const reflection_mask: u32 = 2;
-    /// Frames a bottom-level structure or tint outlives its last use before
-    /// it is freed, as `SceneRenderer`'s meshes do.
-    const idle_frames = 120;
     /// Frames a frame's own objects are kept before they are freed or used
     /// again: past the frames SDL lets be in flight.
     pub const retire_frames = 4;
@@ -201,9 +187,11 @@ pub const VulkanSceneRayTracer = struct {
     /// not yet (Metal only), so they are never uploaded for it.
     pub const reads_planes = false;
     /// The most objects `prepare` retires for each shape: a new mesh's
-    /// vertex and index buffer, the mesh scratch it outgrew, and its
-    /// structure and storage should it not be kept (3), with room to spare.
-    const retires_per_shape = 4;
+    /// vertex and index buffer, the mesh scratch it outgrew, its structure
+    /// and storage should it not be kept, and the earlier generation it
+    /// replaces (4), with room to spare. A further earlier generation is
+    /// retired only when room for it can be made, else left to go idle.
+    const retires_per_shape = 5;
     /// The most objects `prepare` retires once a call: the old triangle
     /// buffer, the surface and instance buffers outgrown, the top-level
     /// structure's storage and scratch outgrown, and the mesh scratch of a
@@ -211,8 +199,6 @@ pub const VulkanSceneRayTracer = struct {
     const retires_per_call = 8;
     /// The least a pooled shared buffer is made, in bytes, so small scenes never grow one.
     const least_buffer_length = 4096;
-    /// The most pixels a texture's average reads, spread across it.
-    const tint_samples = 65536;
     /// `VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR` and
     /// `VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR`: both faces meet a ray,
     /// and every hit is final.
@@ -228,32 +214,23 @@ pub const VulkanSceneRayTracer = struct {
     allocator: std.mem.Allocator,
     /// SDL_GPU's Vulkan device and its functions.
     interop: mod.VulkanInterop,
-    /// The meshes' bottom-level structures.
-    primitives: std.ArrayList(PrimitiveStructure) = .empty,
-    /// The textures' average colors.
-    tints: std.ArrayList(TextureTint) = .empty,
+    /// The meshes' bottom-level structures, with their triangles' normals (the book's to find and change).
+    primitives: std.ArrayList(Book.Primitive) = .empty,
+    /// The kept structures' maps, this frame's placed structures and sampled
+    /// textures, the triangles' layout and the textures' average colors.
+    book: Book,
     /// What frames made or replaced, waiting to be freed.
     retired: std.ArrayList(RetiredObject) = .empty,
     /// The scenes' frames' own structures and buffers, used again once done.
     sets: std.ArrayList(FrameSet) = .empty,
-    /// The bottom-level structures this frame places, each once (`prepare`).
-    placed: std.ArrayList(vulkan_c.VkAccelerationStructureKHR) = .empty,
-    /// The textures this frame's reflections sample, each once, at most `reflected_texture_count`.
-    sampled: std.ArrayList(*sdl_c.SDL_GPUTexture) = .empty,
-    /// The structures `triangles` holds the normals of, in order.
-    layout: std.ArrayList(vulkan_c.VkAccelerationStructureKHR) = .empty,
-    /// Where each of `layout`'s meshes starts in `triangles`.
-    first_triangles: std.ArrayList(u32) = .empty,
-    /// Every laid-out mesh's triangles, one shared buffer; null until a frame needs it.
+    /// Every laid-out mesh's triangles (the book's `layout`), one shared buffer; null until a frame needs it.
     triangles: ?mod.VulkanBuffer = null,
     /// This frame's top-level structure, null until `prepare` builds one.
-    instances: vulkan_c.VkAccelerationStructureKHR = null,
+    instance_structure: vulkan_c.VkAccelerationStructureKHR = null,
     /// Its device address.
-    instances_address: u64 = 0,
+    instance_structure_address: u64 = 0,
     /// This frame's instances' surfaces, null until `prepare` makes them.
     surfaces: ?mod.VulkanBuffer = null,
-    /// The frame being drawn (`nextFrame`).
-    frame_number: u64 = 0,
 
     /// A ray tracer on a device that supports one.
     ///
@@ -264,7 +241,7 @@ pub const VulkanSceneRayTracer = struct {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         if (comptime !mod.has_vulkan_interop) return null;
         const interop = mod.VulkanInterop.init(device) orelse return null;
-        const self = Self{ .allocator = allocator, .interop = interop };
+        const self = Self{ .allocator = allocator, .interop = interop, .book = Book.init(allocator) };
         return self;
     }
 
@@ -274,17 +251,12 @@ pub const VulkanSceneRayTracer = struct {
     pub fn deinit(self: *Self) void {
         if (comptime !mod.has_vulkan_interop) return;
         _ = sdl_c.SDL_WaitForGPUIdle(self.interop.device);
-        for (self.primitives.items) |primitive| self.releasePrimitive(primitive);
-        self.primitives.deinit(self.allocator);
-        self.tints.deinit(self.allocator);
-        for (self.retired.items) |retired| self.free(retired);
+        for (self.primitives.items) |primitive| self.releaseObjects(primitive);
+        self.book.deinit(&self.primitives);
+        for (self.retired.items) |retired_object| self.free(retired_object);
         self.retired.deinit(self.allocator);
-        for (self.sets.items) |*frame_set| self.releaseSet(frame_set);
+        for (self.sets.items) |*frame_set| frame_set.deinit(&self.interop);
         self.sets.deinit(self.allocator);
-        self.placed.deinit(self.allocator);
-        self.sampled.deinit(self.allocator);
-        self.layout.deinit(self.allocator);
-        self.first_triangles.deinit(self.allocator);
         if (self.triangles) |buffer| self.interop.releaseBuffer(buffer);
     }
 
@@ -300,59 +272,44 @@ pub const VulkanSceneRayTracer = struct {
 
     /// Starts a frame: what this frame's predecessors retired is freed once
     /// `retire_frames` have passed, and a bottom-level structure, tint or
-    /// frame set unused for `idle_frames` is freed.
+    /// frame set unused for `SceneRayBook.idle_frames` is freed.
     ///
     /// - `self`: the ray tracer.
     /// - `frame_number`: the frame now drawn (`SceneRenderer`'s count).
     pub fn nextFrame(self: *Self, frame_number: u64) void {
         if (comptime !mod.has_vulkan_interop) return;
-        self.frame_number = frame_number;
-        self.instances = null;
-        self.instances_address = 0;
+        self.book.nextFrame(frame_number);
+        self.instance_structure = null;
+        self.instance_structure_address = 0;
         self.surfaces = null;
-        self.placed.clearRetainingCapacity();
-        self.sampled.clearRetainingCapacity();
         var index: usize = 0;
         while (index < self.retired.items.len) {
-            const retired = self.retired.items[index];
-            if (retired.made_in + retire_frames > frame_number) {
+            const retired_object = self.retired.items[index];
+            if (retired_object.retired_in + retire_frames > frame_number) {
                 index += 1;
                 continue;
             }
-            self.free(retired);
+            self.free(retired_object);
             _ = self.retired.swapRemove(index);
         }
-        index = 0;
-        while (index < self.primitives.items.len) {
-            const primitive = self.primitives.items[index];
-            if (primitive.used_in + idle_frames >= frame_number) {
-                index += 1;
-                continue;
-            }
+        var cursor: usize = 0;
+        while (self.book.takeIdle(&self.primitives, &cursor)) |primitive| {
             // The laid-out triangles hold its normals: they go too, laid
-            // out again when a frame next needs them.
-            self.layout.clearRetainingCapacity();
-            if (self.triangles) |buffer| self.retire(.{ .buffer = buffer, .made_in = frame_number });
+            // out again when a frame next needs them. Unused this long, no
+            // frame in flight reads it.
+            if (self.triangles) |buffer| self.retire(.{ .buffer = buffer, .retired_in = frame_number });
             self.triangles = null;
-            self.releasePrimitive(primitive);
-            _ = self.primitives.swapRemove(index);
+            self.releaseObjects(primitive);
+            self.allocator.free(primitive.triangles);
         }
         index = 0;
         while (index < self.sets.items.len) {
-            if (self.sets.items[index].used_in + idle_frames >= frame_number) {
+            if (self.sets.items[index].used_in + Book.idle_frames >= frame_number) {
                 index += 1;
                 continue;
             }
-            self.releaseSet(&self.sets.items[index]);
+            self.sets.items[index].deinit(&self.interop);
             _ = self.sets.swapRemove(index);
-        }
-        index = 0;
-        while (index < self.tints.items.len) {
-            if (self.tints.items[index].used_in + idle_frames >= frame_number) {
-                index += 1;
-                continue;
-            }
-            _ = self.tints.swapRemove(index);
         }
     }
 
@@ -386,13 +343,13 @@ pub const VulkanSceneRayTracer = struct {
         var built = false;
         for (shapes, records, places) |shape, *record, *place| {
             const primitive = self.primitiveFor(arena, vulkan_command_buffer, &self.sets.items[set_index], shape, &built) orelse return self.abandonBuilds(vulkan_command_buffer, built);
-            place.* = self.placeIndex(primitive.structure) orelse return self.abandonBuilds(vulkan_command_buffer, built);
+            place.* = self.book.placeIndex(primitive.structure) orelse return self.abandonBuilds(vulkan_command_buffer, built);
             const mask = (if (shape.reflected) reflection_mask else 0) | (if (shape.casts_shadows) shadow_mask else 0);
             record.* = .{
                 .transform = Self.rowTransform(shape.world),
                 .custom_index_and_mask = mask << 24,
                 .offset_and_flags = instance_flags << 24,
-                .structure = primitive.address,
+                .structure = primitive.resources.address,
             };
         }
         // The top-level build reads the bottom-level structures built above.
@@ -407,8 +364,8 @@ pub const VulkanSceneRayTracer = struct {
         // The fragment shader's ray queries read the top-level structure.
         self.barrier(vulkan_command_buffer, vulkan_c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
         const frame_set = &self.sets.items[set_index];
-        self.instances = frame_set.structure;
-        self.instances_address = frame_set.address;
+        self.instance_structure = frame_set.structure;
+        self.instance_structure_address = frame_set.address;
         return true;
     }
 
@@ -433,19 +390,19 @@ pub const VulkanSceneRayTracer = struct {
         _ = environment;
         _ = cookie;
         if (comptime !mod.has_vulkan_interop) return false;
-        if (self.instances == null) return false;
+        if (self.instance_structure == null) return false;
         const surfaces = self.surfaces orelse return false;
         const triangles = self.triangles orelse return false;
         const tracing = Tracing{
             .sky = .{ sky.x, sky.y, sky.z, 0 },
-            .shapes = self.instances_address,
+            .shapes = self.instance_structure_address,
             .instances = surfaces.address,
             .triangles = triangles.address,
         };
         sdl_c.SDL_PushGPUFragmentUniformData(command_buffer, tracing_slot, &tracing, @sizeOf(Tracing));
         var bindings: [reflected_texture_count]sdl_c.SDL_GPUTextureSamplerBinding = undefined;
         for (&bindings, 0..) |*binding, index| {
-            binding.* = .{ .texture = if (index < self.sampled.items.len) self.sampled.items[index] else blank, .sampler = sampler };
+            binding.* = .{ .texture = if (index < self.book.sampled.items.len) self.book.sampled.items[index] else blank, .sampler = sampler };
         }
         sdl_c.SDL_BindGPUFragmentSamplers(pass, 1, &bindings, bindings.len);
         return true;
@@ -466,32 +423,29 @@ pub const VulkanSceneRayTracer = struct {
     /// the next frame) reads them as built.
     ///
     /// - `self`: the ray tracer.
-    /// - `command_buffer`: the frame's `VkCommandBuffer`, no pass open.
+    /// - `vulkan_command_buffer`: the frame's `VkCommandBuffer`, no pass open.
     /// - `built`: whether a bottom-level build was recorded this call.
     /// - Returns: false, for `prepare` to return.
-    fn abandonBuilds(self: *Self, command_buffer: vulkan_c.VkCommandBuffer, built: bool) bool {
-        if (built) self.barrier(command_buffer, vulkan_c.VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR);
+    fn abandonBuilds(self: *Self, vulkan_command_buffer: vulkan_c.VkCommandBuffer, built: bool) bool {
+        if (built) self.barrier(vulkan_command_buffer, vulkan_c.VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR);
         return false;
     }
 
     /// A shape's mesh's bottom-level structure: the one kept by its key, else
     /// one built now, from its vertices and indices uploaded to one buffer
     /// that is retired once the build is recorded, with scratch from the
-    /// frame set's mesh scratch.
+    /// frame set's mesh scratch; the mesh's earlier generations not placed
+    /// this frame are then retired.
     ///
     /// - `self`: the ray tracer.
     /// - `arena`: the frame's arena, for the mesh built again.
-    /// - `command_buffer`: the `VkCommandBuffer`, no pass open.
+    /// - `vulkan_command_buffer`: the `VkCommandBuffer`, no pass open.
     /// - `frame_set`: the call's frame set, whose mesh scratch the build uses.
     /// - `shape`: the shape whose mesh it is.
     /// - `built`: set when a structure is built.
     /// - Returns: the structure's entry, or null when it could not be made (logged).
-    fn primitiveFor(self: *Self, arena: std.mem.Allocator, command_buffer: vulkan_c.VkCommandBuffer, frame_set: *FrameSet, shape: mod.SceneRayShape, built: *bool) ?*const PrimitiveStructure {
-        for (self.primitives.items) |*primitive| {
-            if (primitive.key != shape.key) continue;
-            primitive.used_in = self.frame_number;
-            return primitive;
-        }
+    fn primitiveFor(self: *Self, arena: std.mem.Allocator, vulkan_command_buffer: vulkan_c.VkCommandBuffer, frame_set: *FrameSet, shape: mod.SceneRayShape, built: *bool) ?*const Book.Primitive {
+        if (self.book.find(&self.primitives, shape.key)) |primitive| return primitive;
         const data = shape.geometry.build(arena) catch |err| {
             log.warn("ray tracing mesh not built: {s}", .{@errorName(err)});
             return null;
@@ -500,7 +454,7 @@ pub const VulkanSceneRayTracer = struct {
             log.warn("ray tracing mesh not built: no triangles", .{});
             return null;
         }
-        const triangles = self.triangleNormals(data) orelse return null;
+        const triangles = self.book.trianglesOf(data) orelse return null;
         const vertex_bytes = std.mem.sliceAsBytes(data.vertices);
         const index_bytes = std.mem.sliceAsBytes(data.indices);
         // The indices after the vertices, at a multiple of their size.
@@ -528,51 +482,43 @@ pub const VulkanSceneRayTracer = struct {
         const triangle_count: u32 = @intCast(data.indices.len / 3);
         var structure: vulkan_c.VkAccelerationStructureKHR = null;
         var storage: mod.VulkanBuffer = undefined;
-        if (!self.build(command_buffer, frame_set, &geometry, triangle_count, &structure, &storage)) {
+        if (!self.build(vulkan_command_buffer, frame_set, &geometry, triangle_count, &structure, &storage)) {
             self.interop.releaseBuffer(inputs);
             self.allocator.free(triangles);
             return null;
         }
         built.* = true;
         // Read by the build just recorded, then never again.
-        self.retire(.{ .buffer = inputs, .made_in = self.frame_number });
-        const entry: PrimitiveStructure = .{
+        self.retire(.{ .buffer = inputs, .retired_in = self.book.frame_number });
+        const primitive: Book.Primitive = .{
             .key = shape.key,
             .structure = structure,
-            .address = self.structureAddress(structure),
-            .storage = storage,
+            .resources = .{ .address = self.structureAddress(structure), .storage = storage },
             .triangles = triangles,
-            .used_in = self.frame_number,
+            .used_in = self.book.frame_number,
+            .source = shape.source,
+            .deforming = shape.deforming,
         };
-        self.primitives.append(self.allocator, entry) catch |err| {
+        if (self.book.add(&self.primitives, primitive) == null) {
             // Built already: freed once its build is surely done.
-            log.warn("ray tracing structure not kept: {s}", .{@errorName(err)});
             self.allocator.free(triangles);
-            self.retire(.{ .structure = structure, .buffer = storage, .made_in = self.frame_number });
+            self.retire(.{ .structure = structure, .buffer = storage, .retired_in = self.book.frame_number });
             return null;
-        };
-        return &self.primitives.items[self.primitives.items.len - 1];
-    }
-
-    /// Each triangle's vertex normals and texture coordinates, from a built mesh.
-    ///
-    /// - `self`: the ray tracer.
-    /// - `data`: the mesh.
-    /// - Returns: the triangles, owned by the caller; null (logged) for want of memory.
-    fn triangleNormals(self: *Self, data: scenes.SceneGeometryData) ?[]HitTriangle {
-        const triangles = self.allocator.alloc(HitTriangle, data.indices.len / 3) catch |err| {
-            log.warn("ray tracing mesh not built: {s}", .{@errorName(err)});
-            return null;
-        };
-        for (triangles, 0..) |*triangle, index| {
-            triangle.unused = .{ 0, 0 };
-            for (&triangle.normals, &triangle.uvs, data.indices[index * 3 ..][0..3]) |*normal, *uv, vertex| {
-                const source = data.vertices[vertex];
-                normal.* = .{ source.normal[0], source.normal[1], source.normal[2], 0 };
-                uv.* = source.uv;
-            }
         }
-        return triangles;
+        // A mesh built anew each generation keeps one structure, not one a
+        // generation until they go idle. Retired only into room made first,
+        // as what `prepare` retires must never be freed at once.
+        var cursor: usize = 0;
+        while (true) {
+            self.retired.ensureUnusedCapacity(self.allocator, 1) catch |err| {
+                log.warn("earlier mesh generation kept until idle: {s}", .{@errorName(err)});
+                break;
+            };
+            const older_primitive = self.book.takeOlderGeneration(&self.primitives, shape.source, &cursor) orelse break;
+            self.retire(.{ .structure = older_primitive.structure, .buffer = older_primitive.resources.storage, .retired_in = self.book.frame_number });
+            self.allocator.free(older_primitive.triangles);
+        }
+        return self.book.primitiveOf(&self.primitives, structure);
     }
 
     /// Records a bottom-level structure's build on the command buffer: its
@@ -580,14 +526,14 @@ pub const VulkanSceneRayTracer = struct {
     /// that buffer, and a part of the frame set's mesh scratch to build it with.
     ///
     /// - `self`: the ray tracer.
-    /// - `command_buffer`: the `VkCommandBuffer`, no pass open.
+    /// - `vulkan_command_buffer`: the `VkCommandBuffer`, no pass open.
     /// - `frame_set`: the call's frame set, whose mesh scratch the build uses.
     /// - `geometry`: what it is built from.
     /// - `count`: its triangles.
     /// - `structure`: receives the structure, owned by the caller.
     /// - `storage`: receives the buffer holding it, owned by the caller.
     /// - Returns: false (logged) when it could not be made.
-    fn build(self: *Self, command_buffer: vulkan_c.VkCommandBuffer, frame_set: *FrameSet, geometry: *const vulkan_c.VkAccelerationStructureGeometryKHR, count: u32, structure: *vulkan_c.VkAccelerationStructureKHR, storage: *mod.VulkanBuffer) bool {
+    fn build(self: *Self, vulkan_command_buffer: vulkan_c.VkCommandBuffer, frame_set: *FrameSet, geometry: *const vulkan_c.VkAccelerationStructureGeometryKHR, count: u32, structure: *vulkan_c.VkAccelerationStructureKHR, storage: *mod.VulkanBuffer) bool {
         const kind = vulkan_c.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
         var info = Self.buildInfo(kind, geometry);
         const sizes = self.buildSizes(&info, count);
@@ -603,7 +549,7 @@ pub const VulkanSceneRayTracer = struct {
         };
         info.dstAccelerationStructure = structure.*;
         info.scratchData = .{ .deviceAddress = scratch };
-        self.recordBuild(command_buffer, &info, count);
+        self.recordBuild(vulkan_command_buffer, &info, count);
         return true;
     }
 
@@ -637,7 +583,7 @@ pub const VulkanSceneRayTracer = struct {
     /// - `self`: the ray tracer.
     /// - `frame_set`: the set.
     fn releaseMeshScratch(self: *Self, frame_set: *FrameSet) void {
-        if (frame_set.mesh_scratch) |old| self.retire(.{ .buffer = old, .made_in = self.frame_number });
+        if (frame_set.mesh_scratch) |old| self.retire(.{ .buffer = old, .retired_in = self.book.frame_number });
         frame_set.mesh_scratch = null;
         frame_set.mesh_scratch_used = 0;
     }
@@ -694,13 +640,13 @@ pub const VulkanSceneRayTracer = struct {
     /// Records one build of `count` triangles or instances.
     ///
     /// - `self`: the ray tracer.
-    /// - `command_buffer`: the `VkCommandBuffer`, no pass open.
+    /// - `vulkan_command_buffer`: the `VkCommandBuffer`, no pass open.
     /// - `info`: the build, its structure and scratch filled.
     /// - `count`: its triangles, or its instances.
-    fn recordBuild(self: *Self, command_buffer: vulkan_c.VkCommandBuffer, info: *const vulkan_c.VkAccelerationStructureBuildGeometryInfoKHR, count: u32) void {
+    fn recordBuild(self: *Self, vulkan_command_buffer: vulkan_c.VkCommandBuffer, info: *const vulkan_c.VkAccelerationStructureBuildGeometryInfoKHR, count: u32) void {
         const range: vulkan_c.VkAccelerationStructureBuildRangeInfoKHR = .{ .primitiveCount = count };
         const ranges = [_]*const vulkan_c.VkAccelerationStructureBuildRangeInfoKHR{&range};
-        self.interop.functions.vkCmdBuildAccelerationStructuresKHR.?(command_buffer, 1, info, &ranges);
+        self.interop.functions.vkCmdBuildAccelerationStructuresKHR.?(vulkan_command_buffer, 1, info, &ranges);
     }
 
     /// A structure's device address.
@@ -730,76 +676,33 @@ pub const VulkanSceneRayTracer = struct {
     /// readable by `stage`.
     ///
     /// - `self`: the ray tracer.
-    /// - `command_buffer`: the `VkCommandBuffer`, no pass open.
+    /// - `vulkan_command_buffer`: the `VkCommandBuffer`, no pass open.
     /// - `stage`: what reads the structures next: a build, or the fragment shader.
-    fn barrier(self: *Self, command_buffer: vulkan_c.VkCommandBuffer, stage: vulkan_c.VkPipelineStageFlags) void {
+    fn barrier(self: *Self, vulkan_command_buffer: vulkan_c.VkCommandBuffer, stage: vulkan_c.VkPipelineStageFlags) void {
         const memory_barrier: vulkan_c.VkMemoryBarrier = .{
             .sType = vulkan_c.VK_STRUCTURE_TYPE_MEMORY_BARRIER,
             .srcAccessMask = vulkan_c.VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
             .dstAccessMask = vulkan_c.VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR,
         };
-        self.interop.functions.vkCmdPipelineBarrier.?(command_buffer, vulkan_c.VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, stage, 0, 1, &memory_barrier, 0, null, 0, null);
-    }
-
-    /// Where a bottom-level structure sits among those this frame places,
-    /// added the first time it is placed.
-    ///
-    /// - `self`: the ray tracer.
-    /// - `structure`: the structure.
-    /// - Returns: its index, or null when it could not be added (logged).
-    fn placeIndex(self: *Self, structure: vulkan_c.VkAccelerationStructureKHR) ?u32 {
-        for (self.placed.items, 0..) |placed, index| if (placed == structure) return @intCast(index);
-        self.placed.append(self.allocator, structure) catch |err| {
-            log.warn("scene not ray traced: {s}", .{@errorName(err)});
-            return null;
-        };
-        return @intCast(self.placed.items.len - 1);
+        self.interop.functions.vkCmdPipelineBarrier.?(vulkan_command_buffer, vulkan_c.VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, stage, 0, 1, &memory_barrier, 0, null, 0, null);
     }
 
     /// Makes sure `triangles` holds the normals of this frame's placed
-    /// meshes, in their order: kept while the placed meshes are the laid-out
-    /// ones or the first of them (a frame's second scene places its first's
-    /// meshes and more, and the next frame's first scene its first again),
-    /// else laid out again in a new buffer (the old one retired).
+    /// meshes, in their order: kept while the book says they are laid out
+    /// (`SceneRayBook.laidOut`), else laid out again in a new buffer (the
+    /// old one retired).
     ///
     /// - `self`: the ray tracer.
     /// - Returns: false (logged) when the buffer could not be made.
     fn layOutTriangles(self: *Self) bool {
-        if (self.triangles != null and std.mem.startsWith(vulkan_c.VkAccelerationStructureKHR, self.layout.items, self.placed.items)) return true;
-        self.layout.clearRetainingCapacity();
-        self.first_triangles.clearRetainingCapacity();
-        var count: usize = 0;
-        for (self.placed.items) |structure| {
-            self.first_triangles.append(self.allocator, @intCast(count)) catch |err| return Self.notDrawn(err);
-            const primitive = self.primitiveOf(structure) orelse return false;
-            count += primitive.triangles.len;
-        }
-        const buffer = self.interop.makeBuffer(@max(count, 1) * @sizeOf(HitTriangle), storage_buffer_usage, .shared) orelse return false;
-        const contents: [*]HitTriangle = @ptrCast(@alignCast(buffer.mapped.?));
-        for (self.placed.items, self.first_triangles.items) |structure, first| {
-            // Every placed structure was found above.
-            const triangles = self.primitiveOf(structure).?.triangles;
-            @memcpy(contents[first..][0..triangles.len], triangles);
-        }
-        if (self.triangles) |old| self.retire(.{ .buffer = old, .made_in = self.frame_number });
+        if (self.book.laidOut(self.triangles != null)) return true;
+        const count = self.book.measureLayout(&self.primitives) orelse return false;
+        const buffer = self.interop.makeBuffer(@max(count, 1) * @sizeOf(mod.SceneHitTriangle), storage_buffer_usage, .shared) orelse return false;
+        const contents: [*]mod.SceneHitTriangle = @ptrCast(@alignCast(buffer.mapped.?));
+        self.book.copyLayout(&self.primitives, contents);
+        if (self.triangles) |old| self.retire(.{ .buffer = old, .retired_in = self.book.frame_number });
         self.triangles = buffer;
-        self.layout.appendSlice(self.allocator, self.placed.items) catch |err| {
-            // Laid out but not remembered: laid out again next frame.
-            self.layout.clearRetainingCapacity();
-            log.warn("ray tracing layout not kept: {s}", .{@errorName(err)});
-        };
         return true;
-    }
-
-    /// The kept bottom-level structure that is `structure`.
-    ///
-    /// - `self`: the ray tracer.
-    /// - `structure`: a structure this frame placed.
-    /// - Returns: its entry, or null when none is kept (logged).
-    fn primitiveOf(self: *const Self, structure: vulkan_c.VkAccelerationStructureKHR) ?*const PrimitiveStructure {
-        for (self.primitives.items) |*primitive| if (primitive.structure == structure) return primitive;
-        log.warn("scene not ray traced: a placed structure is not kept", .{});
-        return null;
     }
 
     /// This frame's instances' surfaces, in the shapes' order, in the frame
@@ -812,69 +715,24 @@ pub const VulkanSceneRayTracer = struct {
     /// - `set_index`: the frame set's index (`takeSet`).
     /// - Returns: the buffer, or null when it could not be made (logged).
     fn makeSurfaces(self: *Self, arena: std.mem.Allocator, shapes: []const mod.SceneRayShape, places: []const u32, set_index: usize) ?mod.VulkanBuffer {
-        const surfaces = arena.alloc(HitInstance, shapes.len) catch |err| {
+        const hit_instances = arena.alloc(HitInstance, shapes.len) catch |err| {
             log.warn("scene not ray traced: {s}", .{@errorName(err)});
             return null;
         };
-        for (surfaces, shapes, places) |*surface, shape, place| {
-            var color = scenes.SceneFrame.linear(shape.material.base_color);
-            const sampled = if (shape.texture) |texture| self.samplerIndex(texture) else -1;
-            if (sampled < 0) if (shape.material.texture) |texture| {
-                color = color.multiply(self.tintOf(texture));
-            };
-            surface.* = .{
-                .normal_matrix = .{
-                    .{ shape.normal.columns[0].x, shape.normal.columns[0].y, shape.normal.columns[0].z, 0 },
-                    .{ shape.normal.columns[1].x, shape.normal.columns[1].y, shape.normal.columns[1].z, 0 },
-                    .{ shape.normal.columns[2].x, shape.normal.columns[2].y, shape.normal.columns[2].z, 0 },
-                },
-                .color = .{ color.x, color.y, color.z, @max(shape.material.specular, 0) },
-                .first_triangle = self.first_triangles.items[place],
-                .shininess = shape.material.shininess,
-                .texture = sampled,
-                .emission = shape.material.emissionShare(),
-                .indirect = shape.material.indirectShare(),
+        for (hit_instances, shapes, places) |*hit_instance, shape, place| {
+            const surface = self.book.surface(shape, place);
+            hit_instance.* = .{
+                .normal_matrix = surface.normal_matrix,
+                .color = surface.color,
+                .first_triangle = surface.first_triangle,
+                .shininess = surface.shininess,
+                .texture = surface.texture,
+                .emission = surface.emission,
+                .indirect = surface.indirect,
             };
         }
         const frame_set = &self.sets.items[set_index];
-        return self.fill(&frame_set.surfaces, std.mem.sliceAsBytes(surfaces), storage_buffer_usage);
-    }
-
-    /// Which of this frame's sampled textures a texture is, added the first
-    /// time while there is room.
-    ///
-    /// - `self`: the ray tracer.
-    /// - `texture`: the texture.
-    /// - Returns: its index, or -1 past `reflected_texture_count` (or when it could not be added).
-    fn samplerIndex(self: *Self, texture: *sdl_c.SDL_GPUTexture) i32 {
-        for (self.sampled.items, 0..) |sampled, index| if (sampled == texture) return @intCast(index);
-        if (self.sampled.items.len >= reflected_texture_count) return -1;
-        self.sampled.append(self.allocator, texture) catch |err| {
-            log.warn("texture shown by its average in reflections: {s}", .{@errorName(err)});
-            return -1;
-        };
-        return @intCast(self.sampled.items.len - 1);
-    }
-
-    /// A texture's average color, linear, worked out once and kept by its
-    /// key: what a reflection shows a textured surface as.
-    ///
-    /// - `self`: the ray tracer.
-    /// - `texture`: the texture.
-    /// - Returns: the average (`SceneTexture.average`), white when it has
-    ///   no colors to read.
-    fn tintOf(self: *Self, texture: scenes.SceneTexture) scenes.Vec3 {
-        const key = texture.key();
-        for (self.tints.items) |*tint| {
-            if (tint.key != key) continue;
-            tint.used_in = self.frame_number;
-            return tint.color;
-        }
-        const average = texture.average(tint_samples) orelse return scenes.Vec3.init(1, 1, 1);
-        self.tints.append(self.allocator, .{ .key = key, .color = average, .used_in = self.frame_number }) catch |err| {
-            log.warn("texture's average not kept: {s}", .{@errorName(err)});
-        };
-        return average;
+        return self.fill(&frame_set.surfaces, std.mem.sliceAsBytes(hit_instances), storage_buffer_usage);
     }
 
     /// Records this frame's top-level build from its instances, into the
@@ -882,11 +740,11 @@ pub const VulkanSceneRayTracer = struct {
     /// when this frame needs more, the old ones retired).
     ///
     /// - `self`: the ray tracer.
-    /// - `command_buffer`: the `VkCommandBuffer`, no pass open.
+    /// - `vulkan_command_buffer`: the `VkCommandBuffer`, no pass open.
     /// - `records`: one instance per shape.
     /// - `set_index`: the frame set's index (`takeSet`).
     /// - Returns: false (logged) when it could not be made.
-    fn buildInstances(self: *Self, command_buffer: vulkan_c.VkCommandBuffer, records: []const InstanceRecord, set_index: usize) bool {
+    fn buildInstances(self: *Self, vulkan_command_buffer: vulkan_c.VkCommandBuffer, records: []const InstanceRecord, set_index: usize) bool {
         const frame_set = &self.sets.items[set_index];
         const instances = self.fill(&frame_set.instances, std.mem.sliceAsBytes(records), input_usage) orelse return false;
         const geometry: vulkan_c.VkAccelerationStructureGeometryKHR = .{
@@ -903,7 +761,7 @@ pub const VulkanSceneRayTracer = struct {
         var info = Self.buildInfo(vulkan_c.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, &geometry);
         const sizes = self.buildSizes(&info, count);
         if (frame_set.storage == null or frame_set.storage.?.size < sizes.accelerationStructureSize) {
-            if (frame_set.storage) |storage| self.retire(.{ .structure = frame_set.structure, .buffer = storage, .made_in = self.frame_number });
+            if (frame_set.storage) |storage| self.retire(.{ .structure = frame_set.structure, .buffer = storage, .retired_in = self.book.frame_number });
             frame_set.storage = null;
             frame_set.structure = null;
             const storage = self.interop.makeBuffer(sizes.accelerationStructureSize, storage_usage, .private) orelse return false;
@@ -917,12 +775,12 @@ pub const VulkanSceneRayTracer = struct {
         }
         const scratch_needed = sizes.buildScratchSize + self.interop.scratch_alignment;
         if (frame_set.scratch == null or frame_set.scratch.?.size < scratch_needed) {
-            if (frame_set.scratch) |scratch| self.retire(.{ .buffer = scratch, .made_in = self.frame_number });
+            if (frame_set.scratch) |scratch| self.retire(.{ .buffer = scratch, .retired_in = self.book.frame_number });
             frame_set.scratch = self.interop.makeBuffer(scratch_needed, storage_buffer_usage, .private) orelse return false;
         }
         info.dstAccelerationStructure = frame_set.structure;
         info.scratchData = .{ .deviceAddress = self.alignedScratch(frame_set.scratch.?.address) };
-        self.recordBuild(command_buffer, &info, count);
+        self.recordBuild(vulkan_command_buffer, &info, count);
         return true;
     }
 
@@ -933,13 +791,13 @@ pub const VulkanSceneRayTracer = struct {
     /// - Returns: the set's index, or null when a new one could not be listed (logged).
     fn takeSet(self: *Self) ?usize {
         for (self.sets.items, 0..) |*frame_set, index| {
-            if (frame_set.used_in + retire_frames > self.frame_number) continue;
-            frame_set.used_in = self.frame_number;
+            if (frame_set.used_in + retire_frames > self.book.frame_number) continue;
+            frame_set.used_in = self.book.frame_number;
             // No frame still in flight uses its mesh scratch: handed out afresh.
             frame_set.mesh_scratch_used = 0;
             return index;
         }
-        self.sets.append(self.allocator, .{ .used_in = self.frame_number }) catch |err| {
+        self.sets.append(self.allocator, .{ .used_in = self.book.frame_number }) catch |err| {
             log.warn("scene not ray traced: {s}", .{@errorName(err)});
             return null;
         };
@@ -957,7 +815,7 @@ pub const VulkanSceneRayTracer = struct {
     /// - Returns: the buffer, or null when it could not be made (logged).
     fn fill(self: *Self, slot: *?mod.VulkanBuffer, bytes: []const u8, usage: vulkan_c.VkBufferUsageFlags) ?mod.VulkanBuffer {
         if (slot.* == null or slot.*.?.size < bytes.len) {
-            if (slot.*) |old| self.retire(.{ .buffer = old, .made_in = self.frame_number });
+            if (slot.*) |old| self.retire(.{ .buffer = old, .retired_in = self.book.frame_number });
             slot.* = self.interop.makeBuffer(@max(bytes.len +| bytes.len / 2, least_buffer_length), usage, .shared);
         }
         const buffer = slot.* orelse return null;
@@ -965,36 +823,23 @@ pub const VulkanSceneRayTracer = struct {
         return buffer;
     }
 
-    /// Frees a bottom-level structure, its buffers and its triangles' normals.
-    /// The GPU must be done with it.
+    /// Frees a bottom-level structure and its storage. The GPU must be done
+    /// with them. Its triangles stay the caller's to free.
     ///
     /// - `self`: the ray tracer.
     /// - `primitive`: the entry.
-    fn releasePrimitive(self: *Self, primitive: PrimitiveStructure) void {
+    fn releaseObjects(self: *Self, primitive: Book.Primitive) void {
         self.interop.functions.vkDestroyAccelerationStructureKHR.?(self.interop.vulkan_device, primitive.structure, null);
-        self.interop.releaseBuffer(primitive.storage);
-        self.allocator.free(primitive.triangles);
-    }
-
-    /// Frees a frame set's structure and buffers. The GPU must be done with them.
-    ///
-    /// - `self`: the ray tracer.
-    /// - `frame_set`: the set.
-    fn releaseSet(self: *Self, frame_set: *FrameSet) void {
-        self.free(.{ .structure = frame_set.structure, .buffer = frame_set.storage, .made_in = 0 });
-        if (frame_set.instances) |buffer| self.interop.releaseBuffer(buffer);
-        if (frame_set.surfaces) |buffer| self.interop.releaseBuffer(buffer);
-        if (frame_set.scratch) |buffer| self.interop.releaseBuffer(buffer);
-        if (frame_set.mesh_scratch) |buffer| self.interop.releaseBuffer(buffer);
+        self.interop.releaseBuffer(primitive.resources.storage);
     }
 
     /// Frees what a retired entry holds.
     ///
     /// - `self`: the ray tracer.
-    /// - `retired`: the entry.
-    fn free(self: *Self, retired: RetiredObject) void {
-        if (retired.structure != null) self.interop.functions.vkDestroyAccelerationStructureKHR.?(self.interop.vulkan_device, retired.structure, null);
-        if (retired.buffer) |buffer| self.interop.releaseBuffer(buffer);
+    /// - `retired_object`: the entry.
+    fn free(self: *Self, retired_object: RetiredObject) void {
+        if (retired_object.structure != null) self.interop.functions.vkDestroyAccelerationStructureKHR.?(self.interop.vulkan_device, retired_object.structure, null);
+        if (retired_object.buffer) |buffer| self.interop.releaseBuffer(buffer);
     }
 
     /// Keeps what this frame made or replaced until `retire_frames` have
@@ -1003,12 +848,12 @@ pub const VulkanSceneRayTracer = struct {
     /// an entry that cannot be listed waits for the device and is freed now.
     ///
     /// - `self`: the ray tracer.
-    /// - `retired`: the entry, owned.
-    fn retire(self: *Self, retired: RetiredObject) void {
-        self.retired.append(self.allocator, retired) catch |err| {
+    /// - `retired_object`: the entry, owned.
+    fn retire(self: *Self, retired_object: RetiredObject) void {
+        self.retired.append(self.allocator, retired_object) catch |err| {
             log.warn("ray tracing object freed early: {s}", .{@errorName(err)});
             _ = sdl_c.SDL_WaitForGPUIdle(self.interop.device);
-            self.free(retired);
+            self.free(retired_object);
         };
     }
 
@@ -1035,7 +880,7 @@ test {
     std.testing.refAllDecls(@This());
 }
 
-test "the instance, surface, triangle and tracing records have the shader's layout, and a transform packs by rows" {
+test "the instance, surface and tracing records have the shader's layout, and a transform packs by rows" {
     try std.testing.expectEqual(@as(usize, 64), @sizeOf(InstanceRecord));
     try std.testing.expectEqual(@as(usize, 48), @offsetOf(InstanceRecord, "custom_index_and_mask"));
     try std.testing.expectEqual(@as(usize, 56), @offsetOf(InstanceRecord, "structure"));
@@ -1043,8 +888,6 @@ test "the instance, surface, triangle and tracing records have the shader's layo
     try std.testing.expectEqual(@as(usize, 80), @offsetOf(HitInstance, "indirect"));
     try std.testing.expectEqual(@as(usize, 64), @offsetOf(HitInstance, "first_triangle"));
     try std.testing.expectEqual(@as(usize, 72), @offsetOf(HitInstance, "texture"));
-    try std.testing.expectEqual(@as(usize, 80), @sizeOf(HitTriangle));
-    try std.testing.expectEqual(@as(usize, 48), @offsetOf(HitTriangle, "uvs"));
     try std.testing.expectEqual(@as(usize, 16), @offsetOf(Tracing, "shapes"));
     try std.testing.expectEqual(@as(usize, 32), @offsetOf(Tracing, "triangles"));
     const moved = scenes.Mat4.translation(scenes.Vec3.init(1, 2, 3));

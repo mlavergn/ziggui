@@ -76,26 +76,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("color_scheme.zig");
-    _ = @import("font_weight.zig");
-    _ = @import("text_style.zig");
-    _ = @import("button_role.zig");
-    _ = @import("panel_kind.zig");
-    _ = @import("control_state.zig");
-    _ = @import("palette.zig");
-    _ = @import("typography.zig");
-    _ = @import("metrics.zig");
-    _ = @import("menu_picker_look.zig");
-    _ = @import("toolbar_tab_look.zig");
-    _ = @import("surface.zig");
-    _ = @import("painter.zig");
-    _ = @import("theme.zig");
-    _ = @import("theme_family.zig");
-    _ = @import("macos_theme.zig");
-    _ = @import("macos_look.zig");
-    _ = @import("macos_system_look.zig");
-    _ = @import("win2000_theme.zig");
-    _ = @import("windows10_theme.zig");
-    _ = @import("kde_theme.zig");
-    _ = @import("mui_theme.zig");
 }

@@ -20,6 +20,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("key_value_state.zig");
-    _ = @import("key_value_editor.zig");
 }

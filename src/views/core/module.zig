@@ -293,33 +293,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("view.zig");
-    _ = @import("kind.zig");
-    _ = @import("modifiers.zig");
-    _ = @import("callback.zig");
-    _ = @import("key_press_callback.zig");
-    _ = @import("move_command_callback.zig");
-    _ = @import("focus_modifiers.zig");
-    _ = @import("hover_callback.zig");
-    _ = @import("drag_callback.zig");
-    _ = @import("context.zig");
-    _ = @import("video_region.zig");
-    _ = @import("native_region.zig");
-    _ = @import("overlay_request.zig");
-    _ = @import("frame_stamp.zig");
-    _ = @import("window_width_request.zig");
-    _ = @import("build_scope.zig");
-    _ = @import("build_tokens.zig");
-    _ = @import("wrap_cache.zig");
-    _ = @import("stack_builder.zig");
-    _ = @import("grid_builder.zig");
-    _ = @import("grid_row_builder.zig");
-    _ = @import("control_metrics.zig");
-    _ = @import("view_lowering.zig");
-    _ = @import("view_painter.zig");
-    _ = @import("control_painter.zig");
-    _ = @import("text_view_painter.zig");
-    _ = @import("view_renderer.zig");
-    _ = @import("frame_clock.zig");
-    _ = @import("index_callback.zig");
 }

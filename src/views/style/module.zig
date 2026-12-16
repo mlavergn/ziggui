@@ -87,28 +87,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("button_style.zig");
-    _ = @import("checkbox_style.zig");
-    _ = @import("toggle_style.zig");
-    _ = @import("picker_style.zig");
-    _ = @import("text_field_style.zig");
-    _ = @import("text_editor_style.zig");
-    _ = @import("text_editor_colors.zig");
-    _ = @import("overlay_style.zig");
-    _ = @import("pointer_style.zig");
-    _ = @import("scroll_indicator_visibility.zig");
-    _ = @import("text_selectability.zig");
-    _ = @import("text_alignment.zig");
-    _ = @import("visibility.zig");
-    _ = @import("horizontal_edge.zig");
-    _ = @import("column_width.zig");
-    _ = @import("shape_kind.zig");
-    _ = @import("material.zig");
-    _ = @import("fill.zig");
-    _ = @import("font.zig");
-    _ = @import("font_token.zig");
-    _ = @import("frame_specification.zig");
-    _ = @import("scene_view_options.zig");
-    _ = @import("focus_interactions.zig");
-    _ = @import("truncation_mode.zig");
 }

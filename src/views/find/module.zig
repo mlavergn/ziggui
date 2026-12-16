@@ -93,11 +93,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("find_bar.zig");
-    _ = @import("find_actions.zig");
-    _ = @import("find_count.zig");
-    _ = @import("find_matches.zig");
-    _ = @import("text_find_state.zig");
-    _ = @import("search_field.zig");
-    _ = @import("field_clear.zig");
 }

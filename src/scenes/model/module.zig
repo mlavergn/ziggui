@@ -87,15 +87,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("scene.zig");
-    _ = @import("scene_node.zig");
-    _ = @import("scene_node_id.zig");
-    _ = @import("scene_transform.zig");
-    _ = @import("scene_geometry.zig");
-    _ = @import("scene_bounds.zig");
-    _ = @import("scene_material.zig");
-    _ = @import("scene_light.zig");
-    _ = @import("scene_camera.zig");
-    _ = @import("scene_viewport.zig");
-    _ = @import("scene_frame.zig");
 }

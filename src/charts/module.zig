@@ -39,15 +39,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("line_chart.zig");
-    _ = @import("chart_series.zig");
-    _ = @import("chart_domain.zig");
-    _ = @import("chart_scale_type.zig");
-    _ = @import("line_chart_options.zig");
-    _ = @import("bar_chart.zig");
-    _ = @import("bar_mark.zig");
-    _ = @import("bar_chart_options.zig");
-    _ = @import("chart_axis.zig");
-    _ = @import("chart_style.zig");
-    _ = @import("chart_probe.zig");
 }

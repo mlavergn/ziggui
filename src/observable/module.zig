@@ -15,7 +15,6 @@ pub const Observable = @import("observable.zig").Observable;
 
 test {
     std.testing.refAllDecls(@This());
-    _ = @import("observable.zig");
     // Nothing here does I/O to trace.
     _ = log;
 }

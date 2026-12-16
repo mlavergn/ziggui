@@ -24,9 +24,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("time_grid.zig");
-    _ = @import("time_grid_options.zig");
-    _ = @import("time_grid_state.zig");
-    _ = @import("time_grid_metrics.zig");
-    _ = @import("time_grid_span.zig");
 }

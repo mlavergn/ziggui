@@ -38,14 +38,6 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("settings_pane_shape.zig");
-    _ = @import("theme_picker.zig");
-    _ = @import("appearance_pane.zig");
-    _ = @import("fonts_pane.zig");
-    _ = @import("editing_pane.zig");
-    _ = @import("power_pane.zig");
-    _ = @import("settings_rows.zig");
-    _ = @import("settings_font_row_options.zig");
 }
 
 test "every pane has the Settings pane shape" {

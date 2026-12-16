@@ -864,16 +864,16 @@ pub const Gpu = struct {
             return null;
         };
         defer sdl_c.SDL_ReleaseGPUTransferBuffer(self.device, download);
-        const copy = sdl_c.SDL_BeginGPUCopyPass(command_buffer) orelse {
+        const copy_pass = sdl_c.SDL_BeginGPUCopyPass(command_buffer) orelse {
             _ = sdl_c.SDL_SubmitGPUCommandBuffer(command_buffer);
             return null;
         };
         sdl_c.SDL_DownloadFromGPUTexture(
-            copy,
+            copy_pass,
             &.{ .texture = self.scene_texture, .w = width, .h = height, .d = 1 },
             &.{ .transfer_buffer = download, .offset = 0, .pixels_per_row = width, .rows_per_layer = height },
         );
-        sdl_c.SDL_EndGPUCopyPass(copy);
+        sdl_c.SDL_EndGPUCopyPass(copy_pass);
 
         const fence = sdl_c.SDL_SubmitGPUCommandBufferAndAcquireFence(command_buffer) orelse return null;
         defer sdl_c.SDL_ReleaseGPUFence(self.device, fence);
@@ -1498,10 +1498,10 @@ pub const Gpu = struct {
         };
         sdl_c.SDL_UnmapGPUTransferBuffer(self.device, self.transfer);
 
-        const copy = sdl_c.SDL_BeginGPUCopyPass(command_buffer) orelse return false;
+        const copy_pass = sdl_c.SDL_BeginGPUCopyPass(command_buffer) orelse return false;
         if (instance_bytes > 0) {
             sdl_c.SDL_UploadToGPUBuffer(
-                copy,
+                copy_pass,
                 &.{ .transfer_buffer = self.transfer, .offset = 0 },
                 &.{ .buffer = self.instance_buffer, .offset = 0, .size = instance_bytes },
                 true,
@@ -1510,7 +1510,7 @@ pub const Gpu = struct {
         offset = instance_bytes;
         for (uploads) |pending| {
             sdl_c.SDL_UploadToGPUTexture(
-                copy,
+                copy_pass,
                 &.{ .transfer_buffer = self.transfer, .offset = offset, .pixels_per_row = pending.width + 2, .rows_per_layer = pending.height + 2 },
                 &.{ .texture = self.atlas_texture, .x = pending.x - 1, .y = pending.y - 1, .w = pending.width + 2, .h = pending.height + 2, .d = 1 },
                 false, // preserve the rest of the atlas
@@ -1520,7 +1520,7 @@ pub const Gpu = struct {
         offset = frames_offset;
         for (&self.frame_textures) |*slot| if (slot.pending) |image| {
             sdl_c.SDL_UploadToGPUTexture(
-                copy,
+                copy_pass,
                 &.{ .transfer_buffer = self.transfer, .offset = offset, .pixels_per_row = image.width, .rows_per_layer = image.height },
                 &.{ .texture = slot.texture, .w = image.width, .h = image.height, .d = 1 },
                 true,
@@ -1530,7 +1530,7 @@ pub const Gpu = struct {
             slot.filled = true;
             slot.pending = null;
         };
-        sdl_c.SDL_EndGPUCopyPass(copy);
+        sdl_c.SDL_EndGPUCopyPass(copy_pass);
         self.atlas.clearPending();
         return true;
     }
@@ -1606,14 +1606,14 @@ pub const Gpu = struct {
         }
         sdl_c.SDL_UnmapGPUTransferBuffer(self.device, transfer);
 
-        const copy = sdl_c.SDL_BeginGPUCopyPass(command_buffer) orelse return;
-        sdl_c.SDL_UploadToGPUBuffer(copy, &.{ .transfer_buffer = transfer, .offset = 0 }, &.{ .buffer = buffer, .offset = 0, .size = instance_bytes }, true);
+        const copy_pass = sdl_c.SDL_BeginGPUCopyPass(command_buffer) orelse return;
+        sdl_c.SDL_UploadToGPUBuffer(copy_pass, &.{ .transfer_buffer = transfer, .offset = 0 }, &.{ .buffer = buffer, .offset = 0, .size = instance_bytes }, true);
         offset = instance_bytes;
         for (underlays[0..count], 0..) |underlay, index| {
             if (!uploads[index]) continue;
             const slot = slots[index].?;
             sdl_c.SDL_UploadToGPUTexture(
-                copy,
+                copy_pass,
                 &.{ .transfer_buffer = transfer, .offset = offset, .pixels_per_row = underlay.width, .rows_per_layer = underlay.height },
                 &.{ .texture = slot.texture, .w = underlay.width, .h = underlay.height, .d = 1 },
                 true,
@@ -1621,7 +1621,7 @@ pub const Gpu = struct {
             slot.generation = underlay.generation;
             offset += underlay.width * underlay.height * 4;
         }
-        sdl_c.SDL_EndGPUCopyPass(copy);
+        sdl_c.SDL_EndGPUCopyPass(copy_pass);
 
         const target = sdl_c.SDL_GPUColorTargetInfo{
             .texture = self.scene_texture,

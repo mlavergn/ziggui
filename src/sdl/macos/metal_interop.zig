@@ -203,13 +203,13 @@ test "a Metal pass encoded on SDL's command buffer between SDL's passes is order
     try std.testing.expect(metal_command_buffer != null);
     try std.testing.expect(MetalClear.encode(metal_command_buffer, interop.texture(target), .{ .red = 0, .green = 1, .blue = 0, .alpha = 1 }));
     // SDL reads it back after Metal's pass.
-    const copy = sdl_c.SDL_BeginGPUCopyPass(command_buffer) orelse return error.TestUnexpectedResult;
+    const copy_pass = sdl_c.SDL_BeginGPUCopyPass(command_buffer) orelse return error.TestUnexpectedResult;
     sdl_c.SDL_DownloadFromGPUTexture(
-        copy,
+        copy_pass,
         &.{ .texture = target, .w = side, .h = side, .d = 1 },
         &.{ .transfer_buffer = download, .offset = 0, .pixels_per_row = side, .rows_per_layer = side },
     );
-    sdl_c.SDL_EndGPUCopyPass(copy);
+    sdl_c.SDL_EndGPUCopyPass(copy_pass);
     const fence = sdl_c.SDL_SubmitGPUCommandBufferAndAcquireFence(command_buffer) orelse return error.TestUnexpectedResult;
     defer sdl_c.SDL_ReleaseGPUFence(device, fence);
     try std.testing.expect(sdl_c.SDL_WaitForGPUFences(device, true, &fence, 1));

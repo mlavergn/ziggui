@@ -92,14 +92,4 @@ test {
     std.testing.refAllDecls(@This());
     // Nothing here does I/O to trace.
     _ = log;
-    _ = @import("stacks.zig");
-    _ = @import("spacer.zig");
-    _ = @import("divider.zig");
-    _ = @import("empty.zig");
-    _ = @import("grid.zig");
-    _ = @import("scroll_view.zig");
-    _ = @import("geometry_reader.zig");
-    _ = @import("split_view.zig");
-    _ = @import("split_state.zig");
-    _ = @import("scrollbar.zig");
 }

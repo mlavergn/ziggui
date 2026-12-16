@@ -32,6 +32,11 @@ pub const SceneNode = struct {
     /// reflections (the body of a first-person viewer, say, whose eyes
     /// are inside it).
     shadow_only: bool = false,
+    /// Whether its shape is left out of what the camera sees, though it
+    /// casts its shadow (in shadow maps and to rays) and shows in traced
+    /// reflections: a first-person viewer's head, seen in a window but never
+    /// from inside. Only its own shape; its children are drawn as they say.
+    camera_hidden: bool = false,
     /// Whether reflection rays meet its shape (a sky dome an environment
     /// stands in for need not be met).
     reflected: bool = true,
