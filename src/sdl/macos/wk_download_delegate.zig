@@ -11,6 +11,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_wk_download_delegate);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// One download in flight.
@@ -342,7 +343,7 @@ test "wk download delegate cuts a long name on a whole character, keeping its ex
 }
 
 test "wk download delegate numbers a long name already taken, within the name's room" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     var temporary = std.testing.tmpDir(.{});
@@ -365,7 +366,7 @@ test "wk download delegate numbers a long name already taken, within the name's 
 }
 
 test "wk download delegate numbers a name already taken in the folder" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     var temporary = std.testing.tmpDir(.{});

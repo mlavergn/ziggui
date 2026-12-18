@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_web_page);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const events = @import("events");
 
 /// What the platform web view reports with `WebPage.update`: everything the
@@ -126,7 +127,7 @@ pub const WebPage = struct {
     bridges: std.ArrayList([:0]u8) = .empty,
 
     /// What a change of address, title, history or failure calls.
-    on_change: ?mod.Callback = null,
+    on_change: ?views.Callback = null,
 
     /// What a bridge message calls.
     on_message: ?WebPageMessageCallback = null,
@@ -473,7 +474,7 @@ pub const WebPage = struct {
     ///
     /// - `self`: the page.
     /// - `callback`: the callback, or null for none; replaces any earlier one.
-    pub fn onChange(self: *Self, callback: ?mod.Callback) void {
+    pub fn onChange(self: *Self, callback: ?views.Callback) void {
         self.on_change = callback;
     }
 
@@ -1019,7 +1020,7 @@ test "web page: a report is kept and heard, a message is heard, a bad address fa
     var page = WebPage.init(std.testing.allocator);
     defer page.deinit();
     var listener: TestListener = .{};
-    page.onChange(mod.Callback.init(TestListener, &listener, TestListener.changed));
+    page.onChange(views.Callback.init(TestListener, &listener, TestListener.changed));
     page.onMessage(WebPageMessageCallback.init(TestListener, &listener, TestListener.heard));
     _ = page.nativeView();
 

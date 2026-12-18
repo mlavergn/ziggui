@@ -1,11 +1,11 @@
 //! A multi-line, scrollable text editor.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_editor);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// A multi-line, scrollable plain-text editor (like SwiftUI's `TextEditor`). It
 /// fills the space it is given. `editor_state` holds the buffer/caret/selection
@@ -21,7 +21,7 @@ const mod = @import("module.zig");
 /// - `scroll_state`: its vertical scroll.
 /// - `line_numbers`: whether a line-number gutter shows.
 /// - Returns: the view.
-pub fn TextEditor(editor_state: *mod.TextFieldState, scroll_state: *mod.ScrollState, line_numbers: bool) mod.View {
+pub fn TextEditor(editor_state: *views.TextFieldState, scroll_state: *views.ScrollState, line_numbers: bool) views.View {
     return .{ .kind = .{ .textEditor = .{ .state = editor_state, .scroll = scroll_state, .line_numbers = line_numbers } } };
 }
 

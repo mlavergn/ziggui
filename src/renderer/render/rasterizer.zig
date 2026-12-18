@@ -8,15 +8,16 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_rasterizer);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// A linear gradient's endpoints and colors.
 const GradientPaint = struct {
     const Self = @This();
 
     /// Where the gradient is `start_color`.
-    start: mod.Point,
+    start: renderer.Point,
     /// Where the gradient is `end_color`.
-    end: mod.Point,
+    end: renderer.Point,
     /// The color at `start`.
     start_color: mod.Color,
     /// The color at `end`.
@@ -100,7 +101,7 @@ pub const Rasterizer = struct {
     framebuffer: *mod.Framebuffer,
     /// The only rows painted: every row unless `limitedTo` narrowed it, so
     /// rasterizers of disjoint bands can paint one framebuffer at once.
-    rows: mod.RowBand,
+    rows: renderer.RowBand,
 
     /// A rasterizer painting every row of `framebuffer`.
     ///
@@ -108,7 +109,7 @@ pub const Rasterizer = struct {
     /// - `framebuffer`: the framebuffer painted into.
     /// - Returns: the rasterizer.
     pub fn init(allocator: std.mem.Allocator, framebuffer: *mod.Framebuffer) Self {
-        const self = Self{ .allocator = allocator, .framebuffer = framebuffer, .rows = .all(framebuffer.height) };
+        const self = Self{ .allocator = allocator, .framebuffer = framebuffer, .rows = renderer.RowBand.all(framebuffer.height) };
         return self;
     }
 
@@ -120,7 +121,7 @@ pub const Rasterizer = struct {
     /// - `self`: the rasterizer.
     /// - `rows`: the rows to paint.
     /// - Returns: the limited rasterizer.
-    pub fn limitedTo(self: *const Self, rows: mod.RowBand) Self {
+    pub fn limitedTo(self: *const Self, rows: renderer.RowBand) Self {
         var limited = self.*;
         limited.rows = .{ .top = @min(rows.top, self.framebuffer.height), .bottom = @min(rows.bottom, self.framebuffer.height) };
         return limited;
@@ -219,7 +220,7 @@ pub const Rasterizer = struct {
     fn blurRect(
         self: *const Self,
         clips: []const mod.RasterClip,
-        rect: mod.Rect,
+        rect: renderer.Rect,
         radius: f32,
         sigma: f32,
         tint: mod.Color,
@@ -385,7 +386,7 @@ pub const Rasterizer = struct {
     /// - `rect`: the box.
     /// - `radius`: the box's corner radius.
     /// - Returns: the distance.
-    fn roundBoxDistance(pixel_x: f32, pixel_y: f32, rect: mod.Rect, radius: f32) f32 {
+    fn roundBoxDistance(pixel_x: f32, pixel_y: f32, rect: renderer.Rect, radius: f32) f32 {
         const corner = @min(radius, @min(rect.width, rect.height) / 2);
         const center_x = rect.midX();
         const center_y = rect.midY();
@@ -407,7 +408,7 @@ pub const Rasterizer = struct {
     /// - `rect`: the box.
     /// - `radius`: the box's corner radius.
     /// - Returns: the coverage.
-    fn fillCoverage(pixel_x: f32, pixel_y: f32, rect: mod.Rect, radius: f32) f32 {
+    fn fillCoverage(pixel_x: f32, pixel_y: f32, rect: renderer.Rect, radius: f32) f32 {
         return std.math.clamp(0.5 - Self.roundBoxDistance(pixel_x, pixel_y, rect, radius), 0, 1);
     }
 
@@ -433,7 +434,7 @@ pub const Rasterizer = struct {
     /// - `rect`: the rect.
     /// - `padding`: how far to grow the rect first.
     /// - Returns: the pixel range.
-    fn boundsOf(self: *const Self, rect: mod.Rect, padding: f32) PixelBounds {
+    fn boundsOf(self: *const Self, rect: renderer.Rect, padding: f32) PixelBounds {
         const left = std.math.clamp(@floor(rect.minX() - padding), 0, @as(f32, @floatFromInt(self.framebuffer.width)));
         const first_row: f32 = @floatFromInt(self.rows.top);
         const end_row: f32 = @floatFromInt(@max(self.rows.top, self.rows.bottom));
@@ -456,7 +457,7 @@ pub const Rasterizer = struct {
     /// - `rect`: the shape's rect.
     /// - `padding`: the shape's anti-aliasing reach past `rect`.
     /// - Returns: the bounds and the clip check.
-    fn clippedBoundsOf(self: *const Self, clips: []const mod.RasterClip, rect: mod.Rect, padding: f32) ClippedBounds {
+    fn clippedBoundsOf(self: *const Self, clips: []const mod.RasterClip, rect: renderer.Rect, padding: f32) ClippedBounds {
         var bounds = self.boundsOf(rect, padding);
         var check = false;
         for (clips) |clip| {
@@ -484,7 +485,7 @@ pub const Rasterizer = struct {
     /// - `corner`: the corner radius, already clamped to the half-size.
     /// - `pixel_y`: the row's pixel-center y.
     /// - Returns: the half-width, or null.
-    fn fullSpanHalfWidth(rect: mod.Rect, corner: f32, pixel_y: f32) ?f32 {
+    fn fullSpanHalfWidth(rect: renderer.Rect, corner: f32, pixel_y: f32) ?f32 {
         const offset_y = @abs(pixel_y - rect.midY()) - (rect.height / 2 - corner);
         const inner_corner = corner - 0.5;
         if (offset_y > inner_corner) return null; // top/bottom AA fringe (or outside)
@@ -502,7 +503,7 @@ pub const Rasterizer = struct {
     /// - `rect`: the shape.
     /// - `radius`: the corner radius.
     /// - `paint`: the color or gradient.
-    fn fillShape(self: *const Self, clips: []const mod.RasterClip, rect: mod.Rect, radius: f32, paint: Paint) void {
+    fn fillShape(self: *const Self, clips: []const mod.RasterClip, rect: renderer.Rect, radius: f32, paint: Paint) void {
         const framebuffer = self.framebuffer;
         const clipped = self.clippedBoundsOf(clips, rect, 1);
         const bounds = clipped.bounds;
@@ -571,7 +572,7 @@ pub const Rasterizer = struct {
     /// - `clips`: the clip stack.
     /// - `rect`: the shape.
     /// - `radius`: the corner radius.
-    fn eraseShape(self: *const Self, clips: []const mod.RasterClip, rect: mod.Rect, radius: f32) void {
+    fn eraseShape(self: *const Self, clips: []const mod.RasterClip, rect: renderer.Rect, radius: f32) void {
         const framebuffer = self.framebuffer;
         const clipped = self.clippedBoundsOf(clips, rect, 1);
         const bounds = clipped.bounds;
@@ -601,7 +602,7 @@ pub const Rasterizer = struct {
     /// - `radius`: the corner radius.
     /// - `width`: the stroke's width.
     /// - `color`: the stroke color.
-    fn strokeShape(self: *const Self, clips: []const mod.RasterClip, rect: mod.Rect, radius: f32, width: f32, color: mod.Color) void {
+    fn strokeShape(self: *const Self, clips: []const mod.RasterClip, rect: renderer.Rect, radius: f32, width: f32, color: mod.Color) void {
         const framebuffer = self.framebuffer;
         const half = width / 2;
         const clipped = self.clippedBoundsOf(clips, rect, half + 1);
@@ -641,7 +642,7 @@ pub const Rasterizer = struct {
     /// - `start`: one end of the segment.
     /// - `end`: the other end.
     /// - Returns: the distance.
-    fn segmentDistance(pixel_x: f32, pixel_y: f32, start: mod.Point, end: mod.Point) f32 {
+    fn segmentDistance(pixel_x: f32, pixel_y: f32, start: renderer.Point, end: renderer.Point) f32 {
         const point_x = pixel_x - start.x;
         const point_y = pixel_y - start.y;
         const segment_x = end.x - start.x;
@@ -661,12 +662,12 @@ pub const Rasterizer = struct {
     /// - `end`: the other end.
     /// - `width`: the line's width.
     /// - `color`: the line's color.
-    fn drawLine(self: *const Self, clips: []const mod.RasterClip, start: mod.Point, end: mod.Point, width: f32, color: mod.Color) void {
+    fn drawLine(self: *const Self, clips: []const mod.RasterClip, start: renderer.Point, end: renderer.Point, width: f32, color: mod.Color) void {
         const framebuffer = self.framebuffer;
         const half = width / 2;
         const min_x = @min(start.x, end.x);
         const min_y = @min(start.y, end.y);
-        const rect = mod.Rect{ .x = min_x, .y = min_y, .width = @abs(end.x - start.x), .height = @abs(end.y - start.y) };
+        const rect = renderer.Rect{ .x = min_x, .y = min_y, .width = @abs(end.x - start.x), .height = @abs(end.y - start.y) };
         const clipped = self.clippedBoundsOf(clips, rect, half + 1);
         const bounds = clipped.bounds;
         if (bounds.empty()) return;
@@ -692,7 +693,7 @@ pub const Rasterizer = struct {
     /// - `color`: the tint.
     /// - `coverage`: the mask.
     /// - `gamma`: the coverage exponent.
-    fn drawGlyph(self: *const Self, clips: []const mod.RasterClip, rect: mod.Rect, color: mod.Color, coverage: mod.Coverage, gamma: f32) void {
+    fn drawGlyph(self: *const Self, clips: []const mod.RasterClip, rect: renderer.Rect, color: mod.Color, coverage: mod.Coverage, gamma: f32) void {
         const framebuffer = self.framebuffer;
         if (coverage.width == 0 or coverage.height == 0) return;
         const clipped = self.clippedBoundsOf(clips, rect, 0);
@@ -736,7 +737,7 @@ pub const Rasterizer = struct {
     /// - `clips`: the clip stack.
     /// - `rect`: where the image is drawn.
     /// - `image`: the pixels.
-    fn drawImage(self: *const Self, clips: []const mod.RasterClip, rect: mod.Rect, image: mod.Image) void {
+    fn drawImage(self: *const Self, clips: []const mod.RasterClip, rect: renderer.Rect, image: mod.Image) void {
         const framebuffer = self.framebuffer;
         if (image.width == 0 or image.height == 0) return;
         if (!image.isWhole()) return;
@@ -1104,7 +1105,7 @@ test "raster: non-finite rects draw nothing and do not trap" {
     defer display_list.deinit();
     const nan = std.math.nan(f32);
     const inf = std.math.inf(f32);
-    const rects = [_]mod.Rect{
+    const rects = [_]renderer.Rect{
         .{ .x = nan, .y = nan, .width = nan, .height = nan },
         .{ .x = 0, .y = 0, .width = nan, .height = 10 },
         .{ .x = -inf, .y = -inf, .width = inf, .height = inf },

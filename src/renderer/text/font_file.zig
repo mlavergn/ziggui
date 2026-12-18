@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_font_file);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// A font face and its metrics.
 pub const FontFile = struct {
@@ -75,7 +76,7 @@ pub const FontFile = struct {
     /// - `text`: the UTF-8 line.
     /// - `pixel_size`: the em size in pixels.
     /// - Returns: the line's size in pixels.
-    pub fn measure(self: *const Self, text: []const u8, pixel_size: f32) mod.Size {
+    pub fn measure(self: *const Self, text: []const u8, pixel_size: f32) renderer.Size {
         return .{
             .width = mod.TextShaper.init(&self.face).measureLineWidth(text, pixel_size),
             .height = self.lineHeight(pixel_size),

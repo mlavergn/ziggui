@@ -1,3 +1,5 @@
+//! The Media Web panel (`WebPanel`): a `WebPage` in a `WebView` under a browser's toolbar.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_web_panel);
 const gallery = @import("module.zig");

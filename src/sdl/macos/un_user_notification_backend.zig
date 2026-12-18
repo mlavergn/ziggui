@@ -12,6 +12,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_un_user_notification_backend);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const events = @import("events");
 const views = @import("views");
 
@@ -57,7 +58,7 @@ pub const UnUserNotificationBackend = struct {
     /// Whether the center can be used here: unknown, yes, or no.
     var usable: ?bool = null;
     /// The authorization as last learnt (`UserNotificationAuthorization`), set from the framework's queue.
-    var authorization: std.atomic.Value(u8) = .init(@backingInt(views.UserNotificationAuthorization.notDetermined));
+    var authorization = std.atomic.Value(u8).init(@backingInt(views.UserNotificationAuthorization.notDetermined));
     /// The delegate, made with the center.
     var delegate: mod.Id = null;
     /// Every set of buttons' category, by category identifier (`NSMutableDictionary`, retained).
@@ -65,87 +66,6 @@ pub const UnUserNotificationBackend = struct {
     /// Whether the settings were asked for once (`status`'s first call);
     /// after that they are asked for again as the app comes to the front.
     var asked: bool = false;
-
-    /// `UserNotificationBackend.status`: as last learnt, asked for at the
-    /// first call and again each time the app becomes active
-    /// (`becameActive`), the only time a change made in System Settings can
-    /// have come; a change found signals the loop (`.notification`). Each
-    /// ask is a round trip to the notification service, so never per frame.
-    ///
-    /// - Returns: the authorization.
-    fn status() views.UserNotificationAuthorization {
-        const center = Self.notificationCenter() orelse return .unsupported;
-        if (!asked) {
-            asked = true;
-            Self.refresh(center);
-        }
-        return @fromBackingInt(@intCast(authorization.load(.acquire)));
-    }
-
-    /// `-[ZigguiNotificationDelegate becameActive:]`: the app came to the
-    /// front (`NSApplicationDidBecomeActiveNotification`), perhaps from System
-    /// Settings: asks for the settings again.
-    ///
-    /// - `receiver`: the delegate; unused.
-    /// - `selector`: the selector; unused.
-    /// - `notification`: the `NSNotification`; unused.
-    fn becameActive(receiver: mod.Id, selector: mod.Id, notification: mod.Id) callconv(.c) void {
-        _ = receiver;
-        _ = selector;
-        _ = notification;
-        if (!asked) return;
-        const center = Self.notificationCenter() orelse return;
-        Self.refresh(center);
-    }
-
-    /// `UserNotificationBackend.request_authorization`: the system's prompt, once.
-    fn requestAuthorization() void {
-        // Called from the app's own code, outside SDL's event pump and its pool.
-        const pool = mod.ObjectiveC.pushPool();
-        defer mod.ObjectiveC.popPool(pool);
-        const center = Self.notificationCenter() orelse return;
-        var block = mod.ObjectiveCBlock(GrantInvoke).init(&Self.granted, null);
-        mod.ObjectiveC.send(void, center, "requestAuthorizationWithOptions:completionHandler:", .{ authorization_options, @as(*anyopaque, @ptrCast(&block)) });
-    }
-
-    /// `UserNotificationBackend.post`: a request in its buttons' category.
-    ///
-    /// - `notification`: the notification.
-    /// - Returns: false when the center is not usable here.
-    fn post(notification: *const views.UserNotification) bool {
-        const center = Self.notificationCenter() orelse return false;
-        const pool = mod.ObjectiveC.pushPool();
-        defer mod.ObjectiveC.popPool(pool);
-        const content = mod.ObjectiveC.new("UNMutableNotificationContent");
-        if (content == null) return false;
-        defer mod.ObjectiveC.release(content);
-        mod.ObjectiveC.send(void, content, "setTitle:", .{Self.nsString(notification.title)});
-        mod.ObjectiveC.send(void, content, "setBody:", .{Self.nsString(notification.body)});
-        mod.ObjectiveC.send(void, content, "setSound:", .{mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("UNNotificationSound"), "defaultSound", .{})});
-        if (notification.actions.len > 0) {
-            var category_buffer: [category_prefix.len + 16]u8 = undefined;
-            const category_name = Self.categoryName(&category_buffer, notification.actions);
-            Self.keepCategory(center, category_name, notification.actions);
-            mod.ObjectiveC.send(void, content, "setCategoryIdentifier:", .{Self.nsString(category_name)});
-        }
-        const request = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("UNNotificationRequest"), "requestWithIdentifier:content:trigger:", .{ Self.nsString(notification.identifier), content, @as(mod.Id, null) });
-        if (request == null) return false;
-        mod.ObjectiveC.send(void, center, "addNotificationRequest:withCompletionHandler:", .{ request, @as(?*anyopaque, null) });
-        return true;
-    }
-
-    /// `UserNotificationBackend.remove`: shown or pending. Its buttons'
-    /// category stays, as others may share it.
-    ///
-    /// - `identifier`: the notification's id.
-    fn remove(identifier: []const u8) void {
-        const center = Self.notificationCenter() orelse return;
-        const pool = mod.ObjectiveC.pushPool();
-        defer mod.ObjectiveC.popPool(pool);
-        const identifiers = Self.arrayOf(Self.nsString(identifier));
-        mod.ObjectiveC.send(void, center, "removeDeliveredNotificationsWithIdentifiers:", .{identifiers});
-        mod.ObjectiveC.send(void, center, "removePendingNotificationRequestsWithIdentifiers:", .{identifiers});
-    }
 
     /// Sets the center's delegate before the app finishes launching (SDL
     /// finishes it in `SDL_Init`), as Apple asks: a click on a notification
@@ -361,6 +281,87 @@ pub const UnUserNotificationBackend = struct {
         mod.ObjectiveC.autorelease(made);
         return made;
     }
+
+    /// `UserNotificationBackend.status`: as last learnt, asked for at the
+    /// first call and again each time the app becomes active
+    /// (`becameActive`), the only time a change made in System Settings can
+    /// have come; a change found signals the loop (`.notification`). Each
+    /// ask is a round trip to the notification service, so never per frame.
+    ///
+    /// - Returns: the authorization.
+    fn status() views.UserNotificationAuthorization {
+        const center = Self.notificationCenter() orelse return .unsupported;
+        if (!asked) {
+            asked = true;
+            Self.refresh(center);
+        }
+        return @fromBackingInt(@intCast(authorization.load(.acquire)));
+    }
+
+    /// `-[ZigguiNotificationDelegate becameActive:]`: the app came to the
+    /// front (`NSApplicationDidBecomeActiveNotification`), perhaps from System
+    /// Settings: asks for the settings again.
+    ///
+    /// - `receiver`: the delegate; unused.
+    /// - `selector`: the selector; unused.
+    /// - `notification`: the `NSNotification`; unused.
+    fn becameActive(receiver: mod.Id, selector: mod.Id, notification: mod.Id) callconv(.c) void {
+        _ = receiver;
+        _ = selector;
+        _ = notification;
+        if (!asked) return;
+        const center = Self.notificationCenter() orelse return;
+        Self.refresh(center);
+    }
+
+    /// `UserNotificationBackend.request_authorization`: the system's prompt, once.
+    fn requestAuthorization() void {
+        // Called from the app's own code, outside SDL's event pump and its pool.
+        const pool = mod.ObjectiveC.pushPool();
+        defer mod.ObjectiveC.popPool(pool);
+        const center = Self.notificationCenter() orelse return;
+        var block = mod.ObjectiveCBlock(GrantInvoke).init(&Self.granted, null);
+        mod.ObjectiveC.send(void, center, "requestAuthorizationWithOptions:completionHandler:", .{ authorization_options, @as(*anyopaque, @ptrCast(&block)) });
+    }
+
+    /// `UserNotificationBackend.post`: a request in its buttons' category.
+    ///
+    /// - `notification`: the notification.
+    /// - Returns: false when the center is not usable here.
+    fn post(notification: *const views.UserNotification) bool {
+        const center = Self.notificationCenter() orelse return false;
+        const pool = mod.ObjectiveC.pushPool();
+        defer mod.ObjectiveC.popPool(pool);
+        const content = mod.ObjectiveC.new("UNMutableNotificationContent");
+        if (content == null) return false;
+        defer mod.ObjectiveC.release(content);
+        mod.ObjectiveC.send(void, content, "setTitle:", .{Self.nsString(notification.title)});
+        mod.ObjectiveC.send(void, content, "setBody:", .{Self.nsString(notification.body)});
+        mod.ObjectiveC.send(void, content, "setSound:", .{mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("UNNotificationSound"), "defaultSound", .{})});
+        if (notification.actions.len > 0) {
+            var category_buffer: [category_prefix.len + 16]u8 = undefined;
+            const category_name = Self.categoryName(&category_buffer, notification.actions);
+            Self.keepCategory(center, category_name, notification.actions);
+            mod.ObjectiveC.send(void, content, "setCategoryIdentifier:", .{Self.nsString(category_name)});
+        }
+        const request = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("UNNotificationRequest"), "requestWithIdentifier:content:trigger:", .{ Self.nsString(notification.identifier), content, @as(mod.Id, null) });
+        if (request == null) return false;
+        mod.ObjectiveC.send(void, center, "addNotificationRequest:withCompletionHandler:", .{ request, @as(?*anyopaque, null) });
+        return true;
+    }
+
+    /// `UserNotificationBackend.remove`: shown or pending. Its buttons'
+    /// category stays, as others may share it.
+    ///
+    /// - `identifier`: the notification's id.
+    fn remove(identifier: []const u8) void {
+        const center = Self.notificationCenter() orelse return;
+        const pool = mod.ObjectiveC.pushPool();
+        defer mod.ObjectiveC.popPool(pool);
+        const identifiers = Self.arrayOf(Self.nsString(identifier));
+        mod.ObjectiveC.send(void, center, "removeDeliveredNotificationsWithIdentifiers:", .{identifiers});
+        mod.ObjectiveC.send(void, center, "removePendingNotificationRequestsWithIdentifiers:", .{identifiers});
+    }
 };
 
 // -----------------------------------------------------------------------------
@@ -371,7 +372,7 @@ test {
 }
 
 test "notification text that is not UTF-8 keeps its valid part, its bad bytes replaced" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     try std.testing.expectEqualStrings("Build done", mod.ObjectiveC.utf8(UnUserNotificationBackend.nsString("Build done")));
@@ -379,7 +380,7 @@ test "notification text that is not UTF-8 keeps its valid part, its bad bytes re
 }
 
 test "outside an app bundle the center is unsupported, and nothing is shown" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     // A test binary has no bundle identifier.
     try std.testing.expectEqual(views.UserNotificationAuthorization.unsupported, UnUserNotificationBackend.backend.status());
     try std.testing.expect(!UnUserNotificationBackend.backend.post(&.{ .identifier = "x", .title = "t", .body = "b" }));

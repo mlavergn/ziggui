@@ -127,7 +127,7 @@ test "signal pipe: a handler's wake reaches the loop's signal" {
     while (!events.RunLoop.main.isPending()) : (tries += 1) {
         if (tries > 2000) return error.Timeout;
         if (comptime mod.os_tag == .linux) SignalPipe.dispatch(null);
-        try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+        try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
     }
     try std.testing.expect(events.RunLoop.main.take().contains(.window));
 }

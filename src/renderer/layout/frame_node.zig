@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_frame_node);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// A frame modifier: fixed dimensions and/or min/max bounds with an alignment
 /// for placing the child inside the resulting box.
@@ -22,7 +23,7 @@ pub const FrameNode = struct {
     /// The most height (infinity fills the proposal), or null for none.
     max_height: ?f32 = null,
     /// Where the child sits inside the frame.
-    alignment: mod.Alignment = .center,
+    alignment: renderer.Alignment = .center,
     /// The framed child.
     child: *const mod.Node,
 };

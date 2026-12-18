@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_hit_region);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A tappable frame and what a tap there does, collected at paint.
@@ -24,7 +25,7 @@ pub const HitRegion = struct {
 
     /// The pointer's look over the region (`View.pointerStyle`), or null for
     /// the arrow (or the I-beam over text).
-    pointer_style: ?mod.PointerStyle = null,
+    pointer_style: ?views.PointerStyle = null,
 };
 
 // -----------------------------------------------------------------------------

@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_control_painter);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 /// The colors of a key cap painted inside a control (`ControlPainter.paintKeyCap`).
 pub const KeyCapColors = struct {
@@ -43,37 +44,6 @@ pub const ControlPainter = struct {
     /// - Returns: true for a link.
     pub fn isLink(context: *const mod.Context, button: mod.ButtonData) bool {
         return context.button_style == .link and button.role != .prominent and button.role != .destructive;
-    }
-
-    /// Paints a link: its glyph, when it has one, and its title, in the
-    /// accent (or its tint) and the font around it, as SwiftUI's link `Label`.
-    ///
-    /// - `context`: the context.
-    /// - `button`: the button.
-    /// - `rect`: its frame.
-    /// - `display_list`: where it is painted.
-    /// - Returns: nothing; propagates allocation failure.
-    fn paintLink(context: *const mod.Context, button: mod.ButtonData, rect: renderer.Rect, display_list: *renderer.DisplayList) !void {
-        const tint = context.tint orelse context.theme.colors.accent;
-        const color = (if (context.disabled) context.theme.colors.disabledLabel() else if (Self.isPressed(context, rect)) tint.multiplyAlpha(0.7) else tint).multiplyAlpha(context.opacity);
-        const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(context.font_size);
-        var text_x = rect.x;
-        if (button.icon) |icon| {
-            if (context.icon_cache) |cache| {
-                const icon_box = renderer.Rect{
-                    .x = rect.x,
-                    .y = Self.verticalCenter(rect, mod.ControlMetrics.button_icon_size),
-                    .width = mod.ControlMetrics.button_icon_size,
-                    .height = mod.ControlMetrics.button_icon_size,
-                };
-                renderer.TextPainter.shared().drawIcon(display_list, cache, icon.codepoint(), icon_box, context.scale, color) catch |err| log.debug("icon not drawn [{t}]", .{err});
-            }
-            text_x += mod.ControlMetrics.button_icon_size + mod.ControlMetrics.button_icon_gap;
-        }
-        const label = try context.truncateToWidth(button.label, context.font_size, rect.x + rect.width - text_x);
-        const origin = renderer.Point{ .x = text_x, .y = rect.y + (rect.height - line_height) / 2 };
-        context.drawText(display_list, label, context.font_size, color, origin) catch |err| log.debug("text not drawn [{t}]", .{err});
-        try context.hit_regions.append(context.arena, .{ .rect = rect, .action = .{ .callback = button.action }, .disabled = context.disabled });
     }
 
     /// Paints a push button: theme chrome, an optional glyph and the label.
@@ -178,8 +148,8 @@ pub const ControlPainter = struct {
     pub fn keyCapSize(context: *const mod.Context, key: []const u8) renderer.Size {
         const shaper = renderer.TextShaper.init(Self.keyCapCache(context).face);
         return .{
-            .width = shaper.measureLineWidth(key, mod.ControlMetrics.key_cap_text_size) + 2 * mod.ControlMetrics.key_cap_horizontal_padding,
-            .height = shaper.lineHeight(mod.ControlMetrics.key_cap_text_size) + 2 * mod.ControlMetrics.key_cap_vertical_padding,
+            .width = shaper.measureLineWidth(key, Self.keyCapTextSize(context)) + 2 * mod.ControlMetrics.key_cap_horizontal_padding,
+            .height = shaper.lineHeight(Self.keyCapTextSize(context)) + 2 * mod.ControlMetrics.key_cap_vertical_padding,
         };
     }
 
@@ -205,7 +175,7 @@ pub const ControlPainter = struct {
             .x = rect.x + mod.ControlMetrics.key_cap_horizontal_padding,
             .y = rect.y + mod.ControlMetrics.key_cap_vertical_padding,
         };
-        key_context.drawText(display_list, key, mod.ControlMetrics.key_cap_text_size, colors.text, origin) catch |err| log.debug("text not drawn [{t}]", .{err});
+        key_context.drawText(display_list, key, Self.keyCapTextSize(context), colors.text, origin) catch |err| log.debug("text not drawn [{t}]", .{err});
     }
 
     /// Paints a switch: its label on the leading edge (faded while disabled, as
@@ -447,9 +417,9 @@ pub const ControlPainter = struct {
         const title_x = Self.menuPickerTitleX(context, look, rect, shown);
         context.drawText(display_list, shown, pixel_size, label_color.multiplyAlpha(context.opacity * dim), .{ .x = title_x, .y = Self.verticalCenter(rect, line_height) }) catch |err| log.debug("text not drawn [{t}]", .{err});
         try Self.paintMenuPickerMark(context, look.indicator, mark_box, mark_color.multiplyAlpha(context.opacity * dim), display_list);
-        const ordinal = mod.PickerMenu.shared().nextOrdinal();
-        try context.hit_regions.append(context.arena, .{ .rect = rect, .action = .{ .callback = try mod.PickerMenu.opener(context, picker.selection, ordinal) }, .disabled = context.disabled });
-        try mod.PickerMenu.shared().present(context, picker, rect, ordinal, title_x);
+        const ordinal = views.PickerMenu.shared().nextOrdinal();
+        try context.hit_regions.append(context.arena, .{ .rect = rect, .action = .{ .callback = try views.PickerMenu.opener(context, picker.selection, ordinal) }, .disabled = context.disabled });
+        try views.PickerMenu.shared().present(context, picker, rect, ordinal, title_x);
     }
 
     /// Where a menu-style picker's trailing mark goes: the sunken field's
@@ -833,6 +803,46 @@ pub const ControlPainter = struct {
         const press = context.press_point orelse return false;
         const hover = context.hover_point orelse return false;
         return rect.contains(press) and rect.contains(hover);
+    }
+
+    /// Paints a link: its glyph, when it has one, and its title, in the
+    /// accent (or its tint) and the font around it, as SwiftUI's link `Label`.
+    ///
+    /// - `context`: the context.
+    /// - `button`: the button.
+    /// - `rect`: its frame.
+    /// - `display_list`: where it is painted.
+    /// - Returns: nothing; propagates allocation failure.
+    fn paintLink(context: *const mod.Context, button: mod.ButtonData, rect: renderer.Rect, display_list: *renderer.DisplayList) !void {
+        const tint = context.tint orelse context.theme.colors.accent;
+        const color = (if (context.disabled) context.theme.colors.disabledLabel() else if (Self.isPressed(context, rect)) tint.multiplyAlpha(0.7) else tint).multiplyAlpha(context.opacity);
+        const line_height = renderer.TextShaper.init(context.cache.face).lineHeight(context.font_size);
+        var text_x = rect.x;
+        if (button.icon) |icon| {
+            if (context.icon_cache) |cache| {
+                const icon_box = renderer.Rect{
+                    .x = rect.x,
+                    .y = Self.verticalCenter(rect, mod.ControlMetrics.button_icon_size),
+                    .width = mod.ControlMetrics.button_icon_size,
+                    .height = mod.ControlMetrics.button_icon_size,
+                };
+                renderer.TextPainter.shared().drawIcon(display_list, cache, icon.codepoint(), icon_box, context.scale, color) catch |err| log.debug("icon not drawn [{t}]", .{err});
+            }
+            text_x += mod.ControlMetrics.button_icon_size + mod.ControlMetrics.button_icon_gap;
+        }
+        const label = try context.truncateToWidth(button.label, context.font_size, rect.x + rect.width - text_x);
+        const origin = renderer.Point{ .x = text_x, .y = rect.y + (rect.height - line_height) / 2 };
+        context.drawText(display_list, label, context.font_size, color, origin) catch |err| log.debug("text not drawn [{t}]", .{err});
+        try context.hit_regions.append(context.arena, .{ .rect = rect, .action = .{ .callback = button.action }, .disabled = context.disabled });
+    }
+
+    /// The text size of a key cap (`KeyCap`, a `ButtonKeyed`'s shortcut): the
+    /// theme's `.subheadline`, as `KeyCap` draws in.
+    ///
+    /// - `context`: the context, its theme's type scale.
+    /// - Returns: the size, in points.
+    fn keyCapTextSize(context: *const mod.Context) f32 {
+        return context.theme.typography.subheadline.size;
     }
 };
 

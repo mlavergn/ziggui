@@ -29,7 +29,7 @@ pub const FontsPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn uiFamilyBinding(self: *Self) views.Binding(i64) {
+    pub fn uiFamilyBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundUiFamily, .set_fn = Self.bindUiFamily };
     }
 
@@ -38,7 +38,7 @@ pub const FontsPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn monoFamilyBinding(self: *Self) views.Binding(i64) {
+    pub fn monoFamilyBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundMonoFamily, .set_fn = Self.bindMonoFamily };
     }
 
@@ -46,7 +46,7 @@ pub const FontsPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn uiSizeBinding(self: *Self) views.Binding(i64) {
+    pub fn uiSizeBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundUiSize, .set_fn = Self.bindUiSize };
     }
 
@@ -54,7 +54,7 @@ pub const FontsPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn monoSizeBinding(self: *Self) views.Binding(i64) {
+    pub fn monoSizeBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundMonoSize, .set_fn = Self.bindMonoSize };
     }
 

@@ -8,6 +8,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_mui_theme);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// The Material theme family: its painter and its light and dark themes.
 pub const MuiTheme = struct {
@@ -66,21 +67,21 @@ pub const MuiTheme = struct {
         .menu_picker = mod.MenuPickerLook.material,
         .painter = Self.painter,
         .colors = .{
-            .accent = mod.Color.fromRgb8(25, 118, 210), // Material primary (#1976d2)
-            .label = mod.Color.black.withAlpha(0.87), // text primary
-            .secondary_label = mod.Color.black.withAlpha(0.60),
-            .tertiary_label = mod.Color.black.withAlpha(0.38),
-            .on_accent = mod.Color.white,
-            .window_background = mod.Color.fromRgb8(250, 250, 250), // grey 50
-            .secondary_background = mod.Color.white,
-            .control_background = mod.Color.white,
-            .separator = mod.Color.black.withAlpha(0.12), // divider
-            .selection = mod.Color.fromRgb8(25, 118, 210),
-            .destructive = mod.Color.fromRgb8(211, 47, 47), // error (#d32f2f)
-            .hover = mod.Color.black.withAlpha(0.04),
-            .control_border = mod.Color.black.withAlpha(0.23), // outlined input border
-            .glass = mod.Color.white.withAlpha(0.7),
-            .control_track = mod.Color.black.withAlpha(0.38), // switch-off track (spec)
+            .accent = renderer.Color.fromRgb8(25, 118, 210), // Material primary (#1976d2)
+            .label = renderer.Color.black.withAlpha(0.87), // text primary
+            .secondary_label = renderer.Color.black.withAlpha(0.60),
+            .tertiary_label = renderer.Color.black.withAlpha(0.38),
+            .on_accent = renderer.Color.white,
+            .window_background = renderer.Color.fromRgb8(250, 250, 250), // grey 50
+            .secondary_background = renderer.Color.white,
+            .control_background = renderer.Color.white,
+            .separator = renderer.Color.black.withAlpha(0.12), // divider
+            .selection = renderer.Color.fromRgb8(25, 118, 210),
+            .destructive = renderer.Color.fromRgb8(211, 47, 47), // error (#d32f2f)
+            .hover = renderer.Color.black.withAlpha(0.04),
+            .control_border = renderer.Color.black.withAlpha(0.23), // outlined input border
+            .glass = renderer.Color.white.withAlpha(0.7),
+            .control_track = renderer.Color.black.withAlpha(0.38), // switch-off track (spec)
         },
     };
 
@@ -93,21 +94,21 @@ pub const MuiTheme = struct {
         .menu_picker = mod.MenuPickerLook.material,
         .painter = Self.painter,
         .colors = .{
-            .accent = mod.Color.fromRgb8(144, 202, 249), // dark primary (#90caf9)
-            .label = mod.Color.white,
-            .secondary_label = mod.Color.white.withAlpha(0.70),
-            .tertiary_label = mod.Color.white.withAlpha(0.50),
-            .on_accent = mod.Color.black.withAlpha(0.87), // dark text on the light-blue primary
-            .window_background = mod.Color.fromRgb8(18, 18, 18), // Material dark background
-            .secondary_background = mod.Color.fromRgb8(30, 30, 30),
-            .control_background = mod.Color.fromRgb8(30, 30, 30), // surface (#1e1e1e)
-            .separator = mod.Color.white.withAlpha(0.12),
-            .selection = mod.Color.fromRgb8(144, 202, 249),
-            .destructive = mod.Color.fromRgb8(244, 67, 54), // error (#f44336)
-            .hover = mod.Color.white.withAlpha(0.08),
-            .control_border = mod.Color.white.withAlpha(0.23),
-            .glass = mod.Color.fromRgb8(30, 30, 30).withAlpha(0.8),
-            .control_track = mod.Color.white.withAlpha(0.3), // switch-off track (spec)
+            .accent = renderer.Color.fromRgb8(144, 202, 249), // dark primary (#90caf9)
+            .label = renderer.Color.white,
+            .secondary_label = renderer.Color.white.withAlpha(0.70),
+            .tertiary_label = renderer.Color.white.withAlpha(0.50),
+            .on_accent = renderer.Color.black.withAlpha(0.87), // dark text on the light-blue primary
+            .window_background = renderer.Color.fromRgb8(18, 18, 18), // Material dark background
+            .secondary_background = renderer.Color.fromRgb8(30, 30, 30),
+            .control_background = renderer.Color.fromRgb8(30, 30, 30), // surface (#1e1e1e)
+            .separator = renderer.Color.white.withAlpha(0.12),
+            .selection = renderer.Color.fromRgb8(144, 202, 249),
+            .destructive = renderer.Color.fromRgb8(244, 67, 54), // error (#f44336)
+            .hover = renderer.Color.white.withAlpha(0.08),
+            .control_border = renderer.Color.white.withAlpha(0.23),
+            .glass = renderer.Color.fromRgb8(30, 30, 30).withAlpha(0.8),
+            .control_track = renderer.Color.white.withAlpha(0.3), // switch-off track (spec)
         },
     };
 
@@ -122,7 +123,7 @@ pub const MuiTheme = struct {
     /// - `role`: the button's role.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the label is drawn in; propagates allocation failure.
-    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+    fn button(surface: mod.Surface, rect: renderer.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!renderer.Color {
         // A "text button": label-only, no container.
         if (role == .plain) return surface.palette.accent;
         const radius = surface.metrics.control_corner_radius;
@@ -146,7 +147,7 @@ pub const MuiTheme = struct {
     /// - `radius`: the corner radius, in points.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn field(surface: mod.Surface, rect: mod.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn field(surface: mod.Surface, rect: renderer.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
         // The Material "outlined" text field: a thin box that thickens and tints to
         // the primary color on focus; disabled, its outline fades and takes no focus.
         try surface.fill(rect, radius, surface.palette.control_background);
@@ -165,7 +166,7 @@ pub const MuiTheme = struct {
     /// - `rect`: the whole control's frame.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn segmentedTrack(surface: mod.Surface, rect: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         // A toggle-button group: an outlined container, its outline fainter while disabled.
         const radius = surface.metrics.control_corner_radius;
         try surface.fill(rect, radius, surface.palette.control_background);
@@ -178,7 +179,7 @@ pub const MuiTheme = struct {
     /// - `segment`: the selected segment's frame.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the selected segment's label is drawn in; propagates allocation failure.
-    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+    fn segmentedSelection(surface: mod.Surface, segment: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!renderer.Color {
         if (state.disabled) {
             // A disabled selected toggle button: the neutral selected wash
             // (action.selected) and disabled text, no primary.
@@ -198,12 +199,12 @@ pub const MuiTheme = struct {
     /// - `on`: whether the switch is on.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn switchTrack(surface: mod.Surface, rect: renderer.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         // The Material switch is a thin track the thumb overhangs — not a full-
         // height iOS pill. On tints to a translucent primary; off is a grey wash.
         // Disabled, the track drops to 12% opacity, as MUI's does.
         const track_height: f32 = 14;
-        const track = mod.Rect{ .x = rect.x + 2, .y = rect.midY() - track_height / 2, .width = rect.width - 4, .height = track_height };
+        const track = renderer.Rect{ .x = rect.x + 2, .y = rect.midY() - track_height / 2, .width = rect.width - 4, .height = track_height };
         const color = if (state.disabled)
             (if (on) surface.palette.accent.withAlpha(0.12) else surface.palette.control_track.multiplyAlpha(0.32))
         else if (on) surface.palette.accent.withAlpha(0.5) else surface.palette.control_track;
@@ -217,7 +218,7 @@ pub const MuiTheme = struct {
     /// - `on`: whether the switch is on.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn switchKnob(surface: mod.Surface, knob: renderer.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         // The thumb is wider than the track. On: solid primary. Off: a pale disc
         // with a hairline border standing in for the spec's elevation shadow.
         // Disabled, MUI's thumbs: the primary lightened (darkened in dark), the
@@ -226,8 +227,8 @@ pub const MuiTheme = struct {
         const in_dark = surface.scheme == .dark;
         const on_thumb = if (!state.disabled) surface.palette.accent else if (in_dark) surface.palette.accent.darken(0.55) else surface.palette.accent.lighten(0.62);
         const off_thumb = if (state.disabled)
-            (if (in_dark) mod.Color.fromRgb8(117, 117, 117) else mod.Color.fromRgb8(245, 245, 245))
-        else if (in_dark) mod.Color.fromRgb8(189, 189, 189) else mod.Color.white;
+            (if (in_dark) renderer.Color.fromRgb8(117, 117, 117) else renderer.Color.fromRgb8(245, 245, 245))
+        else if (in_dark) renderer.Color.fromRgb8(189, 189, 189) else renderer.Color.white;
         const color = if (on) on_thumb else off_thumb;
         try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, radius, color);
         if (!on) try surface.stroke(knob, radius, 1, surface.palette.control_border);
@@ -241,14 +242,14 @@ pub const MuiTheme = struct {
     /// - `knob`: the square bounding the knob.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn slider(surface: mod.Surface, track: mod.Rect, fraction: f32, knob: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn slider(surface: mod.Surface, track: renderer.Rect, fraction: f32, knob: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         const track_radius = track.height / 2;
         // An unfilled rail in a faded primary, a solid primary fill, a primary
         // thumb; disabled, Material greys all three, the thumb opaque.
         const grey = surface.palette.disabledLabel();
         const rail = if (state.disabled) grey.multiplyAlpha(0.38) else surface.palette.accent.withAlpha(0.38);
         try surface.fill(track, track_radius, rail);
-        const filled = mod.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
+        const filled = renderer.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
         try surface.fill(filled, track_radius, if (state.disabled) grey else surface.palette.accent);
         const thumb = if (state.disabled) grey.over(surface.palette.window_background) else surface.palette.accent;
         try surface.fillCircle(.{ .x = knob.midX(), .y = knob.midY() }, knob.width / 2, thumb);
@@ -260,7 +261,7 @@ pub const MuiTheme = struct {
     /// - `rect`: the box's frame.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn stepperBox(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn stepperBox(surface: mod.Surface, rect: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         const radius = surface.metrics.control_corner_radius;
         try surface.fill(rect, radius, surface.palette.control_background);
         try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
@@ -272,10 +273,10 @@ pub const MuiTheme = struct {
     /// - `rect`: the bar's frame.
     /// - `fraction`: how much is filled, 0 to 1.
     /// - Returns: nothing; propagates allocation failure.
-    fn progress(surface: mod.Surface, rect: mod.Rect, fraction: f32) std.mem.Allocator.Error!void {
+    fn progress(surface: mod.Surface, rect: renderer.Rect, fraction: f32) std.mem.Allocator.Error!void {
         const radius = rect.height / 2;
         try surface.fill(rect, radius, surface.palette.accent.withAlpha(0.3));
-        const filled = mod.Rect{ .x = rect.x, .y = rect.y, .width = rect.width * std.math.clamp(fraction, 0, 1), .height = rect.height };
+        const filled = renderer.Rect{ .x = rect.x, .y = rect.y, .width = rect.width * std.math.clamp(fraction, 0, 1), .height = rect.height };
         try surface.fill(filled, radius, surface.palette.accent);
     }
 
@@ -286,7 +287,7 @@ pub const MuiTheme = struct {
     /// - `radius`: the corner radius, in points.
     /// - `kind`: a modal (sheet, alert), or a popover or menu.
     /// - Returns: nothing; propagates allocation failure.
-    fn panel(surface: mod.Surface, rect: mod.Rect, radius: f32, kind: mod.PanelKind) std.mem.Allocator.Error!void {
+    fn panel(surface: mod.Surface, rect: renderer.Rect, radius: f32, kind: mod.PanelKind) std.mem.Allocator.Error!void {
         _ = kind; // one panel style fits all in this family
         // A raised surface (card/menu/dialog). No shadow primitive, so a thin border
         // grounds it against the background.
@@ -299,7 +300,7 @@ pub const MuiTheme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the title bar's frame.
     /// - Returns: nothing; propagates allocation failure.
-    fn titleBar(surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void {
+    fn titleBar(surface: mod.Surface, rect: renderer.Rect) std.mem.Allocator.Error!void {
         try surface.fill(rect, 0, surface.palette.accent);
     }
 
@@ -307,7 +308,7 @@ pub const MuiTheme = struct {
     ///
     /// - `palette`: the theme's colors.
     /// - Returns: the color.
-    fn titleBarForeground(palette: *const mod.Palette) mod.Color {
+    fn titleBarForeground(palette: *const mod.Palette) renderer.Color {
         return palette.on_accent;
     }
 };

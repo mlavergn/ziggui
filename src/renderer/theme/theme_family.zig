@@ -8,6 +8,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_theme_family);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// The built-in theme families.
 pub const ThemeFamily = enum {
@@ -102,24 +103,24 @@ test "registry: each family draws its own title bar, with text that reads on it"
     for (ThemeFamily.all) |family| {
         for ([_]mod.ColorScheme{ .light, .dark }) |scheme| {
             const theme = family.forScheme(scheme);
-            var display_list = mod.DisplayList.init(std.testing.allocator);
+            var display_list = renderer.DisplayList.init(std.testing.allocator);
             defer display_list.deinit();
-            const rect = mod.Rect{ .x = 0, .y = 0, .width = 100, .height = 32 };
+            const rect = renderer.Rect{ .x = 0, .y = 0, .width = 100, .height = 32 };
             try theme.drawTitleBar(.{ .display_list = &display_list, .palette = &theme.colors, .metrics = &theme.metrics, .scheme = theme.scheme }, rect);
-            var framebuffer = try mod.Framebuffer.init(std.testing.allocator, 100, 32);
+            var framebuffer = try renderer.Framebuffer.init(std.testing.allocator, 100, 32);
             defer framebuffer.deinit();
-            framebuffer.clear(mod.Color.fromRgb8(255, 0, 255));
-            try mod.Rasterizer.init(std.testing.allocator, &framebuffer).render(display_list.commands.items);
+            framebuffer.clear(renderer.Color.fromRgb8(255, 0, 255));
+            try renderer.Rasterizer.init(std.testing.allocator, &framebuffer).render(display_list.commands.items);
             // The whole bar is painted (no magenta left), and its text contrasts with it.
             const bar = framebuffer.at(10, 10);
-            try std.testing.expect(!bar.approxEql(mod.Color.fromRgb8(255, 0, 255), 0.05));
+            try std.testing.expect(!bar.approxEql(renderer.Color.fromRgb8(255, 0, 255), 0.05));
             const text = theme.titleBarForeground();
             try std.testing.expect(@abs(text.luminance() - bar.luminance()) > 0.3);
         }
     }
     // Windows 2000's caption runs navy to sky blue, white text on it.
     const classic = ThemeFamily.win2000.forScheme(.light);
-    try std.testing.expect(classic.titleBarForeground().approxEql(mod.Color.white, 0.01));
+    try std.testing.expect(classic.titleBarForeground().approxEql(renderer.Color.white, 0.01));
     // Material's bar is the accent, with on-accent text.
     const material = ThemeFamily.mui.forScheme(.dark);
     try std.testing.expect(material.titleBarForeground().approxEql(material.colors.on_accent, 0.01));

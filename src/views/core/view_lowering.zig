@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_view_lowering);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The width or height a filling leaf may grow to.
@@ -150,10 +151,10 @@ const RichTextMeasure = struct {
     arena: std.mem.Allocator,
 
     /// The paragraph.
-    spans: []const mod.Span,
+    spans: []const views.Span,
 
     /// The faces its spans are drawn in.
-    faces: mod.RichFaces,
+    faces: views.RichFaces,
 
     /// Its base size.
     pixel_size: f32,

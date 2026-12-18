@@ -373,11 +373,13 @@ const Modules = struct {
         // wk_web_view_backend.zig WebKit (`WebView`), la_context_backend.zig
         // LocalAuthentication (`AuthenticationContext`), and
         // sec_item_keychain_backend.zig Security and Core Foundation (`Keychain`),
-        // and un_user_notification_backend.zig UserNotifications (`UserNotifications`).
+        // and un_user_notification_backend.zig UserNotifications (`UserNotifications`),
+        // and av_foundation_capture.zig AVFoundation and CoreMediaIO (`CaptureSession`,
+        // with iPhone and iPad screens on USB).
         if (options.target.result.os.tag == .macos) {
             if (options.macos_sdk) |sdk| Self.addMacosSdk(b, sdl, sdk);
             sdl.linkSystemLibrary("objc", .{});
-            for ([_][]const u8{ "AVFoundation", "CoreMedia", "CoreGraphics", "QuartzCore", "CoreAudio", "WebKit", "LocalAuthentication", "Security", "CoreFoundation", "UserNotifications" }) |framework| sdl.linkFramework(framework, .{});
+            for ([_][]const u8{ "AVFoundation", "CoreMedia", "CoreGraphics", "QuartzCore", "CoreAudio", "WebKit", "LocalAuthentication", "Security", "CoreFoundation", "UserNotifications", "CoreMediaIO" }) |framework| sdl.linkFramework(framework, .{});
         }
         // tvOS's `VideoPlayer` host (`macos/av_foundation_player.zig` in UIKit:
         // AVFoundation, Core Media, Core Animation) through the Objective-C runtime.
@@ -803,7 +805,8 @@ const Gallery = struct {
             .comment = "Every ziggui component, in every theme",
             // The Media Audio section's voice memos record from the
             // microphone, which macOS allows only an app that says why.
-            .plist_extra = "    <key>NSMicrophoneUsageDescription</key>\n    <string>The gallery records voice memos from the microphone.</string>",
+            .plist_extra = "    <key>NSMicrophoneUsageDescription</key>\n    <string>The gallery records voice memos from the microphone.</string>\n" ++
+                "    <key>NSCameraUsageDescription</key>\n    <string>The gallery shows a camera, or an iPhone's or iPad's screen on USB, live.</string>",
         };
         app_step.dependOn(zigbuildx.App.addInstall(b, bundle, null));
 

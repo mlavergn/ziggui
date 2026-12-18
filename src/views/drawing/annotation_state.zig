@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_annotation_state);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A segment two clicks made, in content units.
@@ -73,7 +74,7 @@ pub const AnnotationState = struct {
     /// - `width`: the band's stroke, in points.
     /// - `color`: its color.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn drawBand(self: *const Self, graphics: *mod.GraphicsContext, geometry: *const mod.ZoomGeometry, pointer: renderer.Point, width: f32, color: renderer.Color) std.mem.Allocator.Error!void {
+    pub fn drawBand(self: *const Self, graphics: *mod.GraphicsContext, geometry: *const views.ZoomGeometry, pointer: renderer.Point, width: f32, color: renderer.Color) std.mem.Allocator.Error!void {
         const start = self.pending orelse return;
         try graphics.line(geometry.at(start), pointer, width, color);
     }
@@ -86,7 +87,7 @@ pub const AnnotationState = struct {
     /// - `at`: the press, in content units.
     /// - `reach`: how near the press must be, in view points.
     /// - Returns: the marker's index in `markers`, now held; null when none is in reach.
-    pub fn grab(self: *Self, geometry: *const mod.ZoomGeometry, markers: []const renderer.Point, at: renderer.Point, reach: f32) ?usize {
+    pub fn grab(self: *Self, geometry: *const views.ZoomGeometry, markers: []const renderer.Point, at: renderer.Point, reach: f32) ?usize {
         if (!(geometry.scale > 0)) return null;
         self.grabbed = mod.CanvasMarkers.nearest(markers, at, reach / geometry.scale);
         return self.grabbed;
@@ -100,7 +101,7 @@ pub const AnnotationState = struct {
     /// - `delta_y`: the movement down, in view points.
     /// - Returns: how far to move the marker, in content units; null when none
     ///   is held (the drag is the app's: a pan, say).
-    pub fn drag(self: *const Self, geometry: *const mod.ZoomGeometry, delta_x: f32, delta_y: f32) ?renderer.Point {
+    pub fn drag(self: *const Self, geometry: *const views.ZoomGeometry, delta_x: f32, delta_y: f32) ?renderer.Point {
         if (self.grabbed == null or !(geometry.scale > 0)) return null;
         return .{ .x = delta_x / geometry.scale, .y = delta_y / geometry.scale };
     }
@@ -140,7 +141,7 @@ test "annotation state makes a segment of two clicks, and cancels the first" {
 }
 
 test "annotation state holds the marker in reach on screen and moves it in content units" {
-    var zoom = mod.ZoomState{};
+    var zoom = views.ZoomState{};
     // 1000 × 1000 content in a 500 pt frame: half a point a unit.
     const geometry = zoom.layout(.{ .x = 0, .y = 0, .width = 500, .height = 500 }, 1000, 1000);
     const markers = [_]renderer.Point{ .{ .x = 100, .y = 100 }, .{ .x = 400, .y = 400 } };

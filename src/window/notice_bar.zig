@@ -2,7 +2,7 @@
 //! busy mark while something runs, the notice (in the removed color when it
 //! is a refusal), and an optional action for it ("Show in Finder").
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");

@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_wrap_cache);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// One cached rich paragraph: its layout and the block its lines' runs live in.
@@ -10,10 +11,10 @@ const RichEntry = struct {
     const Self = @This();
 
     /// The layout, its lines pointing into `runs`.
-    layout: mod.RichLayout,
+    layout: views.RichLayout,
 
     /// Every line's runs, in one block.
-    runs: []mod.RichRun,
+    runs: []views.RichRun,
 };
 
 /// Word-wrapping is recomputed on every measure AND paint of every `WrappedText`,
@@ -144,7 +145,7 @@ pub const WrapCache = struct {
     /// - `preformatted`: preformatted (no wrapping).
     /// - Returns: the layout, valid until the next frame begins; propagates
     ///   allocation failure.
-    pub fn layoutRich(self: *Self, arena: std.mem.Allocator, spans: []const mod.Span, faces: mod.RichFaces, pixel_size: f32, line_multiple: f32, max_width: f32, preformatted: bool) std.mem.Allocator.Error!mod.RichLayout {
+    pub fn layoutRich(self: *Self, arena: std.mem.Allocator, spans: []const views.Span, faces: views.RichFaces, pixel_size: f32, line_multiple: f32, max_width: f32, preformatted: bool) std.mem.Allocator.Error!views.RichLayout {
         var hasher = std.hash.Wyhash.init(0x51c4);
         for (spans) |span| {
             hasher.update(span.text);
@@ -167,14 +168,14 @@ pub const WrapCache = struct {
             var valid = true;
             for (entry.runs) |run| valid = valid and run.span < spans.len and run.end <= spans[run.span].text.len;
             if (valid) return entry.layout;
-            return mod.RichLayout.layOut(arena, spans, faces, pixel_size, line_multiple, max_width, preformatted);
+            return views.RichLayout.layOut(arena, spans, faces, pixel_size, line_multiple, max_width, preformatted);
         }
-        const laid_out = try mod.RichLayout.layOut(arena, spans, faces, pixel_size, line_multiple, max_width, preformatted);
+        const laid_out = try views.RichLayout.layOut(arena, spans, faces, pixel_size, line_multiple, max_width, preformatted);
         // Copy into the cache: one block of runs, lines re-pointed into it.
         var run_count: usize = 0;
         for (laid_out.lines) |line| run_count += line.runs.len;
-        const runs = self.allocator.alloc(mod.RichRun, run_count) catch return laid_out;
-        const lines = self.allocator.alloc(mod.RichLine, laid_out.lines.len) catch {
+        const runs = self.allocator.alloc(views.RichRun, run_count) catch return laid_out;
+        const lines = self.allocator.alloc(views.RichLine, laid_out.lines.len) catch {
             self.allocator.free(runs);
             return laid_out;
         };
@@ -243,7 +244,7 @@ test {
 }
 
 test "a full wrap cache keeps a frame's layouts alive past the next frame boundary" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
     const context = environment.context();
@@ -256,7 +257,7 @@ test "a full wrap cache keeps a frame's layouts alive past the next frame bounda
 
     // Early in a frame, a selectable paragraph and an editor's rows are laid
     // out; their tap regions keep pointing at them.
-    const held_spans = [_]mod.Span{.{ .text = "selectable paragraph" }};
+    const held_spans = [_]views.Span{.{ .text = "selectable paragraph" }};
     const held = try cache.layoutRich(arena, &held_spans, context.richFaces(), 14, 1.2, 300, false);
     const held_runs = held.lines[0].runs.len;
     const held_end = held.lines[0].runs[held_runs - 1].end;
@@ -265,7 +266,7 @@ test "a full wrap cache keeps a frame's layouts alive past the next frame bounda
 
     // Later in the same frame, the cache passes both bounds.
     for (0..WrapCache.max_rich + 2) |index| {
-        const spans = try arena.dupe(mod.Span, &.{.{ .text = try arena.print("paragraph {d}", .{index}) }});
+        const spans = try arena.dupe(views.Span, &.{.{ .text = try arena.print("paragraph {d}", .{index}) }});
         _ = try cache.layoutRich(arena, spans, context.richFaces(), 14, 1.2, 300, false);
     }
     for (0..WrapCache.max_wraps + 2) |index| _ = cache.wrap(arena, context.cache.face, try arena.print("line {d}", .{index}), 14, 300);
@@ -287,7 +288,7 @@ test "a full wrap cache keeps a frame's layouts alive past the next frame bounda
 }
 
 test "a wrap cache retires its wraps once they outgrow its bytes, however few" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
     const context = environment.context();

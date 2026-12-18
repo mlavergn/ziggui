@@ -10,6 +10,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_vulkan_interop);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const sdl_c = @import("sdl_c");
 const vulkan_c = @import("vulkan_c");
 
@@ -151,7 +152,7 @@ pub const VulkanInterop = struct {
     /// - `device`: an SDL_GPU device.
     /// - Returns: the interop, or null where it does not trace rays or a function is missing (logged).
     pub fn init(device: *sdl_c.SDL_GPUDevice) ?Self {
-        if (comptime !mod.has_vulkan_interop) return null;
+        if (comptime !sdl.has_vulkan_interop) return null;
         if (!Self.tracesRays(device)) return null;
         const functions = VulkanFunctions.load(device) orelse return null;
         const physical_device: vulkan_c.VkPhysicalDevice = @ptrCast(Externs.ziggui_vulkan_physical_device(device));
@@ -178,7 +179,7 @@ pub const VulkanInterop = struct {
     /// - `device`: an SDL_GPU device.
     /// - Returns: true when it traces rays.
     pub fn tracesRays(device: *sdl_c.SDL_GPUDevice) bool {
-        if (comptime !mod.has_vulkan_interop) return false;
+        if (comptime !sdl.has_vulkan_interop) return false;
         const driver = sdl_c.SDL_GetGPUDeviceDriver(device) orelse return false;
         if (!std.mem.eql(u8, std.mem.span(driver), "vulkan")) return false;
         return Externs.ziggui_vulkan_traces_rays(device);
@@ -192,7 +193,7 @@ pub const VulkanInterop = struct {
     /// - Returns: the command buffer, or null while a pass is open.
     pub fn commandBuffer(self: *const Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer) vulkan_c.VkCommandBuffer {
         _ = self;
-        if (comptime !mod.has_vulkan_interop) return null;
+        if (comptime !sdl.has_vulkan_interop) return null;
         return @ptrCast(Externs.ziggui_vulkan_command_buffer(command_buffer));
     }
 
@@ -315,7 +316,7 @@ test {
 }
 
 test "a Vulkan device that can trace rays is made able to, and its functions load" {
-    if (comptime !mod.has_vulkan_interop) return error.SkipZigTest;
+    if (comptime !sdl.has_vulkan_interop) return error.SkipZigTest;
     if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
     defer sdl_c.SDL_Quit();
     var gpu = mod.Gpu.init(std.testing.allocator, null) orelse return error.SkipZigTest;

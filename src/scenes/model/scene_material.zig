@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_material);
 const mod = @import("module.zig");
+const scenes = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// How a texture's pixels are stored.
@@ -122,12 +123,12 @@ pub const SceneTexture = struct {
     /// - `max_samples`: the most pixels read.
     /// - Returns: the average, or null when it has no pixels to read or
     ///   they are not colors (`format` other than `.srgb8`).
-    pub fn average(self: *const Self, max_samples: usize) ?mod.Vec3 {
+    pub fn average(self: *const Self, max_samples: usize) ?scenes.Vec3 {
         const image = self.image;
         if (self.format != .srgb8 or image.width == 0 or image.height == 0 or !self.isWhole()) return null;
         const pixel_count: usize = @as(usize, image.width) * image.height;
         const step = @max(pixel_count / @max(max_samples, 1), 1);
-        var sum = mod.Vec3.zero;
+        var sum = scenes.Vec3.zero;
         var samples: f32 = 0;
         var index: usize = 0;
         while (index < pixel_count) : (index += step) {

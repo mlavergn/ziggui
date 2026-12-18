@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_window_memory);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// Holds a window's place and its dragged dividers for the app to save.
 ///
@@ -44,7 +45,7 @@ pub const WindowMemory = struct {
         };
         if (std.meta.eql(old, current)) return;
         saved.* = current;
-        self.moved_ms = mod.FrameClock.shared().time();
+        self.moved_ms = views.FrameClock.shared().time();
     }
 
     /// Notes where each divider is: a dragged one's size goes into its
@@ -61,7 +62,7 @@ pub const WindowMemory = struct {
                 const old = @field(panes.*, name);
                 if (old == null or old.? != split.size) {
                     @field(panes.*, name) = split.size;
-                    self.moved_ms = mod.FrameClock.shared().time();
+                    self.moved_ms = views.FrameClock.shared().time();
                 }
             }
         }
@@ -74,7 +75,7 @@ pub const WindowMemory = struct {
     /// - Returns: true when the app should save its settings.
     pub fn due(self: *Self) bool {
         const since = self.moved_ms orelse return false;
-        if (mod.FrameClock.shared().time() -| since < settle_ms) return false;
+        if (views.FrameClock.shared().time() -| since < settle_ms) return false;
         self.moved_ms = null;
         return true;
     }
@@ -115,7 +116,7 @@ pub const WindowMemory = struct {
     /// - `self`: the memory.
     fn askForDue(self: *const Self) void {
         const since = self.moved_ms orelse return;
-        const clock = mod.FrameClock.shared();
+        const clock = views.FrameClock.shared();
         if (since + settle_ms > clock.time()) clock.requestFrameAt(since + settle_ms);
     }
 };
@@ -125,7 +126,7 @@ pub const WindowMemory = struct {
 
 test {
     std.testing.refAllDecls(@This());
-    // Values only: nothing here does I/O to trace.
+    // Nothing here does I/O to trace.
     _ = log;
 }
 
@@ -133,10 +134,10 @@ test "window memory: a moved window and a dragged divider are due once they rest
     var memory: WindowMemory = .{};
     var saved: ?mod.WindowPlace = null;
     var panes: struct { sidebar: ?f32 = null, detail: ?f32 = 200 } = .{};
-    var sidebar: mod.SplitState = .{};
-    var detail: mod.SplitState = .{};
+    var sidebar: views.SplitState = .{};
+    var detail: views.SplitState = .{};
     const place: mod.WindowPlace = .{ .x = 40, .y = 60, .width = 1500, .height = 900 };
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     defer clock.setTime(0);
 
     // A first launch: where the window opens is adopted, not a move.
@@ -192,9 +193,9 @@ test "window memory: a moved window and a dragged divider are due once they rest
 }
 
 test "window memory: restore puts back the dragged dividers and nothing else" {
-    var sidebar: mod.SplitState = .{};
-    var detail: mod.SplitState = .{};
-    var other: mod.SplitState = .{};
+    var sidebar: views.SplitState = .{};
+    var detail: views.SplitState = .{};
+    var other: views.SplitState = .{};
     // Read from a file at run time, as an app's are.
     var panes: struct { sidebar: ?f32 = 300, detail: ?f32 = null, other: ?f32 = std.math.nan(f32) } = .{};
     _ = &panes;

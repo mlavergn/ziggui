@@ -23,6 +23,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gstreamer_player);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const events = @import("events");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -68,7 +69,7 @@ const NativePlayer = struct {
     generation: u64 = 0,
     /// A preroll sample (the first frame paused, or after a seek) came that
     /// `frame` has not taken: set on GStreamer's streaming thread.
-    preroll_ready: std.atomic.Value(bool) = .init(false),
+    preroll_ready: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
 
     /// Keeps `text` as the failure, cut on a character to fit.
     ///
@@ -680,7 +681,7 @@ test {
 
 test "the Linux player draws its frames in the surface" {
     // Its function pointers reach `dlopen`, which only POSIX targets have.
-    if (comptime mod.os_tag != .linux) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .linux) return error.SkipZigTest;
     try std.testing.expect(!GstreamerPlayer.presents);
     try std.testing.expect(GstreamerPlayer.backend.unsupported == null);
     try std.testing.expect(GstreamerPlayer.backend.frame != null);

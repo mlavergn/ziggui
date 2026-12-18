@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_drawer_state);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A drawer's state, owned by the app at a stable address (like
@@ -35,10 +36,10 @@ pub const DrawerState = struct {
     /// opens, when it may widen the window.
     opening: bool = false,
     /// The drawer's widths at its last frame, filled, for dragging.
-    widths: mod.ColumnWidth = mod.ColumnWidth.sidebar,
+    widths: views.ColumnWidth = views.ColumnWidth.sidebar,
     /// The side the drawer opens from, at its last frame: a drag toward the
     /// window's middle widens a leading drawer and narrows a trailing one.
-    edge: mod.HorizontalEdge = .leading,
+    edge: views.HorizontalEdge = .leading,
     /// Where the pointer has dragged the edge since the press, unclamped, so
     /// past a limit the edge waits for the pointer to come back.
     drag_at: f32 = 0,
@@ -46,11 +47,19 @@ pub const DrawerState = struct {
     /// How long a slide takes, in milliseconds.
     pub const slide_ms: u64 = 200;
 
+    /// Lets go of a drag of its edge the pointer still holds, so the pointer
+    /// never calls into a freed state: call it before the state's memory goes.
+    ///
+    /// - `self`: the state.
+    pub fn deinit(self: *Self) void {
+        views.PointerInput.shared().forgetDrag(self);
+    }
+
     /// The `Binding(bool)` on `shown` a drawer's view and toggle take.
     ///
     /// - `self`: the state; must outlive the frames that use the binding.
     /// - Returns: the binding.
-    pub fn binding(self: *Self) mod.Binding(bool) {
+    pub fn binding(self: *Self) renderer.Binding(bool) {
         return .{ .context = self, .get_fn = Self.readShown, .set_fn = Self.writeShown };
     }
 
@@ -60,7 +69,7 @@ pub const DrawerState = struct {
     ///
     /// - `self`: the state; must outlive the frames that use the binding.
     /// - Returns: the binding.
-    pub fn visibilityBinding(self: *Self) mod.Binding(mod.NavigationSplitViewVisibility) {
+    pub fn visibilityBinding(self: *Self) renderer.Binding(mod.NavigationSplitViewVisibility) {
         return .{ .context = self, .get_fn = Self.readVisibility, .set_fn = Self.writeVisibility };
     }
 
@@ -68,7 +77,7 @@ pub const DrawerState = struct {
     ///
     /// - `shown`: a drawer's binding.
     /// - Returns: the state, or null.
-    pub fn of(shown: mod.Binding(bool)) ?*Self {
+    pub fn of(shown: renderer.Binding(bool)) ?*Self {
         if (shown.get_fn != &Self.readShown) return null;
         return @ptrCast(@alignCast(shown.context));
     }
@@ -77,7 +86,7 @@ pub const DrawerState = struct {
     ///
     /// - `visibility`: a sidebar's binding.
     /// - Returns: the state, or null.
-    pub fn ofVisibility(visibility: mod.Binding(mod.NavigationSplitViewVisibility)) ?*Self {
+    pub fn ofVisibility(visibility: renderer.Binding(mod.NavigationSplitViewVisibility)) ?*Self {
         if (visibility.get_fn != &Self.readVisibility) return null;
         return @ptrCast(@alignCast(visibility.context));
     }
@@ -122,7 +131,7 @@ pub const DrawerState = struct {
         if (progress >= 1) {
             self.fraction = target;
         } else {
-            const clock = mod.FrameClock.shared();
+            const clock = views.FrameClock.shared();
             clock.requestFrameAt(now_ms + @max(1, clock.frameInterval()));
         }
         return self.fraction;
@@ -142,7 +151,7 @@ pub const DrawerState = struct {
     ///
     /// - `self`: the state; must outlive the drag.
     /// - Returns: the callback, for the handle's `onTapGesture`.
-    pub fn pressCallback(self: *Self) mod.Callback {
+    pub fn pressCallback(self: *Self) views.Callback {
         return .{ .context = self, .function = Self.onPress };
     }
 
@@ -206,7 +215,7 @@ pub const DrawerState = struct {
     /// - `pointer`: the `DrawerState`.
     fn onPress(pointer: ?*anyopaque) void {
         const self: *Self = @ptrCast(@alignCast(pointer.?));
-        const input = mod.PointerInput.shared();
+        const input = views.PointerInput.shared();
         if (input.isDoubleClick()) {
             self.size = self.widths.ideal;
             return;
@@ -255,7 +264,7 @@ test "a drawer shows at once on its first frame, then slides over slide_ms" {
 }
 
 test "a drawer's drag holds between its widths; a trailing drawer widens leftward" {
-    var state: DrawerState = .{ .widths = mod.ColumnWidth.inspector, .edge = .trailing };
+    var state: DrawerState = .{ .widths = views.ColumnWidth.inspector, .edge = .trailing };
     try std.testing.expectEqual(@as(f32, 270), state.width());
     state.beginDrag();
     state.drag(-50);

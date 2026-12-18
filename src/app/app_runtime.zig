@@ -18,7 +18,7 @@ pub const AppRuntime = struct {
 
     /// Whether the person asked the system to reduce motion, as last read
     /// (`accessibilityReduceMotion`).
-    var reduce_motion: std.atomic.Value(bool) = .init(false);
+    var reduce_motion = std.atomic.Value(bool).init(false);
 
     /// The frame's time in milliseconds, as the pass began (0 headless until
     /// a test sets it): what an app stamps and compares against. After

@@ -12,6 +12,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_menu_bar_extra);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const events = @import("events");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -154,22 +155,22 @@ pub const MenuBarExtra = struct {
     /// - Returns: the tray; `AppError.TrayInit` when SDL cannot make one.
     pub fn init(allocator: std.mem.Allocator, rgba: []const u8, width: c_int, height: c_int, tooltip: [:0]const u8) !Self {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
-        mod.App.shared().beforeSdlInit();
+        sdl.App.shared().beforeSdlInit();
         _ = sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO);
         const pixels = mod.WindowIcon{ .rgba = rgba, .width = width, .height = height };
-        const surface = pixels.surface() orelse return mod.AppError.TrayInit;
+        const surface = pixels.surface() orelse return sdl.AppError.TrayInit;
         const handle = sdl_c.SDL_CreateTray(surface, tooltip.ptr) orelse {
             // On Linux this is usually a missing libayatana-appindicator3 / libappindicator3.
             std.log.warn("SDL_CreateTray failed: {s}", .{sdl_c.SDL_GetError()});
             sdl_c.SDL_DestroySurface(surface);
-            return mod.AppError.TrayInit;
+            return sdl.AppError.TrayInit;
         };
         const root = sdl_c.SDL_CreateTrayMenu(handle) orelse {
             sdl_c.SDL_DestroyTray(handle);
             sdl_c.SDL_DestroySurface(surface);
-            return mod.AppError.TrayInit;
+            return sdl.AppError.TrayInit;
         };
-        if (mod.os_tag == .macos) mod.macos.Cocoa.templateStatusIcons();
+        if (sdl.os_tag == .macos) sdl.macos.Cocoa.templateStatusIcons();
         const self = Self{ .handle = handle, .root = root, .icon = surface, .allocator = allocator };
         return self;
     }
@@ -224,7 +225,7 @@ pub const MenuBarExtra = struct {
         sdl_c.SDL_SetTrayIcon(self.handle, surface);
         if (self.icon) |old| sdl_c.SDL_DestroySurface(old);
         self.icon = surface;
-        if (mod.os_tag == .macos) mod.macos.Cocoa.templateStatusIcons();
+        if (sdl.os_tag == .macos) sdl.macos.Cocoa.templateStatusIcons();
     }
 
     /// Boxes `callback` so it outlives this call (SDL keeps the userdata

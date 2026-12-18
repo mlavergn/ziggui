@@ -5,7 +5,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_d3d12_interop);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 
 /// The C side, `d3d12_interop.c`.
 const Externs = struct {
@@ -20,7 +20,7 @@ pub const D3d12Interop = struct {
     const Self = @This();
 
     /// Whether this build can put Direct3D 12 on WARP.
-    pub const available = mod.has_d3d12_interop;
+    pub const available = sdl.has_d3d12_interop;
 
     /// Puts SDL's next Direct3D 12 devices on WARP (true), or on the GPU
     /// DXGI lists first (false, as SDL does alone); a device already made

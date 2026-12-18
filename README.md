@@ -16,7 +16,7 @@ Three things set it apart:
 ### Features
 
 - **Views:** text and rich text, buttons, toggles and checkboxes, control groups (toolbar pills of icon buttons, toggles and choices), sliders, steppers, pickers (segmented, or a pop-up menu drawn as each platform draws one), text fields, secure fields, a text editor (any registered TrueType family, undo and redo, find and replace in an Xcode-style bar (match case; contains, whole word, starts or ends with), indentation, LF or CRLF), a color picker, images, Lucide icons, shapes, gradients, and a `Canvas` that draws through a `GraphicsContext`.
-- **Layout and navigation:** stacks, flow stacks, grids (SwiftUI's `Grid` and `GridRow`, columns as wide as their widest cell, and lazy grids), scroll views, lists that select one row or several (⇧ and ⌘ as on a Mac) with disclosure groups and outlines, tabs, navigation stacks and split views, menus and context menus, sheets, alerts (centred, or with their top held still while their height changes) and popovers.
+- **Layout and navigation:** stacks, flow stacks, grids (SwiftUI's `Grid` and `GridRow`, columns as wide as their widest cell, and lazy grids), scroll views, lists that select one row or several (⇧ and ⌘ as on a Mac) with disclosure groups and outlines, rows dragged to reorder and cells dragged onto each other (`.draggable` and `.dropDestination` over a `Transferable`, the drag preview following the pointer over everything), tabs, navigation stacks and split views, menus and context menus, sheets, alerts (centred, or with their top held still while their height changes) and popovers.
 - **Widgets for real apps:** a virtual list, a television guide's time grid (channels down, programmes along a timeline, built only while in view), a table that scales from a few fitted rows to millions built only while in view (sortable, resizable, selection by row ID), a diff view with selection, hunk actions and find, split views, a browser's or editor's tab bar (reorderable, with unsaved-changes dots), hover popovers and hints, chat pieces, reorderable and renamable rows, a token field, a find bar, and an in-window file-or-folder picker.
 - **Drawers:** a sidebar and an inspector that slide in and out beside the content, resize by dragging their edge, widen the window when it is too narrow for them, and come with toggle buttons for the title bar.
 - **Keyboard:** SwiftUI's focus model: a click or Tab gives the keyboard to a list, table, outline, sidebar or control, which then takes its own keys (arrows, Home, End, Page Up and Down, Return, Space; ⇧ extends a selection of rows or diff lines) and keeps the row it moved to in sight; `.focusable`, `.focused`, `.onKeyPress`, `.onMoveCommand` and `.onExitCommand` give any view the same.
@@ -37,7 +37,7 @@ Three things set it apart:
 - **The loop and its clock:** named after AppKit's `NSApplication`: `App.timestamp()` is the frame's time, `App.setWindowsNeedUpdate(ms)` asks for a frame, `App.postEvent()` wakes the loop from any thread and `App.waker(Hook)` fills a library's change hook; `App.accessibilityReduceMotion()` says whether the person asked the system to reduce motion; tests set the time with `App.setTimestamp(ms)` and Reduce Motion with `App.setAccessibilityReduceMotion(on)`, check a frame was asked for with `App.frameDueIn(now)` and what woke the loop with `App.nextEvent()`. They are `App`'s statics in both builds, so app code and its tests share them. `App.shared()` is NSApp (`terminate`, `effectiveAppearance`, `mainWindow`, `keyWindow`, `windows`, `openWindow`), and each window a `Window`, after `NSWindow` (`miniaturize`, `zoom`, `performClose`, `close`, `setTitle`, `place`, …).
 - **Background work:** `Task`, after Swift's, is how the UI talks to the app's `std.Io` scheduler: `Task.init` runs work on a background thread and cancels it when its owner goes, `Task.detached` keeps it running, `Task.main` schedules results back onto the UI thread, and a task's handle cancels it. ziggui owns no threads and picks none. `Task` is zigtask's (`../zigtask`), the one implementation ziggui and zigtui share.
 - **Desktop integration:** native menus, a status item or tray icon with a popover window, system notifications with buttons (macOS, Linux and Windows; on macOS from an app bundle), clipboard, file dialogs, revealing files in Finder or Explorer, Linux desktop entries, the system's Reduce Motion (`App.accessibilityReduceMotion()`, kept current as it changes), the screensaver and sleep allowed by default and kept away while the app is open when the person turns them off in its settings (`PowerSettings`, its Settings toggles or Power page `PowerPane`, applied by `PowerAssertions`; SDL alone would hold the screensaver off), and keeping an app to one running copy, a second launch bringing the first forward on every OS.
-- **Media:** a video player after `AVPlayer` with standard controls, an audio player bar, per-player audio output, microphone recording and clip playback, and a system-info view for bug reports.
+- **Media:** a video player after `AVPlayer` with standard controls, an audio player bar, per-player audio output, microphone recording and clip playback, a live camera or iPhone and iPad screen over USB (`CapturePreview` over a `CaptureSession`, macOS for now), and a system-info view for bug reports.
 - **Native and web views:** platform views placed by layout, and `WebPage`/`WebView` after SwiftUI's (WebKit, WebKitGTK, WebView2) with message bridges, and on macOS new-window requests, downloads to the Downloads folder, private browsing and Safari's Web Inspector. A few macOS extras need WebKit's private API (see Configuration).
 - **Security:** Touch ID through `AuthenticationContext` and secrets in the login keychain through `Keychain` (macOS).
 
@@ -177,7 +177,7 @@ More windows open at run time, from a tap or a menu command, each over its own s
 const Project = struct {
     const Self = @This();
 
-    window: ziggui.Window = .init(.main),
+    window: ziggui.Window = ziggui.Window.init(.main),
     dirty: bool = false,
 
     fn body(self: *Self) ziggui.View {
@@ -294,7 +294,7 @@ How it works, in brief:
 - **Platform services are pluggable.** Clipboard, file dialogs, keychain, notifications, Touch ID, audio, video and web pages go through backends the runtime installs. Headless and in tests they do nothing, or a test fake stands in, so no test touches the real system.
 - **Layered modules.** The renderer knows nothing of views; the views know nothing of SDL; only the runtime links C.
 
-[`CLAUDE.md`](CLAUDE.md) documents the implementation: the module map, the conventions every change follows, and how a change is verified.
+[`AGENT.md`](AGENT.md) documents the implementation: the module map, the conventions every change follows, and how a change is verified.
 
 ## License
 

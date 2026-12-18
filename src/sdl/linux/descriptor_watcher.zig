@@ -17,6 +17,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_descriptor_watcher);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const sdl_c = @import("sdl_c");
 
 /// The Linux loop's descriptor watcher. One per process (`shared`); its
@@ -226,7 +227,7 @@ test {
 
 test "the watcher does nothing with no source" {
     // Its eventfds and poll are Linux's.
-    if (comptime mod.os_tag != .linux) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .linux) return error.SkipZigTest;
     var watcher = DescriptorWatcher{};
     try std.testing.expectEqual(@as(?u32, null), watcher.beforeWait());
     watcher.afterWait();
@@ -235,7 +236,7 @@ test "the watcher does nothing with no source" {
 }
 
 test "the watcher wakes for a readable source and runs it on the calling thread" {
-    if (comptime mod.os_tag != .linux) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .linux) return error.SkipZigTest;
     const Pipe = struct {
         const Self = @This();
 

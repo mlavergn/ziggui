@@ -15,7 +15,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_sdl_file_dialog);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -28,7 +28,7 @@ pub const SdlFileDialog = struct {
 
     /// Holds what the panel up keeps (its filters and their strings), emptied
     /// as the next panel shows; touched on the UI thread only.
-    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     /// Installs SDL's panels as the ones `FileDialog` shows.
     pub fn install() void {
@@ -64,7 +64,7 @@ pub const SdlFileDialog = struct {
     /// - Returns: the location, or null when the request names none; propagates allocation failure.
     pub fn locationOf(allocator: std.mem.Allocator, request: *const views.FileDialogRequest) std.mem.Allocator.Error!?[:0]u8 {
         if (!request.hasLocation()) return null;
-        var written: std.Io.Writer.Allocating = .init(allocator);
+        var written = std.Io.Writer.Allocating.init(allocator);
         defer written.deinit();
         request.writeLocation(&written.writer) catch return error.OutOfMemory;
         return try written.toOwnedSliceSentinel(0);
@@ -75,9 +75,9 @@ pub const SdlFileDialog = struct {
     /// - `request`: the panel, borrowed for the call.
     /// - Returns: true when it is up.
     fn show(request: *const views.FileDialogRequest) bool {
-        if (comptime mod.os_tag == .macos) {
+        if (comptime sdl.os_tag == .macos) {
             if (request.kind == .openFile and request.content_types.len > 0) {
-                if (mod.macos.NsOpenPanel.show(request, mod.App.shared().window)) return true;
+                if (sdl.macos.NsOpenPanel.show(request, sdl.App.shared().window)) return true;
                 log.info("no native open panel for those content types: SDL's shows the filters", .{});
             }
         }
@@ -102,7 +102,7 @@ pub const SdlFileDialog = struct {
         defer sdl_c.SDL_DestroyProperties(properties);
         _ = sdl_c.SDL_SetPointerProperty(properties, sdl_c.SDL_PROP_FILE_DIALOG_FILTERS_POINTER, if (filters.len > 0) filters.ptr else null);
         _ = sdl_c.SDL_SetNumberProperty(properties, sdl_c.SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, @intCast(filters.len));
-        _ = sdl_c.SDL_SetPointerProperty(properties, sdl_c.SDL_PROP_FILE_DIALOG_WINDOW_POINTER, mod.App.shared().window);
+        _ = sdl_c.SDL_SetPointerProperty(properties, sdl_c.SDL_PROP_FILE_DIALOG_WINDOW_POINTER, sdl.App.shared().window);
         if (location) |text| _ = sdl_c.SDL_SetStringProperty(properties, sdl_c.SDL_PROP_FILE_DIALOG_LOCATION_STRING, text.ptr);
         if (request.title) |title| _ = sdl_c.SDL_SetStringProperty(properties, sdl_c.SDL_PROP_FILE_DIALOG_TITLE_STRING, (try allocator.dupeSentinel(u8, title, 0)).ptr);
         if (request.prompt) |prompt| _ = sdl_c.SDL_SetStringProperty(properties, sdl_c.SDL_PROP_FILE_DIALOG_ACCEPT_STRING, (try allocator.dupeSentinel(u8, prompt, 0)).ptr);

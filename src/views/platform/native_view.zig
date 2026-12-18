@@ -1,11 +1,11 @@
 //! A platform view the app owns, in the view tree.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_native_view);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// Shows a platform view the app made (a web view, a map) where layout puts
 /// it. It fills what it is offered (size it with `.frame`). In a window the
@@ -15,7 +15,7 @@ const mod = @import("module.zig");
 ///
 /// - `handle`: the platform view (an `NSView` on macOS), or null; it must outlive the frames that show it.
 /// - Returns: the view.
-pub fn NativeView(handle: ?*anyopaque) mod.View {
+pub fn NativeView(handle: ?*anyopaque) views.View {
     return .{ .kind = .{ .nativeView = .{ .handle = handle } } };
 }
 

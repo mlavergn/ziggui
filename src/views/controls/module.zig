@@ -7,7 +7,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_controls_module);
-const mod = @import("../module.zig");
 
 /// One line of text.
 pub const Text = @import("text.zig").Text;
@@ -92,83 +91,8 @@ pub const ControlToggle = @import("control_group.zig").ControlToggle;
 /// One of several icons in a `ControlGroup`.
 pub const ControlChoice = @import("control_group.zig").ControlChoice;
 
-/// A node of the view tree (from the views module).
-pub const View = mod.View;
-/// The build arena and published theme (from the views module).
-pub const BuildScope = mod.BuildScope;
-/// A tap handler (from the views module).
-pub const Callback = mod.Callback;
-/// A read/write handle on a `State` (from the views module).
-pub const Binding = mod.Binding;
-/// A button's semantic appearance (from the views module).
-pub const ButtonRole = mod.ButtonRole;
-/// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = mod.TextFieldState;
-/// A line with byte ranges marked, as preformatted spans (from the views module).
-pub const HighlightSpans = mod.HighlightSpans;
-/// A scroll view's app-owned offsets (from the views module).
-pub const ScrollState = mod.ScrollState;
-/// What a `Canvas` draws with (from the views module).
-pub const GraphicsContext = mod.GraphicsContext;
-/// An app's accent color, a setting (from the views module).
-pub const Accent = mod.Accent;
-/// One styled run of a `RichText` (from the views module).
-pub const Span = mod.Span;
-/// A run of a text's bytes, as `HighlightedText` marks them (from the views module).
-pub const TextRange = mod.TextRange;
-/// Children side by side (from the views module).
-pub const HStack = mod.HStack;
-/// Flexible space in a stack (from the views module).
-pub const Spacer = mod.Spacer;
-/// Builds stack views from tuples or slices (from the views module).
-pub const StackBuilder = mod.StackBuilder;
-/// The build-time theme colors (from the views module).
-pub const BuildTokens = mod.BuildTokens;
-/// The built-in controls' geometry (from the views module).
-pub const ControlMetrics = mod.ControlMetrics;
-/// How a checkbox `Toggle` draws its box (from the views module).
-pub const CheckboxStyle = mod.CheckboxStyle;
-/// The keyboard focus (from the views module).
-pub const Focus = mod.Focus;
-/// A headless window for the unit tests (from the views module).
-pub const TestWindow = mod.TestWindow;
-/// Children layered front to back (from the views module).
-pub const ZStack = mod.ZStack;
-
 /// The keys a focused control takes (internal to the controls' constructors).
 pub const ControlKeys = @import("control_keys.zig").ControlKeys;
-/// One key press as an app's screens read it (from the views module).
-pub const Key = mod.Key;
-/// What `View.onKeyPress` calls (from the views module).
-pub const KeyPressCallback = mod.KeyPressCallback;
-/// A view's keyboard-focus modifiers (from the views module).
-pub const FocusModifiers = mod.FocusModifiers;
-/// What a key press handler did with the key (from the views module).
-pub const KeyPressResult = mod.KeyPressResult;
-/// Which arrow a move command is (from the views module).
-pub const MoveCommandDirection = mod.MoveCommandDirection;
-/// The open pop-up menu (from the views module).
-pub const PickerMenu = mod.PickerMenu;
-
-// -----------------------------------------------------------------------------
-// From the views module
-
-/// The frame clock `Spinner` and `LoadingDots` ask for their next frame of (from the views module).
-pub const FrameClock = mod.FrameClock;
-/// A view that paints itself through a callback (from the views module).
-pub const Canvas = mod.Canvas;
-/// A filled circle (from the views module).
-pub const Circle = mod.Circle;
-/// A filled rectangle, a quote's bar (from the views module).
-pub const Rectangle = mod.Rectangle;
-/// An icon from the icon font (from the views module).
-pub const Icon = mod.Icon;
-/// A tappable icon (from the views module).
-pub const IconButton = mod.IconButton;
-/// A vertical hairline (from the views module).
-pub const VDivider = mod.VDivider;
-/// Accessibility traits a view adds (from the views module).
-pub const AccessibilityTraits = mod.AccessibilityTraits;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

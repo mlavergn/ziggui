@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_move_command_callback);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// What `View.onMoveCommand` calls (SwiftUI's `onMoveCommand(perform:)`):
 /// an arrow pressed alone while the view, or one inside it, has the
@@ -17,7 +17,7 @@ pub const MoveCommandCallback = struct {
     ///
     /// - `context`: the context.
     /// - `direction`: the arrow.
-    function: *const fn (context: ?*anyopaque, direction: mod.MoveCommandDirection) void,
+    function: *const fn (context: ?*anyopaque, direction: views.MoveCommandDirection) void,
 
     /// Wraps a method taking a typed context and the direction.
     ///
@@ -25,7 +25,7 @@ pub const MoveCommandCallback = struct {
     /// - `context`: the context; app state at a stable address.
     /// - `method`: the method.
     /// - Returns: the callback.
-    pub fn init(comptime T: type, context: *T, comptime method: fn (*T, mod.MoveCommandDirection) void) Self {
+    pub fn init(comptime T: type, context: *T, comptime method: fn (*T, views.MoveCommandDirection) void) Self {
         const self = Self{ .context = context, .function = struct {
             const Self = @This();
 
@@ -33,7 +33,7 @@ pub const MoveCommandCallback = struct {
             ///
             /// - `pointer`: the context.
             /// - `direction`: the arrow.
-            fn call(pointer: ?*anyopaque, direction: mod.MoveCommandDirection) void {
+            fn call(pointer: ?*anyopaque, direction: views.MoveCommandDirection) void {
                 method(@ptrCast(@alignCast(pointer.?)), direction);
             }
         }.call };
@@ -44,7 +44,7 @@ pub const MoveCommandCallback = struct {
     ///
     /// - `self`: the callback.
     /// - `direction`: the arrow.
-    pub fn call(self: *const Self, direction: mod.MoveCommandDirection) void {
+    pub fn call(self: *const Self, direction: views.MoveCommandDirection) void {
         self.function(self.context, direction);
     }
 };
@@ -63,17 +63,17 @@ test "a move command callback calls its method with the arrow" {
         const Self = @This();
 
         /// The arrow heard last.
-        heard: ?mod.MoveCommandDirection = null,
+        heard: ?views.MoveCommandDirection = null,
 
         /// Records the arrow.
         ///
         /// - `self`: the probe.
         /// - `direction`: the arrow.
-        fn move(self: *Self, direction: mod.MoveCommandDirection) void {
+        fn move(self: *Self, direction: views.MoveCommandDirection) void {
             self.heard = direction;
         }
     };
     var probe: Probe = .{};
     MoveCommandCallback.init(Probe, &probe, Probe.move).call(.left);
-    try std.testing.expectEqual(@as(?mod.MoveCommandDirection, .left), probe.heard);
+    try std.testing.expectEqual(@as(?views.MoveCommandDirection, .left), probe.heard);
 }

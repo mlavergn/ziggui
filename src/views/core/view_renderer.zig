@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_view_renderer);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Space kept between a popover and the window edge.
@@ -15,7 +16,7 @@ pub const ViewRenderer = struct {
     const Self = @This();
 
     /// Scroll position of a popover too tall for the window (see `drawOverlay`).
-    var popover_scroll: mod.ScrollState = .{};
+    var popover_scroll: views.ScrollState = .{};
 
     /// The anchor of the popover `popover_scroll` belongs to.
     var popover_anchor: renderer.Rect = .{};
@@ -64,22 +65,27 @@ pub const ViewRenderer = struct {
         const owns_cache = renderer.LayoutEngine.shared().beginMeasureCache();
         defer if (owns_cache) renderer.LayoutEngine.shared().endMeasureCache();
         // Menu-style pickers are told apart by their place in this render.
-        mod.PickerMenu.shared().beginRender();
+        views.PickerMenu.shared().beginRender();
         // Popover dismiss regions leave out `popoverPassthrough` frames: collect
         // them here unless the caller already does.
         var passthrough: std.ArrayList(renderer.Rect) = .empty;
         var modal_passthrough: std.ArrayList(renderer.Rect) = .empty;
+        var drag_previews: std.ArrayList(mod.DragPreview) = .empty;
         var render_context = context.*;
+        if (render_context.drag_previews == null) render_context.drag_previews = &drag_previews;
         if (render_context.passthrough == null) render_context.passthrough = &passthrough;
         if (render_context.modal_passthrough == null) render_context.modal_passthrough = &modal_passthrough;
         // The hover hint is one, shared by every window the loop draws: only the window the
         // pointer is over touches it, so another (a popover window) cannot reset its rest.
         const hints = render_context.hover_point != null;
-        if (hints) mod.HelpTip.shared().begin();
+        if (hints) views.HelpTip.shared().begin();
         try Self.renderInto(&render_context, view, rect, display_list);
+        // Drag previews go over the rest of the window, under its overlays.
+        var drag_previews_drawn: usize = 0;
+        try Self.paintDragPreviews(render_context.drag_previews.?, &drag_previews_drawn, display_list);
         if (render_context.overlays) |overlays| {
             // A view under an overlay is covered: its hint goes; the overlay's own views may offer theirs.
-            if (hints and overlays.items.len > 0) mod.HelpTip.shared().discard();
+            if (hints and overlays.items.len > 0) views.HelpTip.shared().discard();
             // Index-based loop: overlay content rendered below may enqueue *more*
             // overlays (nesting); appending keeps the list growing and we process
             // each exactly once — no double-drain, no recursion.
@@ -87,16 +93,18 @@ pub const ViewRenderer = struct {
             while (index < overlays.items.len) : (index += 1) {
                 const request = overlays.items[index]; // copy: drawing may reallocate the list
                 try Self.drawOverlay(&render_context, request, rect, display_list);
+                // Over this overlay, its content's drag previews.
+                try Self.paintDragPreviews(render_context.drag_previews.?, &drag_previews_drawn, display_list);
             }
         }
         // A picker menu whose picker this window no longer draws closes.
-        mod.PickerMenu.shared().endRender(hints);
+        views.PickerMenu.shared().endRender(hints);
         // The text-field context menu sits above everything, including app overlays.
-        try mod.TextContextMenu.shared().draw(&render_context, rect, display_list);
+        try views.TextContextMenu.shared().draw(&render_context, rect, display_list);
         // The hover hint goes over everything; a view under the open context menu offers none.
         if (hints) {
-            if (mod.TextContextMenu.shared().isOpen()) mod.HelpTip.shared().discard();
-            try mod.HelpTip.shared().draw(&render_context, rect, display_list);
+            if (views.TextContextMenu.shared().isOpen()) views.HelpTip.shared().discard();
+            try views.HelpTip.shared().draw(&render_context, rect, display_list);
         }
     }
 
@@ -193,9 +201,9 @@ pub const ViewRenderer = struct {
         }
     }
 
-    /// Draws one overlay request: a dimming scrim across `root`, a tap-to-dismiss
-    /// region, for a sheet or alert a region that stops the wheel, a panel
-    /// background, then the content positioned by style.
+    /// Draws one overlay request: a dimming scrim across `root`, for a sheet or
+    /// alert a region that stops the wheel, a tap-to-dismiss region around the
+    /// panel, a panel background, then the content positioned by style.
     ///
     /// - `context`: the context.
     /// - `request`: the overlay.
@@ -216,17 +224,10 @@ pub const ViewRenderer = struct {
         if (request.style != .popover) {
             try display_list.fillRect(root, context.theme.colors.scrim);
             if (context.scroll_regions) |regions| {
-                try regions.append(context.arena, mod.ScrollRegion.absorbing(root, try context.arena.dupe(renderer.Rect, holes)));
+                try regions.append(context.arena, views.ScrollRegion.absorbing(root, try context.arena.dupe(renderer.Rect, holes)));
             }
         }
-        // 2. Tap-to-dismiss region beneath the content (appended before content's
-        //    own regions, so a tap on the content hits the content first), its
-        //    holes left out.
-        if (request.dismiss) |dismiss| {
-            try Self.appendDismiss(context, root, holes, dismiss);
-        }
-
-        // 3. Measure & position the content. macOS sheets are *centered* window
+        // 2. Measure & position the content. macOS sheets are *centered* window
         //    modals (they don't hug the bottom edge like iOS), unless placed
         //    `.top` (`View.presentationPlacement`).
         var proposal: renderer.Proposal = switch (request.style) {
@@ -254,6 +255,17 @@ pub const ViewRenderer = struct {
             },
             .popover => if (request.content_anchor) |point| Self.overlaidRect(root, request.anchor, point, size) else Self.anchoredRect(root, request.anchor, size),
         };
+
+        // 3. Tap-to-dismiss region beneath the content (appended before content's
+        //    own regions, so a tap on the content hits the content first), its
+        //    holes and the panel left out: a tap on the panel between its
+        //    controls is not a tap outside it.
+        if (request.dismiss) |dismiss| {
+            const outside = try context.arena.alloc(renderer.Rect, holes.len + 1);
+            @memcpy(outside[0..holes.len], holes);
+            outside[holes.len] = target;
+            try Self.appendDismiss(context, root, outside, dismiss);
+        }
 
         // 4. Panel frame (theme-drawn), then the content on top, clipped to the
         //    panel so rigid children (e.g. an unwrappable Text) can't paint past
@@ -298,7 +310,7 @@ pub const ViewRenderer = struct {
     /// - `holes`: frames left out.
     /// - `dismiss`: the overlay's binding.
     /// - Returns: nothing; propagates allocation failure.
-    fn appendDismiss(context: *const mod.Context, area: renderer.Rect, holes: []const renderer.Rect, dismiss: mod.Binding(bool)) std.mem.Allocator.Error!void {
+    fn appendDismiss(context: *const mod.Context, area: renderer.Rect, holes: []const renderer.Rect, dismiss: renderer.Binding(bool)) std.mem.Allocator.Error!void {
         if (area.width <= 0 or area.height <= 0) return;
         for (holes, 0..) |hole, index| {
             const cut = area.intersection(hole) orelse continue;
@@ -336,7 +348,7 @@ pub const ViewRenderer = struct {
     /// - `size`: the panel's size.
     /// - Returns: the panel's frame.
     fn topRect(root: renderer.Rect, size: renderer.Size) renderer.Rect {
-        const held = root.y + root.height * mod.PresentationPlacement.top_fraction;
+        const held = root.y + root.height * views.PresentationPlacement.top_fraction;
         const lowest = root.y + root.height - popover_margin - size.height;
         return .{
             .x = root.x + (root.width - size.width) / 2,
@@ -399,6 +411,19 @@ pub const ViewRenderer = struct {
             y = anchor.y - gap - height;
         }
         return .{ .x = x, .y = y, .width = size.width, .height = height };
+    }
+
+    /// Paints the drag previews not yet painted, in the order they were queued.
+    ///
+    /// - `drag_previews`: the drag previews queued this frame.
+    /// - `drawn`: how many of them are painted; advanced past the rest.
+    /// - `display_list`: where they are painted.
+    /// - Returns: nothing; propagates allocation failure.
+    fn paintDragPreviews(drag_previews: *const std.ArrayList(mod.DragPreview), drawn: *usize, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
+        while (drawn.* < drag_previews.items.len) : (drawn.* += 1) {
+            const item = drag_previews.items[drawn.*]; // copy: painting may queue more
+            try Self.renderInto(&item.context, item.view, item.rect, display_list);
+        }
     }
 };
 

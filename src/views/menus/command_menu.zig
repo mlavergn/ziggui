@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_command_menu);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// One menu-bar entry. An empty title is a separator. `action` runs on the UI
 /// thread; `selector` instead sends a standard Cocoa action down the responder
@@ -28,7 +29,7 @@ pub const CommandItem = struct {
     option: bool = false,
 
     /// Runs on the UI thread when the entry is chosen.
-    action: ?mod.Callback = null,
+    action: ?views.Callback = null,
 
     /// A standard Cocoa action sent down the responder chain instead.
     selector: ?[:0]const u8 = null,
@@ -110,7 +111,7 @@ test "a command item is enabled with something to do, unless it says otherwise" 
             return answer;
         }
     };
-    const action: mod.Callback = .{ .function = Probe.pick };
+    const action: views.Callback = .{ .function = Probe.pick };
     try std.testing.expect((CommandItem{ .title = "Open", .action = action }).isEnabled());
     try std.testing.expect(!(CommandItem{ .title = "Open", .action = action, .enabled = false }).isEnabled());
     // Nothing to do: disabled, as AppKit draws an item with no action.

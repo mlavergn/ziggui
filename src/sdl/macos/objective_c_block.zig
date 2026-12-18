@@ -11,7 +11,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_objective_c_block);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 
 /// The descriptor every block points at: its size, nothing to copy or dispose.
 pub const ObjectiveCBlockDescriptor = extern struct {
@@ -53,17 +53,6 @@ pub fn ObjectiveCBlock(comptime Invoke: type) type {
         /// The captured pointer, copied with the block.
         context: ?*anyopaque,
 
-        /// The function a block runs, for one a framework made and handed
-        /// over (a completion or decision handler): call it with the block
-        /// first, then the block's arguments, as `Invoke` spells them.
-        ///
-        /// - `block`: the block.
-        /// - Returns: its function.
-        pub fn invokerOf(block: *anyopaque) *const Invoke {
-            const literal: *const Self = @ptrCast(@alignCast(block));
-            return literal.invoke;
-        }
-
         /// A block that runs `invoke` with `context` captured.
         ///
         /// - `invoke`: the function, given the block first.
@@ -78,6 +67,17 @@ pub fn ObjectiveCBlock(comptime Invoke: type) type {
                 .context = context,
             };
             return self;
+        }
+
+        /// The function a block runs, for one a framework made and handed
+        /// over (a completion or decision handler): call it with the block
+        /// first, then the block's arguments, as `Invoke` spells them.
+        ///
+        /// - `block`: the block.
+        /// - Returns: its function.
+        pub fn invokerOf(block: *anyopaque) *const Invoke {
+            const literal: *const Self = @ptrCast(@alignCast(block));
+            return literal.invoke;
         }
 
         /// The captured pointer of the block `invoke` was given.
@@ -109,7 +109,7 @@ test "a block keeps clang's block literal layout" {
 }
 
 test "Block_copy copies a block to the heap with its context, and the copy runs" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const Probe = struct {
         const Self = @This();
 

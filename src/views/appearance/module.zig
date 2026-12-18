@@ -4,7 +4,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_appearance_module);
-const mod = @import("../module.zig");
 
 /// An app's accent, a setting: the brand's orange or one of macOS's (`theme` applies it, the macOS Liquid Glass dark on black; `themeForLook` for a chosen `MacosLook`).
 pub const Accent = @import("accent.zig").Accent;
@@ -30,50 +29,6 @@ pub const FontKind = @import("font_settings.zig").FontKind;
 pub const ThumbnailChoice = @import("thumbnail_choice.zig").ThumbnailChoice;
 /// An editor's settings as one plain value an app keeps and saves.
 pub const TextEditorSettings = @import("text_editor_settings.zig").TextEditorSettings;
-
-// -----------------------------------------------------------------------------
-// From the views module
-
-/// A read/write handle on a `State` (from the views module).
-pub const Binding = mod.Binding;
-/// The build arena, published theme and tokens, viewport, wrap cache and link handler (`BuildScope.shared()`) (from the views module).
-pub const BuildScope = mod.BuildScope;
-/// A tap handler (`init` wraps a method, `action` a function, `select` a selection) (from the views module).
-pub const Callback = mod.Callback;
-/// A view that paints itself through a callback (from the views module).
-pub const Canvas = mod.Canvas;
-/// A filled circle (from the views module).
-pub const Circle = mod.Circle;
-/// A family by name at a size (from the views module).
-pub const CustomFont = mod.CustomFont;
-/// Named typographic styles (from the views module).
-pub const FontToken = mod.FontToken;
-/// What a `Canvas` draws with (SwiftUI's `GraphicsContext`) (from the views module).
-pub const GraphicsContext = mod.GraphicsContext;
-/// What Tab inserts: spaces or a tab character (from the views module).
-pub const IndentationStyle = mod.IndentationStyle;
-/// How a document's lines end on disk: LF or CRLF (from the views module).
-pub const LineEnding = mod.LineEnding;
-/// A filled rectangle (from the views module).
-pub const Rectangle = mod.Rectangle;
-/// A scroll view's app-owned offset and extents (from the views module).
-pub const ScrollState = mod.ScrollState;
-/// Builds stack views from tuples or slices (`fromSlice` keeps its slice) (from the views module).
-pub const StackBuilder = mod.StackBuilder;
-/// A headless window for the unit tests (from the views module).
-pub const TestWindow = mod.TestWindow;
-/// One line of text (from the views module).
-pub const Text = mod.Text;
-/// A multi-line text editor (from the views module).
-pub const TextEditor = mod.TextEditor;
-/// The colors a `TextEditor` draws its caret, selection, gutter and matches in (from the views module).
-pub const TextEditorColors = mod.TextEditorColors;
-/// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = mod.TextFieldState;
-/// How an editor indents: tabs or spaces, and a level's width (from the views module).
-pub const TextIndentation = mod.TextIndentation;
-/// A node of the view tree (from the views module).
-pub const View = mod.View;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

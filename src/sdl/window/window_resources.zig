@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_window_resources);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The loop's resources an `AppWindow` draws with, lent for the duration of
@@ -19,13 +19,13 @@ pub const WindowResources = struct {
     icon_cache: *renderer.GlyphCache,
     /// The app's configuration: the theme, supersampling, the icon and the
     /// chrome a window's specification leaves to it.
-    config: mod.AppConfig,
+    config: sdl.AppConfig,
     /// The software path's workers, or null for the UI thread alone.
     raster_pool: ?*renderer.WorkerPool,
     /// SDL's performance counter ticks a second, for timing frames.
     perf_frequency: u64,
     /// Where frame times are recorded (`App.setFrameLog`).
-    statistics: *mod.FrameStatistics,
+    statistics: *sdl.FrameStatistics,
     /// Whether windows draw on the GPU (the main window does), else in software.
     gpu: bool,
 };

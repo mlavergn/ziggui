@@ -9,7 +9,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_system_keychain_backend);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// This OS's keychain, as the event loop installs it.
@@ -17,8 +17,8 @@ pub const SystemKeychainBackend = struct {
     const Self = @This();
 
     /// The platform's keychain, or null where there is none yet.
-    const platform: ?*const views.KeychainBackend = switch (mod.os_tag) {
-        .macos => &mod.macos.SecItemKeychainBackend.backend,
+    const platform: ?*const views.KeychainBackend = switch (sdl.os_tag) {
+        .macos => &sdl.macos.SecItemKeychainBackend.backend,
         else => null,
     };
 

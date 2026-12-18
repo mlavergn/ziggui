@@ -4,7 +4,7 @@
 //! message in sight unless the reader has scrolled up, and builds only the
 //! messages in view, measuring those near it.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");

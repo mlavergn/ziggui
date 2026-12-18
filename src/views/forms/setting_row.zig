@@ -1,15 +1,15 @@
 //! A settings row: a label and its description, a control at the far edge.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_setting_row);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
-/// A settings row: `label` (13pt) on the leading edge with `description`
-/// (12pt, `secondary_label`, wrapping) under it, omitted when empty, and
+/// A settings row: `label` (the theme's `.body`) on the leading edge with `description`
+/// (`.callout`, `secondary_label`, wrapping) under it, omitted when empty, and
 /// `control` (usually a `Toggle`) on the trailing edge at its ideal width
 /// (`.fixedSize()`), vertically centered. Full width.
 ///
@@ -17,14 +17,14 @@ const renderer = @import("renderer");
 /// - `description`: what it does; empty for none.
 /// - `control`: the control that changes it.
 /// - Returns: the row.
-pub fn SettingRow(label: []const u8, description: []const u8, control: mod.View) mod.View {
-    const tokens = mod.BuildScope.shared().tokens();
-    const title = mod.Text(label).font(.system(13)).foregroundStyle(tokens.label);
-    const texts = if (description.len == 0) mod.StackBuilder.make(.vertical, 0, .leading, .{title}) else mod.StackBuilder.make(.vertical, 2, .leading, .{
+pub fn SettingRow(label: []const u8, description: []const u8, control: views.View) views.View {
+    const tokens = views.BuildScope.shared().tokens();
+    const title = views.Text(label).font(views.Font.of(.body)).foregroundStyle(tokens.label);
+    const texts = if (description.len == 0) views.StackBuilder.make(.vertical, 0, .leading, .{title}) else views.StackBuilder.make(.vertical, 2, .leading, .{
         title,
-        mod.WrappedText(description).font(.system(12)).foregroundStyle(tokens.secondary_label).frameMaxWidth().frameAlign(.leading),
+        views.WrappedText(description).font(views.Font.of(.callout)).foregroundStyle(tokens.secondary_label).frameMaxWidth().frameAlign(.leading),
     });
-    return mod.StackBuilder.make(.horizontal, 12, .center, .{
+    return views.StackBuilder.make(.horizontal, 12, .center, .{
         texts.frameMaxWidth().frameAlign(.leading),
         control.fixedSize(),
     }).frameMaxWidth();
@@ -40,11 +40,11 @@ test {
 }
 
 test "a setting row puts its control at the far edge, its text at the near one" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
-    const bare = SettingRow("Strip inbound auth", "", mod.Empty());
-    const row = SettingRow("Strip inbound auth", "Replace the client's Authorization with the profile's token before forwarding.", mod.Rectangle(renderer.Color.black).frame(30, 16));
+    const bare = SettingRow("Strip inbound auth", "", views.Empty());
+    const row = SettingRow("Strip inbound auth", "Replace the client's Authorization with the profile's token before forwarding.", views.Rectangle(renderer.Color.black).frame(30, 16));
     window.end();
     try std.testing.expectEqual(@as(usize, 1), bare.kind.stack.children[0].kind.stack.children.len);
 

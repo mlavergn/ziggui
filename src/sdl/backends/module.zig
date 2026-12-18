@@ -6,10 +6,11 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_backends_module);
-const mod = @import("../module.zig");
 
 /// This OS's audio output listing for `AudioOutputs`.
 pub const AudioBackend = @import("audio_backend.zig").AudioBackend;
+/// This OS's cameras and device screens, for `CaptureSession` and `CaptureSource`.
+pub const SystemCaptureBackend = @import("system_capture_backend.zig").SystemCaptureBackend;
 /// This OS's media player for `Player`, and the placement of its pictures.
 pub const VideoBackend = @import("video_backend.zig").VideoBackend;
 /// This OS's web view for `WebPage`, installed as the loop starts.
@@ -46,20 +47,6 @@ pub const SystemPowerAssertions = @import("system_power_assertions.zig").SystemP
 pub const WebOrigin = @import("web_origin.zig").WebOrigin;
 /// A video frame the player hands the renderer to draw under the surface (Windows).
 pub const VideoUnderlay = @import("video_underlay.zig").VideoUnderlay;
-
-// -----------------------------------------------------------------------------
-// From the sdl module
-
-/// The running app: its window, loop flag, handlers, and `run`, from the sdl module.
-pub const App = mod.App;
-/// The OS this runtime is built for (a compile-time invariant), from the sdl module.
-pub const os_tag = mod.os_tag;
-/// The Linux code (`Gtk`, `StatusNotifier`, `GstreamerPlayer`, …), from the sdl module.
-pub const linux = mod.linux;
-/// The macOS code (`Cocoa`, `AppKitNativeHost`, `AvFoundationPlayer`, …), from the sdl module.
-pub const macos = mod.macos;
-/// The Windows code (`Win32`, `Win32NativeHost`, `D3d12Interop`, …), from the sdl module.
-pub const windows = mod.windows;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_window_hit_test);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -60,7 +60,7 @@ pub const WindowHitTest = struct {
     /// - Returns: what a press there does.
     fn hitTest(window: ?*sdl_c.SDL_Window, area: [*c]const sdl_c.SDL_Point, _: ?*anyopaque) callconv(.c) sdl_c.SDL_HitTestResult {
         const self = Self.shared();
-        const app = mod.App.shared();
+        const app = sdl.App.shared();
         const point = app.eventPoint(@floatFromInt(area.*.x), @floatFromInt(area.*.y));
         var width: c_int = 0;
         var height: c_int = 0;

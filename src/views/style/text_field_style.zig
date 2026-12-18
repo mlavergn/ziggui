@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_field_style);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// How a `TextField` draws its chrome (SwiftUI's `TextFieldStyle`): set for a
@@ -35,8 +35,8 @@ const StyleProbe = struct {
     /// - `field`: the field the view shows.
     /// - `build`: makes the view around it.
     /// - Returns: the pixels, owned by the caller; propagates allocation failure.
-    fn draw(field: *mod.TextFieldState, comptime build: fn (*mod.TextFieldState) mod.View) ![]renderer.Color {
-        const window = try mod.TestWindow.create(std.testing.allocator);
+    fn draw(field: *views.TextFieldState, comptime build: fn (*views.TextFieldState) views.View) ![]renderer.Color {
+        const window = try views.TestWindow.create(std.testing.allocator);
         defer window.destroy();
         window.begin(renderer.MacosTheme.light);
         const view = build(field);
@@ -50,29 +50,29 @@ const StyleProbe = struct {
     ///
     /// - `field`: the field.
     /// - Returns: the view.
-    fn automatic(field: *mod.TextFieldState) mod.View {
-        return mod.TextField("", field).frameMaxWidth();
+    fn automatic(field: *views.TextFieldState) views.View {
+        return views.TextField("", field).frameMaxWidth();
     }
 
     /// A field styled plain itself.
     ///
     /// - `field`: the field.
     /// - Returns: the view.
-    fn plain(field: *mod.TextFieldState) mod.View {
-        return mod.TextField("", field).textFieldStyle(.plain).frameMaxWidth();
+    fn plain(field: *views.TextFieldState) views.View {
+        return views.TextField("", field).textFieldStyle(.plain).frameMaxWidth();
     }
 
     /// A field in a stack styled plain, which it inherits.
     ///
     /// - `field`: the field.
     /// - Returns: the view.
-    fn inherited(field: *mod.TextFieldState) mod.View {
-        return mod.StackBuilder.make(.vertical, 0, .leading, .{mod.TextField("", field).frameMaxWidth()}).textFieldStyle(.plain);
+    fn inherited(field: *views.TextFieldState) views.View {
+        return views.StackBuilder.make(.vertical, 0, .leading, .{views.TextField("", field).frameMaxWidth()}).textFieldStyle(.plain);
     }
 };
 
 test "a plain text field draws no chrome, styled itself or by its container" {
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
     const automatic = try StyleProbe.draw(&field, StyleProbe.automatic);
     defer std.testing.allocator.free(automatic);

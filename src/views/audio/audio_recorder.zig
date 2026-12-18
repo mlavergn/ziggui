@@ -7,6 +7,8 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_audio_recorder);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
+const renderer = @import("renderer");
 
 /// What a recorder is doing.
 pub const AudioRecorderStatus = enum {
@@ -207,7 +209,7 @@ pub const AudioRecorder = struct {
     ///
     /// - `self`: the recorder.
     /// - Returns: the binding.
-    pub fn gainBinding(self: *Self) mod.Binding(f32) {
+    pub fn gainBinding(self: *Self) renderer.Binding(f32) {
         return .{ .context = self, .get_fn = Self.boundGain, .set_fn = Self.bindGain };
     }
 
@@ -220,7 +222,7 @@ pub const AudioRecorder = struct {
         if (self.status != .recording) return;
         self.drain();
         if (self.status == .recording) {
-            const clock = mod.FrameClock.shared();
+            const clock = views.FrameClock.shared();
             clock.requestFrameAt(clock.time() + refresh_interval_ms);
         }
     }
@@ -435,7 +437,7 @@ test "audio recorder: the take grows a step at a time, never past its limit" {
 test "audio recorder: asks for frames while it records" {
     mod.TestAudioDevices.install();
     defer mod.TestAudioDevices.uninstall();
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     clock.setTime(1000);
     defer clock.setTime(0);
     _ = clock.frameDueIn(std.math.maxInt(u64));

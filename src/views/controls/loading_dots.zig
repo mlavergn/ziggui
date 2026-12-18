@@ -1,11 +1,11 @@
 //! Three dots bouncing in a phase-shifted wave: an inline "thinking…" indicator.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_loading_dots);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A dot's diameter.
@@ -27,14 +27,14 @@ const LoadingDot = struct {
     /// - `index`: which dot (0, 1, 2).
     /// - `color`: its color.
     /// - Returns: the dot, padded to its lift.
-    fn view(phase: f32, index: f32, color: renderer.Color) mod.View {
+    fn view(phase: f32, index: f32, color: renderer.Color) views.View {
         // Phase-shift each dot so they bounce in sequence; lift ∈ [0, amplitude].
         const angle = (phase - index * 0.18) * std.math.tau;
         const lift = amplitude * 0.5 * (1.0 + @sin(angle));
         // Frame is `diameter + amplitude` tall so the top/bottom padding (which sums
         // to `amplitude`) leaves a full `diameter`-sized circle — padding shares the
         // frame with the shape, so a `diameter`-tall frame would shrink the dot instead.
-        return mod.Circle(color)
+        return views.Circle(color)
             .frameWidth(diameter)
             .frameHeight(diameter + amplitude)
             .paddingInsets(.{ .top = amplitude - lift, .bottom = lift });
@@ -49,12 +49,12 @@ const LoadingDot = struct {
 ///
 /// - `color`: the dots' color.
 /// - Returns: the view.
-pub fn LoadingDots(color: renderer.Color) mod.View {
-    const clock = mod.FrameClock.shared();
+pub fn LoadingDots(color: renderer.Color) views.View {
+    const clock = views.FrameClock.shared();
     const time_ms = clock.time();
     const phase = @as(f32, @floatFromInt(time_ms % cycle_ms)) / @as(f32, @floatFromInt(cycle_ms));
     clock.requestFrameAt(time_ms + clock.frameInterval());
-    return mod.HStack(.{ LoadingDot.view(phase, 0, color), LoadingDot.view(phase, 1, color), LoadingDot.view(phase, 2, color) }).spacing(7);
+    return views.HStack(.{ LoadingDot.view(phase, 0, color), LoadingDot.view(phase, 1, color), LoadingDot.view(phase, 2, color) }).spacing(7);
 }
 
 // -----------------------------------------------------------------------------
@@ -67,9 +67,9 @@ test {
 }
 
 test "loading dots ask for the next frame, so they bounce on their own" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     _ = clock.frameDueIn(std.math.maxInt(u64));
     clock.setTime(1000);
     defer clock.setTime(0);

@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_video_region);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Where a `VideoPlayer` showed its player this frame, collected at paint
@@ -12,7 +12,7 @@ pub const VideoRegion = struct {
     const Self = @This();
 
     /// The player shown.
-    player: *mod.Player,
+    player: *views.Player,
 
     /// The view's whole frame, in points.
     rect: renderer.Rect,

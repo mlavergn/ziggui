@@ -39,7 +39,7 @@ pub const DateComponents = struct {
         const year_day = day.calculateYearDay();
         const month_day = year_day.calculateMonthDay();
         const day_seconds = epoch.getDaySeconds();
-        return .{
+        const self = Self{
             .year = year_day.year,
             .month = month_day.month.numeric(),
             .day = month_day.day_index + 1,
@@ -48,6 +48,7 @@ pub const DateComponents = struct {
             .minute = day_seconds.getMinutesIntoHour(),
             .day_number = @intCast(day.day),
         };
+        return self;
     }
 
     /// The weekday's short name ("Sat").

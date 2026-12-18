@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_native_backend);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const renderer = @import("renderer");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -19,10 +20,10 @@ pub const NativeBackend = struct {
 
     /// The platform host: AppKit on macOS, GTK on Linux, child windows on
     /// Windows; a stub on any other OS.
-    const Platform = switch (mod.os_tag) {
-        .macos => mod.macos.AppKitNativeHost,
-        .linux => mod.linux.GtkNativeHost,
-        .windows => mod.windows.Win32NativeHost,
+    const Platform = switch (sdl.os_tag) {
+        .macos => sdl.macos.AppKitNativeHost,
+        .linux => sdl.linux.GtkNativeHost,
+        .windows => sdl.windows.Win32NativeHost,
         else => mod.NativeHostStub,
     };
 

@@ -52,7 +52,7 @@ pub const WindowFrame = struct {
 
 test {
     std.testing.refAllDecls(@This());
-    // Geometry only: nothing here does I/O to trace.
+    // Nothing here does I/O to trace.
     _ = log;
 }
 

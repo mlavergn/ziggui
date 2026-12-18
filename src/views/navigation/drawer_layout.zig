@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_drawer_layout);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A drawer beside its content: the drawer a column at its width times how
@@ -15,15 +16,15 @@ pub const DrawerLayout = struct {
 
     /// The view beside the drawer: a split view's detail, the view an
     /// inspector is on.
-    content: mod.View,
+    content: views.View,
     /// The drawer's own view.
-    drawer: mod.View,
+    drawer: views.View,
     /// The side the drawer opens from.
-    edge: mod.HorizontalEdge,
+    edge: views.HorizontalEdge,
     /// Whether the drawer shows; a `DrawerState`'s binding slides and drags.
-    shown: mod.Binding(bool),
+    shown: renderer.Binding(bool),
     /// The drawer's widths, filled (`ColumnWidth.filled`).
-    widths: mod.ColumnWidth,
+    widths: views.ColumnWidth,
     /// The narrowest the content should be, asked of the window only.
     content_min_width: f32,
     /// The macOS 26 inset look: a glass panel set in from the edges.
@@ -50,10 +51,10 @@ pub const DrawerLayout = struct {
     ///
     /// - `layout`: what to lay out.
     /// - Returns: the view.
-    pub fn view(layout: Self) mod.View {
-        const self = mod.BuildScope.shared().allocator().create(Self) catch @panic("oom");
+    pub fn view(layout: Self) views.View {
+        const self = views.BuildScope.shared().allocator().create(Self) catch @panic("oom");
         self.* = layout;
-        return mod.GeometryReader(Self, self, Self.body);
+        return views.GeometryReader(Self, self, Self.body);
     }
 
     /// The drawer's room beside the content, in points: its width and the
@@ -80,13 +81,13 @@ pub const DrawerLayout = struct {
     /// - `self`: the layout.
     /// - `size`: the size the layout is given.
     /// - Returns: the laid-out views.
-    fn body(self: *const Self, size: renderer.Size) mod.View {
+    fn body(self: *const Self, size: renderer.Size) views.View {
         const state = mod.DrawerState.of(self.shown);
         const shown = self.shown.get();
         const fraction: f32 = if (state) |drawer_state| fraction: {
             drawer_state.widths = self.widths;
             drawer_state.edge = self.edge;
-            break :fraction drawer_state.step(mod.FrameClock.shared().time());
+            break :fraction drawer_state.step(views.FrameClock.shared().time());
         } else if (shown) 1 else 0;
         const width = if (state) |drawer_state| drawer_state.width() else self.widths.ideal;
         const full = width + self.chrome();
@@ -96,21 +97,21 @@ pub const DrawerLayout = struct {
         const drawer_column = self.column(taken, width, size.height);
         const content = self.content.frameMaxWidth().frameMaxHeight();
         const panes = if (self.edge == .leading)
-            mod.StackBuilder.make(.horizontal, 0, .center, .{ drawer_column, content })
+            views.StackBuilder.make(.horizontal, 0, .center, .{ drawer_column, content })
         else
-            mod.StackBuilder.make(.horizontal, 0, .center, .{ content, drawer_column });
+            views.StackBuilder.make(.horizontal, 0, .center, .{ content, drawer_column });
         // A drag strip only once the drawer is still: a slide's edge moves under the pointer.
         if (state == null or state.?.sliding()) return panes;
-        const handle = mod.Empty().onTapGesture(state.?.pressCallback()).pointerStyle(.columnResize).frame(1 + 2 * grab, size.height);
+        const handle = views.Empty().onTapGesture(state.?.pressCallback()).pointerStyle(.columnResize).frame(1 + 2 * grab, size.height);
         // From the window's side to the middle of the hairline or the inset's inner room.
         const line_at = if (self.inset) taken - inset_inner / 2 else if (self.divider) taken - 0.5 else taken;
-        const before = mod.Empty().frame(@max(0, line_at - 0.5 - grab), size.height);
+        const before = views.Empty().frame(@max(0, line_at - 0.5 - grab), size.height);
         const strip = if (self.edge == .leading)
-            mod.StackBuilder.make(.horizontal, 0, .center, .{ before, handle, mod.Spacer() })
+            views.StackBuilder.make(.horizontal, 0, .center, .{ before, handle, views.Spacer() })
         else
-            mod.StackBuilder.make(.horizontal, 0, .center, .{ mod.Spacer(), handle, before });
+            views.StackBuilder.make(.horizontal, 0, .center, .{ views.Spacer(), handle, before });
         // The strip goes last, so it wins over the panes' edges.
-        return mod.ZStack(.{ panes, strip });
+        return views.ZStack(.{ panes, strip });
     }
 
     /// The drawer's column, `taken` wide: the drawer, filled, and the
@@ -124,7 +125,7 @@ pub const DrawerLayout = struct {
     /// - `width`: the drawer's own width.
     /// - `height`: its height.
     /// - Returns: the column.
-    fn column(self: *const Self, taken: f32, width: f32, height: f32) mod.View {
+    fn column(self: *const Self, taken: f32, width: f32, height: f32) views.View {
         if (self.inset) {
             const panel = self.drawer
                 .frameWidth(width)
@@ -136,7 +137,7 @@ pub const DrawerLayout = struct {
                 .{ .top = inset_vertical, .leading = inset_outer, .bottom = inset_vertical, .trailing = inset_inner }
             else
                 .{ .top = inset_vertical, .leading = inset_inner, .bottom = inset_vertical, .trailing = inset_outer };
-            const padded = mod.StackBuilder.make(.vertical, 0, .center, .{panel})
+            const padded = views.StackBuilder.make(.vertical, 0, .center, .{panel})
                 .paddingInsets(insets)
                 .frameMaxHeight();
             const full = width + self.chrome();
@@ -144,13 +145,13 @@ pub const DrawerLayout = struct {
         }
         var drawer = self.drawer.frameWidth(width).frameMaxHeight();
         // The fill under the drawer's content, never in place of a background the content set itself.
-        if (self.fill) |fill| drawer = mod.StackBuilder.make(.vertical, 0, .leading, .{drawer}).frameWidth(width).frameMaxHeight().background(fill);
+        if (self.fill) |fill| drawer = views.StackBuilder.make(.vertical, 0, .leading, .{drawer}).frameWidth(width).frameMaxHeight().background(fill);
         const shown = Self.covered(self.edge, drawer, width, @max(0, taken - self.chrome()), height);
         if (!self.divider) return shown.frame(taken, height).accessibilityLabel(self.name);
         const parts = if (self.edge == .leading)
-            mod.StackBuilder.make(.horizontal, 0, .center, .{ shown, mod.VDivider() })
+            views.StackBuilder.make(.horizontal, 0, .center, .{ shown, views.VDivider() })
         else
-            mod.StackBuilder.make(.horizontal, 0, .center, .{ mod.VDivider(), shown });
+            views.StackBuilder.make(.horizontal, 0, .center, .{ views.VDivider(), shown });
         return parts.frame(taken, height).accessibilityLabel(self.name);
     }
 
@@ -164,10 +165,10 @@ pub const DrawerLayout = struct {
     /// - `visible`: how much of it shows.
     /// - `height`: its height.
     /// - Returns: the view, `visible` wide.
-    fn covered(edge: mod.HorizontalEdge, drawer: mod.View, width: f32, visible: f32, height: f32) mod.View {
+    fn covered(edge: views.HorizontalEdge, drawer: views.View, width: f32, visible: f32, height: f32) views.View {
         if (visible >= width) return drawer;
         const offset: f32 = if (edge == .leading) 0 else width - visible;
-        return mod.ScrollViewOffset(.horizontal, offset, drawer).frame(visible, height);
+        return views.ScrollViewOffset(.horizontal, offset, drawer).frame(visible, height);
     }
 
     /// Asks the window for the room the drawer and the content want, when
@@ -184,7 +185,7 @@ pub const DrawerLayout = struct {
     /// - `full`: the drawer's room when all the way in.
     /// - `taken`: the room it takes this frame.
     fn askWindow(self: *const Self, size: renderer.Size, state: ?*const mod.DrawerState, shown: bool, full: f32, taken: f32) void {
-        const scope = mod.BuildScope.shared();
+        const scope = views.BuildScope.shared();
         const viewport = scope.viewport().width;
         if (viewport - size.width > scope.drawer_room_taken + 0.5) return;
         const least = if (shown) self.widths.min.? + self.chrome() else 0;
@@ -216,15 +217,15 @@ const Scene = struct {
     /// - `state`: the sidebar's state.
     /// - `width`: the frame's width.
     /// - Returns: the pixels; propagates allocation failure.
-    fn sidebar(window: *mod.TestWindow, state: *mod.DrawerState, width: u32) !renderer.Framebuffer {
+    fn sidebar(window: *views.TestWindow, state: *mod.DrawerState, width: u32) !renderer.Framebuffer {
         window.begin(renderer.MacosTheme.light);
         const view = mod.NavigationSplitView(
             .{ .column_visibility = state.visibilityBinding(), .detail_min_width = 300 },
-            mod.Rectangle(renderer.Color.red).navigationSplitViewColumnWidth(.{ .min = 100, .ideal = 200, .max = 300 }),
-            mod.Rectangle(renderer.Color.blue),
+            views.Rectangle(renderer.Color.red).navigationSplitViewColumnWidth(.{ .min = 100, .ideal = 200, .max = 300 }),
+            views.Rectangle(renderer.Color.blue),
         );
         window.end();
-        mod.BuildScope.shared().setViewport(@floatFromInt(width), 100);
+        views.BuildScope.shared().setViewport(@floatFromInt(width), 100);
         return window.render(view, width, 100);
     }
 
@@ -234,11 +235,11 @@ const Scene = struct {
     /// - `shown`: the inspector's binding.
     /// - `width`: the frame's width.
     /// - Returns: the pixels; propagates allocation failure.
-    fn inspector(window: *mod.TestWindow, shown: mod.Binding(bool), width: u32) !renderer.Framebuffer {
+    fn inspector(window: *views.TestWindow, shown: renderer.Binding(bool), width: u32) !renderer.Framebuffer {
         window.begin(renderer.MacosTheme.light);
-        const view = mod.Rectangle(renderer.Color.blue).inspector(shown, mod.Rectangle(renderer.Color.green).inspectorColumnWidth(.{ .ideal = 250 }));
+        const view = views.Rectangle(renderer.Color.blue).inspector(shown, views.Rectangle(renderer.Color.green).inspectorColumnWidth(.{ .ideal = 250 }));
         window.end();
-        mod.BuildScope.shared().setViewport(@floatFromInt(width), 100);
+        views.BuildScope.shared().setViewport(@floatFromInt(width), 100);
         return window.render(view, width, 100);
     }
 
@@ -256,9 +257,9 @@ const Scene = struct {
 };
 
 test "a sidebar drawer slides out and back in over slide_ms" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     defer clock.setTime(0);
     clock.setTime(1000);
     var state: mod.DrawerState = .{};
@@ -294,21 +295,21 @@ test "a sidebar drawer slides out and back in over slide_ms" {
 }
 
 test "a sidebar drawer's edge drags between its widths" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    defer mod.PointerInput.shared().endDrag();
+    defer views.PointerInput.shared().endDrag();
     var state: mod.DrawerState = .{};
     var first = try Scene.sidebar(window, &state, 800);
     first.deinit();
     // The hairline sits at 200: a press there arms the drag.
     try std.testing.expect(window.tap(.{ .x = 200, .y = 50 }));
-    mod.PointerInput.shared().drag(window.hits.items, .{ .x = 260, .y = 50 });
+    views.PointerInput.shared().drag(window.hits.items, .{ .x = 260, .y = 50 });
     try std.testing.expectEqual(@as(f32, 260), state.width());
-    mod.PointerInput.shared().drag(window.hits.items, .{ .x = 700, .y = 50 });
+    views.PointerInput.shared().drag(window.hits.items, .{ .x = 700, .y = 50 });
     try std.testing.expectEqual(@as(f32, 300), state.width());
-    mod.PointerInput.shared().drag(window.hits.items, .{ .x = 10, .y = 50 });
+    views.PointerInput.shared().drag(window.hits.items, .{ .x = 10, .y = 50 });
     try std.testing.expectEqual(@as(f32, 100), state.width());
-    mod.PointerInput.shared().endDrag();
+    views.PointerInput.shared().endDrag();
     var frame = try Scene.sidebar(window, &state, 800);
     defer frame.deinit();
     try std.testing.expect(Scene.isChannel(&frame, 99, 0));
@@ -316,9 +317,9 @@ test "a sidebar drawer's edge drags between its widths" {
 }
 
 test "a drawer asks the window for its room, and to widen when it opens in too little" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const request = &mod.BuildScope.shared().window_width_request;
+    const request = &views.BuildScope.shared().window_width_request;
     var state: mod.DrawerState = .{};
     {
         var frame = try Scene.sidebar(window, &state, 800);
@@ -359,42 +360,42 @@ test "a drawer asks the window for its room, and to widen when it opens in too l
 }
 
 test "a drawer in a fixed frame or a card asks nothing of the window" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var state: mod.DrawerState = .{ .shown = false };
     var first = try Scene.sidebar(window, &state, 800);
     first.deinit();
     state.shown = true;
     window.begin(renderer.MacosTheme.light);
-    const split = mod.NavigationSplitView(.{ .column_visibility = state.visibilityBinding() }, mod.Rectangle(renderer.Color.red), mod.Rectangle(renderer.Color.blue));
-    const view = mod.HStack(.{ split.frame(400, 100), mod.Spacer() }).spacing(0);
+    const split = mod.NavigationSplitView(.{ .column_visibility = state.visibilityBinding() }, views.Rectangle(renderer.Color.red), views.Rectangle(renderer.Color.blue));
+    const view = views.HStack(.{ split.frame(400, 100), views.Spacer() }).spacing(0);
     window.end();
-    mod.BuildScope.shared().setViewport(800, 100);
+    views.BuildScope.shared().setViewport(800, 100);
     var frame = try window.render(view, 800, 100);
     defer frame.deinit();
     // A wider window would not widen it: no minimum, no widening.
-    try std.testing.expectEqual(@as(f32, 0), mod.BuildScope.shared().windowWidthRequest().minimum);
-    try std.testing.expectEqual(@as(f32, 0), mod.BuildScope.shared().windowWidthRequest().wanted);
+    try std.testing.expectEqual(@as(f32, 0), views.BuildScope.shared().windowWidthRequest().minimum);
+    try std.testing.expectEqual(@as(f32, 0), views.BuildScope.shared().windowWidthRequest().wanted);
 }
 
 test "an inspector inside a sidebar's detail counts the sidebar in the window's minimum" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var sidebar: mod.DrawerState = .{};
     var inspector: mod.DrawerState = .{};
     window.begin(renderer.MacosTheme.light);
-    const detail = mod.Rectangle(renderer.Color.blue).frameMinWidth(300).inspector(inspector.binding(), mod.Rectangle(renderer.Color.green).inspectorColumnWidth(.{ .min = 150, .ideal = 200 }));
-    const view = mod.NavigationSplitView(.{ .column_visibility = sidebar.visibilityBinding(), .detail_min_width = 300 }, mod.Rectangle(renderer.Color.red).navigationSplitViewColumnWidth(.{ .min = 100, .ideal = 200 }), detail);
+    const detail = views.Rectangle(renderer.Color.blue).frameMinWidth(300).inspector(inspector.binding(), views.Rectangle(renderer.Color.green).inspectorColumnWidth(.{ .min = 150, .ideal = 200 }));
+    const view = mod.NavigationSplitView(.{ .column_visibility = sidebar.visibilityBinding(), .detail_min_width = 300 }, views.Rectangle(renderer.Color.red).navigationSplitViewColumnWidth(.{ .min = 100, .ideal = 200 }), detail);
     window.end();
-    mod.BuildScope.shared().setViewport(1000, 100);
+    views.BuildScope.shared().setViewport(1000, 100);
     var frame = try window.render(view, 1000, 100);
     defer frame.deinit();
     // The sidebar's least 101, the inspector's least 151, the content's 300.
-    try std.testing.expectEqual(@as(f32, 552), mod.BuildScope.shared().windowWidthRequest().minimum);
+    try std.testing.expectEqual(@as(f32, 552), views.BuildScope.shared().windowWidthRequest().minimum);
 }
 
 test "an inspector shows at the trailing edge at its ideal width, and a plain binding hides it at once" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var shown = renderer.State(bool).init(std.testing.allocator, true);
     defer shown.deinit();
@@ -414,9 +415,9 @@ test "an inspector shows at the trailing edge at its ideal width, and a plain bi
 }
 
 test "a hidden drawer's views lose the keyboard focus" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const focus = mod.Focus.shared();
+    const focus = views.Focus.shared();
     defer focus.clear();
     var state: mod.DrawerState = .{};
     const Build = struct {
@@ -427,12 +428,12 @@ test "a hidden drawer's views lose the keyboard focus" {
         /// - `test_window`: the test window.
         /// - `drawer`: the sidebar's state.
         /// - Returns: nothing; propagates allocation failure.
-        fn draw(test_window: *mod.TestWindow, drawer: *mod.DrawerState) !void {
+        fn draw(test_window: *views.TestWindow, drawer: *mod.DrawerState) !void {
             test_window.begin(renderer.MacosTheme.light);
             const view = mod.NavigationSplitView(
                 .{ .column_visibility = drawer.visibilityBinding() },
-                mod.Rectangle(renderer.Color.red).focusable(true).id(42),
-                mod.Rectangle(renderer.Color.blue),
+                views.Rectangle(renderer.Color.red).focusable(true).id(42),
+                views.Rectangle(renderer.Color.blue),
             );
             test_window.end();
             var frame = try test_window.render(view, 800, 100);
@@ -451,9 +452,9 @@ test "a hidden drawer's views lose the keyboard focus" {
 }
 
 test "a sliding drawer keeps its width, its inner side under the content" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     defer clock.setTime(0);
     clock.setTime(1000);
     var sidebar: mod.DrawerState = .{};
@@ -467,18 +468,18 @@ test "a sliding drawer keeps its width, its inner side under the content" {
         /// - `left`: the sidebar's state.
         /// - `right`: the inspector's state.
         /// - Returns: the pixels; propagates allocation failure.
-        fn draw(test_window: *mod.TestWindow, left: *mod.DrawerState, right: *mod.DrawerState) !renderer.Framebuffer {
+        fn draw(test_window: *views.TestWindow, left: *mod.DrawerState, right: *mod.DrawerState) !renderer.Framebuffer {
             test_window.begin(renderer.MacosTheme.light);
             const halves = [2]renderer.Color{ renderer.Color.red, renderer.Color.green };
-            const detail = mod.Rectangle(renderer.Color.blue).inspector(right.binding(), mod.HStack(.{
-                mod.Rectangle(halves[1]).frameWidth(100),
-                mod.Rectangle(halves[0]).frameWidth(100),
+            const detail = views.Rectangle(renderer.Color.blue).inspector(right.binding(), views.HStack(.{
+                views.Rectangle(halves[1]).frameWidth(100),
+                views.Rectangle(halves[0]).frameWidth(100),
             }).spacing(0).inspectorColumnWidth(.{ .min = 200, .ideal = 200, .max = 200 }));
             const view = mod.NavigationSplitView(
                 .{ .column_visibility = left.visibilityBinding() },
-                mod.HStack(.{
-                    mod.Rectangle(halves[0]).frameWidth(100),
-                    mod.Rectangle(halves[1]).frameWidth(100),
+                views.HStack(.{
+                    views.Rectangle(halves[0]).frameWidth(100),
+                    views.Rectangle(halves[1]).frameWidth(100),
                 }).spacing(0).navigationSplitViewColumnWidth(.{ .min = 200, .ideal = 200, .max = 200 }),
                 detail,
             );
@@ -506,15 +507,15 @@ test "a sliding drawer keeps its width, its inner side under the content" {
 }
 
 test "a drawer drops its hairline when asked, the content meeting it" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var shown = renderer.State(bool).init(std.testing.allocator, true);
     defer shown.deinit();
     window.begin(renderer.MacosTheme.light);
-    const detail = mod.Rectangle(renderer.Color.blue).inspector(shown.binding(), mod.Rectangle(renderer.Color.green).inspectorColumnWidth(.{ .ideal = 250 }).inspectorDivider(false));
-    const view = mod.NavigationSplitView(.{ .divider = false }, mod.Rectangle(renderer.Color.red), detail);
+    const detail = views.Rectangle(renderer.Color.blue).inspector(shown.binding(), views.Rectangle(renderer.Color.green).inspectorColumnWidth(.{ .ideal = 250 }).inspectorDivider(false));
+    const view = mod.NavigationSplitView(.{ .divider = false }, views.Rectangle(renderer.Color.red), detail);
     window.end();
-    mod.BuildScope.shared().setViewport(800, 100);
+    views.BuildScope.shared().setViewport(800, 100);
     var frame = try window.render(view, 800, 100);
     defer frame.deinit();
     try std.testing.expect(Scene.isChannel(&frame, 219, 0));

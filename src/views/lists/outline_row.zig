@@ -1,12 +1,13 @@
 //! One row of an outline: indented by its depth, a chevron that folds what
 //! sits under it, then the app's content.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_outline_row);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// One row of an outline (SwiftUI's `OutlineGroup`, row by row, so a long
@@ -25,16 +26,16 @@ const renderer = @import("renderer");
 ///   whatever the row does.
 /// - `content`: the node's label.
 /// - Returns: the row.
-pub fn OutlineRow(depth: u16, expandable: bool, expanded: bool, tint: ?renderer.Color, on_toggle: ?mod.Callback, content: mod.View) mod.View {
-    const color = tint orelse mod.BuildScope.shared().tokens().secondary_label;
-    const glyph: mod.View = if (!expandable)
-        mod.Empty().frameWidth(mod.OutlineState.chevron_width)
+pub fn OutlineRow(depth: u16, expandable: bool, expanded: bool, tint: ?renderer.Color, on_toggle: ?views.Callback, content: views.View) views.View {
+    const color = tint orelse views.BuildScope.shared().tokens().secondary_label;
+    const glyph: views.View = if (!expandable)
+        views.Empty().frameWidth(mod.OutlineState.chevron_width)
     else
-        mod.Icon(if (expanded) .chevronDown else .chevronRight, 12, color).frameWidth(mod.OutlineState.chevron_width);
+        views.Icon(if (expanded) .chevronDown else .chevronRight, 12, color).frameWidth(mod.OutlineState.chevron_width);
     const chevron = if (expandable and on_toggle != null) glyph.onTapGesture(on_toggle.?) else glyph;
-    const label = mod.HStack(.{ chevron, content }).spacing(mod.OutlineState.chevron_gap);
+    const label = views.HStack(.{ chevron, content }).spacing(mod.OutlineState.chevron_gap);
     const indent = mod.OutlineState.indent * @as(f32, @floatFromInt(depth));
-    return mod.HStack(.{ mod.Empty().frameWidth(indent), label }).spacing(0);
+    return views.HStack(.{ views.Empty().frameWidth(indent), label }).spacing(0);
 }
 
 // -----------------------------------------------------------------------------
@@ -47,7 +48,7 @@ test {
 }
 
 test "an outline row's chevron toggles its node, and the row's own tap is left to the row" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     const Probe = struct {
         const Self = @This();
@@ -72,15 +73,15 @@ test "an outline row's chevron toggles its node, and the row's own tap is left t
             self.rows += 1;
         }
     };
-    var probe: Probe = .{ .state = .init(std.testing.allocator, false) };
+    var probe = Probe{ .state = mod.OutlineState.init(std.testing.allocator, false) };
     defer probe.state.deinit();
 
     window.begin(renderer.MacosTheme.light);
     const row = mod.SelectableRow(
-        mod.OutlineRow(1, true, probe.state.isExpanded("src/"), null, mod.Callback.attempt(Probe, &probe, Probe.toggled, "cannot fold src/"), mod.Text("src")),
+        mod.OutlineRow(1, true, probe.state.isExpanded("src/"), null, views.Callback.attempt(Probe, &probe, Probe.toggled, "cannot fold src/"), views.Text("src")),
         false,
         true,
-        mod.Callback.init(Probe, &probe, Probe.rowTapped),
+        views.Callback.init(Probe, &probe, Probe.rowTapped),
     );
     window.end();
     var frame = try window.render(row, 300, 28);
@@ -95,12 +96,12 @@ test "an outline row's chevron toggles its node, and the row's own tap is left t
 }
 
 test "an outline row that cannot expand keeps the chevron's column, and taps through to the row" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
-    const leaf = mod.OutlineRow(2, false, false, null, null, mod.Text("list.zig"));
-    const top = mod.OutlineRow(0, true, true, null, null, mod.Text("src"));
-    const rows = mod.VStack(.{ leaf, top }).spacing(0);
+    const leaf = mod.OutlineRow(2, false, false, null, null, views.Text("list.zig"));
+    const top = mod.OutlineRow(0, true, true, null, null, views.Text("src"));
+    const rows = views.VStack(.{ leaf, top }).spacing(0);
     window.end();
     var frame = try window.render(rows, 300, 40);
     defer frame.deinit();

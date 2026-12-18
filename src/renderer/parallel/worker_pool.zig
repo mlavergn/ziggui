@@ -38,11 +38,11 @@ pub const WorkerPool = struct {
     /// thread is the pool's other worker.
     threads: []std.Thread,
     /// Counts jobs; the threads sleep on it until it moves.
-    generation: std.atomic.Value(u32) = .init(0),
+    generation: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
     /// The spawned threads still in the current job; `run` sleeps on it.
-    remaining: std.atomic.Value(u32) = .init(0),
+    remaining: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
     /// The next task index to hand out.
-    next_task: std.atomic.Value(usize) = .init(0),
+    next_task: std.atomic.Value(usize) = std.atomic.Value(usize).init(0),
     /// How many tasks the current job has.
     task_count: usize = 0,
     /// The current job's context, type-erased.
@@ -53,7 +53,7 @@ pub const WorkerPool = struct {
     /// - `index`: the task's index.
     function: *const fn (context: *const anyopaque, index: usize) void = undefined,
     /// Set by `destroy`: the threads leave instead of working.
-    stopping: std.atomic.Value(bool) = .init(false),
+    stopping: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
 
     /// Makes a pool of `worker_count` workers: the calling thread and
     /// `worker_count - 1` threads. A thread that cannot start is logged and
@@ -225,7 +225,7 @@ test "WorkerPool: every task runs once, job after job" {
     const allocator = std.testing.allocator;
     const pool = try mod.WorkerPool.create(allocator, std.testing.io, 4);
     defer pool.destroy();
-    var counts: [257]std.atomic.Value(u32) = @splat(.init(0));
+    var counts: [257]std.atomic.Value(u32) = @splat(std.atomic.Value(u32).init(0));
     const job: CountingJob = .{ .counts = &counts };
     for (0..50) |_| pool.run(CountingJob, &job, CountingJob.task, counts.len);
     for (&counts) |*count| try std.testing.expectEqual(@as(u32, 50), count.load(.monotonic));
@@ -236,7 +236,7 @@ test "WorkerPool: one worker runs on the calling thread; no tasks do nothing" {
     const pool = try mod.WorkerPool.create(allocator, std.testing.io, 1);
     defer pool.destroy();
     try std.testing.expectEqual(@as(usize, 1), pool.workerCount());
-    var counts: [3]std.atomic.Value(u32) = @splat(.init(0));
+    var counts: [3]std.atomic.Value(u32) = @splat(std.atomic.Value(u32).init(0));
     const job: CountingJob = .{ .counts = &counts };
     pool.run(CountingJob, &job, CountingJob.task, 0);
     pool.run(CountingJob, &job, CountingJob.task, counts.len);

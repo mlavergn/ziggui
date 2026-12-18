@@ -6,7 +6,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_video_player_controls_accessories);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// The app's views the standard controls place among their own; each is
 /// built for the frame (in the build arena).
@@ -15,15 +15,15 @@ pub const VideoPlayerControlsAccessories = struct {
 
     /// After the full-screen pill, at the top leading corner, on a pill of
     /// its own (a back button and the title), or null for none.
-    top_leading: ?mod.View = null,
+    top_leading: ?views.View = null,
 
     /// Before the volume, at the top trailing corner, on one pill (a track
     /// menu, an output menu); empty for none.
-    top_trailing: []const mod.View = &.{},
+    top_trailing: []const views.View = &.{},
 
     /// In the transport bar, after the scrubber and before the subtitles and
     /// speed (a record button); empty for none.
-    transport: []const mod.View = &.{},
+    transport: []const views.View = &.{},
 };
 
 // -----------------------------------------------------------------------------

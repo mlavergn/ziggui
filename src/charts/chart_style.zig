@@ -7,14 +7,12 @@ const renderer = @import("renderer");
 const views = @import("views");
 
 /// The look every chart here shares (`LineChart`, `BarChart`), so they read
-/// as one family side by side: 10pt labels in the secondary label color, a
+/// as one family side by side: labels in the theme's `.caption` in the secondary label color, a
 /// plot filling the frame on a faint ground with 4pt corners, a caption band
 /// over it and an axis band under it, each given to the plot when empty.
 pub const ChartStyle = struct {
     const Self = @This();
 
-    /// The caption's and labels' size, in points.
-    pub const label_size: f32 = 10;
     /// The room between a label and the plot, in points.
     pub const label_gap: f32 = 2;
     /// A line's width (a series, a line through bars), in points.
@@ -26,13 +24,21 @@ pub const ChartStyle = struct {
     /// The plot's corner radius, in points.
     pub const plot_radius: f32 = 4;
 
+    /// The caption's and labels' size: the theme's `.caption`.
+    ///
+    /// - `context`: what the chart draws in, its theme's type scale.
+    /// - Returns: the size, in points.
+    pub fn labelSize(context: *const views.Context) f32 {
+        return context.theme.typography.caption.size;
+    }
+
     /// The height a band of labels takes from the plot: a line of label text
     /// and its gap.
     ///
     /// - `graphics`: what the chart draws with.
     /// - Returns: the band's height, in points.
     pub fn band(graphics: *const views.GraphicsContext) f32 {
-        return graphics.lineHeight(Self.label_size) + Self.label_gap;
+        return graphics.lineHeight(Self.labelSize(graphics.context)) + Self.label_gap;
     }
 
     /// The plot's rectangle: the frame less a caption band over it and an axis
@@ -77,7 +83,7 @@ pub const ChartStyle = struct {
     /// - `color`: the labels' color.
     /// - Returns: nothing; propagates allocation failure.
     pub fn drawCaption(graphics: *views.GraphicsContext, caption: []const u8, rect: renderer.Rect, color: renderer.Color) std.mem.Allocator.Error!void {
-        if (caption.len > 0) try graphics.text(caption, Self.label_size, color, rect.origin());
+        if (caption.len > 0) try graphics.text(caption, Self.labelSize(graphics.context), color, rect.origin());
     }
 };
 

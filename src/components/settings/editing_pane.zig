@@ -210,7 +210,7 @@ pub const EditingPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn proportionalFamilyBinding(self: *Self) views.Binding(i64) {
+    pub fn proportionalFamilyBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundProportionalFamily, .set_fn = Self.bindProportionalFamily };
     }
 
@@ -219,7 +219,7 @@ pub const EditingPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn monospacedFamilyBinding(self: *Self) views.Binding(i64) {
+    pub fn monospacedFamilyBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundMonospacedFamily, .set_fn = Self.bindMonospacedFamily };
     }
 
@@ -227,7 +227,7 @@ pub const EditingPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn proportionalSizeBinding(self: *Self) views.Binding(i64) {
+    pub fn proportionalSizeBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundProportionalSize, .set_fn = Self.bindProportionalSize };
     }
 
@@ -235,7 +235,7 @@ pub const EditingPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn monospacedSizeBinding(self: *Self) views.Binding(i64) {
+    pub fn monospacedSizeBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundMonospacedSize, .set_fn = Self.bindMonospacedSize };
     }
 
@@ -243,7 +243,7 @@ pub const EditingPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn monospacedBinding(self: *Self) views.Binding(bool) {
+    pub fn monospacedBinding(self: *Self) renderer.Binding(bool) {
         return .{ .context = self, .get_fn = Self.boundMonospaced, .set_fn = Self.bindMonospaced };
     }
 
@@ -251,7 +251,7 @@ pub const EditingPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn indentationStyleBinding(self: *Self) views.Binding(i64) {
+    pub fn indentationStyleBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundIndentationStyle, .set_fn = Self.bindIndentationStyle };
     }
 
@@ -259,7 +259,7 @@ pub const EditingPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn indentationWidthBinding(self: *Self) views.Binding(i64) {
+    pub fn indentationWidthBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundIndentationWidth, .set_fn = Self.bindIndentationWidth };
     }
 
@@ -267,7 +267,7 @@ pub const EditingPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn lineEndingBinding(self: *Self) views.Binding(i64) {
+    pub fn lineEndingBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundLineEnding, .set_fn = Self.bindLineEnding };
     }
 
@@ -275,7 +275,7 @@ pub const EditingPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn lineNumbersBinding(self: *Self) views.Binding(bool) {
+    pub fn lineNumbersBinding(self: *Self) renderer.Binding(bool) {
         return .{ .context = self, .get_fn = Self.boundLineNumbers, .set_fn = Self.bindLineNumbers };
     }
 
@@ -283,7 +283,7 @@ pub const EditingPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn softWrapBinding(self: *Self) views.Binding(bool) {
+    pub fn softWrapBinding(self: *Self) renderer.Binding(bool) {
         return .{ .context = self, .get_fn = Self.boundSoftWrap, .set_fn = Self.bindSoftWrap };
     }
 
@@ -292,7 +292,7 @@ pub const EditingPane = struct {
     /// - `self`: the pane.
     /// - `color`: which color.
     /// - Returns: the binding, its context in the build arena.
-    pub fn colorBinding(self: *Self, color: EditingColor) views.Binding(renderer.Color) {
+    pub fn colorBinding(self: *Self, color: EditingColor) renderer.Binding(renderer.Color) {
         return .{ .context = EditingColorTarget.make(self, color), .get_fn = EditingColorTarget.bound, .set_fn = EditingColorTarget.bind };
     }
 

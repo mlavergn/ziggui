@@ -8,7 +8,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_x11_screensaver_pump);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const sdl_c = @import("sdl_c");
 const task = @import("task");
 
@@ -74,7 +74,7 @@ test {
 }
 
 test "x11 screensaver pump: no timer off X11 and none once let go" {
-    if (comptime mod.os_tag != .linux) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .linux) return error.SkipZigTest;
     // No video started: no driver, so no timer.
     X11ScreensaverPump.follow(true);
     try std.testing.expect(X11ScreensaverPump.timer == null);

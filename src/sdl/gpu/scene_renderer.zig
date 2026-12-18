@@ -20,6 +20,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_renderer);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const renderer = @import("renderer");
 const scenes = @import("scenes");
 const sdl_c = @import("sdl_c");
@@ -640,7 +641,7 @@ pub const SceneRenderer = struct {
     /// The pipelines that trace shadow rays, null where rays cannot be traced.
     traced_pipelines: ?PipelinePair = null,
     /// Builds and binds the opaque shapes' acceleration structures, beside `traced_pipelines`.
-    ray_tracer: ?mod.SceneRayTracer = null,
+    ray_tracer: ?sdl.SceneRayTracer = null,
     /// The format of the texture scenes are drawn into.
     target_format: sdl_c.SDL_GPUTextureFormat,
     /// The Metal sources geometry modifiers are compiled with; null off Metal.
@@ -809,7 +810,7 @@ pub const SceneRenderer = struct {
         var cookie: ?mod.SceneRayCookie = null;
         var environment: ?mod.SceneRayEnvironment = null;
         // A cookie and an environment are read only by a ray tracer that binds them, in a scene asking for rays.
-        const reads_planes = mod.SceneRayTracer.reads_planes and self.ray_tracer != null and scene.lighting_technique == .rayTraced;
+        const reads_planes = sdl.SceneRayTracer.reads_planes and self.ray_tracer != null and scene.lighting_technique == .rayTraced;
         if (!self.prepare(arena, command_buffer, frame, meshes, textures, reads_planes, &cookie, &environment)) return false;
         if (!self.ensureDepth(target_width, target_height)) return false;
 
@@ -954,10 +955,10 @@ pub const SceneRenderer = struct {
         };
 
         var traced_pipelines: ?PipelinePair = null;
-        var ray_tracer: ?mod.SceneRayTracer = null;
+        var ray_tracer: ?sdl.SceneRayTracer = null;
         if (shaders.traced_fragment) |traced_fragment| {
             traced_pipelines = Self.makePipelinePair(device, shaders.lit_vertex, traced_fragment, target_format, depth_format, "ray-traced scenes (drawn rasterized)");
-            if (traced_pipelines != null) ray_tracer = mod.SceneRayTracer.init(allocator, device);
+            if (traced_pipelines != null) ray_tracer = sdl.SceneRayTracer.init(allocator, device);
             if (ray_tracer == null) if (traced_pipelines) |pipelines| {
                 log.warn("scenes draw rasterized: no ray tracer", .{});
                 pipelines.release(device);
@@ -2118,7 +2119,7 @@ test "a ray-traced shadow darkens the floor under a box, the floor beside it lit
     defer sdl_c.SDL_Quit();
     var gpu = mod.Gpu.init(std.testing.allocator, null) orelse return error.SkipZigTest;
     defer gpu.deinit();
-    if (!mod.SceneRayTracer.supported(gpu.device)) return error.SkipZigTest;
+    if (!sdl.SceneRayTracer.supported(gpu.device)) return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var scene = try scenes.Scene.init(std.testing.allocator);
@@ -2143,7 +2144,7 @@ test "a deforming mesh moved in place is refitted, not built again, and its trac
     defer sdl_c.SDL_Quit();
     var gpu = mod.Gpu.init(std.testing.allocator, null) orelse return error.SkipZigTest;
     defer gpu.deinit();
-    if (!mod.SceneRayTracer.supported(gpu.device)) return error.SkipZigTest;
+    if (!sdl.SceneRayTracer.supported(gpu.device)) return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var scene = try scenes.Scene.init(std.testing.allocator);
@@ -2201,7 +2202,7 @@ const TracingGpu = struct {
         errdefer sdl_c.SDL_Quit();
         var gpu = mod.Gpu.init(std.testing.allocator, null) orelse return error.SkipZigTest;
         errdefer gpu.deinit();
-        if (!mod.SceneRayTracer.supported(gpu.device)) return error.SkipZigTest;
+        if (!sdl.SceneRayTracer.supported(gpu.device)) return error.SkipZigTest;
         const self = Self{ .gpu = gpu, .arena = std.heap.ArenaAllocator.init(std.testing.allocator) };
         return self;
     }
@@ -2505,7 +2506,7 @@ test "a ray-traced light shines through its cookie, which its origin slides" {
     defer sdl_c.SDL_Quit();
     var gpu = mod.Gpu.init(std.testing.allocator, null) orelse return error.SkipZigTest;
     defer gpu.deinit();
-    if (!mod.SceneRayTracer.supported(gpu.device)) return error.SkipZigTest;
+    if (!sdl.SceneRayTracer.supported(gpu.device)) return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var scene = try scenes.Scene.init(std.testing.allocator);
@@ -2554,7 +2555,7 @@ test "a shadow-only or camera-hidden shape casts its shadow, rasterized or trace
         };
         const techniques = [_]scenes.SceneLightingTechnique{ .rasterized, .rayTraced };
         for (techniques) |technique| {
-            if (technique == .rayTraced and !mod.SceneRayTracer.supported(gpu.device)) continue;
+            if (technique == .rayTraced and !sdl.SceneRayTracer.supported(gpu.device)) continue;
             scene.lighting_technique = technique;
             const drawn = TestDraw.render(&gpu, arena.allocator(), &scene) orelse return error.SkipZigTest;
             defer std.testing.allocator.free(drawn.pixels);
@@ -2588,7 +2589,7 @@ test "a rasterized scene uploads no cookie or environment, which only a ray trac
     const rasterized = TestDraw.render(&gpu, arena.allocator(), &scene) orelse return error.SkipZigTest;
     std.testing.allocator.free(rasterized.pixels);
     try std.testing.expectEqual(textures_before, gpu.scene_renderer.?.textures.count());
-    if (!mod.SceneRayTracer.reads_planes or !gpu.scene_renderer.?.tracesRays()) return;
+    if (!sdl.SceneRayTracer.reads_planes or !gpu.scene_renderer.?.tracesRays()) return;
     scene.lighting_technique = .rayTraced;
     const traced = TestDraw.render(&gpu, arena.allocator(), &scene) orelse return error.SkipZigTest;
     std.testing.allocator.free(traced.pixels);
@@ -2709,7 +2710,7 @@ test "two ray-traced scenes a frame keep one triangle buffer from frame to frame
         .{ .scene = .{ .rect = .{ .x = 0, .y = 0, .width = 32, .height = 64 }, .scene = &first, .ground = renderer.Color.black, .ink = renderer.Color.black } },
         .{ .scene = .{ .rect = .{ .x = 32, .y = 0, .width = 32, .height = 64 }, .scene = &second, .ground = renderer.Color.black, .ink = renderer.Color.black } },
     };
-    var buffers: [3]@FieldType(mod.SceneRayTracer, "triangles") = undefined;
+    var buffers: [3]@FieldType(sdl.SceneRayTracer, "triangles") = undefined;
     for (&buffers) |*buffer| {
         const pixels = tracing_gpu.gpu.renderToRgba(tracing_gpu.arena.allocator(), &commands, renderer.Color.black, TestDraw.side, TestDraw.side) orelse return error.SkipZigTest;
         std.testing.allocator.free(pixels);
@@ -2752,7 +2753,7 @@ test "a ray-traced frame's structure and buffers are used again once that frame 
     defer scene.deinit();
     _ = try TestDraw.shadowedBox(&scene);
     scene.lighting_technique = .rayTraced;
-    var structures: [10]@FieldType(mod.SceneRayTracer, "instance_structure") = undefined;
+    var structures: [10]@FieldType(sdl.SceneRayTracer, "instance_structure") = undefined;
     for (&structures) |*structure| {
         const drawn = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
         std.testing.allocator.free(drawn.pixels);
@@ -2761,8 +2762,8 @@ test "a ray-traced frame's structure and buffers are used again once that frame 
     const ray_tracer = &tracing_gpu.gpu.scene_renderer.?.ray_tracer.?;
     // One set a frame in flight, each frame's structure the one a set held
     // `retire_frames` frames before, and nothing made anew to release.
-    try std.testing.expectEqual(@as(usize, mod.SceneRayTracer.retire_frames), ray_tracer.sets.items.len);
-    for (structures[mod.SceneRayTracer.retire_frames..], structures[0 .. structures.len - mod.SceneRayTracer.retire_frames]) |later, earlier| {
+    try std.testing.expectEqual(@as(usize, sdl.SceneRayTracer.retire_frames), ray_tracer.sets.items.len);
+    for (structures[sdl.SceneRayTracer.retire_frames..], structures[0 .. structures.len - sdl.SceneRayTracer.retire_frames]) |later, earlier| {
         try std.testing.expectEqual(earlier, later);
     }
     try std.testing.expectEqual(@as(usize, 0), ray_tracer.retired.items.len);

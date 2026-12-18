@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_popover_window_specification);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// A secondary, borderless window that hosts a view tree: the custom tray
@@ -30,7 +30,7 @@ pub fn PopoverWindowSpecification(comptime AppState: type) type {
         /// - `state`: the app's state.
         /// - `event`: the mouse event.
         /// - Returns: true when it took the event, so the popover window's views do not.
-        mouse: ?*const fn (state: *AppState, event: mod.MouseEvent) bool = null,
+        mouse: ?*const fn (state: *AppState, event: sdl.MouseEvent) bool = null,
 
         /// Logical (point) width. HiDPI backing is handled like the main window.
         width: u32 = 340,

@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_view_painter);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A tapped link span's URL, in the frame arena.
@@ -46,7 +47,7 @@ const ResolvedEditorColors = struct {
     /// - `context`: the paint context.
     /// - Returns: the colors.
     fn resolve(context: *const mod.Context) Self {
-        const style: mod.TextEditorColors = if (context.text_editor_colors) |kept| kept.* else .{};
+        const style: views.TextEditorColors = if (context.text_editor_colors) |kept| kept.* else .{};
         const theme_colors = &context.theme.colors;
         const self = Self{
             .caret = style.caret orelse theme_colors.accent,
@@ -87,10 +88,10 @@ pub const TextViewPainter = struct {
         const laid_out = try mod.BuildScope.shared().layoutRich(context.arena, rich.spans, faces, pixel_size, rich.line_multiple, rect.width, rich.preformatted);
         if (view.modifiers.selectable) {
             // Before the link regions, so a link still takes its own click.
-            const hit = try context.arena.create(mod.SelectHit);
-            hit.* = .{ .key = mod.TextSelection.keyFor(rich.spans, pixel_size, &view.modifiers), .origin = rect.origin(), .layout = laid_out, .spans = rich.spans, .faces = faces, .pixel_size = pixel_size, .scale = context.scale };
+            const hit = try context.arena.create(views.SelectHit);
+            hit.* = .{ .key = views.TextSelection.keyFor(rich.spans, pixel_size, &view.modifiers), .origin = rect.origin(), .layout = laid_out, .spans = rich.spans, .faces = faces, .pixel_size = pixel_size, .scale = context.scale };
             try context.hit_regions.append(context.arena, .{ .rect = rect, .action = .{ .textSelect = hit }, .disabled = context.disabled });
-            const selection = mod.TextSelection.shared();
+            const selection = views.TextSelection.shared();
             if (selection.current) |span| if (span.key == hit.key) try selection.paint(context, hit, span, display_list);
         }
         for (laid_out.lines) |line| {
@@ -248,7 +249,7 @@ pub const TextViewPainter = struct {
             context.drawText(display_list, content, pixel_size, context.foreground.multiplyAlpha(opacity), .{ .x = origin_x, .y = text_y }) catch |err| log.debug("text not drawn [{t}]", .{err});
         }
         // caret
-        if (focused and mod.Focus.shared().caretVisible()) {
+        if (focused and views.Focus.shared().caretVisible()) {
             const caret_x = origin_x + caret_offset;
             try display_list.line(.{ .x = caret_x, .y = text_y + 2 }, .{ .x = caret_x, .y = text_y + line_height - 2 }, 1, context.theme.colors.accent.multiplyAlpha(opacity));
         }
@@ -295,8 +296,8 @@ pub const TextViewPainter = struct {
         const line_height = renderer.TextShaper.init(face).lineHeight(pixel_size);
         Self.resignWhenDisabled(context, state);
         const focused = state.focused;
-        const caret_on = mod.Focus.shared().caretVisible();
-        const tab_width = mod.EditorMetrics.forField(face, pixel_size, state).tabMetrics().tab;
+        const caret_on = views.Focus.shared().caretVisible();
+        const tab_width = views.EditorMetrics.forField(face, pixel_size, state).tabMetrics().tab;
 
         const radius = if (view.modifiers.corner_radius > 0) view.modifiers.corner_radius else metrics.control_corner_radius;
         // The theme draws the editor surface (background + border), on the
@@ -312,11 +313,11 @@ pub const TextViewPainter = struct {
             try context.theme.painter.field(surface, rect, radius, .{ .focused = focused, .disabled = context.disabled });
         }
         const colors = ResolvedEditorColors.resolve(context);
-        const matches: []const mod.TextRange = if (editor.find) |find| find.matchList() else &.{};
+        const matches: []const views.TextRange = if (editor.find) |find| find.matchList() else &.{};
         const current_match: ?usize = if (editor.find) |find| find.currentIndex() else null;
 
         const text = state.text();
-        const line_count = mod.TextLines.init(text).lineCount();
+        const line_count = views.TextLines.init(text).lineCount();
 
         const inset: f32 = view.modifiers.content_margins orelse 8;
         const gutter_width: f32 = if (editor.line_numbers) Self.gutterWidth(face, pixel_size, line_count, inset) else inset;
@@ -381,20 +382,20 @@ pub const TextViewPainter = struct {
                 if (y + line_height < top or y > top + view_height) continue;
                 if (editor.line_numbers and starts_line) Self.drawLineNumber(context, display_list, face, pixel_size, line_number + 1, number_color, rect.x + gutter_width - inset, y);
                 if (colors.current_line) |band| if (index == caret_row) try display_list.fillRect(.{ .x = rect.x + gutter_width, .y = y, .width = rect.width - gutter_width, .height = line_height }, band.multiplyAlpha(opacity));
-                try Self.paintMatches(display_list, matches, current_match, text, row.start, row.end, .{ .x = text_x, .y = y, .height = line_height }, mod.EditorMetrics.forField(face, pixel_size, state), colors, opacity);
+                try Self.paintMatches(display_list, matches, current_match, text, row.start, row.end, .{ .x = text_x, .y = y, .height = line_height }, views.EditorMetrics.forField(face, pixel_size, state), colors, opacity);
                 if (selection) |range| {
                     if (range.start <= row.end and range.end >= row.start) {
                         const start = @max(range.start, row.start);
                         const end = @min(range.end, row.end);
-                        const highlight_start = text_x + mod.EditorMetrics.forField(face, pixel_size, state).prefixWidth(text[row.start..start]);
-                        const highlight_end = text_x + mod.EditorMetrics.forField(face, pixel_size, state).prefixWidth(text[row.start..end]);
+                        const highlight_start = text_x + views.EditorMetrics.forField(face, pixel_size, state).prefixWidth(text[row.start..start]);
+                        const highlight_end = text_x + views.EditorMetrics.forField(face, pixel_size, state).prefixWidth(text[row.start..end]);
                         try display_list.fillRect(.{ .x = highlight_start, .y = y, .width = @max(1, highlight_end - highlight_start), .height = line_height }, selection_color);
                     }
                 }
                 if (row.end > row.start) Self.drawEditorLine(context, display_list, text[row.start..row.end], pixel_size, foreground, .{ .x = text_x, .y = y }, tab_width);
                 if (focused and caret_on and index == caret_row) {
                     const caret_position = std.math.clamp(state.caret, row.start, row.end);
-                    const caret_x = text_x + mod.EditorMetrics.forField(face, pixel_size, state).prefixWidth(text[row.start..caret_position]);
+                    const caret_x = text_x + views.EditorMetrics.forField(face, pixel_size, state).prefixWidth(text[row.start..caret_position]);
                     try display_list.line(.{ .x = caret_x, .y = y + 1 }, .{ .x = caret_x, .y = y + line_height - 1 }, 1, colors.caret.multiplyAlpha(opacity));
                 }
             }
@@ -420,7 +421,7 @@ pub const TextViewPainter = struct {
         // Scroll geometry, then auto-follow the caret only when it actually moved.
         editor.scroll.content_height = @as(f32, @floatFromInt(line_count)) * line_height;
         editor.scroll.viewport_height = view_height;
-        const caret_line = mod.TextLines.init(text).lineIndex(state.caret);
+        const caret_line = views.TextLines.init(text).lineIndex(state.caret);
         if (state.caret != state.last_caret) {
             const caret_y = @as(f32, @floatFromInt(caret_line)) * line_height;
             if (caret_y < editor.scroll.offset) {
@@ -454,21 +455,21 @@ pub const TextViewPainter = struct {
         var position: usize = 0;
         while (line_number < line_count) : (line_number += 1) {
             const line_start = position;
-            const line_end = mod.TextLines.init(text).lineEnd(line_start);
+            const line_end = views.TextLines.init(text).lineEnd(line_start);
             position = line_end + 1; // advance past the '\n' (or one past the end for the last line)
             const y = top - offset + @as(f32, @floatFromInt(line_number)) * line_height;
             if (y + line_height < top or y > top + view_height) continue; // fully offscreen
 
             if (colors.current_line) |band| if (line_number == caret_line) try display_list.fillRect(.{ .x = rect.x + gutter_width, .y = y, .width = rect.width - gutter_width, .height = line_height }, band.multiplyAlpha(opacity));
-            try Self.paintMatches(display_list, matches, current_match, text, line_start, line_end, .{ .x = text_x, .y = y, .height = line_height }, mod.EditorMetrics.forField(face, pixel_size, state), colors, opacity);
+            try Self.paintMatches(display_list, matches, current_match, text, line_start, line_end, .{ .x = text_x, .y = y, .height = line_height }, views.EditorMetrics.forField(face, pixel_size, state), colors, opacity);
 
             // Selection highlight: the part of [selection.start, selection.end] inside this line.
             if (selection) |range| {
                 if (range.start <= line_end and range.end >= line_start) {
                     const start = @max(range.start, line_start);
                     const end = @min(range.end, line_end);
-                    const highlight_start = text_x + mod.EditorMetrics.forField(face, pixel_size, state).prefixWidth(text[line_start..start]);
-                    var highlight_end = text_x + mod.EditorMetrics.forField(face, pixel_size, state).prefixWidth(text[line_start..end]);
+                    const highlight_start = text_x + views.EditorMetrics.forField(face, pixel_size, state).prefixWidth(text[line_start..start]);
+                    var highlight_end = text_x + views.EditorMetrics.forField(face, pixel_size, state).prefixWidth(text[line_start..end]);
                     if (range.end > line_end) highlight_end += space_width; // a selected line-break reads as a trailing sliver
                     try display_list.fillRect(.{ .x = highlight_start, .y = y, .width = @max(1, highlight_end - highlight_start), .height = line_height }, selection_color);
                 }
@@ -479,7 +480,7 @@ pub const TextViewPainter = struct {
             if (line_end > line_start) Self.drawEditorLine(context, display_list, text[line_start..line_end], pixel_size, foreground, .{ .x = text_x, .y = y }, tab_width);
 
             if (focused and caret_on and line_number == caret_line) {
-                const caret_x = text_x + mod.EditorMetrics.forField(face, pixel_size, state).prefixWidth(text[line_start..state.caret]);
+                const caret_x = text_x + views.EditorMetrics.forField(face, pixel_size, state).prefixWidth(text[line_start..state.caret]);
                 try display_list.line(.{ .x = caret_x, .y = y + 1 }, .{ .x = caret_x, .y = y + line_height - 1 }, 1, colors.caret.multiplyAlpha(opacity));
             }
         }
@@ -516,12 +517,12 @@ pub const TextViewPainter = struct {
     /// - `track`: the text area the lines scroll in.
     /// - `display_list`: where it is painted.
     /// - Returns: nothing; propagates allocation failure.
-    fn paintEditorScrolling(context: *const mod.Context, scroll: *mod.ScrollState, rect: renderer.Rect, track: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
+    fn paintEditorScrolling(context: *const mod.Context, scroll: *views.ScrollState, rect: renderer.Rect, track: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
         if (context.scroll_regions) |regions| try regions.append(context.arena, .{ .rect = rect, .state = scroll });
         scroll.viewport_x = track.x;
         scroll.viewport_y = track.y;
-        if (mod.Scrollbar.isShowing(context, scroll, track)) try mod.Scrollbar.addStrip(context, scroll, track);
-        try mod.Scrollbar.paint(context, scroll, track, display_list);
+        if (views.Scrollbar.isShowing(context, scroll, track)) try views.Scrollbar.addStrip(context, scroll, track);
+        try views.Scrollbar.paint(context, scroll, track, display_list);
     }
 
     /// The last line `.lineLimit()` shows, when text runs on past it: the rest
@@ -555,9 +556,9 @@ pub const TextViewPainter = struct {
     /// - `colors`: the editor's colors.
     /// - `opacity`: the view's opacity.
     /// - Returns: nothing; propagates allocation failure.
-    fn paintMatches(display_list: *renderer.DisplayList, matches: []const mod.TextRange, current: ?usize, text: []const u8, row_start: usize, row_end: usize, place: struct { x: f32, y: f32, height: f32 }, editor_metrics: mod.EditorMetrics, colors: ResolvedEditorColors, opacity: f32) std.mem.Allocator.Error!void {
+    fn paintMatches(display_list: *renderer.DisplayList, matches: []const views.TextRange, current: ?usize, text: []const u8, row_start: usize, row_end: usize, place: struct { x: f32, y: f32, height: f32 }, editor_metrics: views.EditorMetrics, colors: ResolvedEditorColors, opacity: f32) std.mem.Allocator.Error!void {
         if (matches.len == 0) return;
-        var index = mod.TextFindState.firstEndingAfter(matches, row_start);
+        var index = views.TextFindState.firstEndingAfter(matches, row_start);
         while (index < matches.len and matches[index].start < row_end) : (index += 1) {
             const start = @max(matches[index].start, row_start);
             const end = @min(matches[index].end, row_end);
@@ -575,9 +576,9 @@ pub const TextViewPainter = struct {
     ///
     /// - `context`: the context, disabled or not.
     /// - `state`: the field's state.
-    fn resignWhenDisabled(context: *const mod.Context, state: *mod.TextFieldState) void {
+    fn resignWhenDisabled(context: *const mod.Context, state: *views.TextFieldState) void {
         if (!context.disabled or !state.focused) return;
-        const focus = mod.Focus.shared();
+        const focus = views.Focus.shared();
         if (focus.focused() == state) focus.clear();
     }
 
@@ -605,7 +606,7 @@ pub const TextViewPainter = struct {
     /// - `offset`: a byte offset into it.
     /// - Returns: the byte offset into the dots.
     fn secureOffset(real: []const u8, offset: usize) usize {
-        const lines = mod.TextLines.init(real);
+        const lines = views.TextLines.init(real);
         var count: usize = 0;
         var index: usize = 0;
         while (index < offset) : (count += 1) index = lines.nextCodepointEnd(index);
@@ -709,7 +710,7 @@ test {
 }
 
 test "a limited text's last line ends its paragraph, with an ellipsis when more is hidden" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
     var context = environment.context();
@@ -752,17 +753,17 @@ test "a soft-wrap editor's rows: an empty last line after a newline, never none"
 }
 
 test "a one-line field keeps a long text and its selection inside itself, the caret in view" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    var state = mod.TextFieldState.init(std.testing.allocator);
+    var state = views.TextFieldState.init(std.testing.allocator);
     defer state.deinit();
-    defer mod.Focus.shared().clear();
+    defer views.Focus.shared().clear();
     try state.setText("Marc_LAVERGNE_marc_at_cloneable_dot_ai_2026-10-01_a_name_far_wider_than_its_field");
-    mod.Focus.shared().set(&state);
+    views.Focus.shared().set(&state);
     state.selectAll();
 
     window.begin(renderer.MacosTheme.light);
-    const field = mod.HStack(.{ mod.TextField("", &state).frameWidth(160), mod.Spacer() });
+    const field = views.HStack(.{ views.TextField("", &state).frameWidth(160), views.Spacer() });
     window.end();
     var frame = try window.render(field, 400, 30);
     defer frame.deinit();

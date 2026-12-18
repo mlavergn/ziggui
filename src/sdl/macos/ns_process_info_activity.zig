@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_ns_process_info_activity);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 
 /// The one activity that keeps the computer from sleeping when idle, held
 /// while sleep is not allowed; on the UI thread.
@@ -51,7 +52,7 @@ test {
 }
 
 test "ns process info activity: sleep held off and let go" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     NsProcessInfoActivity.holdSleep(true);
     try std.testing.expect(NsProcessInfoActivity.activity != null);
     // Asked again: the one activity stands.

@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_pointer_input);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Points scrolled per unit of wheel delta. Negative so a wheel-up (positive
@@ -21,24 +22,24 @@ pub const PointerInput = struct {
     /// text, cleared on mouse-up). Identity only — the live geometry is re-read from
     /// the current frame's hit regions on each motion event (so scrolling mid-drag
     /// stays correct).
-    text_drag: ?*mod.TextFieldState = null,
+    text_drag: ?*views.TextFieldState = null,
 
     /// The binding of a slider being dragged (mouse held after a knob/track
     /// press). Identifies the slider's hit region across rebuilds, the way
     /// `text_drag` uses the `*TextFieldState` pointer for a text drag: by its
     /// context and its functions both, since sliders over one model (a
     /// settings pane's) share a context and differ only in their functions.
-    slider_drag: ?mod.Binding(f32) = null,
+    slider_drag: ?renderer.Binding(f32) = null,
 
     /// The dragged slider's editing binding, told false when the drag ends.
-    slider_editing: ?mod.Binding(bool) = null,
+    slider_editing: ?renderer.Binding(bool) = null,
 
     /// A drag-area handler armed by a press.
-    area_drag: ?mod.DragCallback = null,
+    area_drag: ?views.DragCallback = null,
 
     /// The pointer look of the region the last press landed on, kept while a
     /// drag it armed runs, so a divider keeps its resize cursor off its strip.
-    press_style: ?mod.PointerStyle = null,
+    press_style: ?views.PointerStyle = null,
 
     /// The last pointer position fed to `area_drag`.
     area_last: renderer.Point = .{ .x = 0, .y = 0 },
@@ -81,7 +82,7 @@ pub const PointerInput = struct {
     ///
     /// - `self`: the pointer input.
     /// - `callback`: the drag handler.
-    pub fn armDrag(self: *Self, callback: mod.DragCallback) void {
+    pub fn armDrag(self: *Self, callback: views.DragCallback) void {
         self.arm(callback, self.press_point);
     }
 
@@ -121,7 +122,7 @@ pub const PointerInput = struct {
     ///
     /// - `self`: the pointer input.
     /// - `field`: the field going away.
-    pub fn forget(self: *Self, field: *const mod.TextFieldState) void {
+    pub fn forget(self: *Self, field: *const views.TextFieldState) void {
         if (self.text_drag == field) self.text_drag = null;
     }
 
@@ -480,7 +481,7 @@ pub const PointerInput = struct {
     /// - `regions`: the frame's hit regions.
     /// - `point`: the pointer.
     /// - Returns: the pointer's look.
-    pub fn pointerStyleAt(self: *const Self, regions: []const mod.HitRegion, point: renderer.Point) mod.PointerStyle {
+    pub fn pointerStyleAt(self: *const Self, regions: []const mod.HitRegion, point: renderer.Point) views.PointerStyle {
         if (mod.TextSelection.shared().current) |span| if (span.dragging) return .horizontalText;
         if (self.area_drag != null) {
             const style = self.press_style orelse return .default;
@@ -505,7 +506,7 @@ pub const PointerInput = struct {
     /// - `self`: the pointer input.
     /// - `callback`: the drag handler.
     /// - `point`: where the drag starts.
-    fn arm(self: *Self, callback: mod.DragCallback, point: renderer.Point) void {
+    fn arm(self: *Self, callback: views.DragCallback, point: renderer.Point) void {
         self.area_drag = callback;
         self.area_last = point;
         if (callback.begin) |begin| begin(callback.context, callback.tag);
@@ -614,7 +615,7 @@ pub const PointerInput = struct {
     ///
     /// - `state`: the scroll position the wheel just moved.
     fn showScrollbars(state: *mod.ScrollState) void {
-        const clock = mod.FrameClock.shared();
+        const clock = views.FrameClock.shared();
         state.last_active_ms = clock.time_ms;
         clock.keepScrollbarsVisible();
     }
@@ -838,7 +839,7 @@ test "a tap on a tappable view inside a draggable one taps it and arms the drag"
     const outer: renderer.Rect = .{ .x = 0, .y = 0, .width = 100, .height = 40 };
     const regions = [_]mod.HitRegion{
         .{ .rect = outer, .action = .{ .drag = .{ .context = &probe, .function = Probe.move, .end = Probe.end } }, .disabled = false },
-        .{ .rect = .{ .x = 0, .y = 0, .width = 100, .height = 20 }, .action = .{ .callback = mod.Callback.init(Probe, &probe, Probe.tapped) }, .disabled = false },
+        .{ .rect = .{ .x = 0, .y = 0, .width = 100, .height = 20 }, .action = .{ .callback = views.Callback.init(Probe, &probe, Probe.tapped) }, .disabled = false },
     };
     const input = PointerInput.shared();
     defer input.endDrag();
@@ -868,7 +869,7 @@ test "a tap on an overlay above a draggable view never arms its drag" {
         fn move(_: ?*anyopaque, _: f32, _: f32) void {}
     };
     var probe: Probe = .{};
-    var shown: renderer.State(bool) = .init(std.testing.allocator, true);
+    var shown = renderer.State(bool).init(std.testing.allocator, true);
     defer shown.deinit();
     const row: renderer.Rect = .{ .x = 0, .y = 0, .width = 100, .height = 40 };
     const input = PointerInput.shared();
@@ -877,7 +878,7 @@ test "a tap on an overlay above a draggable view never arms its drag" {
     const sheet = [_]mod.HitRegion{
         .{ .rect = row, .action = .{ .drag = .{ .context = &probe, .function = Probe.move } }, .disabled = false },
         .{ .rect = .{ .x = 0, .y = 0, .width = 400, .height = 400 }, .action = .{ .dismiss = shown.binding() }, .disabled = false },
-        .{ .rect = .{ .x = 5, .y = 5, .width = 300, .height = 30 }, .action = .{ .callback = mod.Callback.init(Probe, &probe, Probe.tapped) }, .disabled = false },
+        .{ .rect = .{ .x = 5, .y = 5, .width = 300, .height = 30 }, .action = .{ .callback = views.Callback.init(Probe, &probe, Probe.tapped) }, .disabled = false },
     };
     try std.testing.expect(input.tap(&sheet, .{ .x = 10, .y = 10 }));
     try std.testing.expectEqual(@as(u32, 1), probe.taps);
@@ -885,7 +886,7 @@ test "a tap on an overlay above a draggable view never arms its drag" {
     // A context menu's full-frame dismiss area over the row.
     const menu = [_]mod.HitRegion{
         .{ .rect = row, .action = .{ .drag = .{ .context = &probe, .function = Probe.move } }, .disabled = false },
-        .{ .rect = .{ .x = 0, .y = 0, .width = 400, .height = 400 }, .action = .{ .callback = mod.Callback.init(Probe, &probe, Probe.tapped) }, .disabled = false },
+        .{ .rect = .{ .x = 0, .y = 0, .width = 400, .height = 400 }, .action = .{ .callback = views.Callback.init(Probe, &probe, Probe.tapped) }, .disabled = false },
     };
     try std.testing.expect(input.tap(&menu, .{ .x = 10, .y = 10 }));
     try std.testing.expect(input.area_drag == null);
@@ -898,7 +899,7 @@ test "a toggle inside a draggable view flips on the press but never arms the dra
         fn move(_: ?*anyopaque, _: f32, _: f32) void {}
     };
     var probe: Probe = .{};
-    var on: renderer.State(bool) = .init(std.testing.allocator, false);
+    var on = renderer.State(bool).init(std.testing.allocator, false);
     defer on.deinit();
     const input = PointerInput.shared();
     defer input.endDrag();
@@ -941,7 +942,7 @@ const ClickProbe = struct {
 };
 
 test "a double click is a pair of presses on one target, not a third or a fourth click's" {
-    const tapped = mod.Callback.action(ClickProbe.heard);
+    const tapped = views.Callback.action(ClickProbe.heard);
     const regions = [_]mod.HitRegion{
         .{ .rect = .{ .x = 0, .y = 0, .width = 100, .height = 20 }, .action = .{ .callback = tapped }, .disabled = false },
         .{ .rect = .{ .x = 0, .y = 20, .width = 100, .height = 20 }, .action = .{ .callback = tapped }, .disabled = false },
@@ -964,7 +965,7 @@ test "a double click is a pair of presses on one target, not a third or a fourth
 }
 
 test "a row that moved under the pointer between two presses is no double click" {
-    const tapped = mod.Callback.action(ClickProbe.heard);
+    const tapped = views.Callback.action(ClickProbe.heard);
     const rect = renderer.Rect{ .x = 0, .y = 0, .width = 100, .height = 20 };
     const point = renderer.Point{ .x = 10, .y = 10 };
     // The first press lands on file A; the list then changes, and B is where A was.
@@ -1000,13 +1001,13 @@ test "pointer: a region's pointer style shows over it and through the drag it ar
         .{ .rect = .{ .x = 0, .y = 0, .width = 100, .height = 100 }, .action = .{ .callback = .{ .function = Probe.ignore } }, .disabled = false },
         .{ .rect = .{ .x = 48, .y = 0, .width = 4, .height = 100 }, .action = .{ .callback = .{ .function = Probe.press } }, .disabled = false, .pointer_style = .columnResize },
     };
-    try std.testing.expectEqual(mod.PointerStyle.default, input.pointerStyleAt(&regions, .{ .x = 10, .y = 10 }));
-    try std.testing.expectEqual(mod.PointerStyle.columnResize, input.pointerStyleAt(&regions, .{ .x = 50, .y = 10 }));
+    try std.testing.expectEqual(views.PointerStyle.default, input.pointerStyleAt(&regions, .{ .x = 10, .y = 10 }));
+    try std.testing.expectEqual(views.PointerStyle.columnResize, input.pointerStyleAt(&regions, .{ .x = 50, .y = 10 }));
     try std.testing.expect(input.tap(&regions, .{ .x = 50, .y = 10 }));
     // Dragged off the strip, the divider keeps its look until the drag ends.
-    try std.testing.expectEqual(mod.PointerStyle.columnResize, input.pointerStyleAt(&regions, .{ .x = 10, .y = 10 }));
+    try std.testing.expectEqual(views.PointerStyle.columnResize, input.pointerStyleAt(&regions, .{ .x = 10, .y = 10 }));
     input.endDrag();
-    try std.testing.expectEqual(mod.PointerStyle.default, input.pointerStyleAt(&regions, .{ .x = 10, .y = 10 }));
+    try std.testing.expectEqual(views.PointerStyle.default, input.pointerStyleAt(&regions, .{ .x = 10, .y = 10 }));
 }
 
 test "pointer: an open hand closes while the drag it arms runs" {
@@ -1026,11 +1027,11 @@ test "pointer: an open hand closes while the drag it arms runs" {
     const regions = [_]mod.HitRegion{
         .{ .rect = .{ .x = 0, .y = 0, .width = 100, .height = 100 }, .action = .{ .callback = .{ .function = Probe.press } }, .disabled = false, .pointer_style = .grabIdle },
     };
-    try std.testing.expectEqual(mod.PointerStyle.grabIdle, input.pointerStyleAt(&regions, .{ .x = 10, .y = 10 }));
+    try std.testing.expectEqual(views.PointerStyle.grabIdle, input.pointerStyleAt(&regions, .{ .x = 10, .y = 10 }));
     try std.testing.expect(input.tap(&regions, .{ .x = 10, .y = 10 }));
-    try std.testing.expectEqual(mod.PointerStyle.grabActive, input.pointerStyleAt(&regions, .{ .x = 150, .y = 10 }));
+    try std.testing.expectEqual(views.PointerStyle.grabActive, input.pointerStyleAt(&regions, .{ .x = 150, .y = 10 }));
     input.endDrag();
-    try std.testing.expectEqual(mod.PointerStyle.grabIdle, input.pointerStyleAt(&regions, .{ .x = 10, .y = 10 }));
+    try std.testing.expectEqual(views.PointerStyle.grabIdle, input.pointerStyleAt(&regions, .{ .x = 10, .y = 10 }));
 }
 
 test "pointer: a scroll view whose content fits passes the wheel on, and a header's goes to its target" {

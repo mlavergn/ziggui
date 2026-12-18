@@ -1,11 +1,12 @@
 //! A color picker: a title and a row of swatches, the chosen one marked.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_color_picker);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The swatches and what a tap on one does.
@@ -30,7 +31,7 @@ const ColorSwatches = struct {
     } ++ accents();
 
     /// The binding a tap sets and the color it sets it to, in the build arena.
-    selection: mod.Binding(renderer.Color),
+    selection: renderer.Binding(renderer.Color),
 
     /// The swatch's color.
     color: renderer.Color,
@@ -45,9 +46,9 @@ const ColorSwatches = struct {
     /// The accents' colors, in `Accent.all`'s order.
     ///
     /// - Returns: the colors.
-    fn accents() [mod.Accent.all.len]renderer.Color {
-        var colors: [mod.Accent.all.len]renderer.Color = undefined;
-        for (mod.Accent.all, &colors) |accent, *color| color.* = accent.color();
+    fn accents() [views.Accent.all.len]renderer.Color {
+        var colors: [views.Accent.all.len]renderer.Color = undefined;
+        for (views.Accent.all, &colors) |accent, *color| color.* = accent.color();
         return colors;
     }
 
@@ -68,17 +69,17 @@ const ColorSwatches = struct {
     /// - `chosen`: whether it is the selection.
     /// - `selection`: what a tap sets.
     /// - Returns: the swatch.
-    fn swatch(color: renderer.Color, chosen: bool, selection: mod.Binding(renderer.Color)) mod.View {
-        const scope = mod.BuildScope.shared();
+    fn swatch(color: renderer.Color, chosen: bool, selection: renderer.Binding(renderer.Color)) views.View {
+        const scope = views.BuildScope.shared();
         const target = scope.allocator().create(Self) catch @panic("oom");
         target.* = .{ .selection = selection, .color = color };
-        const disc = mod.Circle(color).frame(side, side).border(scope.tokens().line_strong, 1).cornerRadius(side / 2);
+        const disc = views.Circle(color).frame(side, side).border(scope.tokens().line_strong, 1).cornerRadius(side / 2);
         // The mark reads in black on a light color and in white on a dark one.
         const luminance = 0.299 * color.r + 0.587 * color.g + 0.114 * color.b;
         const on = if (luminance > 0.6) renderer.Color.black else renderer.Color.white;
-        const marked = if (chosen) mod.StackBuilder.make(.depth, 0, .center, .{ disc, mod.Circle(on).frame(mark, mark) }) else mod.StackBuilder.make(.depth, 0, .center, .{disc});
+        const marked = if (chosen) views.StackBuilder.make(.depth, 0, .center, .{ disc, views.Circle(on).frame(mark, mark) }) else views.StackBuilder.make(.depth, 0, .center, .{disc});
         const name = scope.allocator().print("#{X:0>2}{X:0>2}{X:0>2}", .{ Self.channel(color.r), Self.channel(color.g), Self.channel(color.b) }) catch @panic("oom");
-        return marked.onTapGesture(mod.Callback.init(Self, target, Self.apply))
+        return marked.onTapGesture(views.Callback.init(Self, target, Self.apply))
             .accessibilityLabel(name)
             .accessibilityAddTraits(.{ .is_button = true, .is_selected = chosen });
     }
@@ -103,18 +104,18 @@ const ColorSwatches = struct {
 /// - `title`: what it picks ("Text"); empty for none.
 /// - `selection`: the color, set by a tap.
 /// - Returns: the picker, as wide as its content.
-pub fn ColorPicker(title: []const u8, selection: mod.Binding(renderer.Color)) mod.View {
-    const scope = mod.BuildScope.shared();
+pub fn ColorPicker(title: []const u8, selection: renderer.Binding(renderer.Color)) views.View {
+    const scope = views.BuildScope.shared();
     const chosen = selection.get();
     var listed = false;
     for (ColorSwatches.palette) |color| listed = listed or ColorSwatches.same(color, chosen);
     const count = ColorSwatches.palette.len + @intFromBool(!listed);
-    const swatches = scope.allocator().alloc(mod.View, count) catch @panic("oom");
+    const swatches = scope.allocator().alloc(views.View, count) catch @panic("oom");
     for (ColorSwatches.palette, swatches[0..ColorSwatches.palette.len]) |color, *view| view.* = ColorSwatches.swatch(color, ColorSwatches.same(color, chosen), selection);
     if (!listed) swatches[count - 1] = ColorSwatches.swatch(chosen, true, selection);
-    const row = mod.StackBuilder.fromSlice(.horizontal, 6, .center, swatches);
+    const row = views.StackBuilder.fromSlice(.horizontal, 6, .center, swatches);
     if (title.len == 0) return row;
-    return mod.StackBuilder.make(.horizontal, 10, .center, .{ mod.Text(title), row });
+    return views.StackBuilder.make(.horizontal, 10, .center, .{ mod.Text(title), row });
 }
 
 // -----------------------------------------------------------------------------
@@ -127,7 +128,7 @@ test {
 }
 
 test "a color picker marks its selection, adds it when it is not a swatch, and a tap sets it" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var color = renderer.State(renderer.Color).init(std.testing.allocator, renderer.Color.white);
     defer color.deinit();

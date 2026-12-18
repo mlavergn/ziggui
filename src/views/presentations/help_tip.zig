@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_help_tip);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A hint offered this frame: its text and the frame of the view it explains.
@@ -21,7 +21,7 @@ const Label = struct {
     const Self = @This();
 
     /// The label: one line of text, or text wrapped at the hint's widest line.
-    content: mod.View,
+    content: views.View,
     /// Its size, in points.
     size: renderer.Size,
 };
@@ -112,8 +112,8 @@ pub const HelpTip = struct {
     /// - `root`: the window's frame, which the hint stays inside.
     /// - `display_list`: where it is painted.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn draw(self: *Self, context: *const mod.Context, root: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
-        const now = mod.FrameClock.shared().time();
+    pub fn draw(self: *Self, context: *const views.Context, root: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
+        const now = views.FrameClock.shared().time();
         const found = self.offer_now orelse {
             self.resting_key = 0;
             self.pressed = false;
@@ -128,13 +128,13 @@ pub const HelpTip = struct {
         if (!self.showing(now)) {
             // Asked again every frame until it shows: a request made for another view that the pointer
             // left wakes the loop too early, and this one would then never be asked for.
-            if (now != 0 and !self.pressed) mod.FrameClock.shared().requestFrameAt(self.resting_since + delay_ms);
+            if (now != 0 and !self.pressed) views.FrameClock.shared().requestFrameAt(self.resting_since + delay_ms);
             return;
         }
         const point = context.hover_point orelse return;
 
         // The build arena is closed by now: reopen it just long enough to make the label.
-        const scope = mod.BuildScope.shared();
+        const scope = views.BuildScope.shared();
         const saved_arena = scope.swapAllocator(context.arena);
         defer _ = scope.swapAllocator(saved_arena);
         const shown = Self.label(context, found.text) catch |err| {
@@ -146,7 +146,7 @@ pub const HelpTip = struct {
         // Clipped: a hint taller than the window is cut at its edge, not drawn past it.
         try display_list.pushClip(target, 0);
         defer display_list.popClip() catch |err| log.warn("the hover hint's clip was not closed [{t}]", .{err});
-        try mod.ViewRenderer.renderInto(context, shown.content, target, display_list);
+        try views.ViewRenderer.renderInto(context, shown.content, target, display_list);
     }
 
     /// Where a hint of a size goes: below the pointer, or above it when it would
@@ -177,15 +177,15 @@ pub const HelpTip = struct {
     /// - `context`: the paint context, with the build arena open.
     /// - `text`: the hint.
     /// - Returns: the label and its size; propagates a failed measure.
-    fn label(context: *const mod.Context, text: []const u8) !Label {
-        const tokens = mod.BuildScope.shared().tokens();
-        const clean = mod.DisplayText.clean(context.arena, text);
+    fn label(context: *const views.Context, text: []const u8) !Label {
+        const tokens = views.BuildScope.shared().tokens();
+        const clean = views.DisplayText.clean(context.arena, text);
         const insets: renderer.EdgeInsets = .{ .top = 4, .leading = 8, .bottom = 4, .trailing = 8 };
-        const line = mod.Text(clean).font(.system(12)).foregroundStyle(tokens.label).paddingInsets(insets);
-        const natural = try mod.ViewRenderer.measure(context, line, .{ .width = null, .height = null });
+        const line = views.Text(clean).font(views.Font.of(.callout)).foregroundStyle(tokens.label).paddingInsets(insets);
+        const natural = try views.ViewRenderer.measure(context, line, .{ .width = null, .height = null });
         if (natural.width <= max_width) return .{ .content = line, .size = natural };
-        const wrapped = mod.WrappedText(clean).font(.system(12)).foregroundStyle(tokens.label).paddingInsets(insets);
-        return .{ .content = wrapped, .size = try mod.ViewRenderer.measure(context, wrapped, .{ .width = max_width, .height = null }) };
+        const wrapped = views.WrappedText(clean).font(views.Font.of(.callout)).foregroundStyle(tokens.label).paddingInsets(insets);
+        return .{ .content = wrapped, .size = try views.ViewRenderer.measure(context, wrapped, .{ .width = max_width, .height = null }) };
     }
 
     /// A hash of an offer's text and frame: the same view, offered frame after frame.
@@ -211,7 +211,7 @@ test {
 
 test "help tip shows once the pointer rests on one view, and goes on a press or another view" {
     var tip: HelpTip = .{};
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     const saved = clock.time();
     defer clock.setTime(saved);
     const rect = renderer.Rect{ .x = 0, .y = 0, .width = 20, .height = 20 };
@@ -235,11 +235,11 @@ test "help tip shows once the pointer rests on one view, and goes on a press or 
 }
 
 test "help tip keeps a short hint on one line and wraps a long one at its widest line" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
     const context = environment.context();
-    const scope = mod.BuildScope.shared();
+    const scope = views.BuildScope.shared();
     const saved_arena = scope.swapAllocator(context.arena);
     defer _ = scope.swapAllocator(saved_arena);
 
@@ -252,7 +252,7 @@ test "help tip keeps a short hint on one line and wraps a long one at its widest
     const root = renderer.Rect{ .x = 0, .y = 0, .width = 800, .height = 600 };
     const target = HelpTip.frameOf(.{ .x = 100, .y = 100 }, root, long.size);
     try std.testing.expect(target.width <= HelpTip.max_width);
-    const relaid = try mod.ViewRenderer.measure(&context, long.content, .{ .width = target.width, .height = null });
+    const relaid = try views.ViewRenderer.measure(&context, long.content, .{ .width = target.width, .height = null });
     try std.testing.expectApproxEqAbs(long.size.height, relaid.height, 0.5);
 }
 

@@ -14,10 +14,15 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_view);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The width or height a filling frame asks for.
 const infinity = std.math.inf(f32);
+
+/// The width, in points, of the outline round the `.dropDestination` a drag
+/// would drop on.
+const drop_target_border_width: f32 = 2;
 
 /// A node of the view tree.
 pub const View = struct {
@@ -26,12 +31,12 @@ pub const View = struct {
     /// In Debug builds, how many `.background`s replaced one already set on the same view. A modifier is a slot,
     /// not a layer as in SwiftUI: the second background wins and the first is lost. Wrap the view in a stack to
     /// layer two, or say `replacingBackground` when replacing is meant. Tests read it to find such views.
-    pub var replaced_backgrounds: std.atomic.Value(u32) = .init(0);
+    pub var replaced_backgrounds = std.atomic.Value(u32).init(0);
     /// In Debug builds, also print where each replaced background was set (for finding them).
     pub var trace_replaced_backgrounds: bool = false;
     /// Whether the warning about a replaced background was logged: once a
     /// process, since a view tree is built every frame.
-    var warned_replaced_background: std.atomic.Value(bool) = .init(false);
+    var warned_replaced_background = std.atomic.Value(bool).init(false);
 
     /// What the view is.
     kind: mod.Kind,
@@ -69,7 +74,7 @@ pub const View = struct {
     /// - Returns: the framed view.
     pub fn frame(self: *const Self, width: f32, height: f32) Self {
         var view = self.*;
-        var frame_specification = view.modifiers.frame orelse mod.FrameSpecification{};
+        var frame_specification = view.modifiers.frame orelse views.FrameSpecification{};
         frame_specification.width = width;
         frame_specification.height = height;
         view.modifiers.frame = frame_specification;
@@ -83,7 +88,7 @@ pub const View = struct {
     /// - Returns: the framed view.
     pub fn frameWidth(self: *const Self, width: f32) Self {
         var view = self.*;
-        var frame_specification = view.modifiers.frame orelse mod.FrameSpecification{};
+        var frame_specification = view.modifiers.frame orelse views.FrameSpecification{};
         frame_specification.width = width;
         view.modifiers.frame = frame_specification;
         return view;
@@ -96,7 +101,7 @@ pub const View = struct {
     /// - Returns: the framed view.
     pub fn frameHeight(self: *const Self, height: f32) Self {
         var view = self.*;
-        var frame_specification = view.modifiers.frame orelse mod.FrameSpecification{};
+        var frame_specification = view.modifiers.frame orelse views.FrameSpecification{};
         frame_specification.height = height;
         view.modifiers.frame = frame_specification;
         return view;
@@ -110,7 +115,7 @@ pub const View = struct {
     /// - Returns: the framed view.
     pub fn frameCap(self: *const Self, width: f32) Self {
         var view = self.*;
-        var frame_specification = view.modifiers.frame orelse mod.FrameSpecification{};
+        var frame_specification = view.modifiers.frame orelse views.FrameSpecification{};
         frame_specification.max_width = width;
         view.modifiers.frame = frame_specification;
         return view;
@@ -125,7 +130,7 @@ pub const View = struct {
     /// - Returns: the framed view.
     pub fn frameMinWidth(self: *const Self, width: f32) Self {
         var view = self.*;
-        var frame_specification = view.modifiers.frame orelse mod.FrameSpecification{};
+        var frame_specification = view.modifiers.frame orelse views.FrameSpecification{};
         frame_specification.min_width = width;
         view.modifiers.frame = frame_specification;
         return view;
@@ -140,7 +145,7 @@ pub const View = struct {
     /// - Returns: the framed view.
     pub fn frameMinHeight(self: *const Self, height: f32) Self {
         var view = self.*;
-        var frame_specification = view.modifiers.frame orelse mod.FrameSpecification{};
+        var frame_specification = view.modifiers.frame orelse views.FrameSpecification{};
         frame_specification.min_height = height;
         view.modifiers.frame = frame_specification;
         return view;
@@ -167,7 +172,7 @@ pub const View = struct {
     pub fn frameMaxWidth(self: *const Self) Self {
         var view = self.*;
         view.modifiers.fixed_width = false;
-        var frame_specification = view.modifiers.frame orelse mod.FrameSpecification{};
+        var frame_specification = view.modifiers.frame orelse views.FrameSpecification{};
         frame_specification.max_width = infinity;
         view.modifiers.frame = frame_specification;
         return view;
@@ -179,7 +184,7 @@ pub const View = struct {
     /// - Returns: the filling view.
     pub fn frameMaxHeight(self: *const Self) Self {
         var view = self.*;
-        var frame_specification = view.modifiers.frame orelse mod.FrameSpecification{};
+        var frame_specification = view.modifiers.frame orelse views.FrameSpecification{};
         frame_specification.max_height = infinity;
         view.modifiers.frame = frame_specification;
         return view;
@@ -194,7 +199,7 @@ pub const View = struct {
     /// - Returns: the aligned view.
     pub fn frameAlign(self: *const Self, alignment_in_frame: renderer.Alignment) Self {
         var view = self.*;
-        var frame_specification = view.modifiers.frame orelse mod.FrameSpecification{};
+        var frame_specification = view.modifiers.frame orelse views.FrameSpecification{};
         frame_specification.alignment = alignment_in_frame;
         view.modifiers.frame = frame_specification;
         return view;
@@ -220,7 +225,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `mode`: where to cut.
     /// - Returns: the view.
-    pub fn truncationMode(self: *const Self, mode: mod.TruncationMode) Self {
+    pub fn truncationMode(self: *const Self, mode: views.TruncationMode) Self {
         var view = self.*;
         view.modifiers.truncate = true;
         view.modifiers.truncation_mode = mode;
@@ -261,9 +266,9 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `colors`: the colors; copied into the build arena.
     /// - Returns: the view with its editor colors.
-    pub fn textEditorColors(self: *const Self, colors: mod.TextEditorColors) Self {
+    pub fn textEditorColors(self: *const Self, colors: views.TextEditorColors) Self {
         var view = self.*;
-        const kept = mod.BuildScope.shared().allocator().create(mod.TextEditorColors) catch @panic("oom");
+        const kept = mod.BuildScope.shared().allocator().create(views.TextEditorColors) catch @panic("oom");
         kept.* = colors;
         view.modifiers.text_editor_colors = kept;
         return view;
@@ -279,7 +284,7 @@ pub const View = struct {
     /// - `is_presented`: whether the bar shows; the find sets it as it opens and closes.
     /// - `find`: the find's state; app-owned.
     /// - Returns: the editor, with the bar above it while it shows.
-    pub fn findNavigator(self: *const Self, is_presented: mod.Binding(bool), find: *mod.TextFindState) Self {
+    pub fn findNavigator(self: *const Self, is_presented: renderer.Binding(bool), find: *views.TextFindState) Self {
         return find.navigate(self.*, is_presented);
     }
 
@@ -308,26 +313,8 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `fill`: the background fill.
     /// - Returns: the view with a background.
-    pub fn backgroundFill(self: *const Self, fill: mod.Fill) Self {
+    pub fn backgroundFill(self: *const Self, fill: views.Fill) Self {
         return self.settingBackground(fill);
-    }
-
-    /// Sets the background slot; in Debug builds, notes a background it replaces.
-    ///
-    /// - `self`: the view.
-    /// - `fill`: the background fill.
-    /// - Returns: the view with a background.
-    fn settingBackground(self: *const Self, fill: mod.Fill) Self {
-        var view = self.*;
-        if (mod.is_debug and view.modifiers.background != null) {
-            _ = replaced_backgrounds.fetchAdd(1, .monotonic);
-            // Once, not every frame: `trace_replaced_backgrounds` shows where each one is.
-            if (!warned_replaced_background.swap(true, .monotonic))
-                log.warn("a second .background replaced the first; wrap the view in a stack to layer them, or say replacingBackground (View.trace_replaced_backgrounds shows where)", .{});
-            if (trace_replaced_backgrounds) std.debug.dumpCurrentStackTrace(.{ .first_address = @returnAddress() });
-        }
-        view.modifiers.background = fill;
-        return view;
     }
 
     /// Uses a frosted `Material` (vibrancy) as the background — it blurs and tints
@@ -336,7 +323,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `material`: the frost level.
     /// - Returns: the view with a material background.
-    pub fn backgroundMaterial(self: *const Self, material: mod.Material) Self {
+    pub fn backgroundMaterial(self: *const Self, material: views.Material) Self {
         return self.settingBackground(.{ .material = material });
     }
 
@@ -355,13 +342,13 @@ pub const View = struct {
     /// Sets the text style the subtree inherits: a semantic size of the
     /// theme's type scale (`.font(.body)`), a size (`.font(.system(13))`,
     /// SwiftUI's `Font.system(size:)`), or a registered family at a size
-    /// (`.font(.custom("Noto Serif", 15))`, SwiftUI's `Font.custom`). A size
+    /// (`.font(Font.custom("Noto Serif", 15))`, SwiftUI's `Font.custom`). A size
     /// or family keeps the weight, italic and monospace set around it.
     ///
     /// - `self`: the view.
     /// - `font_choice`: the font.
     /// - Returns: the styled view.
-    pub fn font(self: *const Self, font_choice: mod.Font) Self {
+    pub fn font(self: *const Self, font_choice: views.Font) Self {
         var view = self.*;
         switch (font_choice) {
             .named => |custom| {
@@ -393,7 +380,7 @@ pub const View = struct {
     /// - Returns: the styled view.
     pub fn appFonts(self: *const Self) Self {
         var view = self.*;
-        const kept = mod.BuildScope.shared().allocator().create(mod.FontSettings) catch @panic("oom");
+        const kept = mod.BuildScope.shared().allocator().create(views.FontSettings) catch @panic("oom");
         kept.* = mod.BuildScope.shared().fonts();
         view.modifiers.app_fonts = kept;
         return view;
@@ -505,7 +492,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `style`: `.automatic` (the theme's field) or `.plain`.
     /// - Returns: the styled view.
-    pub fn textFieldStyle(self: *const Self, style: mod.TextFieldStyle) Self {
+    pub fn textFieldStyle(self: *const Self, style: views.TextFieldStyle) Self {
         var view = self.*;
         view.modifiers.text_field_style = style;
         return view;
@@ -520,7 +507,7 @@ pub const View = struct {
     ///   `.accessoryBar` (no chrome until the pointer is over it), or `.link`
     ///   (the title alone, unpadded, in the font around it).
     /// - Returns: the styled view.
-    pub fn buttonStyle(self: *const Self, style: mod.ButtonStyle) Self {
+    pub fn buttonStyle(self: *const Self, style: views.ButtonStyle) Self {
         var view = self.*;
         view.modifiers.button_style = style;
         return view;
@@ -533,7 +520,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `lines`: `.leading`, `.center` or `.trailing`.
     /// - Returns: the aligned view.
-    pub fn multilineTextAlignment(self: *const Self, lines: mod.TextAlignment) Self {
+    pub fn multilineTextAlignment(self: *const Self, lines: views.TextAlignment) Self {
         var view = self.*;
         view.modifiers.text_alignment = lines;
         return view;
@@ -574,7 +561,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `style`: `.automatic` (the theme's field) or `.plain`.
     /// - Returns: the styled view.
-    pub fn textEditorStyle(self: *const Self, style: mod.TextEditorStyle) Self {
+    pub fn textEditorStyle(self: *const Self, style: views.TextEditorStyle) Self {
         var view = self.*;
         view.modifiers.text_editor_style = style;
         return view;
@@ -601,11 +588,11 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `selectability`: `.enabled` or `.disabled`.
     /// - Returns: the view.
-    pub fn textSelection(self: *const Self, selectability: mod.TextSelectability) Self {
+    pub fn textSelection(self: *const Self, selectability: views.TextSelectability) Self {
         var view = self.*;
         view.modifiers.selectable = selectability == .enabled;
         if (view.modifiers.selectable and view.kind == .richText) {
-            view.modifiers.selection_ordinal = mod.BuildScope.shared().selectionOrdinal(mod.TextSelection.contentHash(view.kind.richText.spans));
+            view.modifiers.selection_ordinal = mod.BuildScope.shared().selectionOrdinal(views.TextSelection.contentHash(view.kind.richText.spans));
         }
         return view;
     }
@@ -672,6 +659,35 @@ pub const View = struct {
     pub fn concealOnHover(self: *const Self) Self {
         var view = self.*;
         view.modifiers.conceal_on_hover = true;
+        return view;
+    }
+
+    /// Lays `color` over the content, in the view's frame and corner radius
+    /// (SwiftUI's `.overlay(Color)`): a veil that fades what is under it,
+    /// pictures too, which `.opacity()` leaves at full alpha. Its size is
+    /// the view's; the border draws over it.
+    ///
+    /// - `self`: the view.
+    /// - `color`: the veil, usually translucent.
+    /// - Returns: the veiled view.
+    pub fn overlayFill(self: *const Self, color: renderer.Color) Self {
+        var view = self.*;
+        view.modifiers.overlay_fill = color;
+        return view;
+    }
+
+    /// Moves the subtree by `x` across and `y` down from where it is laid
+    /// out (SwiftUI's `.offset(x:y:)`): it paints there, and its taps, drags
+    /// and hovers follow it, but its size and its siblings' places are as
+    /// before. Views painted after it still paint over it.
+    ///
+    /// - `self`: the view.
+    /// - `x`: the move across, in points.
+    /// - `y`: the move down, in points.
+    /// - Returns: the moved view.
+    pub fn offset(self: *const Self, x: f32, y: f32) Self {
+        var view = self.*;
+        view.modifiers.offset = .{ .x = x, .y = y };
         return view;
     }
 
@@ -757,6 +773,65 @@ pub const View = struct {
         return view;
     }
 
+    /// Lets a press and a drag carry this view onto a `.dropDestination` that
+    /// takes `transferable`, as SwiftUI's `.draggable(_:preview:)`. While
+    /// dragged it stays under the drag veil (`BuildTokens.drag_veil`, by
+    /// `.overlayFill`: a veil, not `.opacity`, so a picture fades too) and
+    /// `preview` (or the view) follows the pointer, painted over the rest of
+    /// the window as its drag preview (`Modifiers.drag_preview`) so nothing
+    /// covers it, for show only: it takes no taps, hover, focus or
+    /// accessibility; neither changes its size. The app takes the finished drop
+    /// from `SwapState.takeMove`.
+    ///
+    /// It sets the view's `onDrag`, so give it a view without one, and a
+    /// preview with no taps: a press on a button inside it arms its drag too
+    /// (`PointerInput`), so put it round a handle, not its controls.
+    ///
+    /// - `self`: the view.
+    /// - `transferable`: what it carries.
+    /// - `state`: its set's drag state, owned by the app.
+    /// - `preview`: what follows the pointer while it is dragged; null for the view.
+    /// - Returns: the draggable view.
+    pub fn draggable(self: *const Self, transferable: views.Transferable, state: *views.SwapState, preview: ?Self) Self {
+        var view = self.*;
+        if (state.isDragging(transferable)) {
+            const moved = state.offset();
+            const copy = mod.BuildScope.shared().allocator().create(Self) catch @panic("oom");
+            const shown = preview orelse self.*;
+            // Moved from wherever the preview's own `.offset` puts it.
+            copy.* = shown.offset(shown.modifiers.offset.x + moved.x, shown.modifiers.offset.y + moved.y);
+            // The preview stays under the pointer: it must never report the
+            // pointer as over its own view, nor start a drag of its own.
+            copy.modifiers.on_hover = null;
+            copy.modifiers.on_drag = null;
+            view.modifiers.overlay_fill = mod.BuildScope.shared().tokens().drag_veil;
+            view.modifiers.drag_preview = copy;
+        }
+        view.modifiers.on_drag = state.dragCallback(transferable);
+        return view;
+    }
+
+    /// Lets a `.draggable` view of `transferable`'s kind drop on this one, as
+    /// SwiftUI's `.dropDestination(for:action:isTargeted:)`; a `Transferable`
+    /// that `takes_any` takes every kind. Unlike SwiftUI, it draws its own
+    /// targeted look: outlined in `accent_mark` while a drag would drop here
+    /// (`SwapState.isTarget`). The app takes the finished drop from
+    /// `SwapState.takeMove`.
+    ///
+    /// It sets the view's `onHover`, as hover fires with the button held, so
+    /// give it a view without one.
+    ///
+    /// - `self`: the view.
+    /// - `transferable`: what it is, and so what it takes.
+    /// - `state`: its set's drag state, owned by the app.
+    /// - Returns: the drop destination.
+    pub fn dropDestination(self: *const Self, transferable: views.Transferable, state: *views.SwapState) Self {
+        var view = self.*;
+        if (state.isTarget(transferable)) view = view.border(mod.BuildScope.shared().tokens().accent_mark, drop_target_border_width);
+        view.modifiers.on_hover = state.hoverCallback(transferable);
+        return view;
+    }
+
     /// Lets this view take the keyboard focus, or not (SwiftUI's
     /// `.focusable`): a press on it (unless `.focusInteractions(.activate)`)
     /// or Tab gives it the focus, and its key handlers (`.onKeyPress`,
@@ -782,7 +857,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `interactions`: how it takes the focus.
     /// - Returns: the view.
-    pub fn focusInteractions(self: *const Self, interactions: mod.FocusInteractions) Self {
+    pub fn focusInteractions(self: *const Self, interactions: views.FocusInteractions) Self {
         var view = self.*;
         view.focusModifiers().interactions = interactions;
         return view;
@@ -796,7 +871,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `is_focused`: the app-owned flag.
     /// - Returns: the view.
-    pub fn focused(self: *const Self, is_focused: mod.Binding(bool)) Self {
+    pub fn focused(self: *const Self, is_focused: renderer.Binding(bool)) Self {
         var view = self.*;
         const focus = view.focusModifiers();
         focus.focusable = true;
@@ -865,7 +940,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `style`: the pointer's look.
     /// - Returns: the view.
-    pub fn pointerStyle(self: *const Self, style: mod.PointerStyle) Self {
+    pub fn pointerStyle(self: *const Self, style: views.PointerStyle) Self {
         var view = self.*;
         view.modifiers.pointer_style = style;
         return view;
@@ -893,7 +968,7 @@ pub const View = struct {
     /// - `self`: the sidebar's view.
     /// - `width`: the widths, in points.
     /// - Returns: the view.
-    pub fn navigationSplitViewColumnWidth(self: *const Self, width: mod.ColumnWidth) Self {
+    pub fn navigationSplitViewColumnWidth(self: *const Self, width: views.ColumnWidth) Self {
         return self.columnWidth(width);
     }
 
@@ -905,7 +980,7 @@ pub const View = struct {
     /// - `self`: the inspector's view.
     /// - `width`: the widths, in points.
     /// - Returns: the view.
-    pub fn inspectorColumnWidth(self: *const Self, width: mod.ColumnWidth) Self {
+    pub fn inspectorColumnWidth(self: *const Self, width: views.ColumnWidth) Self {
         return self.columnWidth(width);
     }
 
@@ -935,15 +1010,15 @@ pub const View = struct {
     /// - `shown`: whether the inspector shows.
     /// - `content`: the inspector's view.
     /// - Returns: the view and its inspector.
-    pub fn inspector(self: *const Self, shown: mod.Binding(bool), content: Self) Self {
-        const asked = if (content.modifiers.column_width) |width| width.* else mod.ColumnWidth.inspector;
+    pub fn inspector(self: *const Self, shown: renderer.Binding(bool), content: Self) Self {
+        const asked = if (content.modifiers.column_width) |width| width.* else views.ColumnWidth.inspector;
         const least = if (self.modifiers.frame) |specification| specification.min_width orelse 320 else 320;
-        return mod.DrawerLayout.view(.{
+        return views.DrawerLayout.view(.{
             .content = self.*,
             .drawer = content,
             .edge = .trailing,
             .shown = shown,
-            .widths = asked.filled(mod.ColumnWidth.inspector),
+            .widths = asked.filled(views.ColumnWidth.inspector),
             .content_min_width = least,
             .divider = content.modifiers.inspector_divider orelse true,
             .name = "Inspector",
@@ -986,7 +1061,7 @@ pub const View = struct {
     /// - `self`: the presented content.
     /// - `placement`: where it stands.
     /// - Returns: the view.
-    pub fn presentationPlacement(self: *const Self, placement: mod.PresentationPlacement) Self {
+    pub fn presentationPlacement(self: *const Self, placement: views.PresentationPlacement) Self {
         var view = self.*;
         view.modifiers.presentation_placement = placement;
         return view;
@@ -1022,7 +1097,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `style`: the style.
     /// - Returns: the view.
-    pub fn pickerStyle(self: *const Self, style: mod.PickerStyle) Self {
+    pub fn pickerStyle(self: *const Self, style: views.PickerStyle) Self {
         var view = self.*;
         view.modifiers.picker_style = style;
         return view;
@@ -1050,7 +1125,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `visibility`: the visibility.
     /// - Returns: the view.
-    pub fn scrollIndicators(self: *const Self, visibility: mod.ScrollIndicatorVisibility) Self {
+    pub fn scrollIndicators(self: *const Self, visibility: views.ScrollIndicatorVisibility) Self {
         var view = self.*;
         view.modifiers.scroll_indicators = visibility;
         return view;
@@ -1080,7 +1155,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `editing`: what is told.
     /// - Returns: the view.
-    pub fn onEditingChanged(self: *const Self, editing: mod.Binding(bool)) Self {
+    pub fn onEditingChanged(self: *const Self, editing: renderer.Binding(bool)) Self {
         var view = self.*;
         switch (view.kind) {
             .slider => |*slider| slider.editing = editing,
@@ -1096,7 +1171,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `style`: the style.
     /// - Returns: the view.
-    pub fn toggleStyle(self: *const Self, style: mod.ToggleStyle) Self {
+    pub fn toggleStyle(self: *const Self, style: views.ToggleStyle) Self {
         var view = self.*;
         view.modifiers.toggle_style = style;
         return view;
@@ -1111,7 +1186,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `style`: the style.
     /// - Returns: the view.
-    pub fn checkboxStyle(self: *const Self, style: mod.CheckboxStyle) Self {
+    pub fn checkboxStyle(self: *const Self, style: views.CheckboxStyle) Self {
         var view = self.*;
         view.modifiers.checkbox_style = style;
         return view;
@@ -1124,7 +1199,7 @@ pub const View = struct {
     /// - `presented`: whether the sheet shows.
     /// - `content`: what it shows.
     /// - Returns: the presenting view.
-    pub fn sheet(self: *const Self, presented: mod.Binding(bool), content: Self) Self {
+    pub fn sheet(self: *const Self, presented: renderer.Binding(bool), content: Self) Self {
         return self.withOverlay(presented, content, .sheet);
     }
 
@@ -1135,7 +1210,7 @@ pub const View = struct {
     /// - `presented`: whether the alert shows.
     /// - `content`: what it shows.
     /// - Returns: the presenting view.
-    pub fn alert(self: *const Self, presented: mod.Binding(bool), content: Self) Self {
+    pub fn alert(self: *const Self, presented: renderer.Binding(bool), content: Self) Self {
         return self.withOverlay(presented, content, .alert);
     }
 
@@ -1145,7 +1220,7 @@ pub const View = struct {
     /// - `presented`: whether the popover shows.
     /// - `content`: what it shows.
     /// - Returns: the anchor.
-    pub fn popover(self: *const Self, presented: mod.Binding(bool), content: Self) Self {
+    pub fn popover(self: *const Self, presented: renderer.Binding(bool), content: Self) Self {
         return self.withOverlay(presented, content, .popover);
     }
 
@@ -1167,7 +1242,7 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `traits`: the traits to add.
     /// - Returns: the view.
-    pub fn accessibilityAddTraits(self: *const Self, traits: mod.AccessibilityTraits) Self {
+    pub fn accessibilityAddTraits(self: *const Self, traits: views.AccessibilityTraits) Self {
         var view = self.*;
         view.modifiers.a11y_traits = view.modifiers.a11y_traits.with(traits);
         return view;
@@ -1230,9 +1305,9 @@ pub const View = struct {
     /// - `self`: the view.
     /// - `width`: the widths.
     /// - Returns: the view.
-    fn columnWidth(self: *const Self, width: mod.ColumnWidth) Self {
+    fn columnWidth(self: *const Self, width: views.ColumnWidth) Self {
         var view = self.*;
-        const stored = mod.BuildScope.shared().allocator().create(mod.ColumnWidth) catch @panic("oom");
+        const stored = mod.BuildScope.shared().allocator().create(views.ColumnWidth) catch @panic("oom");
         stored.* = width;
         view.modifiers.column_width = stored;
         return view;
@@ -1245,7 +1320,7 @@ pub const View = struct {
     /// - `content`: what it shows.
     /// - `style`: how it is drawn.
     /// - Returns: the presenting view.
-    fn withOverlay(self: *const Self, presented: mod.Binding(bool), content: Self, style: mod.OverlayStyle) Self {
+    fn withOverlay(self: *const Self, presented: renderer.Binding(bool), content: Self, style: views.OverlayStyle) Self {
         const scope = mod.BuildScope.shared();
         const boxed = scope.allocator().create(Self) catch @panic("oom");
         boxed.* = content;
@@ -1270,6 +1345,24 @@ pub const View = struct {
         copy.* = if (self.modifiers.focus) |focus| focus.* else .{};
         self.modifiers.focus = copy;
         return copy;
+    }
+
+    /// Sets the background slot; in Debug builds, notes a background it replaces.
+    ///
+    /// - `self`: the view.
+    /// - `fill`: the background fill.
+    /// - Returns: the view with a background.
+    fn settingBackground(self: *const Self, fill: views.Fill) Self {
+        var view = self.*;
+        if (views.is_debug and view.modifiers.background != null) {
+            _ = replaced_backgrounds.fetchAdd(1, .monotonic);
+            // Once, not every frame: `trace_replaced_backgrounds` shows where each one is.
+            if (!warned_replaced_background.swap(true, .monotonic))
+                log.warn("a second .background replaced the first; wrap the view in a stack to layer them, or say replacingBackground (View.trace_replaced_backgrounds shows where)", .{});
+            if (trace_replaced_backgrounds) std.debug.dumpCurrentStackTrace(.{ .first_address = @returnAddress() });
+        }
+        view.modifiers.background = fill;
+        return view;
     }
 };
 

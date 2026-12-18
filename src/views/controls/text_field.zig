@@ -1,18 +1,18 @@
 //! A one-line text field.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_field);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// A one-line text field over an app-owned `TextFieldState`.
 ///
 /// - `placeholder`: the hint shown while it is empty.
 /// - `field_state`: its buffer, caret and selection.
 /// - Returns: the view.
-pub fn TextField(placeholder: []const u8, field_state: *mod.TextFieldState) mod.View {
+pub fn TextField(placeholder: []const u8, field_state: *views.TextFieldState) views.View {
     return .{ .kind = .{ .textField = .{ .state = field_state, .placeholder = placeholder } } };
 }
 
@@ -24,7 +24,7 @@ pub fn TextField(placeholder: []const u8, field_state: *mod.TextFieldState) mod.
 /// - `placeholder`: the hint while it is empty.
 /// - `field_state`: the field's text, caret and selection; app-owned.
 /// - Returns: the field.
-pub fn SecureField(placeholder: []const u8, field_state: *mod.TextFieldState) mod.View {
+pub fn SecureField(placeholder: []const u8, field_state: *views.TextFieldState) views.View {
     var view = TextField(placeholder, field_state);
     view.modifiers.secure = true;
     return view;

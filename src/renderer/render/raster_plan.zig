@@ -4,13 +4,14 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_raster_plan);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// One clip region on a clip stack.
 pub const RasterClip = struct {
     const Self = @This();
 
     /// The clip's rect.
-    rect: mod.Rect,
+    rect: renderer.Rect,
     /// The clip's corner radius.
     radius: f32,
 };
@@ -66,7 +67,7 @@ pub const RasterItem = struct {
     /// - `self`: the item.
     /// - `rows`: the band.
     /// - Returns: false when the band can skip it.
-    pub fn mayTouch(self: *const Self, rows: mod.RowBand) bool {
+    pub fn mayTouch(self: *const Self, rows: renderer.RowBand) bool {
         // Written so a NaN extent never skips: what the rasterizer makes of it is its own.
         return !(self.max_y < @as(f32, @floatFromInt(rows.top)) or self.min_y > @as(f32, @floatFromInt(rows.bottom)));
     }
@@ -106,7 +107,7 @@ pub const RasterPlan = struct {
         var arena = std.heap.ArenaAllocator.init(allocator);
         errdefer arena.deinit();
         const memory = arena.allocator();
-        var items: std.ArrayList(RasterItem) = try .initCapacity(memory, commands.len);
+        var items = try std.ArrayList(RasterItem).initCapacity(memory, commands.len);
         // The stack of clip stacks: each push's stack, so a pop returns to its parent.
         var stacks: std.ArrayList([]const RasterClip) = .empty;
         try stacks.append(memory, &.{});
@@ -123,8 +124,8 @@ pub const RasterPlan = struct {
                     if (stacks.items.len > 1) _ = stacks.pop();
                 },
                 // No 3D here: the placeholder stands in for the scene, under the clips around it.
-                .scene => |scene| for (scene.placeholder()) |placeholder| try items.append(memory, .init(placeholder, clips)),
-                else => try items.append(memory, .init(command, clips)),
+                .scene => |scene| for (scene.placeholder()) |placeholder| try items.append(memory, RasterItem.init(placeholder, clips)),
+                else => try items.append(memory, RasterItem.init(command, clips)),
             }
         }
         const self = Self{ .arena = arena, .items = items.items };
@@ -164,8 +165,8 @@ test {
 test "RasterPlan: items carry the clips around them" {
     var display_list = mod.DisplayList.init(std.testing.allocator);
     defer display_list.deinit();
-    const outer: mod.Rect = .{ .x = 0, .y = 0, .width = 10, .height = 10 };
-    const inner: mod.Rect = .{ .x = 2, .y = 2, .width = 4, .height = 4 };
+    const outer: renderer.Rect = .{ .x = 0, .y = 0, .width = 10, .height = 10 };
+    const inner: renderer.Rect = .{ .x = 2, .y = 2, .width = 4, .height = 4 };
     try display_list.fillRect(outer, mod.Color.red);
     try display_list.pushClip(outer, 0);
     try display_list.pushClip(inner, 2);

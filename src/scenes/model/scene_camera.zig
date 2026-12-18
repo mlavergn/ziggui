@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_camera);
-const mod = @import("module.zig");
+const scenes = @import("../module.zig");
 
 /// A perspective camera a node carries, looking down the node's -Z with its
 /// +Y up (SceneKit's `SCNCamera`). The scene is seen through the node
@@ -23,10 +23,10 @@ pub const SceneCamera = struct {
     /// - `aspect`: the view's width over its height.
     /// - Returns: the projection; a degenerate camera (a field of view outside
     ///   1° to 179°, `near` not above 0 or `far` not beyond it) draws as the default.
-    pub fn projection(self: *const Self, aspect: f32) mod.Mat4 {
+    pub fn projection(self: *const Self, aspect: f32) scenes.Mat4 {
         const camera = if (self.isUsable()) self.* else Self{};
         const safe_aspect = if (aspect > 0 and std.math.isFinite(aspect)) aspect else 1;
-        return mod.Mat4.perspective(std.math.degreesToRadians(camera.field_of_view), safe_aspect, camera.near, camera.far);
+        return scenes.Mat4.perspective(std.math.degreesToRadians(camera.field_of_view), safe_aspect, camera.near, camera.far);
     }
 
     /// Whether the camera can project: a field of view between 1° and 179°,

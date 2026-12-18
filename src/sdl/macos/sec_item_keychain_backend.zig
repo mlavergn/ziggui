@@ -14,7 +14,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_sec_item_keychain_backend);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// The login keychain as a `KeychainBackend`.
@@ -195,7 +195,7 @@ test {
 // keychain item.
 
 test "a keychain query names the item and carries its extras" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const query = SecItemKeychainBackend.itemQuery("ziggui test", "key", &.{}, &.{}).?;
     defer SecItemKeychainBackend.CFRelease(query);
     try std.testing.expectEqual(@as(isize, 3), SecItemKeychainBackend.CFDictionaryGetCount(query));
@@ -205,7 +205,7 @@ test "a keychain query names the item and carries its extras" {
 }
 
 test "a keychain query is refused for unpaired or too many extras, and for names not UTF-8" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const limit = SecItemKeychainBackend.kSecMatchLimit;
     try std.testing.expectEqual(@as(?*const anyopaque, null), SecItemKeychainBackend.itemQuery("ziggui test", "key", &.{ limit, limit, limit }, &.{ limit, limit, limit }));
     try std.testing.expectEqual(@as(?*const anyopaque, null), SecItemKeychainBackend.itemQuery("ziggui test", "key", &.{limit}, &.{}));

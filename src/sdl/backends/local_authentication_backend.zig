@@ -5,7 +5,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_local_authentication_backend);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// This OS's authentication, as the event loop installs it.
@@ -13,8 +13,8 @@ pub const LocalAuthenticationBackend = struct {
     const Self = @This();
 
     /// The platform's authentication, or null where there is none yet.
-    const platform: ?*const views.AuthenticationBackend = switch (mod.os_tag) {
-        .macos => &mod.macos.LaContextBackend.backend,
+    const platform: ?*const views.AuthenticationBackend = switch (sdl.os_tag) {
+        .macos => &sdl.macos.LaContextBackend.backend,
         else => null,
     };
 

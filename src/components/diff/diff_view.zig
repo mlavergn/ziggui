@@ -3,7 +3,7 @@
 //! Pure composition over ziggui's lists and stacks; the types it takes
 //! (`IndexCallback`, `RowRange`, `DiffLine`) have files of their own.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
@@ -225,7 +225,7 @@ const DiffModel = struct {
         const gutter_width = mod.DiffLayout.gutterWidth(self.digits);
         const body: views.View = switch (line.kind) {
             .hunkHeader, .fileHeader, .note => blk: {
-                const text = self.lineText(index, line, if (line.kind == .fileHeader) .semibold else null).monospaced().font(.custom(self.metrics.family, self.metrics.font_size))
+                const text = self.lineText(index, line, if (line.kind == .fileHeader) .semibold else null).monospaced().font(views.Font.custom(self.metrics.family, self.metrics.font_size))
                     .foregroundStyle(if (line.kind == .fileHeader) tokens.label else tokens.secondary_label)
                     .fontWeight(if (line.kind == .fileHeader) .semibold else .regular);
                 if (line.kind != .hunkHeader or line.continued or self.actions.len == 0) break :blk text;
@@ -239,8 +239,8 @@ const DiffModel = struct {
                     .added => "+",
                     .removed => "-",
                     else => " ",
-                }).monospaced().font(.custom(self.metrics.family, self.metrics.font_size)).foregroundStyle(Self.lineColor(line.kind, tokens)).frameWidth(mod.DiffLayout.marker_width),
-                self.lineText(index, line, null).monospaced().font(.custom(self.metrics.family, self.metrics.font_size)).foregroundStyle(Self.lineColor(line.kind, tokens)),
+                }).monospaced().font(views.Font.custom(self.metrics.family, self.metrics.font_size)).foregroundStyle(Self.lineColor(line.kind, tokens)).frameWidth(mod.DiffLayout.marker_width),
+                self.lineText(index, line, null).monospaced().font(views.Font.custom(self.metrics.family, self.metrics.font_size)).foregroundStyle(Self.lineColor(line.kind, tokens)),
             }).spacing(mod.DiffLayout.cell_spacing),
         };
         var row_view = views.HStack(.{ bar, body.frameMaxWidth().frameAlign(.leading) }).spacing(mod.DiffLayout.bar_spacing).frameMaxWidth();
@@ -334,7 +334,7 @@ const DiffModel = struct {
     /// - `metrics`: the rows' measures.
     /// - Returns: the link.
     fn actionLink(action: mod.HunkAction, hunk: usize, tokens: *const views.BuildTokens, metrics: mod.DiffMetrics) views.View {
-        const label = views.Text(action.label).monospaced().font(.custom(metrics.family, metrics.font_size))
+        const label = views.Text(action.label).monospaced().font(views.Font.custom(metrics.family, metrics.font_size))
             .foregroundStyle(if (action.disabled) tokens.disabled_label orelse tokens.secondary_label else tokens.accent)
             .paddingInsets(.{ .leading = mod.HunkAction.padding, .trailing = mod.HunkAction.padding })
             .frameHeight(metrics.row_height);
@@ -351,7 +351,7 @@ const DiffModel = struct {
     /// - Returns: the cell.
     fn numberCell(line_number: ?u32, width: f32, metrics: mod.DiffMetrics, color: renderer.Color) views.View {
         const text = if (line_number) |number| views.BuildScope.shared().allocator().print("{d}", .{number}) catch @panic("oom") else "";
-        return views.Text(text).monospaced().font(.custom(metrics.family, metrics.number_size)).foregroundStyle(color).frameWidth(width).frameAlign(.trailing);
+        return views.Text(text).monospaced().font(views.Font.custom(metrics.family, metrics.number_size)).foregroundStyle(color).frameWidth(width).frameAlign(.trailing);
     }
 
     /// The text color of a diff line.
@@ -456,7 +456,7 @@ const DiffFinding = struct {
     /// The find.
     state: *mod.DiffFindState,
     /// Whether its bar shows.
-    is_presented: views.Binding(bool),
+    is_presented: renderer.Binding(bool),
 };
 
 /// A `SelectableDiffViewWithActions` with a find (`DiffFindState`, app-owned
@@ -476,7 +476,7 @@ const DiffFinding = struct {
 /// - `find`: the find, kept by the app beside `scroll`.
 /// - `is_presented`: whether its bar shows; the find sets it as it opens and closes.
 /// - Returns: the diff, with the bar above it while it shows.
-pub fn FindableDiffView(lines: []const mod.DiffLine, selected: ?usize, scroll: *views.ScrollState, on_hunk: ?views.IndexCallback, selection: *mod.DiffSelection, actions: []const mod.HunkAction, find: *mod.DiffFindState, is_presented: views.Binding(bool)) views.View {
+pub fn FindableDiffView(lines: []const mod.DiffLine, selected: ?usize, scroll: *views.ScrollState, on_hunk: ?views.IndexCallback, selection: *mod.DiffSelection, actions: []const mod.HunkAction, find: *mod.DiffFindState, is_presented: renderer.Binding(bool)) views.View {
     selection.track(lines);
     const diff = DiffList.findable(lines, selected, scroll, on_hunk, selection, actions, .{ .state = find, .is_presented = is_presented });
     if (!is_presented.get()) return diff;
@@ -871,7 +871,7 @@ test "a wrapped hunk header carries its links on its first row only, and a narro
     try std.testing.expectEqual(@as(?usize, 0), probe.acted);
 
     // The header's text is drawn cut a cell before the link, inside the pane.
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     views.BuildScope.shared().begin(arena.allocator());
     defer views.BuildScope.shared().end();
@@ -952,7 +952,7 @@ test "a DiffView runs long lines on and scrolls sideways as far as the widest" {
 test "a DiffView over lines wrapped to its width has nothing to scroll across" {
     const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const long: [400]u8 = @splat('x');
     const lines = [_]mod.DiffLine{

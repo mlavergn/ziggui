@@ -24,6 +24,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_app_kit_native_host);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const renderer = @import("renderer");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -84,7 +85,7 @@ pub const AppKitNativeHost = struct {
 
     /// The content view's resizes, after which frames keep coming until a
     /// transition has settled.
-    var resize_settle: mod.window.ResizeSettle = .{};
+    var resize_settle: sdl.window.ResizeSettle = .{};
 
     /// Every container is hidden for an open overlay.
     var suppressed: bool = false;
@@ -626,7 +627,7 @@ test {
 
 test "with nothing placed the host holds no focus and no point" {
     // Asking for focus messages the Objective-C runtime, which only macOS links.
-    if (mod.os_tag != .macos) return error.SkipZigTest;
+    if (sdl.os_tag != .macos) return error.SkipZigTest;
     try std.testing.expect(AppKitNativeHost.presents);
     try std.testing.expect(!AppKitNativeHost.hasFocus());
     try std.testing.expect(!AppKitNativeHost.contains(.{ .x = 10, .y = 10 }));
@@ -650,7 +651,7 @@ test "a view another window holds is lent, not gone: full screen takes it and gi
 }
 
 test "a menu key goes to the item with that key equivalent and modifiers, in a submenu too" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     const menu_class = mod.ObjectiveC.class("NSMenu");
@@ -689,7 +690,7 @@ test "a menu key goes to the item with that key equivalent and modifiers, in a s
 }
 
 test "a menu key passes over a disabled item to the next with the same key" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     _ = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSApplication"), "sharedApplication", .{});

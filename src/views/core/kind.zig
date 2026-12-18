@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_kind);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 const scenes = @import("scenes");
 
@@ -28,7 +29,7 @@ pub const RichTextData = struct {
     const Self = @This();
 
     /// The spans, in the build arena.
-    spans: []const mod.Span,
+    spans: []const views.Span,
 
     /// Line height as a multiple of the font size.
     line_multiple: f32 = 1.25,
@@ -50,13 +51,13 @@ pub const ShapeData = struct {
     const Self = @This();
 
     /// The outline.
-    shape: mod.ShapeKind,
+    shape: views.ShapeKind,
 
     /// A rounded rectangle's corner radius.
     corner_radius: f32 = 0,
 
     /// What it is filled with.
-    fill: mod.Fill,
+    fill: views.Fill,
 };
 
 /// A stack of children.
@@ -95,7 +96,7 @@ pub const ButtonData = struct {
     action: mod.Callback,
 
     /// Its semantic appearance.
-    role: mod.ButtonRole = .normal,
+    role: renderer.ButtonRole = .normal,
 
     /// Optional leading glyph (the native `Label("…", systemImage:)` button).
     icon: ?renderer.IconName = null,
@@ -110,7 +111,7 @@ pub const ToggleData = struct {
     const Self = @This();
 
     /// The state it shows and flips.
-    value: mod.Binding(bool),
+    value: renderer.Binding(bool),
 
     /// The label on its leading edge.
     label: []const u8 = "",
@@ -121,7 +122,7 @@ pub const SliderData = struct {
     const Self = @This();
 
     /// The value it shows and sets.
-    value: mod.Binding(f32),
+    value: renderer.Binding(f32),
 
     /// The value at the leading end.
     min: f32 = 0,
@@ -133,7 +134,7 @@ pub const SliderData = struct {
     step: f32 = 0,
 
     /// Set true as a press starts changing it and false as the press ends, or null (`View.onEditingChanged`).
-    editing: ?mod.Binding(bool) = null,
+    editing: ?renderer.Binding(bool) = null,
 };
 
 /// A stepper.
@@ -141,7 +142,7 @@ pub const StepperData = struct {
     const Self = @This();
 
     /// The value it steps.
-    value: mod.Binding(i64),
+    value: renderer.Binding(i64),
 
     /// The label on its leading edge.
     label: []const u8 = "",
@@ -239,7 +240,7 @@ pub const TextFieldData = struct {
     const Self = @This();
 
     /// The field's buffer, caret and selection.
-    state: *mod.TextFieldState,
+    state: *views.TextFieldState,
 
     /// The hint shown while it is empty.
     placeholder: []const u8 = "",
@@ -251,16 +252,16 @@ pub const TextEditorData = struct {
     const Self = @This();
 
     /// The editor's buffer, caret and selection.
-    state: *mod.TextFieldState,
+    state: *views.TextFieldState,
 
     /// Its vertical scroll.
-    scroll: *mod.ScrollState,
+    scroll: *views.ScrollState,
 
     /// Whether a line-number gutter shows.
     line_numbers: bool = true,
 
     /// The find whose matches it marks, while its bar shows (`View.findNavigator`).
-    find: ?*mod.TextFindState = null,
+    find: ?*views.TextFindState = null,
 };
 
 /// A scroll view whose offset lives in an app-owned `ScrollState`.
@@ -268,7 +269,7 @@ pub const ScrollStateData = struct {
     const Self = @This();
 
     /// The offsets and extents.
-    state: *mod.ScrollState,
+    state: *views.ScrollState,
 
     /// What scrolls, in the build arena.
     content: *const mod.View,
@@ -280,7 +281,7 @@ pub const ScrollStateData = struct {
     /// Where an up-and-down wheel delta over the view goes instead of
     /// `state`: a position shown elsewhere (a table's header hands it to the
     /// table's rows), or null for `state`.
-    vertical_target: ?*mod.ScrollState = null,
+    vertical_target: ?*views.ScrollState = null,
 
     /// Offered no height (a sheet or card sized to its content), the view is
     /// as tall as its content rather than its ideal 200 points; offered one,
@@ -309,7 +310,7 @@ pub const PickerData = struct {
     const Self = @This();
 
     /// The chosen option's index.
-    selection: mod.Binding(i64),
+    selection: renderer.Binding(i64),
 
     /// The options' titles.
     options: []const []const u8,
@@ -342,7 +343,7 @@ pub const CanvasData = struct {
     /// - `graphics`: what it draws with.
     /// - `rect`: the view's frame.
     /// - Returns: nothing; propagates allocation failure.
-    draw: *const fn (context: *const anyopaque, graphics: *mod.GraphicsContext, rect: renderer.Rect) std.mem.Allocator.Error!void,
+    draw: *const fn (context: *const anyopaque, graphics: *views.GraphicsContext, rect: renderer.Rect) std.mem.Allocator.Error!void,
 };
 
 /// A `VideoPlayer`: a player's picture.
@@ -350,7 +351,7 @@ pub const VideoPlayerData = struct {
     const Self = @This();
 
     /// The player shown; the app owns it.
-    player: *mod.Player,
+    player: *views.Player,
 };
 
 /// A `NativeView`: a platform view the app owns, placed over the window.
@@ -372,7 +373,7 @@ pub const SceneViewData = struct {
     /// (`Scene.viewport`).
     scene: *scenes.Scene,
     /// Camera control, animation and its accessibility label.
-    options: mod.SceneViewOptions,
+    options: views.SceneViewOptions,
 };
 
 /// What a view is.

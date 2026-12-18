@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_client_area_animation);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 
 /// Windows' Animation effects, published into `App.accessibilityReduceMotion`
 /// and kept current: a hidden top-level window on the UI thread (a
@@ -66,7 +67,7 @@ pub const ClientAreaAnimation = struct {
 
     /// Reads the setting and hands it to the app, which wakes the loop on a change.
     fn publish() void {
-        mod.App.setAccessibilityReduceMotion(Self.reduces());
+        sdl.App.setAccessibilityReduceMotion(Self.reduces());
     }
 
     /// The hidden window's procedure: any setting changed (Animation effects
@@ -92,10 +93,10 @@ test {
 }
 
 test "client area animation is read, and its window comes and goes" {
-    if (comptime mod.os_tag != .windows) return error.SkipZigTest;
-    defer mod.App.setAccessibilityReduceMotion(false);
+    if (comptime sdl.os_tag != .windows) return error.SkipZigTest;
+    defer sdl.App.setAccessibilityReduceMotion(false);
     ClientAreaAnimation.start();
-    try std.testing.expectEqual(ClientAreaAnimation.reduces(), mod.App.accessibilityReduceMotion());
+    try std.testing.expectEqual(ClientAreaAnimation.reduces(), sdl.App.accessibilityReduceMotion());
     ClientAreaAnimation.stop();
     try std.testing.expect(ClientAreaAnimation.listener == null);
 }

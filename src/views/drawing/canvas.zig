@@ -1,11 +1,12 @@
 //! A view that paints itself through a callback.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_canvas);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A view that paints itself: `draw(context, graphics, frame)` runs at paint time, for
@@ -16,7 +17,7 @@ const renderer = @import("renderer");
 /// - `context`: what `draw` gets back.
 /// - `draw`: paints the view into its frame.
 /// - Returns: the view.
-pub fn Canvas(comptime T: type, context: *const T, comptime draw: fn (*const T, *mod.GraphicsContext, renderer.Rect) std.mem.Allocator.Error!void) mod.View {
+pub fn Canvas(comptime T: type, context: *const T, comptime draw: fn (*const T, *mod.GraphicsContext, renderer.Rect) std.mem.Allocator.Error!void) views.View {
     return .{ .kind = .{ .canvas = .{ .context = context, .draw = struct {
         const Self = @This();
 

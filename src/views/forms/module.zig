@@ -5,7 +5,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_forms_module);
-const mod = @import("../module.zig");
 
 /// What a `TokenField` edits: the tokens and their input (`setTokens`, `tokens`, `commit`, `remove`).
 pub const TokenFieldState = @import("token_field_state.zig").TokenFieldState;
@@ -31,62 +30,6 @@ pub const Settings = @import("settings.zig").Settings;
 pub const SettingRow = @import("setting_row.zig").SettingRow;
 /// A form field: its label over the control, and a line of help under it.
 pub const LabeledField = @import("labeled_field.zig").LabeledField;
-
-// -----------------------------------------------------------------------------
-// From the views module
-
-/// A read/write handle on a `State` (from the views module).
-pub const Binding = mod.Binding;
-/// The build arena (from the views module).
-pub const BuildScope = mod.BuildScope;
-/// A type-erased tap handler (from the views module).
-pub const Callback = mod.Callback;
-/// What a frame is painted with (from the views module).
-pub const Context = mod.Context;
-/// Text made safe to draw: each invalid UTF-8 byte becomes U+FFFD (from the views module).
-pub const DisplayText = mod.DisplayText;
-/// A full-width rule (from the views module).
-pub const Divider = mod.Divider;
-/// Nothing, taking no room (from the views module).
-pub const Empty = mod.Empty;
-/// The keyboard focus (from the views module).
-pub const Focus = mod.Focus;
-/// A slice mapped to views, spliced into the enclosing stack (from the views module).
-pub const ForEach = mod.ForEach;
-/// The hover hint a view's `.help(text)` shows (`HelpTip.shared()`) (from the views module).
-pub const HelpTip = mod.HelpTip;
-/// Children side by side (from the views module).
-pub const HStack = mod.HStack;
-/// An icon from the icon font (from the views module).
-pub const Icon = mod.Icon;
-/// A filled rectangle (from the views module).
-pub const Rectangle = mod.Rectangle;
-/// A scrolling viewport at the top (from the views module).
-pub const ScrollView = mod.ScrollView;
-/// Flexible space in a stack (from the views module).
-pub const Spacer = mod.Spacer;
-/// Builds stack views (from the views module).
-pub const StackBuilder = mod.StackBuilder;
-/// One tab of a `TabView` (from the views module).
-pub const Tab = mod.Tab;
-/// A headless window for the unit tests (from the views module).
-pub const TestWindow = mod.TestWindow;
-/// One line of text (from the views module).
-pub const Text = mod.Text;
-/// A one-line text field (from the views module).
-pub const TextField = mod.TextField;
-/// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = mod.TextFieldState;
-/// A switch over a `Binding(bool)` (from the views module).
-pub const Toggle = mod.Toggle;
-/// A node of the view tree (from the views module).
-pub const View = mod.View;
-/// Measures and renders view trees, drawing their overlays (`render`, `renderScaled`, `measure`) (from the views module).
-pub const ViewRenderer = mod.ViewRenderer;
-/// Children stacked vertically (from the views module).
-pub const VStack = mod.VStack;
-/// Text that wraps to the width it is given (from the views module).
-pub const WrappedText = mod.WrappedText;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

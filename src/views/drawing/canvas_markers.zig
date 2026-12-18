@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_canvas_markers);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Draws marks over a picture through a `GraphicsContext`, for an app that
@@ -15,9 +16,6 @@ const renderer = @import("renderer");
 /// under a point.
 pub const CanvasMarkers = struct {
     const Self = @This();
-
-    /// The text size of a pill and a chip.
-    pub const label_size: f32 = 13;
 
     /// A crosshair: two rings and four ticks crossing them, open at the centre,
     /// outlined so it shows over any picture.
@@ -82,9 +80,9 @@ pub const CanvasMarkers = struct {
     /// - `ink`: the label.
     /// - Returns: where the pill was drawn; propagates allocation failure.
     pub fn pill(graphics: *mod.GraphicsContext, at: renderer.Point, words: []const u8, fill: renderer.Color, ink: renderer.Color) std.mem.Allocator.Error!renderer.Rect {
-        const rect = renderer.Rect{ .x = at.x, .y = at.y, .width = graphics.textWidth(words, label_size) + 14, .height = graphics.lineHeight(label_size) + 6 };
+        const rect = renderer.Rect{ .x = at.x, .y = at.y, .width = graphics.textWidth(words, Self.labelSize(graphics)) + 14, .height = graphics.lineHeight(Self.labelSize(graphics)) + 6 };
         try graphics.fill(rect, 6, fill);
-        try graphics.text(words, label_size, ink, .{ .x = at.x + 7, .y = at.y + 3 });
+        try graphics.text(words, Self.labelSize(graphics), ink, .{ .x = at.x + 7, .y = at.y + 3 });
         return rect;
     }
 
@@ -98,16 +96,17 @@ pub const CanvasMarkers = struct {
     /// - `ink`: the words.
     /// - Returns: where the chip was drawn, for a click; propagates allocation failure.
     pub fn chip(graphics: *mod.GraphicsContext, frame: renderer.Rect, words: []const u8, fill: renderer.Color, ink: renderer.Color) std.mem.Allocator.Error!renderer.Rect {
-        const width = graphics.textWidth(words, label_size) + 20;
-        const height = graphics.lineHeight(label_size) + 10;
+        const width = graphics.textWidth(words, Self.labelSize(graphics)) + 20;
+        const height = graphics.lineHeight(Self.labelSize(graphics)) + 10;
         const rect = renderer.Rect{ .x = frame.x + (frame.width - width) / 2, .y = frame.maxY() - height - 12, .width = width, .height = height };
         try graphics.fill(rect, height / 2, fill);
-        try graphics.text(words, label_size, ink, .{ .x = rect.x + 10, .y = rect.y + 5 });
+        try graphics.text(words, Self.labelSize(graphics), ink, .{ .x = rect.x + 10, .y = rect.y + 5 });
         return rect;
     }
 
-    /// A callout centered at the head of a frame: a title, shrunk from 20 pt to
-    /// no less than 13 pt to fit, over a line of detail. A frame with no room
+    /// A callout centered at the head of a frame: a title, shrunk from the
+    /// theme's `.title` to no less than its `.body` to fit, over a line of
+    /// detail in `.body`. A frame with no room
     /// for it (24 pt wide or less) draws nothing.
     ///
     /// - `graphics`: what it draws with.
@@ -119,16 +118,17 @@ pub const CanvasMarkers = struct {
     /// - Returns: where the callout was drawn, zero-wide at the frame's head
     ///   when there was no room; propagates allocation failure.
     pub fn callout(graphics: *mod.GraphicsContext, frame: renderer.Rect, title: []const u8, detail: []const u8, fill: renderer.Color, ink: renderer.Color) std.mem.Allocator.Error!renderer.Rect {
-        var size: f32 = 20;
+        const typography = graphics.context.theme.typography;
+        var size = typography.title.size;
         const room = @max(0, frame.width - 24);
         if (!(room > 0)) return .{ .x = frame.x + frame.width / 2, .y = frame.y + 12, .width = 0, .height = 0 };
-        while (size > 13 and graphics.textWidth(title, size) + 32 > room) size -= 1;
-        const width = @min(room, @max(graphics.textWidth(title, size), graphics.textWidth(detail, label_size)) + 32);
-        const height = graphics.lineHeight(size) + graphics.lineHeight(label_size) + 22;
+        while (size > typography.body.size and graphics.textWidth(title, size) + 32 > room) size = @max(typography.body.size, size - 1);
+        const width = @min(room, @max(graphics.textWidth(title, size), graphics.textWidth(detail, Self.labelSize(graphics))) + 32);
+        const height = graphics.lineHeight(size) + graphics.lineHeight(Self.labelSize(graphics)) + 22;
         const rect = renderer.Rect{ .x = frame.x + (frame.width - width) / 2, .y = frame.y + 12, .width = width, .height = height };
         try graphics.fill(rect, 12, fill);
         try graphics.text(title, size, ink, .{ .x = rect.x + 16, .y = rect.y + 9 });
-        try graphics.text(detail, label_size, ink.withAlpha(0.85), .{ .x = rect.x + 16, .y = rect.y + 13 + graphics.lineHeight(size) });
+        try graphics.text(detail, Self.labelSize(graphics), ink.withAlpha(0.85), .{ .x = rect.x + 16, .y = rect.y + 13 + graphics.lineHeight(size) });
         return rect;
     }
 
@@ -169,6 +169,14 @@ pub const CanvasMarkers = struct {
         try graphics.line(.{ .x = at.x, .y = at.y - outer }, .{ .x = at.x, .y = at.y - inner }, width, color);
         try graphics.line(.{ .x = at.x, .y = at.y + inner }, .{ .x = at.x, .y = at.y + outer }, width, color);
     }
+
+    /// The text size of a pill, a chip and a callout's detail: the theme's `.body`.
+    ///
+    /// - `graphics`: what it draws with, its theme's type scale.
+    /// - Returns: the size, in points.
+    fn labelSize(graphics: *const mod.GraphicsContext) f32 {
+        return graphics.context.theme.typography.body.size;
+    }
 };
 
 // -----------------------------------------------------------------------------
@@ -190,7 +198,7 @@ test "canvas markers find the nearest marker within reach" {
 }
 
 test "canvas markers draw a ring as one stroke, and no callout without room" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
     const context = environment.context();

@@ -28,14 +28,14 @@ pub const RunLoop = struct {
     const Self = @This();
 
     /// The sources that woke it since the last `take`, one bit each.
-    pending: std.atomic.Value(u32) = .init(0),
+    pending: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
 
     /// What wakes the loop, installed by the runtime while it runs; null
     /// headless and in tests.
-    poster: std.atomic.Value(?*const fn () void) = .init(null),
+    poster: std.atomic.Value(?*const fn () void) = std.atomic.Value(?*const fn () void).init(null),
     /// How many threads are inside the poster now, so `setPoster` can wait
     /// them out before the runtime tears down what the poster calls.
-    posting: std.atomic.Value(u32) = .init(0),
+    posting: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
 
     /// The process's main run loop, the UI thread's: what every source wakes
     /// and the loop takes (Core Foundation's `CFRunLoopGetMain()`).
@@ -87,14 +87,6 @@ pub const RunLoop = struct {
         return .{ .context = null, .function = Self.wakeMain };
     }
 
-    /// A hook's function: wakes the main run loop (`.app`).
-    ///
-    /// - `context`: unused.
-    fn wakeMain(context: ?*anyopaque) void {
-        _ = context;
-        Self.main.wake(.app);
-    }
-
     /// Installs what wakes the loop; the runtime sets it as its loop starts
     /// and clears it as the loop ends. Returns once no thread is still in the
     /// poster it replaced, so the runtime may tear down what that poster
@@ -108,6 +100,14 @@ pub const RunLoop = struct {
         // Sequentially consistent, as the store above and `wake`'s count and read are: an
         // acquire load here could be ordered before the store and miss a wake in flight.
         while (self.posting.load(.seq_cst) != 0) std.atomic.spinLoopHint();
+    }
+
+    /// A hook's function: wakes the main run loop (`.app`).
+    ///
+    /// - `context`: unused.
+    fn wakeMain(context: ?*anyopaque) void {
+        _ = context;
+        Self.main.wake(.app);
     }
 };
 
@@ -126,7 +126,7 @@ const Wakes = struct {
     const Self = @This();
 
     /// How many wakes.
-    var count: std.atomic.Value(u32) = .init(0);
+    var count = std.atomic.Value(u32).init(0);
 
     /// One wake: the test's poster.
     fn wake() void {
@@ -208,9 +208,9 @@ const SlowPoster = struct {
     const Self = @This();
 
     /// Whether a post is inside the poster.
-    var inside: std.atomic.Value(bool) = .init(false);
+    var inside = std.atomic.Value(bool).init(false);
     /// Whether a post was inside it once `setPoster(null)` returned.
-    var overlapped: std.atomic.Value(bool) = .init(false);
+    var overlapped = std.atomic.Value(bool).init(false);
 
     /// The poster: marks itself inside for a moment.
     fn post() void {

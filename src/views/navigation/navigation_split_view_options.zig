@@ -14,7 +14,7 @@ pub const NavigationSplitViewOptions = struct {
     /// Whether the sidebar shows (SwiftUI's `columnVisibility`); null shows
     /// it always. A `DrawerState`'s `visibilityBinding` makes it slide and
     /// drag; any other binding shows and hides it at once.
-    column_visibility: ?mod.Binding(mod.NavigationSplitViewVisibility) = null,
+    column_visibility: ?renderer.Binding(mod.NavigationSplitViewVisibility) = null,
     /// How the sidebar draws.
     style: mod.NavigationSplitViewStyle = .automatic,
     /// The `.automatic` sidebar's fill; null for the theme's sidebar

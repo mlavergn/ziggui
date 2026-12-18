@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_field_clear);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A field's clear button: what its tap does, made in the build arena, which
@@ -12,9 +12,9 @@ pub const FieldClear = struct {
     const Self = @This();
 
     /// The field.
-    state: *mod.TextFieldState,
+    state: *views.TextFieldState,
     /// Called once the field is empty, or null.
-    on_clear: ?mod.Callback,
+    on_clear: ?views.Callback,
 
     /// The × for a field (13pt, `secondary_label`, padded 4pt), or nothing
     /// while the field is empty.
@@ -22,13 +22,13 @@ pub const FieldClear = struct {
     /// - `state`: the field.
     /// - `on_clear`: what to call once the field is empty, or null.
     /// - Returns: the button, or `Empty`.
-    pub fn button(state: *mod.TextFieldState, on_clear: ?mod.Callback) mod.View {
-        if (state.text().len == 0) return mod.Empty();
-        const action = mod.BuildScope.shared().allocator().create(Self) catch @panic("oom");
+    pub fn button(state: *views.TextFieldState, on_clear: ?views.Callback) views.View {
+        if (state.text().len == 0) return views.Empty();
+        const action = views.BuildScope.shared().allocator().create(Self) catch @panic("oom");
         action.* = .{ .state = state, .on_clear = on_clear };
-        return mod.Icon(.circleX, 13, mod.BuildScope.shared().tokens().secondary_label)
+        return views.Icon(.circleX, 13, views.BuildScope.shared().tokens().secondary_label)
             .paddingInsets(.{ .top = 4, .leading = 4, .bottom = 4, .trailing = 4 })
-            .onTapGesture(mod.Callback.init(Self, action, Self.apply))
+            .onTapGesture(views.Callback.init(Self, action, Self.apply))
             .accessibilityLabel("Clear");
     }
 
@@ -37,7 +37,7 @@ pub const FieldClear = struct {
     /// - `self`: the clear.
     fn apply(self: *Self) void {
         self.state.setText("") catch |err| log.warn("field not cleared: {s}", .{@errorName(err)});
-        mod.Focus.shared().set(self.state);
+        views.Focus.shared().set(self.state);
         if (self.on_clear) |callback| callback.call();
     }
 };
@@ -50,11 +50,11 @@ test {
 }
 
 test "a clear button shows only with text, and empties and focuses its field" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    var state = mod.TextFieldState.init(std.testing.allocator);
+    var state = views.TextFieldState.init(std.testing.allocator);
     defer state.deinit();
-    defer mod.Focus.shared().clear();
+    defer views.Focus.shared().clear();
 
     window.begin(renderer.MacosTheme.light);
     const none = FieldClear.button(&state, null);
@@ -65,5 +65,5 @@ test "a clear button shows only with text, and empties and focuses its field" {
     var clear: FieldClear = .{ .state = &state, .on_clear = null };
     clear.apply();
     try std.testing.expectEqualStrings("", state.text());
-    try std.testing.expect(mod.Focus.shared().focused() == &state);
+    try std.testing.expect(views.Focus.shared().focused() == &state);
 }

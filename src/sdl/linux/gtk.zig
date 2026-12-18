@@ -14,6 +14,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gtk);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const sdl_c = @import("sdl_c");
 
 /// GLib's `gboolean`.
@@ -421,7 +422,7 @@ test "every GTK entry point names its library" {
 }
 
 test "GLib's poll record has the layout of poll's" {
-    if (comptime mod.os_tag != .linux) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .linux) return error.SkipZigTest;
     try std.testing.expectEqual(@sizeOf(std.c.pollfd), @sizeOf(GpollFd));
     try std.testing.expectEqual(@offsetOf(std.c.pollfd, "revents"), @offsetOf(GpollFd, "revents"));
 }

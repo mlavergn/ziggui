@@ -8,6 +8,8 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_audio_clip_player);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
+const renderer = @import("renderer");
 
 /// A clip player the app owns. Call it from the UI thread.
 pub const AudioClipPlayer = struct {
@@ -143,7 +145,7 @@ pub const AudioClipPlayer = struct {
     ///
     /// - `self`: the player.
     /// - Returns: the binding.
-    pub fn volumeBinding(self: *Self) mod.Binding(f32) {
+    pub fn volumeBinding(self: *Self) renderer.Binding(f32) {
         return .{ .context = self, .get_fn = Self.boundVolume, .set_fn = Self.bindVolume };
     }
 
@@ -168,7 +170,7 @@ pub const AudioClipPlayer = struct {
     pub fn update(self: *Self) void {
         const stream = self.stream orelse return;
         if (!self.playing) return;
-        const clock = mod.FrameClock.shared();
+        const clock = views.FrameClock.shared();
         const now = clock.time();
         if (self.backend.?.queued(stream) > 0) {
             self.drained_at_ms = null;
@@ -267,7 +269,7 @@ test "audio clip player: queues the clip, pauses, resumes, seeks and stops at it
 test "audio clip player: the stream stays open for the device's last buffer once the queue runs dry" {
     mod.TestAudioDevices.install();
     defer mod.TestAudioDevices.uninstall();
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     clock.setTime(1000);
     defer clock.setTime(0);
     // Another test's request would win as the earliest.

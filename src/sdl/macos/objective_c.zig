@@ -6,7 +6,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_objective_c);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 
 /// An Objective-C object pointer (`id`), or nil.
 pub const Id = ?*anyopaque;
@@ -261,7 +261,7 @@ test "objective-c: the C structs keep their C sizes" {
 }
 
 test "defineClass registers a class once, and its instances answer its methods" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const Probe = struct {
         const Self = @This();
 

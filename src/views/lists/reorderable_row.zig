@@ -1,15 +1,13 @@
 //! A list row the user drags up or down to reorder its list.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_reorderable_row);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
-
-/// The opacity of the row being dragged.
-const dragged_opacity: f32 = 0.5;
 
 /// The thickness, in points, of the line marking the drop gap.
 const drop_line_height: f32 = 2;
@@ -17,7 +15,8 @@ const drop_line_height: f32 = 2;
 /// Row `index` of a reorderable list of `count` rows: `content` (a
 /// `SelectableRow`, say), draggable up and down. `content` keeps its own
 /// modifiers: a press taps it as before (`onTapGesture`, `onSecondaryTap`) and, held
-/// and moved, drags the row. The dragged row draws at half opacity, and a
+/// and moved, drags the row. The dragged row draws under the drag veil
+/// (`BuildTokens.drag_veil`, as a `.draggable` view does), and a
 /// line in `accent_mark` across the row marks the gap it would drop into (on
 /// row `dropIndex`'s top edge, or the last row's bottom edge for `count`).
 /// The app applies the finished move from `ReorderState.takeMove`.
@@ -29,7 +28,7 @@ const drop_line_height: f32 = 2;
 /// - `row_height`: the distance from one row's top to the next's (the row's
 ///   height plus the list's spacing).
 /// - Returns: the row.
-pub fn ReorderableRow(content: mod.View, state: *mod.ReorderState, index: usize, count: usize, row_height: f32) mod.View {
+pub fn ReorderableRow(content: views.View, state: *mod.ReorderState, index: usize, count: usize, row_height: f32) views.View {
     state.setList(count, row_height);
     const gap = state.dropIndex();
     const edge: ?renderer.Alignment = if (gap == index)
@@ -38,13 +37,12 @@ pub fn ReorderableRow(content: mod.View, state: *mod.ReorderState, index: usize,
         .bottomLeading
     else
         null;
-    const row = if (edge) |alignment| mod.StackBuilder.make(.depth, 0, alignment, .{
+    const row = if (edge) |alignment| views.StackBuilder.make(.depth, 0, alignment, .{
         content,
-        mod.Rectangle(mod.BuildScope.shared().tokens().accent_mark).frameHeight(drop_line_height).frameMaxWidth(),
-    }) else mod.StackBuilder.make(.depth, 0, .leading, .{content});
-    return row
-        .opacity(if (state.isDragging(index)) dragged_opacity else 1)
-        .onDrag(state.dragCallback(index));
+        views.Rectangle(views.BuildScope.shared().tokens().accent_mark).frameHeight(drop_line_height).frameMaxWidth(),
+    }) else views.StackBuilder.make(.depth, 0, .leading, .{content});
+    const veiled = if (state.isDragging(index)) row.overlayFill(views.BuildScope.shared().tokens().drag_veil) else row;
+    return veiled.onDrag(state.dragCallback(index));
 }
 
 // -----------------------------------------------------------------------------
@@ -61,7 +59,7 @@ const TestList = struct {
     const Self = @This();
 
     /// The list's reorder state.
-    state: mod.ReorderState = .init(),
+    state: mod.ReorderState = mod.ReorderState.init(),
 
     /// The row last tapped.
     selection: renderer.State(i64),
@@ -80,23 +78,23 @@ const TestList = struct {
     ///
     /// - `self`: the list.
     /// - Returns: the list.
-    fn body(self: *Self) mod.View {
-        const rows = mod.BuildScope.shared().allocator().alloc(mod.View, 3) catch @panic("oom");
+    fn body(self: *Self) views.View {
+        const rows = views.BuildScope.shared().allocator().alloc(views.View, 3) catch @panic("oom");
         for (rows, 0..) |*row, index| {
-            const tapped = mod.Callback.select(self.selection.binding(), @intCast(index));
-            const content = mod.SelectableRow(mod.Text("row"), false, true, tapped).onSecondaryTap(mod.Callback.init(Self, self, Self.rightClicked));
+            const tapped = views.Callback.select(self.selection.binding(), @intCast(index));
+            const content = mod.SelectableRow(views.Text("row"), false, true, tapped).onSecondaryTap(views.Callback.init(Self, self, Self.rightClicked));
             row.* = ReorderableRow(content, &self.state, index, rows.len, 28);
         }
-        return mod.StackBuilder.fromSlice(.vertical, 0, .leading, rows).frameMaxWidth();
+        return views.StackBuilder.fromSlice(.vertical, 0, .leading, rows).frameMaxWidth();
     }
 };
 
 test "a reorderable row taps through to its content, and a drag reorders" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var list = TestList{ .selection = renderer.State(i64).init(std.testing.allocator, -1) };
     defer list.selection.deinit();
-    const input = mod.PointerInput.shared();
+    const input = views.PointerInput.shared();
     defer input.endDrag();
 
     window.begin(renderer.MacosTheme.light);
@@ -123,7 +121,7 @@ test "a reorderable row taps through to its content, and a drag reorders" {
     window.begin(renderer.MacosTheme.light);
     view = list.body();
     window.end();
-    try std.testing.expectEqual(dragged_opacity, view.kind.stack.children[0].modifiers.opacity);
+    try std.testing.expectEqual(views.BuildScope.shared().tokens().drag_veil, view.kind.stack.children[0].modifiers.overlay_fill.?);
     frame = try window.render(view, 200, 84);
     defer frame.deinit();
     // The accent line sits on row 2's top edge.

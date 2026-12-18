@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_zoom_state);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Where a zoomed picture was laid out: its view's frame, and how its content
@@ -123,7 +123,7 @@ pub const ZoomState = struct {
     /// page no longer shown, is not laid out, and its old `geometry` must not
     /// take the pointer. Only that window's frames count, so the other
     /// window's change nothing (`BuildScope.isLatest`).
-    laid_out_in: ?mod.FrameStamp = null,
+    laid_out_in: ?views.FrameStamp = null,
 
     /// Lays the content out in a frame at the current zoom and pan, and keeps
     /// the result as `geometry`.
@@ -134,7 +134,7 @@ pub const ZoomState = struct {
     /// - `content_height`: the content's height, in its own units.
     /// - Returns: the geometry.
     pub fn layout(self: *Self, frame: renderer.Rect, content_width: f32, content_height: f32) ZoomGeometry {
-        self.laid_out_in = mod.BuildScope.shared().stamp();
+        self.laid_out_in = views.BuildScope.shared().stamp();
         self.geometry = .{ .frame = frame, .visible = frame, .content_width = content_width, .content_height = content_height };
         self.place();
         return self.geometry;
@@ -297,7 +297,7 @@ pub const ZoomState = struct {
     /// - Returns: true when it did.
     fn drawnLastFrame(self: *const Self) bool {
         const frame = self.laid_out_in orelse return false;
-        return mod.BuildScope.shared().isLatest(frame);
+        return views.BuildScope.shared().isLatest(frame);
     }
 
     /// Brings `geometry`'s scale and origin up to the current zoom and pan, in
@@ -436,7 +436,7 @@ test "zoom state takes wheel and pinch input only over the view" {
 
     // A frame that did not lay it out (scrolled away, another page shown): its
     // old frame takes nothing.
-    const scope = mod.BuildScope.shared();
+    const scope = views.BuildScope.shared();
     const saved = scope.frame_number;
     defer scope.frame_number = saved;
     scope.frame_number +%= 1;
@@ -488,7 +488,7 @@ test "zoom state takes input only over the visible part, and its chip only while
     _ = state.layout(.{ .x = 0, .y = 0, .width = 200, .height = 200 }, 100, 100);
     state.chip = .{ .x = 60, .y = 160, .width = 80, .height = 24 };
     try std.testing.expect(state.chipContains(.{ .x = 100, .y = 170 }));
-    const scope = mod.BuildScope.shared();
+    const scope = views.BuildScope.shared();
     const saved = scope.frame_number;
     defer scope.frame_number = saved;
     scope.frame_number +%= 1;
@@ -497,7 +497,7 @@ test "zoom state takes input only over the visible part, and its chip only while
 
 test "zoom state counts only its own window's frames, the main window's or the popover window's" {
     var state = ZoomState{};
-    const scope = mod.BuildScope.shared();
+    const scope = views.BuildScope.shared();
     const saved = scope.frame_number;
     const saved_popover = scope.popover_window_frame_number;
     defer {

@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gstreamer);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 
 /// GStreamer's `GstMiniObject`, the head of every message, sample and buffer.
 pub const GstMiniObject = extern struct {
@@ -343,7 +344,7 @@ test "GStreamer's records keep the C layout" {
     try std.testing.expectEqual(@as(usize, 16), @offsetOf(GstMapInfo, "data"));
     try std.testing.expectEqual(@as(usize, 104), @sizeOf(GstMapInfo));
     // Where GStreamer is installed, a real message and buffer agree.
-    if (comptime mod.os_tag != .linux) return;
+    if (comptime sdl.os_tag != .linux) return;
     const api = Gstreamer.start() orelse return;
     const message = api.gst_message_new_eos(null) orelse return error.NoMessage;
     defer api.gst_mini_object_unref(message);

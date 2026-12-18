@@ -2,12 +2,12 @@
 //! `.formStyle(.grouped)` draws it on macOS: each section's header in bold
 //! over a rounded card a step above the window, a hairline between its rows.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_grouped_form);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The card's corner radius, the rows' inset from its edges, and the gaps.
@@ -41,10 +41,10 @@ const Metrics = struct {
 ///
 /// - `sections`: the sections.
 /// - Returns: the form, as wide as it is given.
-pub fn GroupedForm(sections: anytype) mod.View {
-    const views = mod.StackBuilder.flattenGroups(mod.StackBuilder.toViews(sections));
-    const column = mod.StackBuilder.fromSlice(.vertical, Metrics.section_gap, .leading, views).frameMaxWidth().frameCap(Metrics.column);
-    return mod.HStack(.{ mod.Spacer(), column, mod.Spacer() }).spacing(0).alignment(.top).frameMaxWidth().pickerStyle(.menu);
+pub fn GroupedForm(sections: anytype) views.View {
+    const section_views = views.StackBuilder.flattenGroups(views.StackBuilder.toViews(sections));
+    const column = views.StackBuilder.fromSlice(.vertical, Metrics.section_gap, .leading, section_views).frameMaxWidth().frameCap(Metrics.column);
+    return views.HStack(.{ views.Spacer(), column, views.Spacer() }).spacing(0).alignment(.top).frameMaxWidth().pickerStyle(.menu);
 }
 
 /// One section of a `GroupedForm`, as SwiftUI's `Section(header) { rows }`:
@@ -56,34 +56,34 @@ pub fn GroupedForm(sections: anytype) mod.View {
 /// - `header`: the section's title, or empty for none.
 /// - `rows`: the rows.
 /// - Returns: the section, as wide as it is given.
-pub fn GroupedSection(header: []const u8, rows: anytype) mod.View {
-    const scope = mod.BuildScope.shared();
+pub fn GroupedSection(header: []const u8, rows: anytype) views.View {
+    const scope = views.BuildScope.shared();
     const tokens = scope.tokens();
     const allocator = scope.allocator();
-    const all = mod.StackBuilder.flattenGroups(mod.StackBuilder.toViews(rows));
-    var shown: std.ArrayList(mod.View) = .empty;
+    const all = views.StackBuilder.flattenGroups(views.StackBuilder.toViews(rows));
+    var shown: std.ArrayList(views.View) = .empty;
     for (all) |row| if (row.kind != .empty) shown.append(allocator, row) catch @panic("oom");
-    const views = shown.items;
-    const cells = allocator.alloc(mod.View, if (views.len == 0) 0 else views.len * 2 - 1) catch @panic("oom");
-    for (views, 0..) |row, index| {
+    const row_views = shown.items;
+    const cells = allocator.alloc(views.View, if (row_views.len == 0) 0 else row_views.len * 2 - 1) catch @panic("oom");
+    for (row_views, 0..) |row, index| {
         // A row's hairline is half the separator's strength (sampled from
         // macOS 27, light and dark: 5% where a window's divider is 10%).
-        if (index > 0) cells[index * 2 - 1] = mod.Divider().opacity(0.5).paddingInsets(.{ .leading = Metrics.inset_x, .trailing = Metrics.inset_x });
+        if (index > 0) cells[index * 2 - 1] = views.Divider().opacity(0.5).paddingInsets(.{ .leading = Metrics.inset_x, .trailing = Metrics.inset_x });
         // The row is wrapped, not framed itself: one `Modifiers` bundle per
         // view, so framing it would replace its own frame or `.fixedSize()`.
-        const leading = mod.StackBuilder.make(.vertical, 0, .leading, .{row}).frameMaxWidth().frameAlign(.leading);
-        cells[index * 2] = mod.StackBuilder.make(.vertical, 0, .leading, .{leading})
+        const leading = views.StackBuilder.make(.vertical, 0, .leading, .{row}).frameMaxWidth().frameAlign(.leading);
+        cells[index * 2] = views.StackBuilder.make(.vertical, 0, .leading, .{leading})
             .paddingInsets(.{ .top = Metrics.inset_y, .bottom = Metrics.inset_y, .leading = Metrics.inset_x, .trailing = Metrics.inset_x })
             .frameMaxWidth()
             .frameMinHeight(Metrics.row_height);
     }
-    const card = mod.StackBuilder.fromSlice(.vertical, 0, .leading, cells)
+    const card = views.StackBuilder.fromSlice(.vertical, 0, .leading, cells)
         .frameMaxWidth()
         .background(tokens.sunken)
         .cornerRadius(Metrics.radius);
     if (header.len == 0) return card;
-    return mod.VStack(.{
-        mod.Text(mod.DisplayText.clean(allocator, header)).font(.headline).foregroundStyle(tokens.label).paddingInsets(.{ .leading = Metrics.inset_x }),
+    return views.VStack(.{
+        views.Text(views.DisplayText.clean(allocator, header)).font(.headline).foregroundStyle(tokens.label).paddingInsets(.{ .leading = Metrics.inset_x }),
         card,
     }).spacing(Metrics.header_gap).alignment(.leading).frameMaxWidth();
 }
@@ -96,12 +96,12 @@ pub fn GroupedSection(header: []const u8, rows: anytype) mod.View {
 /// - `rows`: the rows.
 /// - `footer`: the note below the card.
 /// - Returns: the section, as wide as it is given.
-pub fn GroupedSectionFooter(header: []const u8, rows: anytype, footer: []const u8) mod.View {
-    const scope = mod.BuildScope.shared();
+pub fn GroupedSectionFooter(header: []const u8, rows: anytype, footer: []const u8) views.View {
+    const scope = views.BuildScope.shared();
     const tokens = scope.tokens();
-    return mod.VStack(.{
+    return views.VStack(.{
         GroupedSection(header, rows),
-        mod.WrappedText(mod.DisplayText.clean(scope.allocator(), footer)).font(.caption).multilineTextAlignment(.leading).foregroundStyle(tokens.secondary_label).paddingInsets(.{ .leading = Metrics.inset_x, .trailing = Metrics.inset_x }).frameMaxWidth().frameAlign(.leading),
+        views.WrappedText(views.DisplayText.clean(scope.allocator(), footer)).font(.caption).multilineTextAlignment(.leading).foregroundStyle(tokens.secondary_label).paddingInsets(.{ .leading = Metrics.inset_x, .trailing = Metrics.inset_x }).frameMaxWidth().frameAlign(.leading),
     }).spacing(Metrics.footer_gap).alignment(.leading).frameMaxWidth();
 }
 
@@ -115,11 +115,11 @@ test {
 }
 
 test "a grouped section heads a card of its rows, a hairline between each two" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
-    const titled = GroupedSection("General", .{ mod.Text("one"), mod.Text("two"), mod.Empty(), mod.Text("three") });
-    const bare = GroupedSection("", .{mod.Text("only")});
+    const titled = GroupedSection("General", .{ views.Text("one"), views.Text("two"), views.Empty(), views.Text("three") });
+    const bare = GroupedSection("", .{views.Text("only")});
     const form = GroupedForm(.{ titled, bare });
     window.end();
     // Header over card; the card holds three rows (the `Empty` left out) and two hairlines.
@@ -137,17 +137,17 @@ test "a grouped section heads a card of its rows, a hairline between each two" {
 }
 
 test "a grouped section leaves a row's own frame and fixed size alone" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
-    const capped = mod.Text("capped").frameCap(100);
-    const fixed = mod.Text("fixed").fixedSize();
+    const capped = views.Text("capped").frameCap(100);
+    const fixed = views.Text("fixed").fixedSize();
     const section = GroupedSection("", .{ capped, fixed });
     window.end();
     // No header: the section is its card.
     const card = section;
     // Each row sits, as it was given, inside a cell's leading wrapper.
-    for ([_]mod.View{ capped, fixed }, [_]usize{ 0, 2 }) |given, at| {
+    for ([_]views.View{ capped, fixed }, [_]usize{ 0, 2 }) |given, at| {
         const shown = card.kind.stack.children[at].kind.stack.children[0].kind.stack.children[0];
         try std.testing.expectEqual(given.modifiers.fixed_width, shown.modifiers.fixed_width);
         try std.testing.expectEqual(given.modifiers.frame, shown.modifiers.frame);
@@ -155,10 +155,10 @@ test "a grouped section leaves a row's own frame and fixed size alone" {
 }
 
 test "a grouped section's footer sits below its card" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
-    const section = GroupedSectionFooter("", .{mod.Text("row")}, "Changes apply to new terminals.");
+    const section = GroupedSectionFooter("", .{views.Text("row")}, "Changes apply to new terminals.");
     window.end();
     // The card, then the footer.
     try std.testing.expectEqual(@as(usize, 2), section.kind.stack.children.len);

@@ -35,7 +35,7 @@ pub const ModifiersDemo = struct {
     const grid_cell: f32 = 22;
     /// The focus card's names line.
     pub const focus_names = ".focusable · .focused · .focusInteractions · .focusEffectDisabled · .onKeyPress · .onMoveCommand · .onExitCommand";
-    /// A log line's height.
+    /// A log line's height at the default interface size (`SelectableRowStyle.scaled`).
     const log_row_height: f32 = 22;
     /// Added to a log line's index to make its selection identity, so it
     /// never meets another list's row numbers ("log" in its top bytes).
@@ -233,7 +233,7 @@ pub const ModifiersDemo = struct {
     /// - Returns: the card.
     pub fn logCard(self: *Self, theme: ziggui.Theme) ziggui.View {
         return gallery.Card.view(theme, "Selectable lines in a virtual list", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId", ziggui.VStack(.{
-            ziggui.VirtualList(Self, self, log_count, log_row_height, &self.log_scroll, Self.logRow, .{ .selections = &self.log_selection }).frameHeight(132),
+            ziggui.VirtualList(Self, self, log_count, ziggui.SelectableRowStyle.scaled(log_row_height), &self.log_scroll, Self.logRow, .{ .selections = &self.log_selection }).frameHeight(132),
             ziggui.Text("Drag across a line's text to select it: alike lines select apart, scrolled or not. A tap beside it selects the line, ⇧ extends, ⌘ toggles, ↑↓ move.")
                 .font(.footnote).foregroundStyle(theme.colors.secondary_label).frameMaxWidth().frameAlign(.leading),
         }).spacing(8));
@@ -329,7 +329,7 @@ pub const ModifiersDemo = struct {
             ziggui.Text(number).monospaced().foregroundStyle(ziggui.SelectableRowStyle.secondaryText(selected, focused)),
             ziggui.Text(log_lines[index % log_lines.len]).monospaced().textSelection(.enabled).selectionId(log_selection_base + index).foregroundStyle(ziggui.SelectableRowStyle.selectionText(selected, focused)),
             ziggui.Spacer(),
-        }).spacing(10).frameHeight(log_row_height);
+        }).spacing(10).frameHeight(ziggui.SelectableRowStyle.scaled(log_row_height));
         if (!selected) return row;
         return row.background(if (focused) tokens.accent else tokens.quaternary_fill);
     }

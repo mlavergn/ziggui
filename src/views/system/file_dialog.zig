@@ -69,7 +69,7 @@ pub const FileDialog = struct {
     showing: bool = false,
 
     /// The panel finished; set from the platform's thread by `finish`.
-    done: std.atomic.Value(bool) = .init(false),
+    done: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
 
     /// The picked path, copied whole from `path_allocator`; null when
     /// canceled. Guarded by `done`.

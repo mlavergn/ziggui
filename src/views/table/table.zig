@@ -2,12 +2,13 @@
 //! ways, or laid out whole at its rows' height, with sortable and resizable
 //! columns and row or cell selection.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_table);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// How a `Table` is measured and drawn: as a `Table` is, its rows and
@@ -80,8 +81,8 @@ const TableLook = struct {
     /// - `trailing`: pins the content to the trailing edge.
     /// - `edges`: how far the content keeps from the edges.
     /// - Returns: the cell.
-    fn framed(content: mod.View, width: f32, trailing: bool, edges: renderer.EdgeInsets) mod.View {
-        const sized = mod.HStack(.{content}).spacing(0).paddingInsets(edges).frameWidth(width);
+    fn framed(content: views.View, width: f32, trailing: bool, edges: renderer.EdgeInsets) views.View {
+        const sized = views.HStack(.{content}).spacing(0).paddingInsets(edges).frameWidth(width);
         return if (trailing) sized.frameAlign(.trailing) else sized.frameAlign(.leading);
     }
 };
@@ -93,7 +94,7 @@ const TableLook = struct {
 /// - `cellFn`: makes a cell.
 /// - `idFn`: gives a row's ID, or null for a table without IDs.
 /// - Returns: the model type.
-fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod.View, comptime idFn: ?fn (*const T, usize) u64) type {
+fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) views.View, comptime idFn: ?fn (*const T, usize) u64) type {
     return struct {
         const Self = @This();
 
@@ -122,7 +123,7 @@ fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod
         /// - `self`: the model.
         fn record(self: *const Self) void {
             const state = self.state;
-            state.drawn_in = mod.BuildScope.shared().stamp();
+            state.drawn_in = views.BuildScope.shared().stamp();
             state.syncSideways();
             state.count = self.count;
             state.mode = self.options.selection_mode;
@@ -154,7 +155,7 @@ fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod
         /// - `self`: the model.
         /// - `size`: the room the table has.
         /// - Returns: the table.
-        fn sized(self: *const Self, size: renderer.Size) mod.View {
+        fn sized(self: *const Self, size: renderer.Size) views.View {
             return self.build(size.width).frame(size.width, size.height);
         }
 
@@ -163,24 +164,24 @@ fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod
         /// - `self`: the model.
         /// - `room`: the pane's width, or null when no column shares it.
         /// - Returns: the table.
-        fn build(self: *const Self, room: ?f32) mod.View {
+        fn build(self: *const Self, room: ?f32) views.View {
             self.state.layOut(self.columns, room) catch @panic("oom");
             if (self.options.layout == .fitted) return self.fitted();
             const rows = if (self.count == 0)
-                (self.options.empty orelse mod.Empty()).frameMaxWidth().frameMaxHeight()
+                (self.options.empty orelse views.Empty()).frameMaxWidth().frameMaxHeight()
             else
-                mod.VirtualListBoth(Self, self, self.count, self.row_height, &self.state.scroll, Self.row, 0, .{});
+                views.VirtualListBoth(Self, self, self.count, self.row_height, &self.state.scroll, Self.row, 0, .{});
             if (!self.options.column_headers.shows()) return rows.frameMaxWidth().frameMaxHeight();
             // A wheel up or down over the header scrolls the rows: the header
             // itself has nothing to scroll that way.
-            var titles = mod.ScrollViewStateBoth(&self.state.header_scroll, self.header());
+            var titles = views.ScrollViewStateBoth(&self.state.header_scroll, self.header());
             titles.kind.scrollState.vertical_target = &self.state.scroll;
-            return mod.VStack(.{
+            return views.VStack(.{
                 // No scroll bar of its own: the rows' scrolls sideways and the
                 // header follows, and a bar along its foot would take the
                 // presses meant for the titles and their edges.
                 titles.scrollIndicators(.hidden).frameHeight(self.header_height).frameMaxWidth(),
-                mod.Divider(),
+                views.Divider(),
                 rows,
             }).spacing(0).frameMaxWidth().frameMaxHeight();
         }
@@ -191,14 +192,14 @@ fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod
         ///
         /// - `self`: the model.
         /// - Returns: the table.
-        fn fitted(self: *const Self) mod.View {
-            const rows = mod.BuildScope.shared().allocator().alloc(mod.View, self.count) catch @panic("oom");
+        fn fitted(self: *const Self) views.View {
+            const rows = views.BuildScope.shared().allocator().alloc(views.View, self.count) catch @panic("oom");
             for (rows, 0..) |*shown, index| shown.* = self.row(index).frameHeight(self.row_height);
-            const body = mod.StackBuilder.fromSlice(.vertical, 0, .leading, rows).frameMaxWidth();
+            const body = views.StackBuilder.fromSlice(.vertical, 0, .leading, rows).frameMaxWidth();
             if (!self.options.column_headers.shows()) return body;
-            return mod.VStack(.{
+            return views.VStack(.{
                 self.header().frameHeight(self.header_height).frameMaxWidth().frameAlign(.leading),
-                mod.Divider(),
+                views.Divider(),
                 body,
             }).spacing(0).frameMaxWidth();
         }
@@ -211,7 +212,7 @@ fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod
         fn fittedHeight(self: *const Self) f32 {
             const rows = @as(f32, @floatFromInt(self.count)) * self.row_height;
             if (!self.options.column_headers.shows()) return rows;
-            return self.header_height + mod.BuildScope.shared().theme().metrics.hairline + rows;
+            return self.header_height + views.BuildScope.shared().theme().metrics.hairline + rows;
         }
 
         /// The header row: each column's title (and accessory), the columns
@@ -219,10 +220,10 @@ fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod
         ///
         /// - `self`: the model.
         /// - Returns: the header.
-        fn header(self: *const Self) mod.View {
-            const cells = mod.BuildScope.shared().allocator().alloc(mod.View, self.columns.len) catch @panic("oom");
+        fn header(self: *const Self) views.View {
+            const cells = views.BuildScope.shared().allocator().alloc(views.View, self.columns.len) catch @panic("oom");
             for (cells, 0..) |*header_cell, index| header_cell.* = self.headerCell(index);
-            return mod.StackBuilder.fromSlice(.horizontal, 0, .center, cells)
+            return views.StackBuilder.fromSlice(.horizontal, 0, .center, cells)
                 .paddingInsets(.{ .top = TableLook.vertical_padding, .leading = mod.TableState.side_inset, .bottom = TableLook.vertical_padding, .trailing = mod.TableState.side_inset });
         }
 
@@ -234,42 +235,42 @@ fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod
         /// - `self`: the model.
         /// - `index`: the column.
         /// - Returns: the cell, as wide as the column.
-        fn headerCell(self: *const Self, index: usize) mod.View {
-            const tokens = mod.BuildScope.shared().tokens();
+        fn headerCell(self: *const Self, index: usize) views.View {
+            const tokens = views.BuildScope.shared().tokens();
             const column = self.columns[index];
             const width = self.state.laid_out.items[index];
             const edges = TableLook.insets(index, self.columns.len, self.options.resizable);
             // A table given no state sorts nothing: there is no `sort` to keep.
             const sortable = column.sortable and self.kept;
             const active = sortable and self.state.sort.index == @as(i64, @intCast(index));
-            const label = mod.Text(column.title).font(.subheadline).truncated().foregroundStyle(if (active) tokens.accent else tokens.label);
+            const label = views.Text(column.title).font(.subheadline).truncated().foregroundStyle(if (active) tokens.accent else tokens.label);
             // `StackBuilder.fromSlice` keeps the slice, so it lives in the build arena.
-            const parts = mod.BuildScope.shared().allocator().alloc(mod.View, if (active) 2 else 1) catch @panic("oom");
+            const parts = views.BuildScope.shared().allocator().alloc(views.View, if (active) 2 else 1) catch @panic("oom");
             parts[0] = label;
-            if (active) parts[1] = mod.Icon(if (self.state.sort.order == .forward) mod.IconName.chevronUp else mod.IconName.chevronDown, 10, tokens.accent);
-            var title = TableLook.framed(mod.StackBuilder.fromSlice(.horizontal, 4, .center, parts), width, column.trailing, edges);
+            if (active) parts[1] = views.Icon(if (self.state.sort.order == .forward) renderer.IconName.chevronUp else renderer.IconName.chevronDown, 10, tokens.accent);
+            var title = TableLook.framed(views.StackBuilder.fromSlice(.horizontal, 4, .center, parts), width, column.trailing, edges);
             if (sortable) {
                 const tag = index * 2 + @intFromBool(column.first_order == .reverse);
-                title = title.cornerRadius(5).hoverFill(tokens.hover).onTapGesture(mod.Callback.tagged(mod.TableState, self.state, mod.TableState.tapHeader, tag));
+                title = title.cornerRadius(5).hoverFill(tokens.hover).onTapGesture(views.Callback.tagged(mod.TableState, self.state, mod.TableState.tapHeader, tag));
             }
             if (column.help) |hint| title = title.help(hint);
             // The edge a press drags lies over the title's trailing side, its
             // hairline on the column's edge, none after the last column (as a
             // `Table` draws it); drawn after the title, it takes the presses it covers.
             const last = index + 1 == self.columns.len;
-            const titled = if (self.options.resizable) mod.ZStack(.{
+            const titled = if (self.options.resizable) views.ZStack(.{
                 title,
-                mod.HStack(.{
-                    mod.Spacer(),
-                    if (last) mod.Empty() else mod.Rectangle(tokens.tertiary_label).frame(1, TableLook.edge_height),
+                views.HStack(.{
+                    views.Spacer(),
+                    if (last) views.Empty() else views.Rectangle(tokens.tertiary_label).frame(1, TableLook.edge_height),
                 }).spacing(0)
                     .frame(TableLook.edge_grab, TableLook.edge_height)
-                    .onTapGesture(mod.Callback.tagged(mod.TableState, self.state, mod.TableState.pressEdge, index))
+                    .onTapGesture(views.Callback.tagged(mod.TableState, self.state, mod.TableState.pressEdge, index))
                     .pointerStyle(.columnResize),
             }).alignment(.trailing).frameWidth(width) else title;
             const accessory = self.options.header_accessory orelse return titled;
             // Under the title, inset as the column's text is.
-            return mod.VStack(.{ titled, TableLook.framed(accessory(self.context, index), width, false, edges) }).spacing(4).frameWidth(width);
+            return views.VStack(.{ titled, TableLook.framed(accessory(self.context, index), width, false, edges) }).spacing(4).frameWidth(width);
         }
 
         /// One row, for the virtual list: its cells framed to the abutting
@@ -280,11 +281,11 @@ fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod
         /// - `self`: the model.
         /// - `index`: the row's position.
         /// - Returns: the row.
-        fn row(self: *const Self, index: usize) mod.View {
-            const tokens = mod.BuildScope.shared().tokens();
-            const cells = mod.BuildScope.shared().allocator().alloc(mod.View, self.columns.len) catch @panic("oom");
+        fn row(self: *const Self, index: usize) views.View {
+            const tokens = views.BuildScope.shared().tokens();
+            const cells = views.BuildScope.shared().allocator().alloc(views.View, self.columns.len) catch @panic("oom");
             for (cells, 0..) |*row_cell, column| row_cell.* = self.cell(index, column);
-            var view = mod.StackBuilder.fromSlice(.horizontal, 0, .center, cells)
+            var view = views.StackBuilder.fromSlice(.horizontal, 0, .center, cells)
                 .paddingInsets(.{ .top = 0, .leading = mod.TableState.side_inset, .bottom = 0, .trailing = mod.TableState.side_inset })
                 .frameMaxWidth()
                 .frameMaxHeight();
@@ -307,8 +308,8 @@ fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod
         /// - `index`: the row's position.
         /// - `column`: the column.
         /// - Returns: the cell.
-        fn cell(self: *const Self, index: usize, column: usize) mod.View {
-            const tokens = mod.BuildScope.shared().tokens();
+        fn cell(self: *const Self, index: usize, column: usize) views.View {
+            const tokens = views.BuildScope.shared().tokens();
             const content = cellFn(self.context, index, column);
             const edges = TableLook.insets(column, self.columns.len, self.options.resizable);
             // As tall as the row, so a press anywhere on the row lands on a cell.
@@ -317,7 +318,7 @@ fn TableModel(comptime T: type, comptime cellFn: fn (*const T, usize, usize) mod
             if (self.state.focused and self.state.isCursor(index, column)) framed = framed.background(tokens.accent_soft).border(tokens.focus_ring, 1);
             // A table given no state takes no taps: there is nothing to select into.
             if (!self.kept) return framed;
-            return framed.onTapGesture(mod.Callback.tagged(mod.TableState, self.state, mod.TableState.tapCell, index * self.columns.len + column));
+            return framed.onTapGesture(views.Callback.tagged(mod.TableState, self.state, mod.TableState.tapCell, index * self.columns.len + column));
         }
 
         /// A row's ID, for the state's handlers.
@@ -372,16 +373,16 @@ pub fn Table(
     context: *const T,
     columns: []const mod.TableColumn,
     count: usize,
-    comptime cellFn: fn (*const T, usize, usize) mod.View,
+    comptime cellFn: fn (*const T, usize, usize) views.View,
     comptime idFn: ?fn (*const T, usize) u64,
     state: ?*mod.TableState,
     options: mod.TableOptions(T),
-) mod.View {
+) views.View {
     const Model = TableModel(T, cellFn, idFn);
-    const arena = mod.BuildScope.shared().allocator();
+    const arena = views.BuildScope.shared().allocator();
     const model = arena.create(Model) catch @panic("oom");
     // Measured in the fonts the table draws in (`.appFonts()` below).
-    const theme = mod.BuildScope.shared().contentTheme();
+    const theme = views.BuildScope.shared().contentTheme();
     // Given no state, the table keeps one for this frame in the build arena:
     // fitted, selecting and resizing nothing (sorting nothing either, `kept`).
     var shown = options;
@@ -408,14 +409,14 @@ pub fn Table(
     };
     model.record();
     // A table that keeps its state takes the keyboard on a press or Tab; its cursor shows only then.
-    if (state) |owned| owned.focused = mod.Focus.shared().holdsView(owned);
-    const reader = mod.GeometryReader(Model, model, Model.sized);
+    if (state) |owned| owned.focused = views.Focus.shared().holdsView(owned);
+    const reader = views.GeometryReader(Model, model, Model.sized);
     // A fitted table's height is known (its rows'), so only its width is read.
     const table = if (!model.shares()) model.build(null) else if (shown.layout == .fitted) reader.frameHeight(model.fittedHeight()).frameMaxWidth() else reader;
     // The rows are measured in the app's fonts, so the table draws in them wherever it is.
     const drawn = table.appFonts();
     const owned = state orelse return drawn;
-    return drawn.focusable(true).focusEffectDisabled(true).id(@intFromPtr(owned)).onKeyPress(mod.KeyPressCallback.init(mod.TableState, owned, mod.TableState.pressKey));
+    return drawn.focusable(true).focusEffectDisabled(true).id(@intFromPtr(owned)).onKeyPress(views.KeyPressCallback.init(mod.TableState, owned, mod.TableState.pressKey));
 }
 
 // -----------------------------------------------------------------------------
@@ -441,10 +442,10 @@ const TestRows = struct {
     /// - `row`: the row's position.
     /// - `column`: the column.
     /// - Returns: the cell.
-    fn cell(self: *const Self, row: usize, column: usize) mod.View {
+    fn cell(self: *const Self, row: usize, column: usize) views.View {
         _ = row;
         if (column == 0) self.built.* += 1;
-        return mod.Text("cell");
+        return views.Text("cell");
     }
 
     /// A row's ID: its position plus 1.
@@ -462,9 +463,9 @@ const TestRows = struct {
     /// - `self`: the rows.
     /// - `column`: the column.
     /// - Returns: the accessory.
-    fn accessory(self: *const Self, column: usize) mod.View {
+    fn accessory(self: *const Self, column: usize) views.View {
         _ = column;
-        return mod.Button("Filter", mod.Callback.init(usize, self.built, Self.bump));
+        return views.Button("Filter", views.Callback.init(usize, self.built, Self.bump));
     }
 
     /// Counts a tap.
@@ -508,10 +509,10 @@ const test_columns = [_]mod.TableColumn{
 };
 
 test "a table builds only the rows in view, and taps select by ID with Command and Shift" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    defer mod.PointerInput.shared().setClickModifiers(false, false);
-    defer mod.PointerInput.shared().setTapCount(1);
+    defer views.PointerInput.shared().setClickModifiers(false, false);
+    defer views.PointerInput.shared().setTapCount(1);
     var built: usize = 0;
     const rows = TestRows{ .built = &built };
     var state = mod.TableState.init(std.testing.allocator);
@@ -519,14 +520,14 @@ test "a table builds only the rows in view, and taps select by ID with Command a
     var probe: TestProbe = .{};
 
     window.begin(renderer.MacosTheme.light);
-    const view = Table(TestRows, &rows, &test_columns, 100_000, TestRows.cell, TestRows.id, &state, .{ .on_activate = mod.IndexCallback.init(TestProbe, &probe, TestProbe.activate) });
+    const view = Table(TestRows, &rows, &test_columns, 100_000, TestRows.cell, TestRows.id, &state, .{ .on_activate = views.IndexCallback.init(TestProbe, &probe, TestProbe.activate) });
     window.end();
     var first = try window.render(view, 400, 300);
     first.deinit();
     // Once the viewport is known, a 300-point table builds about a dozen of its 100,000 rows.
     built = 0;
     window.begin(renderer.MacosTheme.light);
-    const again = Table(TestRows, &rows, &test_columns, 100_000, TestRows.cell, TestRows.id, &state, .{ .on_activate = mod.IndexCallback.init(TestProbe, &probe, TestProbe.activate) });
+    const again = Table(TestRows, &rows, &test_columns, 100_000, TestRows.cell, TestRows.id, &state, .{ .on_activate = views.IndexCallback.init(TestProbe, &probe, TestProbe.activate) });
     window.end();
     var frame = try window.render(again, 400, 300);
     defer frame.deinit();
@@ -537,37 +538,37 @@ test "a table builds only the rows in view, and taps select by ID with Command a
     const pitch = TableLook.rowHeight(renderer.MacosTheme.light);
     const row_two = TableLook.headerHeight(renderer.MacosTheme.light, false) + renderer.MacosTheme.light.metrics.hairline + 2 * pitch + pitch / 2;
     // A press gives the table the keyboard, then its tap selects.
-    defer mod.Focus.shared().clear();
+    defer views.Focus.shared().clear();
     try std.testing.expect(window.press(.{ .x = 40, .y = row_two }));
     try std.testing.expect(state.isSelectedId(3));
-    mod.PointerInput.shared().setClickModifiers(true, false);
+    views.PointerInput.shared().setClickModifiers(true, false);
     try std.testing.expect(window.tap(.{ .x = 40, .y = row_two + 2 * pitch }));
     try std.testing.expect(state.isRowSelected(2) and state.isRowSelected(3) and state.isRowSelected(4));
-    mod.PointerInput.shared().setClickModifiers(false, true);
+    views.PointerInput.shared().setClickModifiers(false, true);
     try std.testing.expect(window.tap(.{ .x = 40, .y = row_two + pitch }));
     try std.testing.expect(!state.isRowSelected(3) and state.isRowSelected(4));
-    try std.testing.expect(mod.Focus.shared().holdsView(&state));
+    try std.testing.expect(views.Focus.shared().holdsView(&state));
     // The keys reach it through the focus: ↓ moves the cursor.
     try std.testing.expect(window.key(.{ .name = .down }));
 
     // A double click (a second press on the same row) activates it.
-    mod.PointerInput.shared().setClickModifiers(false, false);
+    views.PointerInput.shared().setClickModifiers(false, false);
     try std.testing.expect(window.tap(.{ .x = 40, .y = row_two }));
     try std.testing.expectEqual(@as(?usize, null), probe.activated);
-    mod.PointerInput.shared().setTapCount(2);
+    views.PointerInput.shared().setTapCount(2);
     try std.testing.expect(window.tap(.{ .x = 40, .y = row_two }));
     try std.testing.expectEqual(@as(?usize, 2), probe.activated);
 }
 
 test "a table sorts on a header tap in the column's first order, and tells the app" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var built: usize = 0;
     const rows = TestRows{ .built = &built };
     var state = mod.TableState.init(std.testing.allocator);
     defer state.deinit();
     var probe: TestProbe = .{};
-    const options: mod.TableOptions(TestRows) = .{ .on_sort = mod.Callback.init(TestProbe, &probe, TestProbe.sort) };
+    const options: mod.TableOptions(TestRows) = .{ .on_sort = views.Callback.init(TestProbe, &probe, TestProbe.sort) };
 
     window.begin(renderer.MacosTheme.light);
     var view = Table(TestRows, &rows, &test_columns, 10, TestRows.cell, TestRows.id, &state, options);
@@ -593,10 +594,10 @@ test "a table sorts on a header tap in the column's first order, and tells the a
 }
 
 test "a table's header edge drags its column wider, and the table with it" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     // A failed expect must not leave a drag armed on this stack's state.
-    defer mod.PointerInput.shared().endDrag();
+    defer views.PointerInput.shared().endDrag();
     var built: usize = 0;
     const rows = TestRows{ .built = &built };
     var state = mod.TableState.init(std.testing.allocator);
@@ -610,9 +611,9 @@ test "a table's header edge drags its column wider, and the table with it" {
     // The first column ends at 8 + 120; its edge spans the 8 points before, and a press on it arms the drag,
     // low in the header of a table wider than its pane, where a header scroll bar once took it.
     try std.testing.expect(window.tap(.{ .x = 124, .y = 12 }));
-    mod.PointerInput.shared().drag(window.hits.items, .{ .x = 184, .y = 12 });
+    views.PointerInput.shared().drag(window.hits.items, .{ .x = 184, .y = 12 });
     try std.testing.expectEqual(@as(?f32, 180), state.columnWidth(0));
-    mod.PointerInput.shared().endDrag();
+    views.PointerInput.shared().endDrag();
 
     window.begin(renderer.MacosTheme.light);
     view = Table(TestRows, &rows, &test_columns, 10, TestRows.cell, TestRows.id, &state, .{});
@@ -625,7 +626,7 @@ test "a table's header edge drags its column wider, and the table with it" {
 }
 
 test "a table's accessories sit under the titles, and columns without a width share the pane" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var built: usize = 0;
     const rows = TestRows{ .built = &built };
@@ -646,7 +647,7 @@ test "a table's accessories sit under the titles, and columns without a width sh
 }
 
 test "a table that does not resize keeps a trailing column's title at its trailing edge" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var built: usize = 0;
     const rows = TestRows{ .built = &built };
@@ -668,7 +669,7 @@ test "a table that does not resize keeps a trailing column's title at its traili
 }
 
 test "a table's header grows its accessory row to the theme's control height" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var built: usize = 0;
     const rows = TestRows{ .built = &built };
@@ -686,7 +687,7 @@ test "a table's header grows its accessory row to the theme's control height" {
 }
 
 test "a table's sortable titles start where their column's cells do" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var built: usize = 0;
     const rows = TestRows{ .built = &built };
@@ -727,7 +728,7 @@ test "a table's line ratio is the bundled face's, so its rows are as tall as a T
 }
 
 test "a table draws a selected row as a Table does: the selection fill, its text on the accent" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var built: usize = 0;
     const rows = TestRows{ .built = &built };
@@ -736,7 +737,7 @@ test "a table draws a selected row as a Table does: the selection fill, its text
     state.select(1);
 
     window.begin(renderer.MacosTheme.light);
-    const tokens = mod.BuildScope.shared().tokens();
+    const tokens = views.BuildScope.shared().tokens();
     const view = Table(TestRows, &rows, &test_columns, 3, TestRows.cell, TestRows.id, &state, .{});
     window.end();
     var frame = try window.render(view, 400, 200);
@@ -758,7 +759,7 @@ const TestFrame = struct {
     ///
     /// - `window`: the window drawn.
     /// - Returns: the lowest edge, in points; 0 with no regions.
-    fn lowestTap(window: *const mod.TestWindow) f32 {
+    fn lowestTap(window: *const views.TestWindow) f32 {
         var lowest: f32 = 0;
         for (window.hits.items) |hit| lowest = @max(lowest, hit.rect.y + hit.rect.height);
         return lowest;
@@ -766,7 +767,7 @@ const TestFrame = struct {
 };
 
 test "a fitted table builds every row and is as tall as its header and rows" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var built: usize = 0;
     const rows = TestRows{ .built = &built };
@@ -774,7 +775,7 @@ test "a fitted table builds every row and is as tall as its header and rows" {
     defer state.deinit();
 
     window.begin(renderer.MacosTheme.light);
-    const view = mod.VStack(.{ Table(TestRows, &rows, &test_columns, 40, TestRows.cell, TestRows.id, &state, .{ .layout = .fitted }), mod.Spacer() }).spacing(0);
+    const view = views.VStack(.{ Table(TestRows, &rows, &test_columns, 40, TestRows.cell, TestRows.id, &state, .{ .layout = .fitted }), views.Spacer() }).spacing(0);
     window.end();
     var frame = try window.render(view, 400, 300);
     defer frame.deinit();
@@ -784,8 +785,8 @@ test "a fitted table builds every row and is as tall as its header and rows" {
     const pitch = TableLook.rowHeight(renderer.MacosTheme.light);
     // No resize edge: a press where the first column's would be drags nothing.
     try std.testing.expect(window.tap(.{ .x = 124, .y = 12 }));
-    mod.PointerInput.shared().drag(window.hits.items, .{ .x = 184, .y = 12 });
-    mod.PointerInput.shared().endDrag();
+    views.PointerInput.shared().drag(window.hits.items, .{ .x = 184, .y = 12 });
+    views.PointerInput.shared().endDrag();
     try std.testing.expectEqual(@as(?f32, null), state.columnWidth(0));
     // Its rows tap and select as a scrolling table's do, a press above a row's text too.
     try std.testing.expect(window.tap(.{ .x = 40, .y = top + pitch + pitch / 2 }));
@@ -795,7 +796,7 @@ test "a fitted table builds every row and is as tall as its header and rows" {
 }
 
 test "a fitted table with columns sharing the pane is as tall as its rows, and hidden headers leave the rows alone" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var built: usize = 0;
     const rows = TestRows{ .built = &built };
@@ -804,7 +805,7 @@ test "a fitted table with columns sharing the pane is as tall as its rows, and h
     const columns = [_]mod.TableColumn{ .{ .title = "Name" }, .{ .title = "Size", .width = 80 } };
 
     window.begin(renderer.MacosTheme.light);
-    const view = mod.VStack(.{ Table(TestRows, &rows, &columns, 3, TestRows.cell, TestRows.id, &state, .{ .layout = .fitted, .column_headers = .hidden }), mod.Spacer() }).spacing(0);
+    const view = views.VStack(.{ Table(TestRows, &rows, &columns, 3, TestRows.cell, TestRows.id, &state, .{ .layout = .fitted, .column_headers = .hidden }), views.Spacer() }).spacing(0);
     window.end();
     var frame = try window.render(view, 400, 300);
     defer frame.deinit();
@@ -818,14 +819,14 @@ test "a fitted table with columns sharing the pane is as tall as its rows, and h
 }
 
 test "a table given no state is fitted and takes no taps, and its sortable header sorts nothing" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var built: usize = 0;
     const rows = TestRows{ .built = &built };
 
     window.begin(renderer.MacosTheme.light);
     // Asked to scroll, but with nothing to keep a scroll position in it is fitted.
-    const view = mod.VStack(.{ Table(TestRows, &rows, &test_columns, 30, TestRows.cell, TestRows.id, null, .{}), mod.Spacer() }).spacing(0);
+    const view = views.VStack(.{ Table(TestRows, &rows, &test_columns, 30, TestRows.cell, TestRows.id, null, .{}), views.Spacer() }).spacing(0);
     window.end();
     var frame = try window.render(view, 400, 300);
     defer frame.deinit();
@@ -835,7 +836,7 @@ test "a table given no state is fitted and takes no taps, and its sortable heade
 }
 
 test "a table over text rows shows each row's texts, nothing past a short row's end" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     const texts = [_][]const []const u8{ &.{ "Ada", "36" }, &.{"Alan"} };
     const columns = [_]mod.TableColumn{ .{ .title = "Name", .width = 120 }, .{ .title = "Age", .width = 60, .trailing = true } };
@@ -860,7 +861,7 @@ test "a table over text rows shows each row's texts, nothing past a short row's 
 }
 
 test "a wheel over a table's header scrolls its rows" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var built: usize = 0;
     const rows = TestRows{ .built = &built };

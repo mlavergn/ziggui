@@ -25,6 +25,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_theme);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// The named text styles of a `Typography`, as `Theme.font` takes them.
 pub const TextStyleName = enum {
@@ -109,7 +110,7 @@ pub const Theme = struct {
     /// - `surface`: what to draw on.
     /// - `rect`: the bar.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn drawTitleBar(self: *const Self, surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void {
+    pub fn drawTitleBar(self: *const Self, surface: mod.Surface, rect: renderer.Rect) std.mem.Allocator.Error!void {
         if (self.painter.title_bar) |draw| return draw(surface, rect);
         try surface.fill(rect, 0, surface.palette.window_background);
         try surface.bottomHairline(rect);
@@ -120,7 +121,7 @@ pub const Theme = struct {
     ///
     /// - `self`: the theme.
     /// - Returns: the color.
-    pub fn titleBarForeground(self: *const Self) mod.Color {
+    pub fn titleBarForeground(self: *const Self) renderer.Color {
         if (self.painter.title_bar_foreground) |foreground| return foreground(&self.colors);
         return self.colors.label;
     }

@@ -183,24 +183,6 @@ pub const RecentMenus = struct {
         self.built = null;
     }
 
-    /// Reports whether a project is open: Close Project's `Entry.enabled`.
-    ///
-    /// - `self`: the card's state.
-    /// - Returns: true while one is open.
-    fn hasProject(self: *Self) bool {
-        return self.opened != null;
-    }
-
-    /// Reports whether a menu shows now: the Project menu only while a
-    /// project is open (the table's `menu_shown`), every other always.
-    ///
-    /// - `self`: the card's state.
-    /// - `title`: the menu's title.
-    /// - Returns: true when it shows.
-    fn showsMenu(self: *Self, title: []const u8) bool {
-        return self.opened != null or !std.mem.eql(u8, title, "Project");
-    }
-
     /// Reports whether the recents changed since the last call, and forgets
     /// it: `main.zig` swaps macOS's Open Recent when it says so.
     ///
@@ -241,6 +223,24 @@ pub const RecentMenus = struct {
             .closeWindow => self.platform.requestClose(),
             .buildProject => self.built = self.opened,
         }
+    }
+
+    /// Reports whether a project is open: Close Project's `Entry.enabled`.
+    ///
+    /// - `self`: the card's state.
+    /// - Returns: true while one is open.
+    fn hasProject(self: *Self) bool {
+        return self.opened != null;
+    }
+
+    /// Reports whether a menu shows now: the Project menu only while a
+    /// project is open (the table's `menu_shown`), every other always.
+    ///
+    /// - `self`: the card's state.
+    /// - `title`: the menu's title.
+    /// - Returns: true when it shows.
+    fn showsMenu(self: *Self, title: []const u8) bool {
+        return self.opened != null or !std.mem.eql(u8, title, "Project");
     }
 };
 

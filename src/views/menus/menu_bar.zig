@@ -6,12 +6,13 @@
 //! it rather than only closing the open menu). The state is the app's
 //! `MenuBarState`; the menus are `MenuBarMenu`s.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_menu_bar);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The bar's height, in points.
@@ -113,18 +114,18 @@ const Entries = struct {
     /// - `menus`: the bar's menus.
     /// - `index`: the open menu.
     /// - Returns: the popover's content.
-    fn view(state: *mod.MenuBarState, menus: []const mod.MenuBarMenu, index: usize) mod.View {
-        const tokens = mod.BuildScope.shared().tokens();
-        const allocator = mod.BuildScope.shared().allocator();
+    fn view(state: *mod.MenuBarState, menus: []const mod.MenuBarMenu, index: usize) views.View {
+        const tokens = views.BuildScope.shared().tokens();
+        const allocator = views.BuildScope.shared().allocator();
         const menu = menus[index];
-        const rows = allocator.alloc(mod.View, menu.items.len) catch @panic("oom");
+        const rows = allocator.alloc(views.View, menu.items.len) catch @panic("oom");
         for (rows, menu.items, 0..) |*row, item, at| {
             if (item.title.len == 0) {
-                row.* = mod.Divider().paddingInsets(.{ .top = 3, .bottom = 3 });
+                row.* = views.Divider().paddingInsets(.{ .top = 3, .bottom = 3 });
                 continue;
             }
             if (item.heading) {
-                row.* = mod.Text(item.title).font(.footnote).fontWeight(.semibold).foregroundStyle(tokens.secondary_label)
+                row.* = views.Text(item.title).font(.footnote).fontWeight(.semibold).foregroundStyle(tokens.secondary_label)
                     .paddingInsets(.{ .top = 4, .leading = 10, .bottom = 2, .trailing = 10 });
                 continue;
             }
@@ -132,19 +133,19 @@ const Entries = struct {
             spot.* = .{ .state = state, .menus = menus, .menu = index, .item = at };
             const enabled = item.isEnabled();
             const color = if (enabled) tokens.label else tokens.disabled_label orelse tokens.secondary_label;
-            const line = mod.HStack(.{
-                mod.Text(item.title).font(.callout).foregroundStyle(color),
-                mod.Spacer(),
-                mod.Text(item.key_text).font(.footnote).monospaced().foregroundStyle(tokens.secondary_label),
+            const line = views.HStack(.{
+                views.Text(item.title).font(.callout).foregroundStyle(color),
+                views.Spacer(),
+                views.Text(item.key_text).font(.footnote).monospaced().foregroundStyle(tokens.secondary_label),
             }).spacing(12).paddingInsets(.{ .top = 4, .leading = 10, .bottom = 4, .trailing = 10 }).frameMaxWidth();
             const lit = enabled and state.item == at;
             const styled = if (lit) line.background(tokens.hover) else if (enabled) line.hoverFill(tokens.hover) else line;
             row.* = styled
-                .onTapGesture(mod.Callback.init(Spot, spot, Spot.choose))
+                .onTapGesture(views.Callback.init(Spot, spot, Spot.choose))
                 .onHover(.{ .context = spot, .function = Spot.hoverItem })
                 .disabled(!enabled);
         }
-        return mod.StackBuilder.fromSlice(.vertical, 0, .leading, rows)
+        return views.StackBuilder.fromSlice(.vertical, 0, .leading, rows)
             .frameWidth(menu.width)
             .paddingInsets(.{ .top = 4, .bottom = 4 });
     }
@@ -165,30 +166,30 @@ const Entries = struct {
 /// - `options`: how it is drawn (`.{}` for the theme's colors).
 /// - Returns: the bar, `menu_bar_height` tall; as wide as it is given, or with
 ///   `.fill = false` as wide as its titles.
-pub fn MenuBar(state: *mod.MenuBarState, menus: []const mod.MenuBarMenu, options: mod.MenuBarOptions) mod.View {
+pub fn MenuBar(state: *mod.MenuBarState, menus: []const mod.MenuBarMenu, options: mod.MenuBarOptions) views.View {
     // The menus may have changed since the last frame (one hidden or shown again).
     state.follow(menus);
-    const tokens = mod.BuildScope.shared().tokens();
-    const allocator = mod.BuildScope.shared().allocator();
+    const tokens = views.BuildScope.shared().tokens();
+    const allocator = views.BuildScope.shared().allocator();
     const foreground = options.foreground orelse tokens.label;
     // On a colored bar the theme's hover gray may not show: a wash of the text color does.
     const wash = if (options.foreground) |color| color.withAlpha(0.14) else tokens.hover;
-    const titles = allocator.alloc(mod.View, menus.len + @intFromBool(options.fill)) catch @panic("oom");
+    const titles = allocator.alloc(views.View, menus.len + @intFromBool(options.fill)) catch @panic("oom");
     for (menus, 0..) |menu, index| {
         const spot = allocator.create(Spot) catch @panic("oom");
         spot.* = .{ .state = state, .menus = menus, .menu = index };
         const open = state.menu == index;
-        const face = if (menu.icon) |icon| mod.Icon(icon, 16, foreground).accessibilityLabel(menu.title) else mod.Text(menu.title).font(.callout).foregroundStyle(foreground);
+        const face = if (menu.icon) |icon| views.Icon(icon, 16, foreground).accessibilityLabel(menu.title) else views.Text(menu.title).font(.callout).foregroundStyle(foreground);
         const label = face.paddingInsets(.{ .top = 3, .leading = 9, .bottom = 3, .trailing = 9 });
         const styled = if (open) label.background(wash).cornerRadius(5) else label.hoverFill(wash).cornerRadius(5);
         const title = styled
-            .onTapGesture(mod.Callback.init(Spot, spot, Spot.toggle))
+            .onTapGesture(views.Callback.init(Spot, spot, Spot.toggle))
             .onHover(.{ .context = spot, .function = Spot.hoverTitle })
             .popoverPassthrough();
         titles[index] = if (open) title.popover(Shown.binding(state), Entries.view(state, menus, index)) else title;
     }
-    if (options.fill) titles[menus.len] = mod.Spacer();
-    const bar = mod.StackBuilder.fromSlice(.horizontal, 2, .center, titles)
+    if (options.fill) titles[menus.len] = views.Spacer();
+    const bar = views.StackBuilder.fromSlice(.horizontal, 2, .center, titles)
         .paddingInsets(.{ .leading = 6, .trailing = 6 })
         .frameHeight(menu_bar_height);
     return if (options.fill) bar.frameMaxWidth() else bar;
@@ -211,16 +212,16 @@ const TestBar = struct {
     /// - `window`: draws the frame and keeps its tap and hover regions.
     /// - `state`: the bar's state.
     /// - Returns: the frame, owned by the caller; propagates allocation failure.
-    fn draw(window: *mod.TestWindow, state: *mod.MenuBarState) !renderer.Framebuffer {
+    fn draw(window: *views.TestWindow, state: *mod.MenuBarState) !renderer.Framebuffer {
         window.begin(renderer.MacosTheme.light);
-        const view = mod.VStack(.{ MenuBar(state, &mod.TestMenus.menus, .{}), mod.Spacer() }).frameMaxWidth().frameMaxHeight();
+        const view = views.VStack(.{ MenuBar(state, &mod.TestMenus.menus, .{}), views.Spacer() }).frameMaxWidth().frameMaxHeight();
         window.end();
         return window.render(view, 400, 300);
     }
 };
 
 test "a tap on a title opens its menu; with one open, a tap on another switches" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var state: mod.MenuBarState = .{};
 
@@ -243,7 +244,7 @@ test "a tap on a title opens its menu; with one open, a tap on another switches"
 }
 
 test "pointing at another title while a menu is open switches to it" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var state: mod.MenuBarState = .{};
 
@@ -260,7 +261,7 @@ test "pointing at another title while a menu is open switches to it" {
 }
 
 test "an entry runs and closes the menu; a disabled one does nothing" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var state: mod.MenuBarState = .{};
     mod.TestMenus.chosen = 0;
@@ -284,7 +285,7 @@ test "an entry runs and closes the menu; a disabled one does nothing" {
 }
 
 test "the keys highlight and choose an entry, and the highlight is drawn" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var state: mod.MenuBarState = .{};
     mod.TestMenus.chosen = 0;
@@ -308,12 +309,12 @@ test "the keys highlight and choose an entry, and the highlight is drawn" {
 }
 
 test "a disabled bar takes no taps and no hovers" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var state: mod.MenuBarState = .{};
 
     window.begin(renderer.MacosTheme.light);
-    const view = mod.VStack(.{ MenuBar(&state, &mod.TestMenus.menus, .{}).disabled(true), mod.Spacer() }).frameMaxWidth().frameMaxHeight();
+    const view = views.VStack(.{ MenuBar(&state, &mod.TestMenus.menus, .{}).disabled(true), views.Spacer() }).frameMaxWidth().frameMaxHeight();
     window.end();
     var frame = try window.render(view, 400, 300);
     frame.deinit();
@@ -325,16 +326,16 @@ test "a disabled bar takes no taps and no hovers" {
 }
 
 test "a folded bar is one ☰ title whose menu lists every entry under headings" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const folded = try mod.MenuBarMenu.fold(arena.allocator(), &mod.TestMenus.menus);
     var state: mod.MenuBarState = .{};
     mod.TestMenus.chosen = 0;
 
     window.begin(renderer.MacosTheme.light);
-    var view = mod.VStack(.{ MenuBar(&state, folded, .{}), mod.Spacer() }).frameMaxWidth().frameMaxHeight();
+    var view = views.VStack(.{ MenuBar(&state, folded, .{}), views.Spacer() }).frameMaxWidth().frameMaxHeight();
     window.end();
     var frame = try window.render(view, 400, 400);
     frame.deinit();
@@ -347,7 +348,7 @@ test "a folded bar is one ☰ title whose menu lists every entry under headings"
     try std.testing.expectEqual(@as(?usize, 1), state.item);
 
     window.begin(renderer.MacosTheme.light);
-    view = mod.VStack(.{ MenuBar(&state, folded, .{}), mod.Spacer() }).frameMaxWidth().frameMaxHeight();
+    view = views.VStack(.{ MenuBar(&state, folded, .{}), views.Spacer() }).frameMaxWidth().frameMaxHeight();
     window.end();
     frame = try window.render(view, 400, 400);
     frame.deinit();

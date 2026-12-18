@@ -141,7 +141,7 @@ pub const DiffLine = struct {
     /// - `columns`: the cells a row holds (`wrapColumns`); 0 wraps nothing.
     /// - Returns: the rows, always a new slice; propagates allocation failure.
     pub fn wrap(allocator: std.mem.Allocator, lines: []const Self, columns: usize) std.mem.Allocator.Error![]const Self {
-        var rows: std.ArrayList(Self) = try .initCapacity(allocator, lines.len);
+        var rows = try std.ArrayList(Self).initCapacity(allocator, lines.len);
         errdefer rows.deinit(allocator);
         for (lines) |line| {
             if (columns == 0 or mod.DiffLayout.columns(line.text) <= columns) {
@@ -277,7 +277,7 @@ test "diff hunks are counted and located across files" {
 }
 
 test "wrapping splits long lines into continued rows and keeps short ones" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
     const lines = [_]DiffLine{
@@ -307,7 +307,7 @@ test "wrapping splits long lines into continued rows and keeps short ones" {
 }
 
 test "wrapping counts a tab as its spaces and never cuts a code point" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
     const tabbed = try DiffLine.wrap(allocator, &.{.{ .kind = .context, .text = "\tab", .old = 1, .new = 1 }}, 3);
@@ -334,7 +334,7 @@ test "wrapping counts a tab as its spaces and never cuts a code point" {
 }
 
 test "a wrapped diff keeps its hunks, header rows wrapping inside theirs" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const lines = [_]DiffLine{
         .{ .kind = .fileHeader, .text = "src/a/very/long/path.zig" },
@@ -369,7 +369,7 @@ test "wrap columns grow with the width and shrink with the gutter" {
 }
 
 test "a scroll anchor finds the same text after the lines wrap anew" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
     const lines = [_]DiffLine{

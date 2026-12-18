@@ -42,7 +42,8 @@ pub const MarkdownImageSource = struct {
                 return method(@ptrCast(@alignCast(erased)), url);
             }
         };
-        return .{ .context = context, .function = Bound.call };
+        const self = Self{ .context = context, .function = Bound.call };
+        return self;
     }
 
     /// An image's pixels, as the app's function answers.

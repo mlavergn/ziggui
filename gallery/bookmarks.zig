@@ -144,7 +144,7 @@ pub const Bookmarks = struct {
                 return err;
             },
         };
-        var replacement: Self = .init(self.allocator);
+        var replacement = Self.init(self.allocator);
         errdefer replacement.deinit();
         // Every entry as written, duplicates too: a hand-edited file loses
         // nothing on the next save.
@@ -233,7 +233,7 @@ test "bookmarks go to ZON and back, as the header's disk example does" {
     try bookmarks.add("Zig", "https://ziglang.org/");
     try bookmarks.add("A \"quoted\" title", "https://example.com/?a=1");
 
-    var text: std.Io.Writer.Allocating = .init(allocator);
+    var text = std.Io.Writer.Allocating.init(allocator);
     defer text.deinit();
     try bookmarks.writeZon(&text.writer);
     const source = try allocator.dupeSentinel(u8, text.written(), 0);

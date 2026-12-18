@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_confirm);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// A question an app asks before something it cannot undo.
 pub const Confirm = struct {
@@ -20,14 +20,14 @@ pub const Confirm = struct {
     destructive: bool = true,
     /// What agreeing does. The app closes the question before calling it
     /// (`ConfirmAlert`'s `on_yes`), so it runs once and never under the open question.
-    on_yes: mod.Callback,
+    on_yes: views.Callback,
     /// A third answer's button, drawn first, away from the other two, as
     /// macOS's "Don't Save"; drawn only with `on_alternate` too.
     alternate_label: []const u8 = "",
     /// What the third answer does (⌘D, Ctrl+D off macOS, by ziggui's apps'
     /// convention); the app closes the question in it. Null for none, as is
     /// an empty `alternate_label`.
-    on_alternate: ?mod.Callback = null,
+    on_alternate: ?views.Callback = null,
 };
 
 // -----------------------------------------------------------------------------

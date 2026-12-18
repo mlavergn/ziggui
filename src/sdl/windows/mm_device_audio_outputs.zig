@@ -8,6 +8,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_mm_device_audio_outputs);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// The identifiers the listing needs.
@@ -268,7 +269,7 @@ test {
 test "the Windows audio outputs list each endpoint once, each one found by its id" {
     // The endpoints are whatever this machine has (none on a headless
     // runner), so only their shape is checked.
-    if (comptime mod.os_tag != .windows) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .windows) return error.SkipZigTest;
     const outputs = try MmDeviceAudioOutputs.list(std.testing.allocator);
     defer views.AudioOutputs.free(std.testing.allocator, outputs);
     var defaults: usize = 0;

@@ -2,14 +2,14 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_font_style);
-const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// A text style's face selection.
 pub const FontStyle = struct {
     const Self = @This();
 
     /// The weight.
-    weight: mod.FontWeight = .regular,
+    weight: renderer.FontWeight = .regular,
     /// Whether the text is italic.
     italic: bool = false,
     /// Whether the text is monospaced.

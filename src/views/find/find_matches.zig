@@ -7,6 +7,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_find_matches);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// What a find's matches were found for.
 pub const FindMatchesKey = struct {
@@ -20,7 +21,7 @@ pub const FindMatchesKey = struct {
     /// The query's revision.
     query: u64,
     /// How the query matched.
-    options: mod.TextSearchOptions,
+    options: views.TextSearchOptions,
 
     /// Whether two keys name the same search.
     ///
@@ -97,8 +98,8 @@ pub fn FindMatches(comptime Match: type) type {
         /// - `make`: the match a range in `text` is.
         /// - Returns: false once the list is full or could not grow (`more`
         ///   is then set): the caller searches no further.
-        pub fn collect(self: *Self, text: []const u8, query: []const u8, options: mod.TextSearchOptions, tag: usize, comptime make: fn (range: mod.TextRange, tag: usize) Match) bool {
-            const search = mod.TextSearch.init(text, query, options);
+        pub fn collect(self: *Self, text: []const u8, query: []const u8, options: views.TextSearchOptions, tag: usize, comptime make: fn (range: views.TextRange, tag: usize) Match) bool {
+            const search = views.TextSearch.init(text, query, options);
             var from: usize = 0;
             while (search.next(from)) |range| {
                 if (self.items.items.len == limit) {
@@ -150,7 +151,7 @@ const RangeMatch = struct {
     /// - `range`: the range found.
     /// - `tag`: ignored.
     /// - Returns: the range.
-    fn of(range: mod.TextRange, tag: usize) mod.TextRange {
+    fn of(range: views.TextRange, tag: usize) views.TextRange {
         _ = tag;
         return range;
     }
@@ -162,7 +163,7 @@ test {
 
 test "find matches: kept for their key, found again for another, and stopped at the limit" {
     const allocator = std.testing.allocator;
-    var found = FindMatches(mod.TextRange).init(allocator);
+    var found = FindMatches(views.TextRange).init(allocator);
     defer found.deinit();
     const key: FindMatchesKey = .{ .source = 1, .version = 7, .query = 3, .options = .{} };
     try std.testing.expect(!found.holds(key));
@@ -175,16 +176,16 @@ test "find matches: kept for their key, found again for another, and stopped at 
     try std.testing.expectEqual(@as(usize, 0), found.items.items.len);
     try std.testing.expect(found.collect("", "a", .{}, 0, RangeMatch.of));
     // The limit.
-    const many = try allocator.alloc(u8, FindMatches(mod.TextRange).limit + 5);
+    const many = try allocator.alloc(u8, FindMatches(views.TextRange).limit + 5);
     defer allocator.free(many);
     @memset(many, 'x');
     try std.testing.expect(!found.collect(many, "x", .{}, 0, RangeMatch.of));
     try std.testing.expect(found.more);
-    try std.testing.expectEqual(FindMatches(mod.TextRange).limit, found.items.items.len);
+    try std.testing.expectEqual(FindMatches(views.TextRange).limit, found.items.items.len);
 }
 
 test "find matches: a query change is taken once" {
-    var found = FindMatches(mod.TextRange).init(std.testing.allocator);
+    var found = FindMatches(views.TextRange).init(std.testing.allocator);
     defer found.deinit();
     try std.testing.expect(found.takeQueryChange(4));
     try std.testing.expect(!found.takeQueryChange(4));

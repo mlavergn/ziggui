@@ -36,6 +36,8 @@ pub const FormsDemo = @import("forms_demo.zig").FormsDemo;
 pub const FilesDemo = @import("files_demo.zig").FilesDemo;
 /// The Media Video panel: a `VideoPlayer` and its player.
 pub const Media = @import("media.zig").Media;
+/// The Media Video panel's capture card: a camera's or a device screen's live picture.
+pub const CaptureDemo = @import("capture_demo.zig").CaptureDemo;
 /// The Scenes section's 3D card: a `SceneView` and its scene.
 pub const SceneDemo = @import("scene_demo.zig").SceneDemo;
 /// The cards for view modifiers no component's card shows: text styling, plain fields, frames, hover rows, fills, accessibility.
@@ -118,6 +120,9 @@ pub const fixtures_path: []const u8 = @import("gallery_config").fixtures_path;
 /// `fixtures/fonts` (Noto Serif), so the Text Editor's font menus offer a
 /// third family on every run.
 pub const fonts_path: []const u8 = @import("gallery_config").fonts_path;
+
+/// The family of the font in `fonts_path` the gallery registers at launch.
+pub const fixture_font_family: []const u8 = "Noto Serif";
 
 /// The name the gallery shows itself by: package.zon's `product_name`, as
 /// its app bundle is named (`ziggui` when the file names none).

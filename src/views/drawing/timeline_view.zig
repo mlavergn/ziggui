@@ -1,11 +1,12 @@
 //! A view that redraws on a schedule: SwiftUI's `TimelineView`.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_timeline_view);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A view whose content redraws on `schedule`, after SwiftUI's
@@ -21,8 +22,8 @@ const renderer = @import("renderer");
 /// - `context`: what `content` gets back; `content` runs at once, as the view builds.
 /// - `content`: builds the content for an entry.
 /// - Returns: the content.
-pub fn TimelineView(schedule: mod.TimelineSchedule, comptime T: type, context: *T, comptime content: fn (*T, mod.TimelineContext) mod.View) mod.View {
-    const clock = mod.FrameClock.shared();
+pub fn TimelineView(schedule: mod.TimelineSchedule, comptime T: type, context: *T, comptime content: fn (*T, mod.TimelineContext) views.View) views.View {
+    const clock = views.FrameClock.shared();
     const now_ms = clock.time();
     const wall_offset_ms = clock.wallClockOffset();
     if (schedule.next(now_ms, clock.frameInterval(), wall_offset_ms)) |next_ms| clock.requestFrameAt(next_ms);
@@ -52,17 +53,17 @@ const Seen = struct {
     /// - `self`: the record.
     /// - `timeline`: the entry.
     /// - Returns: an empty view.
-    fn content(self: *Self, timeline: mod.TimelineContext) mod.View {
+    fn content(self: *Self, timeline: mod.TimelineContext) views.View {
         self.time_ms = timeline.time_ms;
         self.builds += 1;
-        return mod.Empty();
+        return views.Empty();
     }
 };
 
 test "timeline view: builds its content for the entry the frame falls in, and asks for the next" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     _ = clock.frameDueIn(std.math.maxInt(u64));
     clock.setTime(1300);
     defer clock.setTime(0);
@@ -76,9 +77,9 @@ test "timeline view: builds its content for the entry the frame falls in, and as
 }
 
 test "timeline view: a paused animation draws and asks for nothing" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     _ = clock.frameDueIn(std.math.maxInt(u64));
     clock.setTime(700);
     defer clock.setTime(0);

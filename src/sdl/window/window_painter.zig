@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_window_painter);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const renderer = @import("renderer");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -44,13 +45,13 @@ pub fn WindowPainter(comptime AppState: type) type {
         /// The window's SDL renderer, or null when it draws through `gpu_backend`.
         sdl_renderer: ?*sdl_c.SDL_Renderer,
         /// The window's GPU backend, or null for the software path.
-        gpu_backend: ?*mod.gpu.Gpu,
+        gpu_backend: ?*sdl.gpu.Gpu,
         /// The text glyphs, shared by the windows.
         cache: *renderer.GlyphCache,
         /// The icon glyphs, shared by the windows.
         icon_cache: *renderer.GlyphCache,
         /// The window and rendering configuration.
-        config: mod.AppConfig,
+        config: sdl.AppConfig,
         /// The app's state, handed to the bodies.
         state: *AppState,
         /// Builds the main window's tree.
@@ -101,7 +102,7 @@ pub fn WindowPainter(comptime AppState: type) type {
         /// SDL's performance counter ticks a second, for timing frames.
         perf_frequency: u64,
         /// Where each frame's render time is recorded (`App.setFrameLog`).
-        statistics: *mod.FrameStatistics,
+        statistics: *sdl.FrameStatistics,
         /// The arena frames drawn during a live resize use.
         resize_arena: *std.heap.ArenaAllocator,
         /// Receives the hit regions of frames drawn during a live resize.
@@ -142,7 +143,7 @@ pub fn WindowPainter(comptime AppState: type) type {
             hits: *std.ArrayList(views.HitRegion),
             scrolls: *std.ArrayList(views.ScrollRegion),
         ) bool {
-            const app = mod.App.shared();
+            const app = sdl.App.shared();
             // Hidden, minimized or wholly covered (another window over it,
             // another Space), nothing shows: no frame is built, as an opened
             // window's (`AppWindow.draw`), so views that ask for their next
@@ -315,7 +316,7 @@ pub fn WindowPainter(comptime AppState: type) type {
                 // material show through.
                 // Appended before renderScaled, which scales only the view's commands, so scale it here.
                 // Only macOS has glass behind the window; elsewhere the popover window is a solid card.
-                if (mod.os_tag != .macos) display_list.fillRoundedRect(.{ .x = 0, .y = 0, .width = point_width * scale, .height = point_height * scale }, 12 * scale, theme.colors.window_background) catch |err| log.debug("popover window card not drawn [{t}]", .{err});
+                if (sdl.os_tag != .macos) display_list.fillRoundedRect(.{ .x = 0, .y = 0, .width = point_width * scale, .height = point_height * scale }, 12 * scale, theme.colors.window_background) catch |err| log.debug("popover window card not drawn [{t}]", .{err});
                 display_list.strokeRoundedRect(.{ .x = 0.5 * scale, .y = 0.5 * scale, .width = (point_width - 1) * scale, .height = (point_height - 1) * scale }, 12 * scale, scale, theme.colors.separator) catch |err| log.debug("popover window rim not drawn [{t}]", .{err});
             } else {
                 // No background fill command here: the framebuffer's `clear` below paints
@@ -328,13 +329,13 @@ pub fn WindowPainter(comptime AppState: type) type {
             // draws this window again at once.
             const width_request = views.BuildScope.shared().windowWidthRequest();
             // The pictures move with the frame that erased their holes.
-            if (self.presents_video) mod.backends.VideoBackend.present(self.window, video_regions.items);
+            if (self.presents_video) sdl.backends.VideoBackend.present(self.window, video_regions.items);
             // Frames the renderer draws under those holes (Windows), where the
             // player cannot show its picture behind the window.
-            const underlays: []const mod.backends.VideoUnderlay = if (self.presents_video) mod.backends.VideoBackend.underlays() else &.{};
+            const underlays: []const sdl.backends.VideoUnderlay = if (self.presents_video) sdl.backends.VideoBackend.underlays() else &.{};
             // The platform views sit over the surface, so nothing ziggui draws
             // can cover them: an overlay (or the text menu) hides them instead.
-            if (self.presents_native) mod.backends.NativeBackend.present(self.window, native_regions.items, overlays.items.len > 0 or views.TextContextMenu.shared().isOpenIn(self.window_number));
+            if (self.presents_native) sdl.backends.NativeBackend.present(self.window, native_regions.items, overlays.items.len > 0 or views.TextContextMenu.shared().isOpenIn(self.window_number));
             // Holes must reach the window's compositor as transparency.
             const see_through = self.transparent or video_regions.items.len > 0;
 

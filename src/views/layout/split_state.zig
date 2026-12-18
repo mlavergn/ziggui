@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_split_state);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Where a split view's divider sits, owned by the app (like `ScrollState`)
@@ -41,6 +41,14 @@ pub const SplitState = struct {
     /// so past a minimum the divider waits for the pointer to come back.
     drag_at: f32 = 0,
 
+    /// Lets go of a drag of its edge the pointer still holds, so the pointer
+    /// never calls into a freed state: call it before the state's memory goes.
+    ///
+    /// - `self`: the state.
+    pub fn deinit(self: *Self) void {
+        views.PointerInput.shared().forgetDrag(self);
+    }
+
     /// The first pane's length in a split `total` long, clamped to the
     /// minimums and to the split.
     ///
@@ -76,7 +84,7 @@ pub const SplitState = struct {
     ///
     /// - `self`: the state; must outlive the drag.
     /// - Returns: the callback, for the divider's `onTapGesture`.
-    pub fn pressCallback(self: *Self) mod.Callback {
+    pub fn pressCallback(self: *Self) views.Callback {
         return .{ .context = self, .function = Self.onPress };
     }
 
@@ -98,7 +106,7 @@ pub const SplitState = struct {
     fn onPress(pointer: ?*anyopaque) void {
         const self: *Self = @ptrCast(@alignCast(pointer.?));
         self.beginDrag();
-        mod.PointerInput.shared().armDrag(.{ .context = self, .function = Self.onDrag });
+        views.PointerInput.shared().armDrag(.{ .context = self, .function = Self.onDrag });
     }
 
     /// The drag handler `onPress` arms.
@@ -140,4 +148,14 @@ test "a drag past a minimum waits for the pointer to come back" {
     try std.testing.expectEqual(@as(f32, 80), split.size);
     split.drag(-480, 0);
     try std.testing.expectEqual(@as(f32, 50), split.size);
+}
+
+test "deinit lets go of the edge drag a press armed" {
+    const input = views.PointerInput.shared();
+    defer input.endDrag();
+    var state = SplitState{};
+    state.pressCallback().call();
+    try std.testing.expect(input.area_drag != null);
+    state.deinit();
+    try std.testing.expect(input.area_drag == null);
 }

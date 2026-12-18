@@ -1,3 +1,6 @@
+//! The Settings panel (`SettingsPanel`): an app's settings as `ziggui.Settings` draws them,
+//! shown in place and in a sheet, and the state its pages bind to.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_settings_panel);
 const gallery = @import("module.zig");

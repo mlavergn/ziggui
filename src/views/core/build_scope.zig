@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_build_scope);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The per-frame build state view constructors read. The arena, tokens,
@@ -23,7 +24,7 @@ pub const BuildScope = struct {
     build_theme: renderer.Theme = renderer.MacosTheme.light,
 
     /// The fonts `setFonts` last published (see `fonts`).
-    build_fonts: mod.FontSettings = .{},
+    build_fonts: views.FontSettings = .{},
 
     /// The published monospaced family's cell, in ems, measured as `setFonts` published it.
     build_cell_ems: f32 = renderer.FontRegistry.bundled_mono_cell_ems,
@@ -373,7 +374,7 @@ pub const BuildScope = struct {
     ///
     /// - `self`: the scope.
     /// - Returns: the fonts, their names the registry's own.
-    pub fn fonts(self: *const Self) mod.FontSettings {
+    pub fn fonts(self: *const Self) views.FontSettings {
         return self.build_fonts;
     }
 
@@ -405,7 +406,7 @@ pub const BuildScope = struct {
     ///
     /// - `self`: the scope.
     /// - `published`: the fonts.
-    pub fn setFonts(self: *Self, published: mod.FontSettings) void {
+    pub fn setFonts(self: *Self, published: views.FontSettings) void {
         self.build_fonts = published.validated();
         self.build_cell_ems = renderer.FontRegistry.shared().cellEms(self.build_fonts.mono_family);
     }
@@ -534,8 +535,8 @@ pub const BuildScope = struct {
     /// - `max_width`: the width it wraps to.
     /// - `preformatted`: preformatted (no wrapping).
     /// - Returns: the layout; propagates allocation failure.
-    pub fn layoutRich(self: *const Self, arena: std.mem.Allocator, spans: []const mod.Span, faces: mod.RichFaces, pixel_size: f32, line_multiple: f32, max_width: f32, preformatted: bool) std.mem.Allocator.Error!mod.RichLayout {
-        const cache = self.wrap_cache orelse return mod.RichLayout.layOut(arena, spans, faces, pixel_size, line_multiple, max_width, preformatted);
+    pub fn layoutRich(self: *const Self, arena: std.mem.Allocator, spans: []const views.Span, faces: views.RichFaces, pixel_size: f32, line_multiple: f32, max_width: f32, preformatted: bool) std.mem.Allocator.Error!views.RichLayout {
+        const cache = self.wrap_cache orelse return views.RichLayout.layOut(arena, spans, faces, pixel_size, line_multiple, max_width, preformatted);
         return cache.layoutRich(arena, spans, faces, pixel_size, line_multiple, max_width, preformatted);
     }
 

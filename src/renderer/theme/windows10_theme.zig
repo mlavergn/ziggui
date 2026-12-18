@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_windows10_theme);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// The Windows 10 theme family: its painter and its light and dark themes.
 pub const Windows10Theme = struct {
@@ -61,21 +62,21 @@ pub const Windows10Theme = struct {
         .menu_picker = mod.MenuPickerLook.windows10,
         .painter = Self.painter,
         .colors = .{
-            .accent = mod.Color.fromRgb8(0, 120, 215), // Windows 10 blue
-            .label = mod.Color.fromRgb8(0, 0, 0),
-            .secondary_label = mod.Color.fromRgb8(96, 96, 96),
-            .tertiary_label = mod.Color.fromRgb8(140, 140, 140),
-            .on_accent = mod.Color.white,
-            .window_background = mod.Color.fromRgb8(240, 240, 240),
-            .secondary_background = mod.Color.fromRgb8(230, 230, 230),
-            .control_background = mod.Color.white,
-            .separator = mod.Color.fromRgb8(204, 204, 204),
-            .selection = mod.Color.fromRgb8(0, 120, 215),
-            .destructive = mod.Color.fromRgb8(232, 17, 35),
-            .hover = mod.Color.fromRgb8(229, 241, 251), // Win10 hover wash
-            .control_border = mod.Color.fromRgb8(173, 173, 173),
-            .glass = mod.Color.white.withAlpha(0.8),
-            .control_track = mod.Color.fromRgb8(225, 225, 225),
+            .accent = renderer.Color.fromRgb8(0, 120, 215), // Windows 10 blue
+            .label = renderer.Color.fromRgb8(0, 0, 0),
+            .secondary_label = renderer.Color.fromRgb8(96, 96, 96),
+            .tertiary_label = renderer.Color.fromRgb8(140, 140, 140),
+            .on_accent = renderer.Color.white,
+            .window_background = renderer.Color.fromRgb8(240, 240, 240),
+            .secondary_background = renderer.Color.fromRgb8(230, 230, 230),
+            .control_background = renderer.Color.white,
+            .separator = renderer.Color.fromRgb8(204, 204, 204),
+            .selection = renderer.Color.fromRgb8(0, 120, 215),
+            .destructive = renderer.Color.fromRgb8(232, 17, 35),
+            .hover = renderer.Color.fromRgb8(229, 241, 251), // Win10 hover wash
+            .control_border = renderer.Color.fromRgb8(173, 173, 173),
+            .glass = renderer.Color.white.withAlpha(0.8),
+            .control_track = renderer.Color.fromRgb8(225, 225, 225),
         },
     };
 
@@ -88,21 +89,21 @@ pub const Windows10Theme = struct {
         .menu_picker = mod.MenuPickerLook.windows10,
         .painter = Self.painter,
         .colors = .{
-            .accent = mod.Color.fromRgb8(96, 205, 255), // brighter accent on dark
-            .label = mod.Color.white,
-            .secondary_label = mod.Color.white.withAlpha(0.6),
-            .tertiary_label = mod.Color.white.withAlpha(0.4),
-            .on_accent = mod.Color.fromRgb8(0, 0, 0),
-            .window_background = mod.Color.fromRgb8(32, 32, 32),
-            .secondary_background = mod.Color.fromRgb8(43, 43, 43),
-            .control_background = mod.Color.fromRgb8(51, 51, 51),
-            .separator = mod.Color.fromRgb8(80, 80, 80),
-            .selection = mod.Color.fromRgb8(0, 120, 215),
-            .destructive = mod.Color.fromRgb8(255, 99, 71),
-            .hover = mod.Color.white.withAlpha(0.08),
-            .control_border = mod.Color.fromRgb8(96, 96, 96),
-            .glass = mod.Color.fromRgb8(43, 43, 43).withAlpha(0.85),
-            .control_track = mod.Color.fromRgb8(60, 60, 60),
+            .accent = renderer.Color.fromRgb8(96, 205, 255), // brighter accent on dark
+            .label = renderer.Color.white,
+            .secondary_label = renderer.Color.white.withAlpha(0.6),
+            .tertiary_label = renderer.Color.white.withAlpha(0.4),
+            .on_accent = renderer.Color.fromRgb8(0, 0, 0),
+            .window_background = renderer.Color.fromRgb8(32, 32, 32),
+            .secondary_background = renderer.Color.fromRgb8(43, 43, 43),
+            .control_background = renderer.Color.fromRgb8(51, 51, 51),
+            .separator = renderer.Color.fromRgb8(80, 80, 80),
+            .selection = renderer.Color.fromRgb8(0, 120, 215),
+            .destructive = renderer.Color.fromRgb8(255, 99, 71),
+            .hover = renderer.Color.white.withAlpha(0.08),
+            .control_border = renderer.Color.fromRgb8(96, 96, 96),
+            .glass = renderer.Color.fromRgb8(43, 43, 43).withAlpha(0.85),
+            .control_track = renderer.Color.fromRgb8(60, 60, 60),
         },
     };
 
@@ -117,7 +118,7 @@ pub const Windows10Theme = struct {
     /// - `role`: the button's role.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the label is drawn in; propagates allocation failure.
-    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+    fn button(surface: mod.Surface, rect: renderer.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!renderer.Color {
         const radius = surface.metrics.control_corner_radius;
         if (role == .plain) return surface.palette.accent;
         if (state.disabled) {
@@ -153,7 +154,7 @@ pub const Windows10Theme = struct {
     /// - `radius`: the corner radius, in points.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn field(surface: mod.Surface, rect: mod.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn field(surface: mod.Surface, rect: renderer.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
         // Disabled, the box takes the control grey and a faint border, never the focus.
         if (state.disabled) {
             try surface.fill(rect, radius, surface.palette.control_track);
@@ -172,7 +173,7 @@ pub const Windows10Theme = struct {
     /// - `rect`: the whole control's frame.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn segmentedTrack(surface: mod.Surface, rect: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         const radius = surface.metrics.control_corner_radius;
         try surface.fill(rect, radius, surface.palette.control_track);
         try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
@@ -184,7 +185,7 @@ pub const Windows10Theme = struct {
     /// - `segment`: the selected segment's frame.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the selected segment's label is drawn in; propagates allocation failure.
-    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+    fn segmentedSelection(surface: mod.Surface, segment: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!renderer.Color {
         if (state.disabled) {
             // Disabled, the block loses the accent for a faint grey, its label greyed.
             const grey = surface.palette.disabledLabel();
@@ -203,7 +204,7 @@ pub const Windows10Theme = struct {
     /// - `on`: whether the switch is on.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn switchTrack(surface: mod.Surface, rect: renderer.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         const radius = rect.height / 2;
         // Disabled, grey stands in for the accent (on) and for the outline (off).
         const grey = surface.palette.disabledLabel();
@@ -222,7 +223,7 @@ pub const Windows10Theme = struct {
     /// - `on`: whether the switch is on.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn switchKnob(surface: mod.Surface, knob: renderer.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         // A flat circular thumb: bright on the accent track, neutral on the off
         // track (grey there while disabled).
         const off_color = if (state.disabled) surface.palette.disabledLabel() else surface.palette.label;
@@ -238,10 +239,10 @@ pub const Windows10Theme = struct {
     /// - `knob`: the square bounding the knob.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn slider(surface: mod.Surface, track: mod.Rect, fraction: f32, knob: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn slider(surface: mod.Surface, track: renderer.Rect, fraction: f32, knob: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         const track_radius = track.height / 2;
         try surface.fill(track, track_radius, surface.palette.control_track);
-        const filled = mod.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
+        const filled = renderer.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
         // A solid accent fill and thumb; disabled, both a solid grey.
         const grey = surface.palette.disabledLabel();
         try surface.fill(filled, track_radius, if (state.disabled) grey else surface.palette.accent);
@@ -255,7 +256,7 @@ pub const Windows10Theme = struct {
     /// - `rect`: the box's frame.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn stepperBox(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn stepperBox(surface: mod.Surface, rect: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         const radius = surface.metrics.control_corner_radius;
         try surface.fill(rect, radius, surface.palette.control_background);
         try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
@@ -267,10 +268,10 @@ pub const Windows10Theme = struct {
     /// - `rect`: the bar's frame.
     /// - `fraction`: how much is filled, 0 to 1.
     /// - Returns: nothing; propagates allocation failure.
-    fn progress(surface: mod.Surface, rect: mod.Rect, fraction: f32) std.mem.Allocator.Error!void {
+    fn progress(surface: mod.Surface, rect: renderer.Rect, fraction: f32) std.mem.Allocator.Error!void {
         const radius = rect.height / 2;
         try surface.fill(rect, radius, surface.palette.control_track);
-        const filled = mod.Rect{ .x = rect.x, .y = rect.y, .width = rect.width * std.math.clamp(fraction, 0, 1), .height = rect.height };
+        const filled = renderer.Rect{ .x = rect.x, .y = rect.y, .width = rect.width * std.math.clamp(fraction, 0, 1), .height = rect.height };
         try surface.fill(filled, radius, surface.palette.accent);
     }
 
@@ -281,7 +282,7 @@ pub const Windows10Theme = struct {
     /// - `radius`: the corner radius, in points.
     /// - `kind`: a modal (sheet, alert), or a popover or menu.
     /// - Returns: nothing; propagates allocation failure.
-    fn panel(surface: mod.Surface, rect: mod.Rect, radius: f32, kind: mod.PanelKind) std.mem.Allocator.Error!void {
+    fn panel(surface: mod.Surface, rect: renderer.Rect, radius: f32, kind: mod.PanelKind) std.mem.Allocator.Error!void {
         _ = kind; // one panel style fits all in this family
         _ = radius; // always square
         try surface.fill(rect, 0, surface.palette.control_background);
@@ -294,8 +295,8 @@ pub const Windows10Theme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the title bar's frame.
     /// - Returns: nothing; propagates allocation failure.
-    fn titleBar(surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void {
-        try surface.fill(rect, 0, if (surface.scheme == .dark) mod.Color.fromRgb8(32, 32, 32) else mod.Color.white);
+    fn titleBar(surface: mod.Surface, rect: renderer.Rect) std.mem.Allocator.Error!void {
+        try surface.fill(rect, 0, if (surface.scheme == .dark) renderer.Color.fromRgb8(32, 32, 32) else renderer.Color.white);
         try surface.bottomHairline(rect);
     }
 };

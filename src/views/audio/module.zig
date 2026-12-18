@@ -7,7 +7,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_audio_module);
-const mod = @import("../module.zig");
 
 /// One device sound can play through.
 pub const AudioOutput = @import("audio_output.zig").AudioOutput;
@@ -41,10 +40,6 @@ pub const AudioClipPlayer = @import("audio_clip_player.zig").AudioClipPlayer;
 pub const TestAudioStream = @import("test_audio_devices.zig").TestAudioStream;
 /// A fake audio device backend for tests.
 pub const TestAudioDevices = @import("test_audio_devices.zig").TestAudioDevices;
-/// A two-way binding, as `AudioClipPlayer.volumeBinding` makes one (from the views module).
-pub const Binding = mod.Binding;
-/// The frame clock the recorder and the clip player ask frames of (from the views module).
-pub const FrameClock = mod.FrameClock;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

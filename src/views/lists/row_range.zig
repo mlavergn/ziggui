@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_row_range);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// Rows built past the viewport's edge, so a small scroll never shows a gap
 /// before the next frame rebuilds.
@@ -24,7 +24,7 @@ pub const RowRange = struct {
     /// - `row_height`: each row's height, in points.
     /// - `scroll`: the list's scroll position.
     /// - Returns: the rows to build.
-    pub fn visible(count: usize, row_height: f32, scroll: *const mod.ScrollState) Self {
+    pub fn visible(count: usize, row_height: f32, scroll: *const views.ScrollState) Self {
         if (count == 0 or row_height <= 0) return .{ .start = 0, .end = 0 };
         const viewport = if (scroll.viewport_height > 0) scroll.viewport_height else 1200;
         const max_offset = @max(0, @as(f32, @floatFromInt(count)) * row_height - viewport);
@@ -46,7 +46,7 @@ test {
 }
 
 test "RowRange.visible builds the rows in view plus overscan" {
-    var scroll: mod.ScrollState = .{ .offset = 200, .viewport_height = 100 };
+    var scroll: views.ScrollState = .{ .offset = 200, .viewport_height = 100 };
     const range = RowRange.visible(1000, 20, &scroll);
     try std.testing.expectEqual(@as(usize, 10 - overscan), range.start);
     try std.testing.expectEqual(@as(usize, 15 + overscan), range.end);

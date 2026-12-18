@@ -30,6 +30,6 @@ pub const ChartDomain = struct {
 
 test {
     std.testing.refAllDecls(@This());
-    // Plain data: nothing here does I/O to trace.
+    // Nothing here does I/O to trace.
     _ = log;
 }

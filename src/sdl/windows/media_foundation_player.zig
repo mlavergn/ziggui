@@ -19,6 +19,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_media_foundation_player);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const events = @import("events");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -189,7 +190,7 @@ const Notify = extern struct {
     /// The COM vtable; first, as COM requires.
     vtable: *const NotifyVtable = &Self.table,
     /// The references held, from any thread.
-    references: std.atomic.Value(u32) = .init(1),
+    references: std.atomic.Value(u32) = std.atomic.Value(u32).init(1),
 
     /// The shared vtable.
     const table = NotifyVtable{
@@ -560,7 +561,7 @@ pub const MediaFoundationPlayer = struct {
     /// The WIC factory frames are copied with, made once.
     var wic_factory: ?*anyopaque = null;
     /// This frame's underlays, for the renderer.
-    var frame_underlays: std.ArrayList(mod.backends.VideoUnderlay) = .empty;
+    var frame_underlays: std.ArrayList(sdl.backends.VideoUnderlay) = .empty;
 
     /// The generation the last frame taken by any player got, so each new
     /// frame's is unique in the process: a player made where a freed one was
@@ -600,7 +601,7 @@ pub const MediaFoundationPlayer = struct {
     /// This frame's frames to draw under the surface.
     ///
     /// - Returns: the underlays `present` listed, valid until its next call.
-    pub fn underlays() []const mod.backends.VideoUnderlay {
+    pub fn underlays() []const sdl.backends.VideoUnderlay {
         return frame_underlays.items;
     }
 
@@ -968,7 +969,7 @@ test "media foundation player: a local path becomes a file URL, a URL stays" {
 }
 
 test "media foundation player: a missing file fails, saying why" {
-    if (comptime mod.os_tag != .windows) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .windows) return error.SkipZigTest;
     views.Player.setBackend(&MediaFoundationPlayer.backend);
     defer views.Player.setBackend(null);
     var player = views.Player.init(std.testing.allocator);

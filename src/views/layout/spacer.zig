@@ -1,16 +1,16 @@
 //! Flexible space in a stack.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_spacer);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// Flexible space that takes a stack's slack.
 ///
 /// - Returns: the view.
-pub fn Spacer() mod.View {
+pub fn Spacer() views.View {
     return .{ .kind = .{ .spacer = .{} } };
 }
 
@@ -18,7 +18,7 @@ pub fn Spacer() mod.View {
 ///
 /// - `min_length`: the least length.
 /// - Returns: the view.
-pub fn MinSpacer(min_length: f32) mod.View {
+pub fn MinSpacer(min_length: f32) views.View {
     return .{ .kind = .{ .spacer = .{ .min_length = min_length } } };
 }
 

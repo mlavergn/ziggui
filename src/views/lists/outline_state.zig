@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_outline_state);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// One node of an outline, as the app lays its tree out: depth first, each
 /// node followed by everything under it (pre-order).
@@ -144,7 +145,7 @@ pub const OutlineState = struct {
     pub fn visible(self: *const Self, allocator: std.mem.Allocator, nodes: []const OutlineNode) std.mem.Allocator.Error![]usize {
         // Sized for every node up front: in a build arena, growing would leave
         // each outgrown buffer behind for the rest of the frame.
-        var shown: std.ArrayList(usize) = try .initCapacity(allocator, nodes.len);
+        var shown = try std.ArrayList(usize).initCapacity(allocator, nodes.len);
         errdefer shown.deinit(allocator);
         // While set, nodes deeper than this sit under a collapsed one.
         var hidden_below: ?u16 = null;
@@ -190,7 +191,7 @@ pub const OutlineState = struct {
     /// - `selection`: the selected node's index into `nodes`, moved by the key.
     /// - `key`: the key.
     /// - Returns: whether the key was the outline's; propagates allocation failure.
-    pub fn handleKey(self: *Self, nodes: []const OutlineNode, selection: *usize, key: mod.Key) std.mem.Allocator.Error!bool {
+    pub fn handleKey(self: *Self, nodes: []const OutlineNode, selection: *usize, key: views.Key) std.mem.Allocator.Error!bool {
         if (key.command or key.alt or key.control or nodes.len == 0) return false;
         const name = key.name orelse return false;
         const current = self.shownNode(nodes, @min(selection.*, nodes.len - 1));
@@ -277,7 +278,7 @@ const test_nodes = [_]OutlineNode{
 };
 
 test "an outline that starts collapsed shows its top, and opens a node at a time" {
-    var state: OutlineState = .init(std.testing.allocator, false);
+    var state = OutlineState.init(std.testing.allocator, false);
     defer state.deinit();
     const top = try state.visible(std.testing.allocator, &test_nodes);
     defer std.testing.allocator.free(top);
@@ -303,7 +304,7 @@ test "an outline that starts collapsed shows its top, and opens a node at a time
 }
 
 test "expand all and collapse all drop the folds, and reset goes back to the start" {
-    var state: OutlineState = .init(std.testing.allocator, false);
+    var state = OutlineState.init(std.testing.allocator, false);
     defer state.deinit();
     try state.toggle("src/");
     state.expandAll();
@@ -327,13 +328,13 @@ test "expand all and collapse all drop the folds, and reset goes back to the sta
     try std.testing.expect(!state.isExpanded("src/"));
     try std.testing.expectEqual(0, state.flipped.count());
 
-    var open: OutlineState = .init(std.testing.allocator, true);
+    var open = OutlineState.init(std.testing.allocator, true);
     defer open.deinit();
     try std.testing.expect(open.isExpanded("anything"));
 }
 
 test "a node folded away shows on the outermost collapsed node holding it" {
-    var state: OutlineState = .init(std.testing.allocator, false);
+    var state = OutlineState.init(std.testing.allocator, false);
     defer state.deinit();
     try std.testing.expectEqual(0, state.shownNode(&test_nodes, 2));
     try state.toggle("src/");
@@ -358,13 +359,13 @@ test "a node's parent is the nearest one before it that is less deep" {
 }
 
 test "the arrow keys walk the rows shown and fold the folders; ← goes to a row's folder" {
-    var state: OutlineState = .init(std.testing.allocator, false);
+    var state = OutlineState.init(std.testing.allocator, false);
     defer state.deinit();
     var selection: usize = 0;
-    const up: mod.Key = .{ .name = .up };
-    const down: mod.Key = .{ .name = .down };
-    const left: mod.Key = .{ .name = .left };
-    const right: mod.Key = .{ .name = .right };
+    const up: views.Key = .{ .name = .up };
+    const down: views.Key = .{ .name = .down };
+    const left: views.Key = .{ .name = .left };
+    const right: views.Key = .{ .name = .right };
 
     // Collapsed: ↓ skips what `src/` holds.
     try std.testing.expect(try state.handleKey(&test_nodes, &selection, down));

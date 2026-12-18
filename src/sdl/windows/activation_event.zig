@@ -7,6 +7,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_activation_event);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 
 /// A kernel object's handle.
 const HANDLE = ?*anyopaque;
@@ -320,12 +321,12 @@ test {
 }
 
 test "activation event: a set runs the callback, once a set, and close ends the thread" {
-    if (comptime mod.os_tag != .windows) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .windows) return error.SkipZigTest;
     const Count = struct {
         const Self = @This();
 
         /// How many times the callback ran.
-        var sets: std.atomic.Value(u32) = .init(0);
+        var sets = std.atomic.Value(u32).init(0);
 
         /// The callback: counts a run.
         fn bump() void {
@@ -339,7 +340,7 @@ test "activation event: a set runs the callback, once a set, and close ends the 
     var tries: usize = 0;
     while (Count.sets.load(.acquire) == 0) : (tries += 1) {
         if (tries > 2000) return error.Timeout;
-        try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+        try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
     }
     try std.testing.expectEqual(@as(u32, 1), Count.sets.load(.acquire));
     // A name no copy made is no event to set.
@@ -347,7 +348,7 @@ test "activation event: a set runs the callback, once a set, and close ends the 
 }
 
 test "activation event publishes this process's id for another launch to read" {
-    if (comptime mod.os_tag != .windows) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .windows) return error.SkipZigTest;
     const Ignore = struct {
         const Self = @This();
 
@@ -361,7 +362,7 @@ test "activation event publishes this process's id for another launch to read" {
 }
 
 test "activation event refuses an event another process made first" {
-    if (comptime mod.os_tag != .windows) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .windows) return error.SkipZigTest;
     const Ignore = struct {
         const Self = @This();
 

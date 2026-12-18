@@ -1,7 +1,7 @@
 //! An app's Settings window: `Settings` over its panes' tabs at the width
 //! the app chose, drawn in place or presented in a sheet with Done.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");

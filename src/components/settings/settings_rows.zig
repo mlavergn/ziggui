@@ -1,7 +1,7 @@
 //! The rows every Settings pane shares: the note under a control, a font's
 //! family and size, and the Restore Defaults row a page ends with.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
@@ -53,7 +53,7 @@ pub fn SettingsFontRow(options: mod.SettingsFontRowOptions) views.View {
     const scope = views.BuildScope.shared();
     const size_label = scope.allocator().print("{d} pt", .{@as(i64, @intFromFloat(@round(options.face.size)))}) catch @panic("oom");
     const stepper = views.Stepper(size_label, options.size, @intFromFloat(options.min_size), @intFromFloat(options.max_size), 1).frameWidth(SettingsFontRowLayout.stepper_width);
-    var preview = views.Text(SettingsFontRowLayout.preview_text).font(.custom(options.face.name, options.face.size));
+    var preview = views.Text(SettingsFontRowLayout.preview_text).font(views.Font.custom(options.face.name, options.face.size));
     if (options.monospaced) preview = preview.monospaced();
     return views.LabeledContent(options.label, views.VStack(.{
         views.HStack(.{

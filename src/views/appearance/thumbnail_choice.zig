@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_thumbnail_choice);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// What `AppearancePicker` and `ThemePicker` share: the choice around a
@@ -32,16 +32,16 @@ pub const ThumbnailChoice = struct {
     /// - `selection`: the selected choice, set by a tap.
     /// - `value`: what a tap sets it to.
     /// - Returns: the choice's view.
-    pub fn view(picture: mod.View, radius: f32, title: []const u8, font: mod.FontToken, spacing: f32, chosen: bool, selection: mod.Binding(i64), value: i64) mod.View {
-        const tokens = mod.BuildScope.shared().tokens();
+    pub fn view(picture: views.View, radius: f32, title: []const u8, font: views.FontToken, spacing: f32, chosen: bool, selection: renderer.Binding(i64), value: i64) views.View {
+        const tokens = views.BuildScope.shared().tokens();
         // The ring is a ground the thumbnail sits on, so a chiseled theme
         // draws it as it does every other fill, not as a bevel.
-        var ringed = mod.StackBuilder.make(.vertical, 0, .center, .{picture}).padding(ring).cornerRadius(radius + ring);
+        var ringed = views.StackBuilder.make(.vertical, 0, .center, .{picture}).padding(ring).cornerRadius(radius + ring);
         if (chosen) ringed = ringed.background(tokens.accent);
-        return mod.StackBuilder.make(.vertical, spacing, .center, .{
+        return views.StackBuilder.make(.vertical, spacing, .center, .{
             ringed,
-            mod.Text(title).font(.of(font)).foregroundStyle(if (chosen) tokens.label else tokens.secondary_label),
-        }).onTapGesture(mod.Callback.select(selection, value))
+            views.Text(title).font(views.Font.of(font)).foregroundStyle(if (chosen) tokens.label else tokens.secondary_label),
+        }).onTapGesture(views.Callback.select(selection, value))
             .accessibilityLabel(title)
             .accessibilityAddTraits(.{ .is_button = true, .is_selected = chosen });
     }
@@ -58,11 +58,11 @@ pub const ThumbnailChoice = struct {
     /// - `selection`: the selected choice, set by a tap.
     /// - `value`: what a tap sets it to.
     /// - Returns: the choice's view.
-    pub fn compact(picture: mod.View, radius: f32, title: []const u8, chosen: bool, selection: mod.Binding(i64), value: i64) mod.View {
-        const tokens = mod.BuildScope.shared().tokens();
-        var ringed = mod.StackBuilder.make(.vertical, 0, .center, .{picture}).padding(compact_ring).cornerRadius(radius + compact_ring);
+    pub fn compact(picture: views.View, radius: f32, title: []const u8, chosen: bool, selection: renderer.Binding(i64), value: i64) views.View {
+        const tokens = views.BuildScope.shared().tokens();
+        var ringed = views.StackBuilder.make(.vertical, 0, .center, .{picture}).padding(compact_ring).cornerRadius(radius + compact_ring);
         if (chosen) ringed = ringed.background(tokens.accent);
-        return ringed.onTapGesture(mod.Callback.select(selection, value))
+        return ringed.onTapGesture(views.Callback.select(selection, value))
             .help(title)
             .accessibilityLabel(title)
             .accessibilityAddTraits(.{ .is_button = true, .is_selected = chosen });
@@ -77,7 +77,7 @@ pub const ThumbnailChoice = struct {
     /// - `radius`: the thumbnail's corner radius.
     /// - `color`: the hairline's color.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn outline(graphics: *mod.GraphicsContext, frame: renderer.Rect, radius: f32, color: renderer.Color) std.mem.Allocator.Error!void {
+    pub fn outline(graphics: *views.GraphicsContext, frame: renderer.Rect, radius: f32, color: renderer.Color) std.mem.Allocator.Error!void {
         const hairline = graphics.context.theme.metrics.hairline;
         const edge = renderer.Rect{ .x = frame.x + hairline / 2, .y = frame.y + hairline / 2, .width = frame.width - hairline, .height = frame.height - hairline };
         try graphics.stroke(edge, radius - hairline / 2, hairline, color);
@@ -95,12 +95,12 @@ test {
 }
 
 test "a thumbnail choice is one tap region that sets its value" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var selection = renderer.State(i64).init(std.testing.allocator, 0);
     defer selection.deinit();
     window.begin(renderer.MacosTheme.light);
-    const choice = ThumbnailChoice.view(mod.Rectangle(renderer.Color.red).frame(40, 30), 6, "Red", .caption, 4, false, selection.binding(), 7);
+    const choice = ThumbnailChoice.view(views.Rectangle(renderer.Color.red).frame(40, 30), 6, "Red", .caption, 4, false, selection.binding(), 7);
     window.end();
     var frame = try window.render(choice, 100, 80);
     defer frame.deinit();

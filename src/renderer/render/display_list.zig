@@ -14,6 +14,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_display_list);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// A retained list of draw commands.
 pub const DisplayList = struct {
@@ -72,7 +73,7 @@ pub const DisplayList = struct {
     /// - `rect`: the rect.
     /// - `color`: the fill.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn fillRect(self: *Self, rect: mod.Rect, color: mod.Color) !void {
+    pub fn fillRect(self: *Self, rect: renderer.Rect, color: mod.Color) !void {
         try self.push(.{ .fillRoundedRect = .{ .rect = rect, .radius = 0, .color = color } });
     }
 
@@ -83,7 +84,7 @@ pub const DisplayList = struct {
     /// - `radius`: the corner radius.
     /// - `color`: the fill.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn fillRoundedRect(self: *Self, rect: mod.Rect, radius: f32, color: mod.Color) !void {
+    pub fn fillRoundedRect(self: *Self, rect: renderer.Rect, radius: f32, color: mod.Color) !void {
         try self.push(.{ .fillRoundedRect = .{ .rect = rect, .radius = radius, .color = color } });
     }
 
@@ -95,7 +96,7 @@ pub const DisplayList = struct {
     /// - `width`: the stroke's width.
     /// - `color`: the stroke color.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn strokeRoundedRect(self: *Self, rect: mod.Rect, radius: f32, width: f32, color: mod.Color) !void {
+    pub fn strokeRoundedRect(self: *Self, rect: renderer.Rect, radius: f32, width: f32, color: mod.Color) !void {
         try self.push(.{ .strokeRoundedRect = .{ .rect = rect, .radius = radius, .width = width, .color = color } });
     }
 
@@ -106,7 +107,7 @@ pub const DisplayList = struct {
     /// - `radius`: the circle's radius.
     /// - `color`: the fill.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn fillCircle(self: *Self, center: mod.Point, radius: f32, color: mod.Color) !void {
+    pub fn fillCircle(self: *Self, center: renderer.Point, radius: f32, color: mod.Color) !void {
         try self.fillRoundedRect(
             .{ .x = center.x - radius, .y = center.y - radius, .width = 2 * radius, .height = 2 * radius },
             radius,
@@ -122,7 +123,7 @@ pub const DisplayList = struct {
     /// - `width`: the line's width.
     /// - `color`: the line's color.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn line(self: *Self, start: mod.Point, end: mod.Point, width: f32, color: mod.Color) !void {
+    pub fn line(self: *Self, start: renderer.Point, end: renderer.Point, width: f32, color: mod.Color) !void {
         try self.push(.{ .line = .{ .start = start, .end = end, .width = width, .color = color } });
     }
 
@@ -133,7 +134,7 @@ pub const DisplayList = struct {
     /// - `color`: the tint.
     /// - `coverage`: the mask.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn drawGlyph(self: *Self, rect: mod.Rect, color: mod.Color, coverage: mod.Coverage) !void {
+    pub fn drawGlyph(self: *Self, rect: renderer.Rect, color: mod.Color, coverage: mod.Coverage) !void {
         try self.push(.{ .glyph = .{ .rect = rect, .color = color, .coverage = coverage } });
     }
 
@@ -147,7 +148,7 @@ pub const DisplayList = struct {
     /// - `coverage`: the mask.
     /// - `gamma`: the coverage exponent.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn drawGlyphGamma(self: *Self, rect: mod.Rect, color: mod.Color, coverage: mod.Coverage, gamma: f32) !void {
+    pub fn drawGlyphGamma(self: *Self, rect: renderer.Rect, color: mod.Color, coverage: mod.Coverage, gamma: f32) !void {
         try self.push(.{ .glyph = .{ .rect = rect, .color = color, .coverage = coverage, .gamma = gamma } });
     }
 
@@ -157,7 +158,7 @@ pub const DisplayList = struct {
     /// - `rect`: where the image is drawn.
     /// - `image`: the pixels.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn drawImage(self: *Self, rect: mod.Rect, image: mod.Image) !void {
+    pub fn drawImage(self: *Self, rect: renderer.Rect, image: mod.Image) !void {
         try self.push(.{ .image = .{ .rect = rect, .image = image } });
     }
 
@@ -170,7 +171,7 @@ pub const DisplayList = struct {
     /// - `key`: what the pictures come from (a player), stable while it lives.
     /// - `generation`: changes with each new picture from `key`.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn drawVideoFrame(self: *Self, rect: mod.Rect, image: mod.Image, key: usize, generation: u64) !void {
+    pub fn drawVideoFrame(self: *Self, rect: renderer.Rect, image: mod.Image, key: usize, generation: u64) !void {
         try self.push(.{ .videoFrame = .{ .rect = rect, .image = image, .key = key, .generation = generation } });
     }
 
@@ -182,7 +183,7 @@ pub const DisplayList = struct {
     /// - `ground`: the placeholder's ground.
     /// - `ink`: the placeholder's cube.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn drawScene(self: *Self, rect: mod.Rect, scene: *const anyopaque, ground: mod.Color, ink: mod.Color) !void {
+    pub fn drawScene(self: *Self, rect: renderer.Rect, scene: *const anyopaque, ground: mod.Color, ink: mod.Color) !void {
         try self.push(.{ .scene = .{ .rect = rect, .scene = scene, .ground = ground, .ink = ink } });
     }
 
@@ -194,7 +195,7 @@ pub const DisplayList = struct {
     /// - `sigma`: the blur's extent.
     /// - `tint`: the color laid over the blur.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn blurRect(self: *Self, rect: mod.Rect, radius: f32, sigma: f32, tint: mod.Color) !void {
+    pub fn blurRect(self: *Self, rect: renderer.Rect, radius: f32, sigma: f32, tint: mod.Color) !void {
         try self.push(.{ .blurRect = .{ .rect = rect, .radius = radius, .sigma = sigma, .tint = tint } });
     }
 
@@ -205,7 +206,7 @@ pub const DisplayList = struct {
     /// - `rect`: the region.
     /// - `radius`: the region's corner radius.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn eraseRect(self: *Self, rect: mod.Rect, radius: f32) !void {
+    pub fn eraseRect(self: *Self, rect: renderer.Rect, radius: f32) !void {
         try self.push(.{ .eraseRect = .{ .rect = rect, .radius = radius } });
     }
 
@@ -215,7 +216,7 @@ pub const DisplayList = struct {
     /// - `rect`: the clip's rect.
     /// - `radius`: the clip's corner radius.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn pushClip(self: *Self, rect: mod.Rect, radius: f32) !void {
+    pub fn pushClip(self: *Self, rect: renderer.Rect, radius: f32) !void {
         try self.push(.{ .pushClip = .{ .rect = rect, .radius = radius } });
     }
 
@@ -262,7 +263,7 @@ test "DisplayList: fillCircle expands to a rounded rect" {
     defer display_list.deinit();
     try display_list.fillCircle(.{ .x = 50, .y = 50 }, 10, mod.Color.green);
     const command = display_list.commands.items[0].fillRoundedRect;
-    try std.testing.expectEqual(mod.Rect{ .x = 40, .y = 40, .width = 20, .height = 20 }, command.rect);
+    try std.testing.expectEqual(renderer.Rect{ .x = 40, .y = 40, .width = 20, .height = 20 }, command.rect);
     try std.testing.expectEqual(@as(f32, 10), command.radius);
 }
 

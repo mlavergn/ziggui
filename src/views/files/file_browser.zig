@@ -1,12 +1,13 @@
 //! A local file and folder picker, drawn in the window: one folder's entries,
 //! a path bar above them, and a toggle for hidden names.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_file_browser);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The keys a focused `FileBrowser`'s list takes, in the build arena:
@@ -23,7 +24,7 @@ const FileBrowserKeys = struct {
     /// - `self`: the keys.
     /// - `key`: the key.
     /// - Returns: handled when the browser used it.
-    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
+    fn press(self: *Self, key: views.Key) views.KeyPressResult {
         const event = key.toSdl(true);
         const used = self.state.keyDown(event.keycode, event.mods, true) catch |err| {
             log.warn("file browser key not handled: {s}", .{@errorName(err)});
@@ -57,7 +58,7 @@ const FileRows = struct {
     focused: bool,
 
     /// The published tokens (the build scope's, borrowed for the frame).
-    tokens: *const mod.BuildTokens,
+    tokens: *const views.BuildTokens,
 
     /// How many rows the list has: "..", then the shown entries, or a line
     /// saying the folder is empty.
@@ -74,20 +75,20 @@ const FileRows = struct {
     /// - `self`: the rows.
     /// - `position`: the row's place in the list.
     /// - Returns: the row.
-    fn row(self: *const Self, position: usize) mod.View {
+    fn row(self: *const Self, position: usize) views.View {
         if (self.parent and position == 0) return self.parentRow();
-        if (self.shown.len == 0) return mod.Text("This folder is empty.").font(.system(12)).foregroundStyle(self.tokens.tertiary_label).paddingInsets(.{ .leading = 8 }).frameMaxWidth().frameHeight(mod.FileBrowserState.row_height).frameAlign(.leading);
+        if (self.shown.len == 0) return views.Text("This folder is empty.").font(views.Font.of(.callout)).foregroundStyle(self.tokens.tertiary_label).paddingInsets(.{ .leading = 8 }).frameMaxWidth().frameHeight(self.state.row_height).frameAlign(.leading);
         const index = self.shown[position - @intFromBool(self.parent)];
         const node = self.state.nodes[index];
         const selected = self.state.selection == index;
-        const text = mod.SelectableRowStyle.selectionText(selected, self.focused);
+        const text = views.SelectableRowStyle.selectionText(selected, self.focused);
         const glyph: renderer.IconName = if (node.kind == .directory) .folder else .file;
         const detail: []const u8 = if (node.kind == .directory) "" else FileBrowserActions.size(node.size);
-        const content = mod.StackBuilder.make(.horizontal, 8, .center, .{
-            mod.Icon(glyph, 14, if (selected and self.focused) text else self.tokens.secondary_label),
-            mod.Text(node.name).font(.system(13)).foregroundStyle(text).truncated(),
-            mod.Spacer(),
-            mod.Text(detail).font(.system(11)).foregroundStyle(if (selected and self.focused) text else self.tokens.tertiary_label),
+        const content = views.StackBuilder.make(.horizontal, 8, .center, .{
+            views.Icon(glyph, views.SelectableRowStyle.iconSize(), if (selected and self.focused) text else self.tokens.secondary_label),
+            views.Text(node.name).font(views.Font.of(.body)).foregroundStyle(text).truncated(),
+            views.Spacer(),
+            views.Text(detail).font(views.Font.of(.subheadline)).foregroundStyle(if (selected and self.focused) text else self.tokens.tertiary_label),
         }).paddingInsets(.{ .trailing = self.barGap() });
         // Its path is what the row is: a double click never opens what the
         // previous one's folder put under the pointer.
@@ -95,7 +96,7 @@ const FileRows = struct {
         identity.update(self.state.path.items);
         identity.update("/");
         identity.update(node.name);
-        return mod.SelectableRow(content, selected, self.focused, mod.Callback.tagged(mod.FileBrowserState, self.state, FileBrowserActions.tap, index)).id(identity.final());
+        return views.SelectableRow(content, selected, self.focused, views.Callback.tagged(mod.FileBrowserState, self.state, FileBrowserActions.tap, index)).id(identity.final());
     }
 
     /// The room a row leaves on its trailing edge for the scroll bar, which
@@ -108,7 +109,7 @@ const FileRows = struct {
         // with the window: the last frame's content height would be the
         // folder before, for the one frame a landed listing draws.
         const viewport_height = self.state.scroll.viewport_height;
-        const content_height = @as(f32, @floatFromInt(self.count())) * mod.FileBrowserState.row_height;
+        const content_height = @as(f32, @floatFromInt(self.count())) * self.state.row_height;
         return if (viewport_height > 0 and content_height > viewport_height + 0.5) bar_gap else 0;
     }
 
@@ -117,18 +118,18 @@ const FileRows = struct {
     ///
     /// - `self`: the rows.
     /// - Returns: the row.
-    fn parentRow(self: *const Self) mod.View {
+    fn parentRow(self: *const Self) views.View {
         const selected = self.state.parent_selected;
-        const text = mod.SelectableRowStyle.selectionText(selected, self.focused);
-        const content = mod.StackBuilder.make(.horizontal, 8, .center, .{
-            mod.Icon(.folderUp, 14, if (selected and self.focused) text else self.tokens.secondary_label),
-            mod.Text("..").font(.system(13)).foregroundStyle(text),
-            mod.Spacer(),
+        const text = views.SelectableRowStyle.selectionText(selected, self.focused);
+        const content = views.StackBuilder.make(.horizontal, 8, .center, .{
+            views.Icon(.folderUp, views.SelectableRowStyle.iconSize(), if (selected and self.focused) text else self.tokens.secondary_label),
+            views.Text("..").font(views.Font.of(.body)).foregroundStyle(text),
+            views.Spacer(),
         });
         var identity = std.hash.Wyhash.init(0);
         identity.update(self.state.path.items);
         identity.update("/..");
-        return mod.SelectableRow(content, selected, self.focused, mod.Callback.init(mod.FileBrowserState, self.state, FileBrowserActions.tapParent)).accessibilityLabel("Enclosing folder").id(identity.final());
+        return views.SelectableRow(content, selected, self.focused, views.Callback.init(mod.FileBrowserState, self.state, FileBrowserActions.tapParent)).accessibilityLabel("Enclosing folder").id(identity.final());
     }
 };
 
@@ -143,7 +144,7 @@ const FileBrowserActions = struct {
     /// - `index`: the entry tapped, an index into its nodes.
     fn tap(state: *mod.FileBrowserState, index: usize) void {
         state.select(index);
-        if (!mod.PointerInput.shared().isDoubleClick()) return;
+        if (!views.PointerInput.shared().isDoubleClick()) return;
         const entered = state.enter() catch |err| {
             log.err("folder not opened [{any}]", .{err});
             return;
@@ -156,7 +157,7 @@ const FileBrowserActions = struct {
     /// - `state`: the browser.
     fn tapParent(state: *mod.FileBrowserState) void {
         state.selectParent();
-        if (!mod.PointerInput.shared().isDoubleClick()) return;
+        if (!views.PointerInput.shared().isDoubleClick()) return;
         // `enter` goes up while ".." is selected.
         _ = state.enter() catch |err| log.err("folder not opened [{any}]", .{err});
     }
@@ -166,7 +167,7 @@ const FileBrowserActions = struct {
     /// - `bytes`: the count.
     /// - Returns: the text ("512 B", "1.5 KiB").
     fn size(bytes: u64) []const u8 {
-        const allocator = mod.BuildScope.shared().allocator();
+        const allocator = views.BuildScope.shared().allocator();
         if (bytes < 1024) return allocator.print("{d} B", .{bytes}) catch @panic("oom");
         const units = [_][]const u8{ "KiB", "MiB", "GiB", "TiB" };
         var value = @as(f64, @floatFromInt(bytes)) / 1024;
@@ -187,23 +188,23 @@ const FilePathBar = struct {
     /// - `state`: the browser's state.
     /// - `tokens`: the frame's colors.
     /// - Returns: the label or the field.
-    fn view(state: *mod.FileBrowserState, tokens: *const mod.BuildTokens) mod.View {
+    fn view(state: *mod.FileBrowserState, tokens: *const views.BuildTokens) views.View {
         if (state.editing_path) {
-            return mod.TextField("Type a folder's path", &state.path_field)
+            return views.TextField("Type a folder's path", &state.path_field)
                 .textFieldStyle(.plain)
-                .font(.system(12))
+                .font(views.Font.of(.callout))
                 .foregroundStyle(tokens.label)
                 .background(tokens.raised)
-                .cornerRadius(mod.ControlMetrics.inline_field_radius)
-                .border(tokens.focus_ring, mod.ControlMetrics.inline_field_ring)
-                .onSubmit(mod.Callback.attempt(mod.FileBrowserState, state, mod.FileBrowserState.goToTypedPath, "typed path not opened"))
+                .cornerRadius(views.ControlMetrics.inline_field_radius)
+                .border(tokens.focus_ring, views.ControlMetrics.inline_field_ring)
+                .onSubmit(views.Callback.attempt(mod.FileBrowserState, state, mod.FileBrowserState.goToTypedPath, "typed path not opened"))
                 .frameMaxWidth();
         }
-        return mod.Text(state.path.items)
-            .font(.system(12))
+        return views.Text(state.path.items)
+            .font(views.Font.of(.callout))
             .foregroundStyle(tokens.secondary_label)
             .truncated()
-            .onTapGesture(mod.Callback.attempt(mod.FileBrowserState, state, mod.FileBrowserState.beginPathEntry, "path bar not edited"))
+            .onTapGesture(views.Callback.attempt(mod.FileBrowserState, state, mod.FileBrowserState.beginPathEntry, "path bar not edited"))
             .pointerStyle(.horizontalText)
             .help("Click to type a folder's path");
     }
@@ -233,13 +234,13 @@ const FilePathBar = struct {
 ///
 /// - `state`: the folder and selection; app-owned, at a stable address.
 /// - Returns: the browser, filling what it is given.
-pub fn FileBrowser(state: *mod.FileBrowserState) mod.View {
+pub fn FileBrowser(state: *mod.FileBrowserState) views.View {
     // A listing that landed since the last frame shows in this one; a path
     // field that lost the keyboard (Esc, a press elsewhere) is a label again.
     _ = state.poll();
     state.syncPathEntry();
-    const tokens = mod.BuildScope.shared().tokens();
-    const allocator = mod.BuildScope.shared().allocator();
+    const tokens = views.BuildScope.shared().tokens();
+    const allocator = views.BuildScope.shared().allocator();
 
     // Indices only: the rows themselves are built for the ones in view.
     var shown: std.ArrayList(usize) = .empty;
@@ -250,33 +251,35 @@ pub fn FileBrowser(state: *mod.FileBrowserState) mod.View {
 
     // The toggle keeps its own size, its label beside its switch at the bar's
     // trailing edge; while a path is typed, the field takes the bar up to it.
-    const hidden = mod.Toggle("Show hidden", state.show_hidden.binding()).fixedSize();
+    const hidden = views.Toggle("Show hidden", state.show_hidden.binding()).fixedSize();
     const bar = (if (state.editing_path)
-        mod.StackBuilder.make(.horizontal, 12, .center, .{ FilePathBar.view(state, tokens), hidden })
+        views.StackBuilder.make(.horizontal, 12, .center, .{ FilePathBar.view(state, tokens), hidden })
     else
-        mod.StackBuilder.make(.horizontal, 6, .center, .{ FilePathBar.view(state, tokens), mod.Spacer(), hidden })).paddingInsets(.{ .top = 4, .leading = 8, .bottom = 4, .trailing = 8 });
+        views.StackBuilder.make(.horizontal, 6, .center, .{ FilePathBar.view(state, tokens), views.Spacer(), hidden })).paddingInsets(.{ .top = 4, .leading = 8, .bottom = 4, .trailing = 8 });
 
-    const failure: mod.View = if (state.failure) |err|
-        mod.Text(allocator.print("That folder cannot be read ({t}).", .{err}) catch @panic("oom")).font(.system(11)).foregroundStyle(tokens.removed).paddingInsets(.{ .leading = 8, .bottom = 4 })
+    const failure: views.View = if (state.failure) |err|
+        views.Text(allocator.print("That folder cannot be read ({t}).", .{err}) catch @panic("oom")).font(views.Font.of(.subheadline)).foregroundStyle(tokens.removed).paddingInsets(.{ .leading = 8, .bottom = 4 })
     else
-        mod.Empty();
+        views.Empty();
 
-    const focused = mod.Focus.shared().holdsView(state);
+    const focused = views.Focus.shared().holdsView(state);
+    // The rows' height now, which the keys step by too.
+    state.row_height = views.SelectableRowStyle.height();
     const rows = FileRows{ .state = state, .shown = shown.items, .parent = state.hasParent(), .focused = focused, .tokens = tokens };
     const keys = allocator.create(FileBrowserKeys) catch @panic("oom");
     keys.* = .{ .state = state };
     // Never empty: ".." or the line saying the folder is empty is always a row.
-    const list = mod.VirtualList(FileRows, &rows, rows.count(), mod.FileBrowserState.row_height, &state.scroll, FileRows.row, .{})
+    const list = views.VirtualList(FileRows, &rows, rows.count(), state.row_height, &state.scroll, FileRows.row, .{})
         .scrollIndicators(.visible)
         .padding(4)
         .focusable(true)
         .focusEffectDisabled(true)
         .id(@intFromPtr(state))
-        .onKeyPress(mod.KeyPressCallback.init(FileBrowserKeys, keys, FileBrowserKeys.press));
-    return mod.FieldChrome(mod.StackBuilder.make(.vertical, 0, .leading, .{
+        .onKeyPress(views.KeyPressCallback.init(FileBrowserKeys, keys, FileBrowserKeys.press));
+    return views.FieldChrome(views.StackBuilder.make(.vertical, 0, .leading, .{
         bar,
         failure,
-        mod.Divider(),
+        views.Divider(),
         list.frameMaxWidth().frameMaxHeight(),
     }).frameMaxWidth().frameMaxHeight());
 }
@@ -304,7 +307,7 @@ test "a file browser draws a row per shown entry under a \"..\" row that goes up
     try state.open(root);
     state.wait();
 
-    const window = try mod.TestWindow.create(allocator);
+    const window = try views.TestWindow.create(allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
     const browser = FileBrowser(&state);
@@ -318,19 +321,19 @@ test "a file browser draws a row per shown entry under a \"..\" row that goes up
     while (y < 120 and !state.parent_selected) : (y += 2) _ = window.tap(.{ .x = 200, .y = y });
     try std.testing.expect(state.parent_selected);
     const parent_y = y - 2;
-    const folder_y = parent_y + mod.FileBrowserState.row_height;
+    const folder_y = parent_y + state.row_height;
     try std.testing.expect(window.tap(.{ .x = 200, .y = folder_y }));
     try std.testing.expectEqualStrings("inner", state.selected().?.name);
     try std.testing.expectEqual(@as(?usize, 1), state.selectedRow());
     // A press gives its list the keyboard: ↑ selects "..".
-    defer mod.Focus.shared().clear();
+    defer views.Focus.shared().clear();
     _ = window.press(.{ .x = 200, .y = folder_y });
-    try std.testing.expect(mod.Focus.shared().holdsView(&state));
+    try std.testing.expect(views.Focus.shared().holdsView(&state));
     try std.testing.expect(window.key(.{ .name = .up }));
     try std.testing.expect(state.parent_selected);
 
     // A double click on ".." opens the enclosing folder, selecting the one left.
-    const input = mod.PointerInput.shared();
+    const input = views.PointerInput.shared();
     try std.testing.expect(window.tap(.{ .x = 200, .y = parent_y }));
     input.setTapCount(2);
     defer input.setTapCount(1);

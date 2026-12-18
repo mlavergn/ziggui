@@ -36,6 +36,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_vulkan_scene_ray_tracer);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const scenes = @import("scenes");
 const sdl_c = @import("sdl_c");
 const vulkan_c = @import("vulkan_c");
@@ -239,7 +240,7 @@ pub const VulkanSceneRayTracer = struct {
     /// - Returns: the ray tracer, or null where `supported` is false or its functions are missing (logged).
     pub fn init(allocator: std.mem.Allocator, device: *sdl_c.SDL_GPUDevice) ?Self {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
-        if (comptime !mod.has_vulkan_interop) return null;
+        if (comptime !sdl.has_vulkan_interop) return null;
         const interop = mod.VulkanInterop.init(device) orelse return null;
         const self = Self{ .allocator = allocator, .interop = interop, .book = Book.init(allocator) };
         return self;
@@ -249,7 +250,7 @@ pub const VulkanSceneRayTracer = struct {
     ///
     /// - `self`: the ray tracer.
     pub fn deinit(self: *Self) void {
-        if (comptime !mod.has_vulkan_interop) return;
+        if (comptime !sdl.has_vulkan_interop) return;
         _ = sdl_c.SDL_WaitForGPUIdle(self.interop.device);
         for (self.primitives.items) |primitive| self.releaseObjects(primitive);
         self.book.deinit(&self.primitives);
@@ -266,7 +267,7 @@ pub const VulkanSceneRayTracer = struct {
     /// - `device`: an SDL_GPU device.
     /// - Returns: true when `init` can make a ray tracer for it.
     pub fn supported(device: *sdl_c.SDL_GPUDevice) bool {
-        if (comptime !mod.has_vulkan_interop) return false;
+        if (comptime !sdl.has_vulkan_interop) return false;
         return mod.VulkanInterop.tracesRays(device);
     }
 
@@ -277,7 +278,7 @@ pub const VulkanSceneRayTracer = struct {
     /// - `self`: the ray tracer.
     /// - `frame_number`: the frame now drawn (`SceneRenderer`'s count).
     pub fn nextFrame(self: *Self, frame_number: u64) void {
-        if (comptime !mod.has_vulkan_interop) return;
+        if (comptime !sdl.has_vulkan_interop) return;
         self.book.nextFrame(frame_number);
         self.instance_structure = null;
         self.instance_structure_address = 0;
@@ -324,7 +325,7 @@ pub const VulkanSceneRayTracer = struct {
     /// - `shapes`: the opaque shapes, at least one.
     /// - Returns: true when the structures are ready for `bind`; false (logged) when they could not be made, so the frame draws shadow maps.
     pub fn prepare(self: *Self, arena: std.mem.Allocator, command_buffer: *sdl_c.SDL_GPUCommandBuffer, shapes: []const mod.SceneRayShape) bool {
-        if (comptime !mod.has_vulkan_interop) return false;
+        if (comptime !sdl.has_vulkan_interop) return false;
         if (shapes.len == 0) return false;
         const vulkan_command_buffer = self.interop.commandBuffer(command_buffer);
         if (vulkan_command_buffer == null) {
@@ -389,7 +390,7 @@ pub const VulkanSceneRayTracer = struct {
         _ = soft_rays;
         _ = environment;
         _ = cookie;
-        if (comptime !mod.has_vulkan_interop) return false;
+        if (comptime !sdl.has_vulkan_interop) return false;
         if (self.instance_structure == null) return false;
         const surfaces = self.surfaces orelse return false;
         const triangles = self.triangles orelse return false;

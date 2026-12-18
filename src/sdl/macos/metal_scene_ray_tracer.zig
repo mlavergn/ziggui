@@ -50,6 +50,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_metal_scene_ray_tracer);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const renderer = @import("renderer");
 const scenes = @import("scenes");
 const sdl_c = @import("sdl_c");
@@ -88,7 +89,7 @@ const Tracing = extern struct {
     /// The cookie's plane's equations (`ScenePlaneTexture.equations`).
     cookie: [3][4]f32,
     /// The environment's overlays' planes' equations.
-    overlays: [mod.gpu.SceneRayEnvironment.max_overlays][3][4]f32,
+    overlays: [sdl.gpu.SceneRayEnvironment.max_overlays][3][4]f32,
 };
 
 /// What a deforming mesh's primitive structure keeps beside it to be
@@ -204,12 +205,12 @@ pub const MetalSceneRayTracer = struct {
 
     /// The bookkeeping both tracers share, over `id<MTLAccelerationStructure>`
     /// with a deforming mesh's refit scratch beside each.
-    const Book = mod.gpu.SceneRayBook(mod.Id, RefitScratch);
+    const Book = sdl.gpu.SceneRayBook(mod.Id, RefitScratch);
 
     /// Whether this build traces rays at all: SDL built with `MetalInterop`,
     /// on Apple silicon (the bridge returns structs larger than 16 bytes the
     /// arm64 way). Every method is a no-op without it.
-    const enabled = mod.has_metal_interop and mod.cpu_arch == .aarch64;
+    const enabled = sdl.has_metal_interop and sdl.cpu_arch == .aarch64;
     /// The fragment buffer slot the traced shader reads the instance
     /// structure from (`[[buffer(16)]]` in `scene_traced.metal`); the
     /// instances' surfaces, the triangles and the sky follow it.
@@ -379,7 +380,7 @@ pub const MetalSceneRayTracer = struct {
     /// - `command_buffer`: the frame's command buffer, no pass open.
     /// - `shapes`: the opaque shapes, at least one.
     /// - Returns: true when the structures are ready for `bind`; false (logged) when they could not be made, so the frame draws shadow maps.
-    pub fn prepare(self: *Self, arena: std.mem.Allocator, command_buffer: *sdl_c.SDL_GPUCommandBuffer, shapes: []const mod.gpu.SceneRayShape) bool {
+    pub fn prepare(self: *Self, arena: std.mem.Allocator, command_buffer: *sdl_c.SDL_GPUCommandBuffer, shapes: []const sdl.gpu.SceneRayShape) bool {
         if (comptime !enabled) return false;
         if (shapes.len == 0) return false;
         const metal_command_buffer = self.interop.commandBuffer(command_buffer);
@@ -412,7 +413,7 @@ pub const MetalSceneRayTracer = struct {
     /// - `blank`: a texture bound in the texture slots no texture fills.
     /// - `sampler`: unused: the shader samples with its own (`reflected_sampler`).
     /// - Returns: false when nothing was prepared or no render pass is open.
-    pub fn bind(self: *Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer, pass: *sdl_c.SDL_GPURenderPass, sky: scenes.Vec3, cookie: ?mod.gpu.SceneRayCookie, environment: ?mod.gpu.SceneRayEnvironment, soft_rays: u32, blank: *sdl_c.SDL_GPUTexture, sampler: *sdl_c.SDL_GPUSampler) bool {
+    pub fn bind(self: *Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer, pass: *sdl_c.SDL_GPURenderPass, sky: scenes.Vec3, cookie: ?sdl.gpu.SceneRayCookie, environment: ?sdl.gpu.SceneRayEnvironment, soft_rays: u32, blank: *sdl_c.SDL_GPUTexture, sampler: *sdl_c.SDL_GPUSampler) bool {
         _ = pass;
         _ = sampler;
         if (comptime !enabled) return false;
@@ -430,12 +431,12 @@ pub const MetalSceneRayTracer = struct {
         const rays: f32 = @floatFromInt(soft_rays);
         var tracing = std.mem.zeroes(Tracing);
         tracing.sky = .{ sky.x, sky.y, sky.z, rays };
-        tracing.environment = mod.gpu.SceneRayEnvironment.uniforms(environment);
-        tracing.planes = .{ mod.gpu.SceneRayCookie.lightOf(cookie), mod.gpu.SceneRayEnvironment.overlaysOf(environment), 0, 0 };
+        tracing.environment = sdl.gpu.SceneRayEnvironment.uniforms(environment);
+        tracing.planes = .{ sdl.gpu.SceneRayCookie.lightOf(cookie), sdl.gpu.SceneRayEnvironment.overlaysOf(environment), 0, 0 };
         if (cookie) |light_cookie| tracing.cookie = light_cookie.plane.equations;
         const sky_texture = if (environment) |found| found.texture else blank;
         mod.ObjectiveC.send(void, encoder, "setFragmentTexture:atIndex:", .{ self.interop.texture(sky_texture), @as(usize, environment_texture_slot) });
-        for (0..mod.gpu.SceneRayEnvironment.max_overlays) |index| {
+        for (0..sdl.gpu.SceneRayEnvironment.max_overlays) |index| {
             var overlay_texture = blank;
             if (environment) |found| if (index < found.overlay_count) {
                 overlay_texture = found.overlays[index].texture;
@@ -482,7 +483,7 @@ pub const MetalSceneRayTracer = struct {
     /// - `metal_command_buffer`: the frame's `id<MTLCommandBuffer>`, no pass open.
     /// - `shapes`: the opaque shapes, at least one.
     /// - Returns: true when the structures are ready for `bind`; false (logged) when they could not be made.
-    fn prepareStructures(self: *Self, arena: std.mem.Allocator, metal_command_buffer: mod.Id, shapes: []const mod.gpu.SceneRayShape) bool {
+    fn prepareStructures(self: *Self, arena: std.mem.Allocator, metal_command_buffer: mod.Id, shapes: []const sdl.gpu.SceneRayShape) bool {
         const descriptors = arena.alloc(InstanceDescriptor, shapes.len) catch |err| return Self.notDrawn(err);
         const places = arena.alloc(u32, shapes.len) catch |err| return Self.notDrawn(err);
         var build_encoder: mod.Id = null;
@@ -528,7 +529,7 @@ pub const MetalSceneRayTracer = struct {
     /// - `build_encoder`: the open build encoder, or null until one is needed.
     /// - `shape`: the shape whose mesh it is.
     /// - Returns: the structure, or null when it could not be made (logged).
-    fn primitiveFor(self: *Self, arena: std.mem.Allocator, metal_command_buffer: mod.Id, build_encoder: *mod.Id, shape: mod.gpu.SceneRayShape) mod.Id {
+    fn primitiveFor(self: *Self, arena: std.mem.Allocator, metal_command_buffer: mod.Id, build_encoder: *mod.Id, shape: sdl.gpu.SceneRayShape) mod.Id {
         if (self.book.find(&self.primitives, shape.key)) |primitive| return primitive.structure;
         if (shape.deforming) if (self.refitted(metal_command_buffer, build_encoder, shape)) |structure| return structure;
         const triangles = self.book.triangleNormals(arena, shape.geometry) orelse return null;
@@ -562,7 +563,7 @@ pub const MetalSceneRayTracer = struct {
     /// - `build_encoder`: the open build encoder, or null until one is needed.
     /// - `shape`: the shape whose mesh it is.
     /// - Returns: the refitted structure, or null when there is none to refit (or it could not be: built anew instead).
-    fn refitted(self: *Self, metal_command_buffer: mod.Id, build_encoder: *mod.Id, shape: mod.gpu.SceneRayShape) mod.Id {
+    fn refitted(self: *Self, metal_command_buffer: mod.Id, build_encoder: *mod.Id, shape: sdl.gpu.SceneRayShape) mod.Id {
         const mesh = switch (shape.geometry) {
             .mesh => |mesh| mesh,
             else => return null,
@@ -599,7 +600,7 @@ pub const MetalSceneRayTracer = struct {
         mod.ObjectiveC.send(void, build_encoder.*, "refitAccelerationStructure:descriptor:destination:scratchBuffer:scratchBufferOffset:", .{ primitive.structure, descriptor, primitive.structure, primitive.resources.buffer, @as(usize, 0) });
         self.built_this_frame = true;
         // Validated above, and as many triangles: it cannot fail.
-        _ = mod.gpu.SceneHitTriangle.fromMesh(mesh, primitive.triangles);
+        _ = sdl.gpu.SceneHitTriangle.fromMesh(mesh, primitive.triangles);
         primitive.used_in = self.book.frame_number;
         return primitive.structure;
     }
@@ -610,7 +611,7 @@ pub const MetalSceneRayTracer = struct {
     /// - `self`: the ray tracer.
     /// - `shape`: the shape whose mesh it is.
     /// - Returns: the `MTLPrimitiveAccelerationStructureDescriptor`, autoreleased.
-    fn primitiveDescriptor(self: *Self, shape: mod.gpu.SceneRayShape) mod.Id {
+    fn primitiveDescriptor(self: *Self, shape: sdl.gpu.SceneRayShape) mod.Id {
         const geometry = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("MTLAccelerationStructureTriangleGeometryDescriptor"), "descriptor", .{});
         mod.ObjectiveC.send(void, geometry, "setVertexBuffer:", .{self.interop.buffer(shape.vertex_buffer)});
         mod.ObjectiveC.send(void, geometry, "setVertexBufferOffset:", .{@as(usize, @offsetOf(scenes.SceneVertex, "position"))});
@@ -645,12 +646,12 @@ pub const MetalSceneRayTracer = struct {
     fn layOutTriangles(self: *Self) bool {
         if (self.book.laidOut(self.triangles != null)) return true;
         const count = self.book.measureLayout(&self.primitives) orelse return false;
-        const buffer = mod.ObjectiveC.send(mod.Id, self.device, "newBufferWithLength:options:", .{ @max(count, 1) * @sizeOf(mod.gpu.SceneHitTriangle), storage_shared });
+        const buffer = mod.ObjectiveC.send(mod.Id, self.device, "newBufferWithLength:options:", .{ @max(count, 1) * @sizeOf(sdl.gpu.SceneHitTriangle), storage_shared });
         if (buffer == null) {
             log.warn("scene not ray traced: no triangle buffer", .{});
             return false;
         }
-        const contents: [*]mod.gpu.SceneHitTriangle = @ptrCast(@alignCast(mod.ObjectiveC.send(?*anyopaque, buffer, "contents", .{}).?));
+        const contents: [*]sdl.gpu.SceneHitTriangle = @ptrCast(@alignCast(mod.ObjectiveC.send(?*anyopaque, buffer, "contents", .{}).?));
         self.book.copyLayout(&self.primitives, contents);
         if (self.triangles != null) self.retire(self.triangles);
         self.triangles = buffer;
@@ -674,7 +675,7 @@ pub const MetalSceneRayTracer = struct {
         var length: usize = 0;
         for (self.patched.items) |structure| {
             const primitive = self.book.primitiveOf(&self.primitives, structure) orelse return false;
-            length += primitive.triangles.len * @sizeOf(mod.gpu.SceneHitTriangle);
+            length += primitive.triangles.len * @sizeOf(sdl.gpu.SceneHitTriangle);
         }
         const frame_set = &self.sets.items[set_index];
         if (!self.grown(&frame_set.staging, &frame_set.staging_capacity, length, .sharedBuffer, "staging buffer")) return false;
@@ -694,7 +695,7 @@ pub const MetalSceneRayTracer = struct {
             const bytes = std.mem.sliceAsBytes(primitive.triangles);
             if (bytes.len == 0) continue;
             @memcpy(contents[offset..][0..bytes.len], bytes);
-            const destination = @as(usize, self.book.first_triangles.items[place]) * @sizeOf(mod.gpu.SceneHitTriangle);
+            const destination = @as(usize, self.book.first_triangles.items[place]) * @sizeOf(sdl.gpu.SceneHitTriangle);
             mod.ObjectiveC.send(void, blit_encoder, "copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:", .{ frame_set.staging, offset, self.triangles, destination, bytes.len });
             offset += bytes.len;
         }
@@ -711,7 +712,7 @@ pub const MetalSceneRayTracer = struct {
     /// - `places`: each shape's mesh's index among the placed ones.
     /// - `set_index`: the frame set's index (`takeSet`).
     /// - Returns: the buffer, or null when it could not be made (logged).
-    fn makeSurfaces(self: *Self, arena: std.mem.Allocator, shapes: []const mod.gpu.SceneRayShape, places: []const u32, set_index: usize) mod.Id {
+    fn makeSurfaces(self: *Self, arena: std.mem.Allocator, shapes: []const sdl.gpu.SceneRayShape, places: []const u32, set_index: usize) mod.Id {
         const hit_instances = arena.alloc(HitInstance, shapes.len) catch |err| {
             log.warn("scene not ray traced: {s}", .{@errorName(err)});
             return null;
@@ -940,10 +941,10 @@ test "the instance and surface records have the shader's layout, and a transform
 }
 
 test "a mesh whose arrays change every frame keeps one structure, and a deforming one its structure and refit scratch" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
     defer sdl_c.SDL_Quit();
-    var gpu = mod.gpu.Gpu.init(std.testing.allocator, null) orelse return error.SkipZigTest;
+    var gpu = sdl.gpu.Gpu.init(std.testing.allocator, null) orelse return error.SkipZigTest;
     defer gpu.deinit();
     if (!MetalSceneRayTracer.supported(gpu.device)) return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);

@@ -1,3 +1,7 @@
+//! What a gallery card asks of the window it runs in (`Platform`): window buttons, file
+//! panels, opening windows, the displays, filled with `App` calls by `main.zig` and null
+//! headless, so each card says what is missing.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_platform);
 const ziggui = @import("ziggui");

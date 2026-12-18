@@ -1,3 +1,6 @@
+//! The gallery's section panels (`Showcase`): one per section, and the sheet, alert and quit
+//! question presented over the whole window.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_showcase);
 const gallery = @import("module.zig");
@@ -1141,14 +1144,6 @@ pub const Showcase = struct {
         }).spacing(12).alignment(.leading));
     }
 
-    /// One fill level of the system colors card.
-    ///
-    /// - `fill`: the level's color.
-    /// - Returns: its swatch.
-    fn fillLevel(fill: ziggui.Color) ziggui.View {
-        return ziggui.RoundedRectangle(fill, 6).frame(44, 28).border(ziggui.BuildScope.shared().tokens().separator, 1).cornerRadius(6);
-    }
-
     /// The Truncation card: one long line cut at its tail, middle and head
     /// in the width it is given (`.truncationMode`).
     ///
@@ -1225,24 +1220,6 @@ pub const Showcase = struct {
             else => .leading,
         });
         return gallery.Card.viewWith(theme, "Grid: columns as wide as their widest cell", grid_names, options, content.frameMaxWidth().frameAlign(.leading));
-    }
-
-    /// The Grid card's table: a bold header, a divider, rows of files, a row
-    /// short of cells, on the `systemFill` ground Markdown's tables stand on.
-    ///
-    /// - `theme`: the theme this frame draws with.
-    /// - `alignment`: the grid's alignment.
-    /// - Returns: the table, named.
-    fn gridSample(theme: ziggui.Theme, alignment: ziggui.Alignment) ziggui.View {
-        const tokens = ziggui.BuildScope.shared().tokens();
-        const grid = ziggui.GridBuilder.make(.{ .alignment = alignment, .horizontal_spacing = 16, .vertical_spacing = 6 }, .{
-            ziggui.GridRow(.{ ziggui.Text("Name").fontWeight(.semibold), ziggui.Text("Kind").fontWeight(.semibold), ziggui.Text("Size").fontWeight(.semibold).gridColumnAlignment(.trailing) }),
-            ziggui.Divider(),
-            ziggui.GridRow(.{ ziggui.Text("README.md"), ziggui.Text("Markdown"), ziggui.Text("8 KB") }),
-            ziggui.GridRow(.{ ziggui.Text("build.zig"), ziggui.Text("Zig"), ziggui.Text("41 KB") }),
-            ziggui.GridRow(.{ziggui.Text("assets")}),
-        });
-        return gallery.Card.sample(theme, "ziggui.Grid", grid.padding(8).background(tokens.system.fill).cornerRadius(8));
     }
 
     /// The LazyVGrid card.
@@ -2607,6 +2584,32 @@ pub const Showcase = struct {
     /// - Returns: the row.
     fn scrollRow(label: []const u8) ziggui.View {
         return ziggui.HStack(.{ ziggui.Text(label), ziggui.Spacer() }).frameMaxWidth();
+    }
+
+    /// One fill level of the system colors card.
+    ///
+    /// - `fill`: the level's color.
+    /// - Returns: its swatch.
+    fn fillLevel(fill: ziggui.Color) ziggui.View {
+        return ziggui.RoundedRectangle(fill, 6).frame(44, 28).border(ziggui.BuildScope.shared().tokens().separator, 1).cornerRadius(6);
+    }
+
+    /// The Grid card's table: a bold header, a divider, rows of files, a row
+    /// short of cells, on the `systemFill` ground Markdown's tables stand on.
+    ///
+    /// - `theme`: the theme this frame draws with.
+    /// - `alignment`: the grid's alignment.
+    /// - Returns: the table, named.
+    fn gridSample(theme: ziggui.Theme, alignment: ziggui.Alignment) ziggui.View {
+        const tokens = ziggui.BuildScope.shared().tokens();
+        const grid = ziggui.GridBuilder.make(.{ .alignment = alignment, .horizontal_spacing = 16, .vertical_spacing = 6 }, .{
+            ziggui.GridRow(.{ ziggui.Text("Name").fontWeight(.semibold), ziggui.Text("Kind").fontWeight(.semibold), ziggui.Text("Size").fontWeight(.semibold).gridColumnAlignment(.trailing) }),
+            ziggui.Divider(),
+            ziggui.GridRow(.{ ziggui.Text("README.md"), ziggui.Text("Markdown"), ziggui.Text("8 KB") }),
+            ziggui.GridRow(.{ ziggui.Text("build.zig"), ziggui.Text("Zig"), ziggui.Text("41 KB") }),
+            ziggui.GridRow(.{ziggui.Text("assets")}),
+        });
+        return gallery.Card.sample(theme, "ziggui.Grid", grid.padding(8).background(tokens.system.fill).cornerRadius(8));
     }
 };
 

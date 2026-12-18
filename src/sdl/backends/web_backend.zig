@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_web_backend);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// This OS's web view, as the event loop installs it.
@@ -14,11 +14,11 @@ pub const WebBackend = struct {
     /// The platform web view: WebKit on macOS, WebKitGTK on Linux, WebView2
     /// on Windows; none on tvOS, which has no web view (`WebPage`s there
     /// fail to load).
-    const platform: ?*const views.WebPageBackend = switch (mod.os_tag) {
-        .macos => &mod.macos.WkWebViewBackend.backend,
-        .windows => &mod.windows.WebView2Backend.backend,
+    const platform: ?*const views.WebPageBackend = switch (sdl.os_tag) {
+        .macos => &sdl.macos.WkWebViewBackend.backend,
+        .windows => &sdl.windows.WebView2Backend.backend,
         .tvos => null,
-        else => &mod.linux.WebKitGtkBackend.backend,
+        else => &sdl.linux.WebKitGtkBackend.backend,
     };
 
     /// Installs this OS's web view as the one `WebPage`s are made with.

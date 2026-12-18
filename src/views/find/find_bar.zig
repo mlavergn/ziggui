@@ -2,12 +2,13 @@
 //! the query with its count and clear button, the Aa toggle and the match
 //! menu; then ‹ | › and Done; and in replace mode a With row and Replace | All.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_find_bar);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The leading cell's width, the same in both rows: the Find/Replace menu, and With.
@@ -44,7 +45,7 @@ fn IndexBinding(comptime T: type) type {
         ///
         /// - `value`: the value.
         /// - Returns: the binding.
-        fn of(value: *T) mod.Binding(i64) {
+        fn of(value: *T) renderer.Binding(i64) {
             return .{ .context = value, .get_fn = Self.get, .set_fn = Self.set };
         }
 
@@ -99,17 +100,17 @@ const FindCells = struct {
     /// - `replace`: the replace mode, or null.
     /// - `tokens`: the frame's colors.
     /// - Returns: the cell, `mode_width` wide.
-    fn mode(replace: ?mod.FindReplace, tokens: *const mod.BuildTokens) mod.View {
-        const title: mod.View = if (replace) |chosen|
-            mod.StackBuilder.make(.horizontal, 0, .center, .{
-                mod.Picker(IndexBinding(bool).of(chosen.shown), &mode_titles)
+    fn mode(replace: ?mod.FindReplace, tokens: *const views.BuildTokens) views.View {
+        const title: views.View = if (replace) |chosen|
+            views.StackBuilder.make(.horizontal, 0, .center, .{
+                views.Picker(IndexBinding(bool).of(chosen.shown), &mode_titles)
                     .pickerStyle(.menu)
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Find Mode"),
-                mod.Spacer(),
+                views.Spacer(),
             })
         else
-            mod.Text("Find").frameMaxWidth().frameAlign(.leading);
+            views.Text("Find").frameMaxWidth().frameAlign(.leading);
         return Self.leading(.search, title, tokens);
     }
 
@@ -117,8 +118,8 @@ const FindCells = struct {
     ///
     /// - `tokens`: the frame's colors.
     /// - Returns: the cell, `mode_width` wide.
-    fn with(tokens: *const mod.BuildTokens) mod.View {
-        return Self.leading(.pencil, mod.Text("With").frameMaxWidth().frameAlign(.leading), tokens);
+    fn with(tokens: *const views.BuildTokens) views.View {
+        return Self.leading(.pencil, views.Text("With").frameMaxWidth().frameAlign(.leading), tokens);
     }
 
     /// A leading cell: its glyph, then its title.
@@ -127,8 +128,8 @@ const FindCells = struct {
     /// - `title`: the title, stretched to the cell.
     /// - `tokens`: the frame's colors.
     /// - Returns: the cell.
-    fn leading(icon: renderer.IconName, title: mod.View, tokens: *const mod.BuildTokens) mod.View {
-        return mod.StackBuilder.make(.horizontal, 6, .center, .{ mod.Icon(icon, glyph_size, tokens.secondary_label), title })
+    fn leading(icon: renderer.IconName, title: views.View, tokens: *const views.BuildTokens) views.View {
+        return views.StackBuilder.make(.horizontal, 6, .center, .{ views.Icon(icon, glyph_size, tokens.secondary_label), title })
             .paddingInsets(.{ .leading = 8, .trailing = 2 })
             .frameWidth(mode_width);
     }
@@ -141,10 +142,10 @@ const FindCells = struct {
     /// - `on_submit`: what Enter calls.
     /// - `tokens`: the frame's colors.
     /// - Returns: the cell, stretched.
-    fn query(placeholder: []const u8, field: *mod.TextFieldState, status: []const u8, on_submit: mod.Callback, tokens: *const mod.BuildTokens) mod.View {
-        const input = mod.TextField(placeholder, field).textFieldStyle(.plain).onSubmit(on_submit).frameMaxWidth();
-        const count: mod.View = if (status.len == 0) mod.Empty() else mod.Text(status).font(.footnote).foregroundStyle(tokens.secondary_label);
-        return mod.StackBuilder.make(.horizontal, 6, .center, .{ input, count, mod.FieldClear.button(field, null) })
+    fn query(placeholder: []const u8, field: *views.TextFieldState, status: []const u8, on_submit: views.Callback, tokens: *const views.BuildTokens) views.View {
+        const input = views.TextField(placeholder, field).textFieldStyle(.plain).onSubmit(on_submit).frameMaxWidth();
+        const count: views.View = if (status.len == 0) views.Empty() else views.Text(status).font(.footnote).foregroundStyle(tokens.secondary_label);
+        return views.StackBuilder.make(.horizontal, 6, .center, .{ input, count, mod.FieldClear.button(field, null) })
             .paddingInsets(.{ .leading = 8, .trailing = 4 })
             .frameMaxWidth();
     }
@@ -153,8 +154,8 @@ const FindCells = struct {
     ///
     /// - `replace`: the replace mode.
     /// - Returns: the cell, stretched.
-    fn replacement(replace: mod.FindReplace) mod.View {
-        return mod.TextField("Text", replace.field)
+    fn replacement(replace: mod.FindReplace) views.View {
+        return views.TextField("Text", replace.field)
             .textFieldStyle(.plain)
             .onSubmit(replace.on_replace)
             .paddingInsets(.{ .leading = 8, .trailing = 8 })
@@ -166,15 +167,15 @@ const FindCells = struct {
     /// - `flag`: the option it flips.
     /// - `tokens`: the frame's colors.
     /// - Returns: the cell.
-    fn matchCase(flag: *bool, tokens: *const mod.BuildTokens) mod.View {
-        const toggle = mod.BuildScope.shared().allocator().create(CaseToggle) catch @panic("oom");
+    fn matchCase(flag: *bool, tokens: *const views.BuildTokens) views.View {
+        const toggle = views.BuildScope.shared().allocator().create(CaseToggle) catch @panic("oom");
         toggle.* = .{ .flag = flag };
-        return mod.Text("Aa")
+        return views.Text("Aa")
             .foregroundStyle(if (flag.*) tokens.accent else tokens.label)
             .paddingInsets(.{ .leading = 10, .trailing = 10 })
             .frameHeight(row_height)
             .hoverFill(tokens.hover)
-            .onTapGesture(mod.Callback.init(CaseToggle, toggle, CaseToggle.flip))
+            .onTapGesture(views.Callback.init(CaseToggle, toggle, CaseToggle.flip))
             .help("Match Case")
             .accessibilityLabel("Match Case")
             .accessibilityAddTraits(.{ .is_button = true, .is_selected = flag.* });
@@ -185,12 +186,12 @@ const FindCells = struct {
     ///
     /// - `match_choice`: the options' match.
     /// - Returns: the cell, `match_width` wide.
-    fn match(match_choice: *mod.TextMatch) mod.View {
-        const picker = mod.Picker(IndexBinding(mod.TextMatch).of(match_choice), &mod.TextMatch.titles)
+    fn match(match_choice: *views.TextMatch) views.View {
+        const picker = views.Picker(IndexBinding(views.TextMatch).of(match_choice), &views.TextMatch.titles)
             .pickerStyle(.menu)
             .buttonStyle(.borderless)
             .accessibilityLabel("Match");
-        return mod.StackBuilder.make(.horizontal, 0, .center, .{ mod.Spacer(), picker })
+        return views.StackBuilder.make(.horizontal, 0, .center, .{ views.Spacer(), picker })
             .paddingInsets(.{ .leading = 6, .trailing = 4 })
             .frameWidth(match_width);
     }
@@ -199,14 +200,14 @@ const FindCells = struct {
     ///
     /// - `cells`: the cells, in the build arena.
     /// - Returns: the field, stretched.
-    fn joined(cells: []const mod.View) mod.View {
-        const allocator = mod.BuildScope.shared().allocator();
-        const parts = allocator.alloc(mod.View, cells.len * 2 - 1) catch @panic("oom");
+    fn joined(cells: []const views.View) views.View {
+        const allocator = views.BuildScope.shared().allocator();
+        const parts = allocator.alloc(views.View, cells.len * 2 - 1) catch @panic("oom");
         for (cells, 0..) |cell, index| {
             parts[index * 2] = cell;
-            if (index + 1 < cells.len) parts[index * 2 + 1] = mod.VDivider();
+            if (index + 1 < cells.len) parts[index * 2 + 1] = views.VDivider();
         }
-        return mod.FieldChrome(mod.StackBuilder.fromSlice(.horizontal, 0, .center, parts).frameHeight(row_height).frameMaxWidth())
+        return views.FieldChrome(views.StackBuilder.fromSlice(.horizontal, 0, .center, parts).frameHeight(row_height).frameMaxWidth())
             .frameMaxWidth()
             .frameMinWidth(min_field_width);
     }
@@ -218,7 +219,7 @@ const FindCells = struct {
     /// - `title`: its hover hint and accessibility label.
     /// - `tokens`: the frame's colors.
     /// - Returns: the half.
-    fn half(content: mod.View, on_tap: mod.Callback, title: []const u8, tokens: *const mod.BuildTokens) mod.View {
+    fn half(content: views.View, on_tap: views.Callback, title: []const u8, tokens: *const views.BuildTokens) views.View {
         return content
             .paddingInsets(.{ .leading = 10, .trailing = 10 })
             .frameHeight(pair_height)
@@ -238,13 +239,13 @@ const FindCells = struct {
     /// - `disabled`: whether neither can be pressed.
     /// - `tokens`: the frame's colors.
     /// - Returns: the pair, at its ideal width.
-    fn pair(first: mod.View, second: mod.View, disabled: bool, tokens: *const mod.BuildTokens) mod.View {
-        const both = mod.StackBuilder.make(.horizontal, 0, .center, .{ first, mod.VDivider().frameHeight(pair_height - 8), second })
+    fn pair(first: views.View, second: views.View, disabled: bool, tokens: *const views.BuildTokens) views.View {
+        const both = views.StackBuilder.make(.horizontal, 0, .center, .{ first, views.VDivider().frameHeight(pair_height - 8), second })
             .background(tokens.quaternary_fill)
             .cornerRadius(6)
             .fixedSize()
             .disabled(disabled);
-        return if (disabled) both.opacity(mod.ControlMetrics.disabled_opacity) else both;
+        return if (disabled) both.opacity(views.ControlMetrics.disabled_opacity) else both;
     }
 };
 
@@ -266,14 +267,14 @@ const FindCells = struct {
 /// - Returns: the bar, as wide as it is given; narrower than its fields
 ///   (240pt at least) and buttons need, it keeps its leading edge and cuts
 ///   what does not fit.
-pub fn FindBar(placeholder: []const u8, field: *mod.TextFieldState, count: ?mod.FindCount, actions: mod.FindActions) mod.View {
-    const scope = mod.BuildScope.shared();
+pub fn FindBar(placeholder: []const u8, field: *views.TextFieldState, count: ?mod.FindCount, actions: mod.FindActions) views.View {
+    const scope = views.BuildScope.shared();
     const tokens = scope.tokens();
     const allocator = scope.allocator();
     const status: []const u8 = if (count) |found| found.textAlloc(allocator) catch @panic("oom") else "";
     const nothing_found = if (count) |found| found.total == 0 else true;
 
-    var cells: std.ArrayList(mod.View) = .empty;
+    var cells: std.ArrayList(views.View) = .empty;
     cells.append(allocator, FindCells.mode(actions.replace, tokens)) catch @panic("oom");
     cells.append(allocator, FindCells.query(placeholder, field, status, actions.on_submit, tokens)) catch @panic("oom");
     if (actions.search_options) |options| {
@@ -281,24 +282,24 @@ pub fn FindBar(placeholder: []const u8, field: *mod.TextFieldState, count: ?mod.
         cells.append(allocator, FindCells.match(&options.match)) catch @panic("oom");
     }
     const steps = FindCells.pair(
-        FindCells.half(mod.Icon(.chevronLeft, glyph_size, tokens.label), actions.on_previous, "Previous", tokens),
-        FindCells.half(mod.Icon(.chevronRight, glyph_size, tokens.label), actions.on_next, "Next", tokens),
+        FindCells.half(views.Icon(.chevronLeft, glyph_size, tokens.label), actions.on_previous, "Previous", tokens),
+        FindCells.half(views.Icon(.chevronRight, glyph_size, tokens.label), actions.on_next, "Next", tokens),
         nothing_found,
         tokens,
     );
-    const find_row = mod.StackBuilder.make(.horizontal, 8, .center, .{
+    const find_row = views.StackBuilder.make(.horizontal, 8, .center, .{
         FindCells.joined(cells.items),
         steps,
-        mod.ButtonRoled("Done", .normal, actions.on_done),
+        views.ButtonRoled("Done", .normal, actions.on_done),
     });
 
-    const rows: mod.View = if (actions.replace) |replace| if (replace.shown.*) mod.StackBuilder.make(.vertical, 6, .leading, .{
+    const rows: views.View = if (actions.replace) |replace| if (replace.shown.*) views.StackBuilder.make(.vertical, 6, .leading, .{
         find_row,
-        mod.StackBuilder.make(.horizontal, 8, .center, .{
-            FindCells.joined(allocator.dupe(mod.View, &.{ FindCells.with(tokens), FindCells.replacement(replace) }) catch @panic("oom")),
+        views.StackBuilder.make(.horizontal, 8, .center, .{
+            FindCells.joined(allocator.dupe(views.View, &.{ FindCells.with(tokens), FindCells.replacement(replace) }) catch @panic("oom")),
             FindCells.pair(
-                FindCells.half(mod.Text("Replace"), replace.on_replace, "Replace", tokens),
-                FindCells.half(mod.Text("All"), replace.on_replace_all, "Replace All", tokens),
+                FindCells.half(views.Text("Replace"), replace.on_replace, "Replace", tokens),
+                FindCells.half(views.Text("All"), replace.on_replace_all, "Replace All", tokens),
                 nothing_found,
                 tokens,
             ),
@@ -371,10 +372,10 @@ const BarProbe = struct {
     /// - Returns: the actions.
     fn actions(self: *Self) mod.FindActions {
         return .{
-            .on_submit = mod.Callback.init(Self, self, Self.ignore),
-            .on_next = mod.Callback.init(Self, self, Self.forward),
-            .on_previous = mod.Callback.init(Self, self, Self.back),
-            .on_done = mod.Callback.init(Self, self, Self.close),
+            .on_submit = views.Callback.init(Self, self, Self.ignore),
+            .on_next = views.Callback.init(Self, self, Self.forward),
+            .on_previous = views.Callback.init(Self, self, Self.back),
+            .on_done = views.Callback.init(Self, self, Self.close),
         };
     }
 
@@ -384,7 +385,7 @@ const BarProbe = struct {
     /// - `y`: the row's middle.
     /// - `counter`: what the tap should move.
     /// - Returns: whether a tap moved it.
-    fn sweep(window: *mod.TestWindow, y: f32, counter: *const usize) bool {
+    fn sweep(window: *views.TestWindow, y: f32, counter: *const usize) bool {
         const before = counter.*;
         var x: f32 = 796;
         while (x > 300 and counter.* == before) : (x -= 2) _ = window.tap(.{ .x = x, .y = y });
@@ -393,11 +394,11 @@ const BarProbe = struct {
 };
 
 test "a find bar's Done closes it, and ‹ | › step only while something matches" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
-    defer mod.Focus.shared().clear();
+    defer views.Focus.shared().clear();
     var probe: BarProbe = .{};
 
     {
@@ -425,23 +426,23 @@ test "a find bar's Done closes it, and ‹ | › step only while something match
 }
 
 test "a find bar shows its With row only in replace mode, and Replace | All runs there" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
-    var replacement = mod.TextFieldState.init(std.testing.allocator);
+    var replacement = views.TextFieldState.init(std.testing.allocator);
     defer replacement.deinit();
-    defer mod.Focus.shared().clear();
+    defer views.Focus.shared().clear();
     var probe: BarProbe = .{};
-    var options: mod.TextSearchOptions = .{};
+    var options: views.TextSearchOptions = .{};
     var shown = false;
     var actions = probe.actions();
     actions.search_options = &options;
     actions.replace = .{
         .shown = &shown,
         .field = &replacement,
-        .on_replace = mod.Callback.init(BarProbe, &probe, BarProbe.ignore),
-        .on_replace_all = mod.Callback.init(BarProbe, &probe, BarProbe.all),
+        .on_replace = views.Callback.init(BarProbe, &probe, BarProbe.ignore),
+        .on_replace_all = views.Callback.init(BarProbe, &probe, BarProbe.all),
     };
 
     {
@@ -452,7 +453,7 @@ test "a find bar shows its With row only in replace mode, and Replace | All runs
         defer frame.deinit();
         // Where the With field would be, nothing takes the tap.
         _ = window.tap(.{ .x = 300, .y = 54 });
-        try std.testing.expect(mod.Focus.shared().focused() != &replacement);
+        try std.testing.expect(views.Focus.shared().focused() != &replacement);
         try std.testing.expect(!BarProbe.sweep(window, 54, &probe.replaced_all));
     }
 
@@ -467,20 +468,20 @@ test "a find bar shows its With row only in replace mode, and Replace | All runs
     defer frame.deinit();
     // The With field is there now: a tap gives it the keyboard.
     _ = window.tap(.{ .x = 300, .y = 54 });
-    try std.testing.expect(mod.Focus.shared().focused() == &replacement);
+    try std.testing.expect(views.Focus.shared().focused() == &replacement);
     try std.testing.expect(BarProbe.sweep(window, 54, &probe.replaced_all));
 }
 
 test "a find bar's match menu and Aa set the search's options" {
-    var options: mod.TextSearchOptions = .{};
-    const match = IndexBinding(mod.TextMatch).of(&options.match);
+    var options: views.TextSearchOptions = .{};
+    const match = IndexBinding(views.TextMatch).of(&options.match);
     match.set(2);
-    try std.testing.expectEqual(mod.TextMatch.startsWith, options.match);
+    try std.testing.expectEqual(views.TextMatch.startsWith, options.match);
     try std.testing.expectEqual(@as(i64, 2), match.get());
     // An index naming no match is ignored.
     match.set(9);
     match.set(-1);
-    try std.testing.expectEqual(mod.TextMatch.startsWith, options.match);
+    try std.testing.expectEqual(views.TextMatch.startsWith, options.match);
     var toggle: CaseToggle = .{ .flag = &options.case_sensitive };
     toggle.flip();
     try std.testing.expect(options.case_sensitive);

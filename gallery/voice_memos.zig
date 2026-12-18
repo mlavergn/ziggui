@@ -761,7 +761,7 @@ pub const VoiceMemos = struct {
         if (memo.clip) |*clip| return clip;
         const path = try self.pathOf(memo.saved_name, &memo.extension);
         defer self.allocator.free(path);
-        const bytes = try std.Io.Dir.cwd().readFileAlloc(self.io.?, path, self.allocator, .limited(max_file_bytes));
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(self.io.?, path, self.allocator, std.Io.Limit.limited(max_file_bytes));
         defer self.allocator.free(bytes);
         memo.clip = try ziggui.AudioClip.decodeWav(self.allocator, bytes);
         memo.duration = memo.clip.?.duration();
@@ -1005,7 +1005,7 @@ test "voice memos: a file the card did not read is never replaced, and a .WAV fi
     ziggui.TestAudioDevices.capture(&.{5});
     memos.toggleRecording();
     try std.testing.expectEqualStrings("Memo 2", memos.memos.items[1].saved_name);
-    const kept = try temporary.dir.readFileAlloc(io, "memos/Memo 1.wav", std.testing.allocator, .limited(64));
+    const kept = try temporary.dir.readFileAlloc(io, "memos/Memo 1.wav", std.testing.allocator, std.Io.Limit.limited(64));
     defer std.testing.allocator.free(kept);
     try std.testing.expectEqualStrings("not a wave", kept);
 

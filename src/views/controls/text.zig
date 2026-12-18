@@ -1,11 +1,11 @@
 //! Text views: one line, a wrapped paragraph, and styled rich text.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The helper `HighlightedText` makes its line with.
@@ -32,7 +32,7 @@ const Highlight = struct {
 ///
 /// - `string`: the text.
 /// - Returns: the view.
-pub fn Text(string: []const u8) mod.View {
+pub fn Text(string: []const u8) views.View {
     return .{ .kind = .{ .text = .{ .string = string } } };
 }
 
@@ -41,7 +41,7 @@ pub fn Text(string: []const u8) mod.View {
 ///
 /// - `string`: the text.
 /// - Returns: the view.
-pub fn WrappedText(string: []const u8) mod.View {
+pub fn WrappedText(string: []const u8) views.View {
     return .{ .kind = .{ .wrappedText = .{ .string = string } } };
 }
 
@@ -49,7 +49,7 @@ pub fn WrappedText(string: []const u8) mod.View {
 ///
 /// - `spans`: the spans, copied into the build arena.
 /// - Returns: the view.
-pub fn RichText(spans: []const mod.Span) mod.View {
+pub fn RichText(spans: []const views.Span) views.View {
     return RichTextSpaced(spans, 1.25);
 }
 
@@ -58,7 +58,7 @@ pub fn RichText(spans: []const mod.Span) mod.View {
 /// - `spans`: the spans, copied into the build arena.
 /// - `line_multiple`: line height as a multiple of the font size.
 /// - Returns: the view.
-pub fn RichTextPreformatted(spans: []const mod.Span, line_multiple: f32) mod.View {
+pub fn RichTextPreformatted(spans: []const views.Span, line_multiple: f32) views.View {
     var view = RichTextSpaced(spans, line_multiple);
     view.kind.richText.preformatted = true;
     return view;
@@ -69,9 +69,9 @@ pub fn RichTextPreformatted(spans: []const mod.Span, line_multiple: f32) mod.Vie
 /// - `spans`: the spans, copied into the build arena.
 /// - `line_multiple`: line height as a multiple of the font size.
 /// - Returns: the view.
-pub fn RichTextSpaced(spans: []const mod.Span, line_multiple: f32) mod.View {
+pub fn RichTextSpaced(spans: []const views.Span, line_multiple: f32) views.View {
     // Copied into the build arena: the caller's slice is usually a stack array.
-    const owned = mod.BuildScope.shared().allocator().dupe(mod.Span, spans) catch @panic("oom");
+    const owned = views.BuildScope.shared().allocator().dupe(views.Span, spans) catch @panic("oom");
     return .{ .kind = .{ .richText = .{ .spans = owned, .line_multiple = line_multiple } } };
 }
 
@@ -91,16 +91,16 @@ pub fn RichTextSpaced(spans: []const mod.Span, line_multiple: f32) mod.View {
 ///   empty, or reaches past the text, is skipped.
 /// - `weight`: the weight of the unmarked text, or null for the base weight.
 /// - Returns: the view, one line high.
-pub fn HighlightedText(string: []const u8, ranges: []const mod.TextRange, weight: ?renderer.FontWeight) mod.View {
-    const scope = mod.BuildScope.shared();
+pub fn HighlightedText(string: []const u8, ranges: []const views.TextRange, weight: ?renderer.FontWeight) views.View {
+    const scope = views.BuildScope.shared();
     const tokens = scope.tokens();
     const line = Highlight.oneLine(scope.allocator(), string);
-    const spans = mod.HighlightSpans.build(scope.allocator(), line, ranges, null, .{
+    const spans = views.HighlightSpans.build(scope.allocator(), line, ranges, null, .{
         .plain = .{ .text = "", .weight = weight },
         .marked = .{ .text = "", .weight = .bold, .background = tokens.accent_soft },
     }) catch @panic("oom");
     // Built in the build arena already, so not copied again as `RichText` would.
-    const view: mod.View = .{ .kind = .{ .richText = .{ .spans = spans, .line_multiple = 1, .preformatted = true } } };
+    const view: views.View = .{ .kind = .{ .richText = .{ .spans = spans, .line_multiple = 1, .preformatted = true } } };
     return view.clipped();
 }
 
@@ -117,10 +117,10 @@ test "highlighted text marks each range and keeps the text between them" {
     const allocator = std.testing.allocator;
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
-    mod.BuildScope.shared().begin(arena.allocator());
-    defer mod.BuildScope.shared().end();
+    views.BuildScope.shared().begin(arena.allocator());
+    defer views.BuildScope.shared().end();
 
-    const ranges = [_]mod.TextRange{ .{ .start = 3, .end = 5 }, .{ .start = 7, .end = 9 } };
+    const ranges = [_]views.TextRange{ .{ .start = 3, .end = 5 }, .{ .start = 7, .end = 9 } };
     const view = HighlightedText("createdAt", &ranges, .medium);
     const spans = view.kind.richText.spans;
     try std.testing.expectEqual(@as(usize, 4), spans.len);
@@ -128,7 +128,7 @@ test "highlighted text marks each range and keeps the text between them" {
     try std.testing.expectEqual(@as(?renderer.FontWeight, .medium), spans[0].weight);
     try std.testing.expectEqualStrings("at", spans[1].text);
     try std.testing.expectEqual(@as(?renderer.FontWeight, .bold), spans[1].weight);
-    try std.testing.expectEqual(@as(?renderer.Color, mod.BuildScope.shared().tokens().accent_soft), spans[1].background);
+    try std.testing.expectEqual(@as(?renderer.Color, views.BuildScope.shared().tokens().accent_soft), spans[1].background);
     try std.testing.expectEqualStrings("ed", spans[2].text);
     try std.testing.expectEqual(@as(?renderer.Color, null), spans[2].background);
     try std.testing.expectEqualStrings("At", spans[3].text);
@@ -139,10 +139,10 @@ test "highlighted text skips ranges out of order or past the text" {
     const allocator = std.testing.allocator;
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
-    mod.BuildScope.shared().begin(arena.allocator());
-    defer mod.BuildScope.shared().end();
+    views.BuildScope.shared().begin(arena.allocator());
+    defer views.BuildScope.shared().end();
 
-    const ranges = [_]mod.TextRange{ .{ .start = 4, .end = 6 }, .{ .start = 2, .end = 5 }, .{ .start = 6, .end = 6 }, .{ .start = 7, .end = 40 } };
+    const ranges = [_]views.TextRange{ .{ .start = 4, .end = 6 }, .{ .start = 2, .end = 5 }, .{ .start = 6, .end = 6 }, .{ .start = 7, .end = 40 } };
     const spans = HighlightedText("abcdefgh", &ranges, null).kind.richText.spans;
     try std.testing.expectEqual(@as(usize, 3), spans.len);
     try std.testing.expectEqualStrings("abcd", spans[0].text);
@@ -158,12 +158,12 @@ test "highlighted text widens a range cut inside a character to the whole charac
     const allocator = std.testing.allocator;
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
-    mod.BuildScope.shared().begin(arena.allocator());
-    defer mod.BuildScope.shared().end();
+    views.BuildScope.shared().begin(arena.allocator());
+    defer views.BuildScope.shared().end();
 
     // "é" is bytes 1..3 and "ü" bytes 4..6: the first range ends inside "é",
     // the second starts inside "ü".
-    const ranges = [_]mod.TextRange{ .{ .start = 0, .end = 2 }, .{ .start = 5, .end = 7 } };
+    const ranges = [_]views.TextRange{ .{ .start = 0, .end = 2 }, .{ .start = 5, .end = 7 } };
     const spans = HighlightedText("aébüc", &ranges, null).kind.richText.spans;
     try std.testing.expectEqual(@as(usize, 3), spans.len);
     try std.testing.expectEqualStrings("aé", spans[0].text);
@@ -172,7 +172,7 @@ test "highlighted text widens a range cut inside a character to the whole charac
     for (spans) |span| try std.testing.expect(std.unicode.utf8ValidateSlice(span.text));
 
     // A range that starts inside the character the last one widened over is skipped.
-    const overlapping = [_]mod.TextRange{ .{ .start = 0, .end = 2 }, .{ .start = 2, .end = 4 } };
+    const overlapping = [_]views.TextRange{ .{ .start = 0, .end = 2 }, .{ .start = 2, .end = 4 } };
     const merged = HighlightedText("aébüc", &overlapping, null).kind.richText.spans;
     try std.testing.expectEqual(@as(usize, 2), merged.len);
     try std.testing.expectEqualStrings("aé", merged[0].text);
@@ -183,11 +183,11 @@ test "highlighted text is one line, clipped to its frame" {
     const allocator = std.testing.allocator;
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
-    mod.BuildScope.shared().begin(arena.allocator());
-    defer mod.BuildScope.shared().end();
+    views.BuildScope.shared().begin(arena.allocator());
+    defer views.BuildScope.shared().end();
 
     const source = "first\nsecond\r\nthird";
-    const ranges = [_]mod.TextRange{.{ .start = 6, .end = 12 }};
+    const ranges = [_]views.TextRange{.{ .start = 6, .end = 12 }};
     const view = HighlightedText(source, &ranges, null);
     const spans = view.kind.richText.spans;
     try std.testing.expectEqual(@as(usize, 3), spans.len);
@@ -204,13 +204,13 @@ test "highlighted text is one line, clipped to its frame" {
 }
 
 test "highlighted text never draws past a narrow frame" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
 
     window.begin(renderer.MacosTheme.light);
-    const ranges = [_]mod.TextRange{.{ .start = 0, .end = 4 }};
-    const cell = mod.HStack(.{ HighlightedText("a long result that cannot fit its cell", &ranges, null), mod.Spacer() }).frameWidth(60);
-    const root = mod.HStack(.{ cell, mod.Spacer() });
+    const ranges = [_]views.TextRange{.{ .start = 0, .end = 4 }};
+    const cell = views.HStack(.{ HighlightedText("a long result that cannot fit its cell", &ranges, null), views.Spacer() }).frameWidth(60);
+    const root = views.HStack(.{ cell, views.Spacer() });
     window.end();
     var frame = try window.render(root, 200, 30);
     defer frame.deinit();

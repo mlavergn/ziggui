@@ -20,6 +20,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_sleep_inhibitor);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const sdl_c = @import("sdl_c");
 
 /// Which service holds sleep off.
@@ -294,7 +295,7 @@ test {
 }
 
 test "sleep inhibitor: nothing to let go of before anything is held" {
-    if (comptime mod.os_tag != .linux) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .linux) return error.SkipZigTest;
     SleepInhibitor.holdSleep(false);
     try std.testing.expect(!SleepInhibitor.wanted);
     try std.testing.expectEqual(SleepInhibitorRoute.none, SleepInhibitor.held_by);
@@ -302,7 +303,7 @@ test "sleep inhibitor: nothing to let go of before anything is held" {
 }
 
 test "sleep inhibitor: the app ID is never empty" {
-    if (comptime mod.os_tag != .linux) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .linux) return error.SkipZigTest;
     var buffer: [4096]u8 = undefined;
     const id = std.mem.span(SleepInhibitor.appId(&buffer));
     try std.testing.expect(id.len > 0);

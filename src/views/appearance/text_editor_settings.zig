@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_editor_settings);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A `TextEditor`'s settings. ziggui stores nothing: the app keeps this
@@ -28,10 +28,10 @@ pub const TextEditorSettings = struct {
     mono: bool = false,
 
     /// What Tab inserts and where tabs stop.
-    indentation: mod.TextIndentation = .{},
+    indentation: views.TextIndentation = .{},
 
     /// The line ending a new document saves with.
-    line_ending: mod.LineEnding = .lf,
+    line_ending: views.LineEnding = .lf,
 
     /// Whether the line-number gutter shows.
     line_numbers: bool = true,
@@ -46,7 +46,7 @@ pub const TextEditorSettings = struct {
     background: ?renderer.Color = null,
 
     /// The caret's, selection's, gutter's and matches' colors.
-    colors: mod.TextEditorColors = .{},
+    colors: views.TextEditorColors = .{},
 
     /// The smallest size the editor takes.
     pub const min_size: f32 = 6;
@@ -58,7 +58,7 @@ pub const TextEditorSettings = struct {
     ///
     /// - `self`: the settings.
     /// - Returns: the family's name and its size, the size within `min_size` and `max_size`.
-    pub fn face(self: *const Self) mod.CustomFont {
+    pub fn face(self: *const Self) views.CustomFont {
         const size = if (self.mono) self.mono_size else self.proportional_size;
         return .{
             .name = if (self.mono) self.mono_font else self.proportional_font,
@@ -89,7 +89,7 @@ pub const TextEditorSettings = struct {
         copy.indentation.width = @intCast(copy.indentation.columns());
         copy.foreground = Self.validColor(copy.foreground);
         copy.background = Self.validColor(copy.background);
-        inline for (@typeInfo(mod.TextEditorColors).@"struct".field_names) |name| {
+        inline for (@typeInfo(views.TextEditorColors).@"struct".field_names) |name| {
             @field(copy.colors, name) = Self.validColor(@field(copy.colors, name));
         }
         return copy;
@@ -101,20 +101,20 @@ pub const TextEditorSettings = struct {
     /// - `self`: the settings.
     /// - `editor`: the editor's view.
     /// - Returns: the editor.
-    pub fn apply(self: *const Self, editor: mod.View) mod.View {
+    pub fn apply(self: *const Self, editor: views.View) views.View {
         var view = editor;
         switch (view.kind) {
             .textEditor => |*data| data.line_numbers = self.line_numbers,
             else => {},
         }
         const chosen = self.face();
-        view = view.font(.custom(chosen.name, chosen.size));
+        view = view.font(views.Font.custom(chosen.name, chosen.size));
         if (self.mono) view = view.monospaced();
         if (self.soft_wrap) view = view.softWrap();
         if (self.foreground) |color| view = view.foregroundStyle(color);
         // The settings' ground stands in for any the editor was given.
         if (self.background) |color| view = view.replacingBackground(color);
-        if (!std.meta.eql(self.colors, mod.TextEditorColors{})) view = view.textEditorColors(self.colors);
+        if (!std.meta.eql(self.colors, views.TextEditorColors{})) view = view.textEditorColors(self.colors);
         return view;
     }
 
@@ -123,7 +123,7 @@ pub const TextEditorSettings = struct {
     ///
     /// - `self`: the settings.
     /// - `state`: the document.
-    pub fn applyTo(self: *const Self, state: *mod.TextFieldState) void {
+    pub fn applyTo(self: *const Self, state: *views.TextFieldState) void {
         state.indentation = self.indentation;
         state.setLineEnding(self.line_ending);
     }
@@ -158,13 +158,13 @@ test {
 
 test "editor settings apply their face, gutter and colors, and keep sizes in range" {
     var settings: TextEditorSettings = .{ .mono = true, .mono_size = 15, .line_numbers = false, .soft_wrap = true, .foreground = renderer.Color.white, .colors = .{ .caret = renderer.Color.black } };
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
-    var scroll: mod.ScrollState = .{};
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    var scroll: views.ScrollState = .{};
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
-    const view = settings.apply(mod.TextEditor(&field, &scroll, true));
+    const view = settings.apply(views.TextEditor(&field, &scroll, true));
     window.end();
     try std.testing.expect(!view.kind.textEditor.line_numbers);
     try std.testing.expectEqualStrings(renderer.FontRegistry.bundled_mono, view.modifiers.font_family.?);
@@ -179,24 +179,24 @@ test "editor settings apply their face, gutter and colors, and keep sizes in ran
     settings.indentation = .{ .style = .tabs, .width = 8 };
     settings.line_ending = .crlf;
     settings.applyTo(&field);
-    try std.testing.expectEqual(mod.IndentationStyle.tabs, field.indentation.style);
-    try std.testing.expectEqual(mod.LineEnding.crlf, field.line_ending);
+    try std.testing.expectEqual(views.IndentationStyle.tabs, field.indentation.style);
+    try std.testing.expectEqual(views.LineEnding.crlf, field.line_ending);
 }
 
 test "editor settings' background stands in for the editor's, on purpose" {
     const settings: TextEditorSettings = .{ .background = renderer.Color.black };
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
-    var scroll: mod.ScrollState = .{};
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    var scroll: views.ScrollState = .{};
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
-    const before = mod.View.replaced_backgrounds.load(.monotonic);
-    const view = settings.apply(mod.TextEditor(&field, &scroll, true).background(renderer.Color.white));
+    const before = views.View.replaced_backgrounds.load(.monotonic);
+    const view = settings.apply(views.TextEditor(&field, &scroll, true).background(renderer.Color.white));
     window.end();
     try std.testing.expectEqual(renderer.Color.black, view.modifiers.background.?.color);
     // Not counted as a background lost by mistake.
-    try std.testing.expectEqual(before, mod.View.replaced_backgrounds.load(.monotonic));
+    try std.testing.expectEqual(before, views.View.replaced_backgrounds.load(.monotonic));
 }
 
 test "editor settings read from a file are made safe to draw" {

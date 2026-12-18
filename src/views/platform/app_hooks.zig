@@ -97,7 +97,7 @@ test "app hooks: a refusing quit handler keeps the loop running" {
             return true;
         }
     };
-    var running: std.atomic.Value(bool) = .init(true);
+    var running = std.atomic.Value(bool).init(true);
     (AppHooks{ .quit = Probe.refuse }).requestQuit(&running);
     try std.testing.expect(running.load(.acquire));
     try std.testing.expectEqual(@as(u32, 1), Probe.asked);

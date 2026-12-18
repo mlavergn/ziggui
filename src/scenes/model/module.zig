@@ -4,15 +4,6 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_model_module);
 
-/// A point or a direction in a scene.
-pub const Vec3 = @import("../math/module.zig").Vec3;
-/// A point in homogeneous coordinates, or a matrix column.
-pub const Vec4 = @import("../math/module.zig").Vec4;
-/// A 4×4 column-major matrix.
-pub const Mat4 = @import("../math/module.zig").Mat4;
-/// A rotation as a unit quaternion.
-pub const Quaternion = @import("../math/module.zig").Quaternion;
-
 /// A 3D scene: a graph of nodes under a root.
 pub const Scene = @import("scene.zig").Scene;
 /// A node reached by walking a scene's graph.

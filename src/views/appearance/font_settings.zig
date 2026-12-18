@@ -208,7 +208,7 @@ test "font settings read from a file are made safe to draw" {
 
 test "font settings go through ZON and back" {
     const settings: FontSettings = .{ .ui_size = 15, .mono_family = renderer.FontRegistry.bundled_mono, .mono_size = 14 };
-    var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    var out = std.Io.Writer.Allocating.init(std.testing.allocator);
     defer out.deinit();
     try std.zon.stringify.serialize(settings, .{}, &out.writer);
     const text = try out.toOwnedSliceSentinel(0);

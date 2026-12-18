@@ -1,11 +1,11 @@
 //! Scrolling viewports: at a fixed offset, or driven by an app-owned `ScrollState`.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scroll_view);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Builds the fixed-offset scroll views.
@@ -18,8 +18,8 @@ const FixedScroll = struct {
     /// - `offset`: how far the content is scrolled.
     /// - `content`: what scrolls.
     /// - Returns: the view.
-    fn view(axis: renderer.Direction, offset: f32, content: mod.View) mod.View {
-        const child = mod.BuildScope.shared().allocator().create(mod.View) catch @panic("oom");
+    fn view(axis: renderer.Direction, offset: f32, content: views.View) views.View {
+        const child = views.BuildScope.shared().allocator().create(views.View) catch @panic("oom");
         child.* = content;
         return .{ .kind = .{ .scroll = .{ .axis = axis, .offset = offset, .content = child } } };
     }
@@ -34,9 +34,9 @@ const FixedScroll = struct {
 ///
 /// - `content`: what scrolls.
 /// - Returns: the view.
-pub fn ScrollView(content: mod.View) mod.View {
-    const scope = mod.BuildScope.shared();
-    return ScrollViewState(mod.ScrollMemory.shared().state(scope.scrollViewKey(), scope.frame_number), content);
+pub fn ScrollView(content: views.View) views.View {
+    const scope = views.BuildScope.shared();
+    return ScrollViewState(views.ScrollMemory.shared().state(scope.scrollViewKey(), scope.frame_number), content);
 }
 
 /// A scroll view at a fixed offset along `axis`.
@@ -45,7 +45,7 @@ pub fn ScrollView(content: mod.View) mod.View {
 /// - `offset`: how far the content is scrolled.
 /// - `content`: what scrolls.
 /// - Returns: the view.
-pub fn ScrollViewOffset(axis: renderer.Direction, offset: f32, content: mod.View) mod.View {
+pub fn ScrollViewOffset(axis: renderer.Direction, offset: f32, content: views.View) views.View {
     return FixedScroll.view(axis, offset, content);
 }
 
@@ -57,8 +57,8 @@ pub fn ScrollViewOffset(axis: renderer.Direction, offset: f32, content: mod.View
 /// - `scroll_state`: the position; app-owned.
 /// - `content`: what scrolls.
 /// - Returns: the view.
-pub fn ScrollViewState(scroll_state: *mod.ScrollState, content: mod.View) mod.View {
-    const child = mod.BuildScope.shared().allocator().create(mod.View) catch @panic("oom");
+pub fn ScrollViewState(scroll_state: *views.ScrollState, content: views.View) views.View {
+    const child = views.BuildScope.shared().allocator().create(views.View) catch @panic("oom");
     child.* = content;
     return .{ .kind = .{ .scrollState = .{ .state = scroll_state, .content = child } } };
 }
@@ -73,8 +73,8 @@ pub fn ScrollViewState(scroll_state: *mod.ScrollState, content: mod.View) mod.Vi
 /// - `scroll_state`: the position, both ways; app-owned.
 /// - `content`: what scrolls.
 /// - Returns: the scroll view.
-pub fn ScrollViewStateBoth(scroll_state: *mod.ScrollState, content: mod.View) mod.View {
-    const child = mod.BuildScope.shared().allocator().create(mod.View) catch @panic("oom");
+pub fn ScrollViewStateBoth(scroll_state: *views.ScrollState, content: views.View) views.View {
+    const child = views.BuildScope.shared().allocator().create(views.View) catch @panic("oom");
     child.* = content;
     return .{ .kind = .{ .scrollState = .{ .state = scroll_state, .content = child, .horizontal = true } } };
 }

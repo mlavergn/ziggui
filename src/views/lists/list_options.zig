@@ -3,6 +3,8 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_list_options);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
+const renderer = @import("renderer");
 
 /// The outline a `List` folds (SwiftUI's `List(_:children:selection:)`):
 /// its rows are the nodes `state` shows (`OutlineState.visible`), each
@@ -25,7 +27,7 @@ pub const ListOptions = struct {
     const Self = @This();
 
     /// The selected row's ID, app-owned; null for a list that selects one row by `selections`, or none.
-    selection: ?mod.Binding(?u64) = null,
+    selection: ?renderer.Binding(?u64) = null,
 
     /// The selected rows, app-owned (SwiftUI's selection over a `Set`): ⇧
     /// with a tap or a motion key extends the run, ⌘-tap toggles a row, ⌘A
@@ -34,7 +36,7 @@ pub const ListOptions = struct {
 
     /// What a double click or Return on the selected row calls, with its
     /// position; with an `outline`, with its node's index.
-    on_activate: ?mod.IndexCallback = null,
+    on_activate: ?views.IndexCallback = null,
 
     /// The outline the rows are, or null for a flat list: its keys then
     /// fold it too (→ opens or steps in, ← closes or goes up,

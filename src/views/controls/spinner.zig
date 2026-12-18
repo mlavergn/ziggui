@@ -2,12 +2,12 @@
 //! solid and the rest fading behind it as it turns, as a status line's busy
 //! mark. The determinate counterpart is `ProgressView`.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_spinner);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// How many dots the ring holds.
@@ -34,7 +34,7 @@ const SpinnerFrame = struct {
     /// - `graphics`: what it draws with.
     /// - `rect`: the view's frame.
     /// - Returns: nothing; propagates allocation failure.
-    fn draw(self: *const Self, graphics: *mod.GraphicsContext, rect: renderer.Rect) std.mem.Allocator.Error!void {
+    fn draw(self: *const Self, graphics: *views.GraphicsContext, rect: renderer.Rect) std.mem.Allocator.Error!void {
         const side = @min(rect.width, rect.height);
         if (side <= 0) return;
         const dot = side * 0.24;
@@ -62,15 +62,15 @@ const SpinnerFrame = struct {
 /// - `size`: its side, in points.
 /// - `color`: the dots' color.
 /// - Returns: the view.
-pub fn Spinner(size: f32, color: renderer.Color) mod.View {
-    const clock = mod.FrameClock.shared();
+pub fn Spinner(size: f32, color: renderer.Color) views.View {
+    const clock = views.FrameClock.shared();
     const time_ms = clock.time();
-    const frame = mod.BuildScope.shared().allocator().create(SpinnerFrame) catch @panic("oom");
+    const frame = views.BuildScope.shared().allocator().create(SpinnerFrame) catch @panic("oom");
     frame.* = .{ .lead = @intCast((time_ms % cycle_ms) * dot_count / cycle_ms), .color = color };
     // The lead dot moves every `cycle_ms / dot_count`: the next frame is then.
     const step = cycle_ms / dot_count;
     clock.requestFrameAt(time_ms - time_ms % step + step);
-    return mod.Canvas(SpinnerFrame, frame, SpinnerFrame.draw).frame(size, size);
+    return views.Canvas(SpinnerFrame, frame, SpinnerFrame.draw).frame(size, size);
 }
 
 // -----------------------------------------------------------------------------
@@ -83,9 +83,9 @@ test {
 }
 
 test "a spinner asks for the frame its lead dot next moves in, so it turns on its own" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     _ = clock.frameDueIn(std.math.maxInt(u64));
     clock.setTime(1050);
     defer clock.setTime(0);
@@ -96,7 +96,7 @@ test "a spinner asks for the frame its lead dot next moves in, so it turns on it
 }
 
 test "a spinner's lead dot moves round the ring with the clock" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     // Twelve o'clock leads at the start of a turn, three o'clock a quarter
     // through; six o'clock is well behind the lead both times.
@@ -104,8 +104,8 @@ test "a spinner's lead dot moves round the ring with the clock" {
     const right: [2]u32 = .{ 36, 20 };
     const bottom: [2]u32 = .{ 20, 36 };
     for ([_]u64{ 0, cycle_ms / 4 }, [_][2]u32{ top, right }) |time_ms, lead| {
-        mod.FrameClock.shared().setTime(time_ms);
-        defer mod.FrameClock.shared().setTime(0);
+        views.FrameClock.shared().setTime(time_ms);
+        defer views.FrameClock.shared().setTime(0);
         window.begin(renderer.MacosTheme.light);
         const view = Spinner(40, renderer.Color.black);
         window.end();

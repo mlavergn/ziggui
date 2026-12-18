@@ -3,7 +3,7 @@
 //! code, strikethrough, links a click opens), `CodeBlock` for code, `Quote`
 //! for quotes, a marker column for lists and a `Grid` for tables.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");

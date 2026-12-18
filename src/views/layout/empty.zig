@@ -1,16 +1,16 @@
 //! A view that draws nothing.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_empty);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// A view that draws nothing and takes no space of its own.
 ///
 /// - Returns: the view.
-pub fn Empty() mod.View {
+pub fn Empty() views.View {
     return .{ .kind = .empty };
 }
 

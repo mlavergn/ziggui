@@ -1,7 +1,7 @@
 //! A settings page's theme choice, assembled: the theme families as little
 //! windows (`ThemeFamilyChoices`) over the accent swatches (`AccentPicker`).
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
@@ -23,7 +23,7 @@ const views = @import("views");
 /// - `family`: the chosen family's index in `ThemeFamily.all`; app-owned.
 /// - `accent`: the chosen accent's choice index (`Accent.atChoice`); app-owned.
 /// - Returns: the picker, as wide as its five families.
-pub fn ThemePicker(family: views.Binding(i64), accent: views.Binding(i64)) views.View {
+pub fn ThemePicker(family: renderer.Binding(i64), accent: renderer.Binding(i64)) views.View {
     return views.StackBuilder.make(.vertical, 12, .leading, .{
         views.ThemeFamilyChoices(family, accent),
         views.AccentPicker(family, accent),

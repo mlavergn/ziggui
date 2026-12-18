@@ -2,12 +2,12 @@
 //! macOS: the selected page's title, a toolbar of tabs (a symbol over each
 //! title), and the selected page below.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_settings);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Builds the settings toolbar's tabs.
@@ -24,20 +24,20 @@ const SettingsToolbar = struct {
     /// - `selection`: the selected tab's index, set by a tap.
     /// - `active`: whether the band draws its key-window look.
     /// - Returns: the tab's button.
-    fn tabButton(tab: mod.Tab, index: usize, selected: bool, selection: mod.Binding(i64), active: bool) mod.View {
-        const scope = mod.BuildScope.shared();
+    fn tabButton(tab: views.Tab, index: usize, selected: bool, selection: renderer.Binding(i64), active: bool) views.View {
+        const scope = views.BuildScope.shared();
         const tokens = scope.tokens();
         const look = scope.theme().toolbar_tab;
         const color = if (!selected or !active) tokens.secondary_label else if (look.tinted) tokens.accent else tokens.label;
         const title_color = if (!selected and !active) tokens.tertiary_label else color;
-        var button = mod.VStack(.{
-            if (tab.icon) |icon| mod.Icon(icon, 22, color) else mod.Empty(),
-            mod.Text(tab.label).font(.subheadline).foregroundStyle(title_color),
+        var button = views.VStack(.{
+            if (tab.icon) |icon| views.Icon(icon, 22, color) else views.Empty(),
+            views.Text(tab.label).font(.subheadline).foregroundStyle(title_color),
         }).spacing(look.icon_label_gap)
             .paddingInsets(.{ .top = look.padding_top, .leading = look.padding_x, .bottom = look.padding_bottom, .trailing = look.padding_x })
             .frameMinWidth(look.min_width)
             .cornerRadius(look.corner_radius)
-            .onTapGesture(mod.Callback.select(selection, @intCast(index)))
+            .onTapGesture(views.Callback.select(selection, @intCast(index)))
             .help(tab.help);
         // An inactive window's highlight is fainter (sampled: white at 0.03 on dark).
         const highlight = if (active) tokens.quaternary_fill else tokens.quaternary_fill.withAlpha(0.03);
@@ -51,8 +51,8 @@ const SettingsToolbar = struct {
     ///
     /// - `page`: the page.
     /// - Returns: the scroll view.
-    fn scrollingPage(page: mod.View) mod.View {
-        var scroll = mod.ScrollView(page);
+    fn scrollingPage(page: views.View) views.View {
+        var scroll = views.ScrollView(page);
         scroll.kind.scrollState.fits_content = true;
         return scroll.frameMaxWidth().frameMaxHeight();
     }
@@ -73,21 +73,21 @@ const SettingsToolbar = struct {
 /// - `selection`: the selected tab's index; app-owned, clamped to the tabs.
 /// - `tabs`: the pages.
 /// - Returns: the settings view.
-pub fn Settings(selection: mod.Binding(i64), tabs: []const mod.Tab) mod.View {
-    const scope = mod.BuildScope.shared();
+pub fn Settings(selection: renderer.Binding(i64), tabs: []const views.Tab) views.View {
+    const scope = views.BuildScope.shared();
     const tokens = scope.tokens();
-    if (tabs.len == 0) return mod.Empty();
+    if (tabs.len == 0) return views.Empty();
     const last: i64 = @intCast(tabs.len - 1);
     const shown: usize = @intCast(std.math.clamp(selection.get(), 0, last));
     const look = scope.theme().toolbar_tab;
     const active = !look.follows_key or scope.isKeyWindow();
     // Key, a `follows_key` band blends into the window, its hairline unseen.
     const blends = look.follows_key and active;
-    const buttons = scope.allocator().alloc(mod.View, tabs.len) catch @panic("oom");
+    const buttons = scope.allocator().alloc(views.View, tabs.len) catch @panic("oom");
     for (tabs, buttons, 0..) |tab, *button, index| button.* = SettingsToolbar.tabButton(tab, index, index == shown, selection, active);
-    const toolbar = mod.VStack(.{
-        mod.Text(tabs[shown].label).font(.headline).foregroundStyle(if (active) tokens.secondary_label else tokens.tertiary_label),
-        mod.StackBuilder.fromSlice(.horizontal, look.spacing, .center, buttons),
+    const toolbar = views.VStack(.{
+        views.Text(tabs[shown].label).font(.headline).foregroundStyle(if (active) tokens.secondary_label else tokens.tertiary_label),
+        views.StackBuilder.fromSlice(.horizontal, look.spacing, .center, buttons),
     }).spacing(look.title_gap)
         .paddingInsets(.{ .top = look.band_top, .bottom = look.band_bottom })
         .frameMaxWidth()
@@ -99,10 +99,10 @@ pub fn Settings(selection: mod.Binding(i64), tabs: []const mod.Tab) mod.View {
     const content = tabs[shown].content;
     const fills = if (content.modifiers.frame) |frame| if (frame.max_height) |max| std.math.isInf(max) else false else false;
     const margins: renderer.EdgeInsets = if (tabs[shown].edge_to_edge) .{} else .{ .top = look.page_top, .leading = 20, .bottom = 20, .trailing = 20 };
-    const page = mod.StackBuilder.make(.vertical, 0, .leading, .{content}).paddingInsets(margins).frameMaxWidth();
-    return mod.VStack(.{
+    const page = views.StackBuilder.make(.vertical, 0, .leading, .{content}).paddingInsets(margins).frameMaxWidth();
+    return views.VStack(.{
         toolbar,
-        if (blends) mod.Divider().opacity(0) else mod.Divider(),
+        if (blends) views.Divider().opacity(0) else views.Divider(),
         if (fills) page.frameMaxHeight() else SettingsToolbar.scrollingPage(page),
     }).spacing(0).frameMaxWidth().frameMaxHeight();
 }
@@ -117,14 +117,14 @@ test {
 }
 
 test "settings shows the selected tab's page, and a tap on another tab selects it" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var selection = renderer.State(i64).init(std.testing.allocator, 0);
     defer selection.deinit();
     window.begin(renderer.MacosTheme.light);
-    const tabs = [_]mod.Tab{
-        .{ .label = "General", .icon = .settings, .content = mod.Text("general page") },
-        .{ .label = "Advanced", .icon = .slidersHorizontal, .content = mod.Text("advanced page") },
+    const tabs = [_]views.Tab{
+        .{ .label = "General", .icon = .settings, .content = views.Text("general page") },
+        .{ .label = "Advanced", .icon = .slidersHorizontal, .content = views.Text("advanced page") },
     };
     const view = Settings(selection.binding(), &tabs);
     window.end();
@@ -142,14 +142,14 @@ test "settings shows the selected tab's page, and a tap on another tab selects i
 }
 
 test "a settings tab offers its hint under the pointer" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var selection = renderer.State(i64).init(std.testing.allocator, 0);
     defer selection.deinit();
     window.begin(renderer.MacosTheme.light);
-    const tabs = [_]mod.Tab{
-        .{ .label = "General", .icon = .settings, .content = mod.Text("general page"), .help = "Startup and appearance" },
-        .{ .label = "Advanced", .icon = .slidersHorizontal, .content = mod.Text("advanced page") },
+    const tabs = [_]views.Tab{
+        .{ .label = "General", .icon = .settings, .content = views.Text("general page"), .help = "Startup and appearance" },
+        .{ .label = "Advanced", .icon = .slidersHorizontal, .content = views.Text("advanced page") },
     };
     const view = Settings(selection.binding(), &tabs);
     window.end();
@@ -164,7 +164,7 @@ test "a settings tab offers its hint under the pointer" {
     defer window.hover_point = null;
     var frame = try window.render(view, 400, 200);
     defer frame.deinit();
-    try std.testing.expectEqualStrings("Startup and appearance", mod.HelpTip.shared().offer_now.?.text);
+    try std.testing.expectEqualStrings("Startup and appearance", views.HelpTip.shared().offer_now.?.text);
 }
 
 /// The toolbar's place, for the pinning test.
@@ -176,15 +176,15 @@ const PinProbe = struct {
     /// - `selected`: the tab shown.
     /// - Returns: the top; propagates allocation failure.
     fn toolbarTop(selected: i64) !f32 {
-        const window = try mod.TestWindow.create(std.testing.allocator);
+        const window = try views.TestWindow.create(std.testing.allocator);
         defer window.destroy();
         var selection = renderer.State(i64).init(std.testing.allocator, selected);
         defer selection.deinit();
         window.begin(renderer.MacosTheme.light);
-        const tabs = [_]mod.Tab{
-            .{ .label = "Short", .icon = .settings, .content = mod.Text("one line") },
-            .{ .label = "Tall", .icon = .slidersHorizontal, .content = mod.VStack(.{ mod.Text("a"), mod.Text("b"), mod.Text("c"), mod.Text("d"), mod.Text("e") }).spacing(20) },
-            .{ .label = "Split", .icon = .columns, .content = mod.Text("fills").frameMaxHeight() },
+        const tabs = [_]views.Tab{
+            .{ .label = "Short", .icon = .settings, .content = views.Text("one line") },
+            .{ .label = "Tall", .icon = .slidersHorizontal, .content = views.VStack(.{ views.Text("a"), views.Text("b"), views.Text("c"), views.Text("d"), views.Text("e") }).spacing(20) },
+            .{ .label = "Split", .icon = .columns, .content = views.Text("fills").frameMaxHeight() },
         };
         const view = Settings(selection.binding(), &tabs);
         window.end();
@@ -197,13 +197,13 @@ const PinProbe = struct {
 };
 
 test "an edge-to-edge settings page reaches the window's sides" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var selection = renderer.State(i64).init(std.testing.allocator, 0);
     defer selection.deinit();
     for ([_]bool{ false, true }) |edge| {
         window.begin(renderer.MacosTheme.light);
-        const tabs = [_]mod.Tab{.{ .label = "Split", .icon = .columns, .content = mod.Rectangle(renderer.Color.black).frameMaxWidth().frameMaxHeight(), .edge_to_edge = edge }};
+        const tabs = [_]views.Tab{.{ .label = "Split", .icon = .columns, .content = views.Rectangle(renderer.Color.black).frameMaxWidth().frameMaxHeight(), .edge_to_edge = edge }};
         const view = Settings(selection.binding(), &tabs);
         window.end();
         var frame = try window.render(view, 300, 300);
@@ -230,15 +230,15 @@ const KeyProbe = struct {
     /// - `key`: whether the window takes the keyboard.
     /// - Returns: the pixel; propagates allocation failure.
     fn bandPixel(key: bool) !renderer.Color {
-        const window = try mod.TestWindow.create(std.testing.allocator);
+        const window = try views.TestWindow.create(std.testing.allocator);
         defer window.destroy();
         var selection = renderer.State(i64).init(std.testing.allocator, 0);
         defer selection.deinit();
         const theme = renderer.MacosTheme.flat_dark;
         window.begin(theme);
-        mod.BuildScope.shared().setKeyWindow(key);
-        defer mod.BuildScope.shared().setKeyWindow(true);
-        const tabs = [_]mod.Tab{.{ .label = "General", .icon = .settings, .content = mod.Text("page") }};
+        views.BuildScope.shared().setKeyWindow(key);
+        defer views.BuildScope.shared().setKeyWindow(true);
+        const tabs = [_]views.Tab{.{ .label = "General", .icon = .settings, .content = views.Text("page") }};
         const view = Settings(selection.binding(), &tabs);
         window.end();
         var frame = try window.render(view, 200, 160);
@@ -255,26 +255,26 @@ test "a flat macOS settings band blends into a key window and takes the bar colo
 }
 
 test "settings offered no height shows its page whole, and fills a height it is given" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var selection = renderer.State(i64).init(std.testing.allocator, 0);
     defer selection.deinit();
     window.begin(renderer.MacosTheme.light);
-    const page = mod.VStack(.{ mod.Text("a"), mod.Text("b"), mod.Text("c"), mod.Text("d"), mod.Text("e"), mod.Text("f") }).spacing(40);
-    const tabs = [_]mod.Tab{.{ .label = "Tall", .icon = .settings, .content = page }};
+    const page = views.VStack(.{ views.Text("a"), views.Text("b"), views.Text("c"), views.Text("d"), views.Text("e"), views.Text("f") }).spacing(40);
+    const tabs = [_]views.Tab{.{ .label = "Tall", .icon = .settings, .content = page }};
     const view = Settings(selection.binding(), &tabs);
     window.end();
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    var context = mod.Context.init(window.theme, &window.cache, arena.allocator(), &window.hits);
+    var context = views.Context.init(window.theme, &window.cache, arena.allocator(), &window.hits);
     context.icon_cache = &window.icon_cache;
     // In a sheet or card sized to its content: the toolbar, then the whole
     // page, not a scroll view's 200 points.
-    const page_height = (try mod.ViewRenderer.measure(&context, page, .{ .width = 400, .height = null })).height;
+    const page_height = (try views.ViewRenderer.measure(&context, page, .{ .width = 400, .height = null })).height;
     try std.testing.expect(page_height > 200);
-    const whole = try mod.ViewRenderer.measure(&context, view, .{ .width = 400, .height = null });
+    const whole = try views.ViewRenderer.measure(&context, view, .{ .width = 400, .height = null });
     try std.testing.expect(whole.height > page_height);
     // In a window: as tall as the window, the page scrolling under the toolbar.
-    const filled = try mod.ViewRenderer.measure(&context, view, .{ .width = 400, .height = 300 });
+    const filled = try views.ViewRenderer.measure(&context, view, .{ .width = 400, .height = 300 });
     try std.testing.expectEqual(@as(f32, 300), filled.height);
 }

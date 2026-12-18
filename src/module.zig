@@ -400,7 +400,7 @@ pub const TextEditorStyle = views.TextEditorStyle;
 /// The outline a shape view fills.
 pub const ShapeKind = views.ShapeKind;
 /// The semantic appearance of a button.
-pub const ButtonRole = views.ButtonRole;
+pub const ButtonRole = renderer.ButtonRole;
 /// A tap handler (`init` wraps a method, `action` a function, `select` a selection).
 pub const Callback = views.Callback;
 /// What `View.onHover` calls: true on entering a view, false on leaving it.
@@ -1036,12 +1036,20 @@ pub const SelectableRow = views.SelectableRow;
 pub const SelectableCompactRow = views.SelectableCompactRow;
 /// A `SelectableRow` of an icon, a title and a trailing value (`LabeledContent`).
 pub const SelectableLabeledRow = views.SelectableLabeledRow;
+/// The press-then-drag `ReorderState` and `SwapState` share (their `drag` field): `pressed`, `dragging`, `travel`.
+pub const DragTracker = views.DragTracker;
 /// A finished reorder: `from`, `to` (`apply` makes it on a slice).
 pub const ReorderMove = views.ReorderMove;
 /// What a list of `ReorderableRow`s drags: `ReorderState.init()`, `dropIndex`, `isDragging`, `takeMove`, `cancel`.
 pub const ReorderState = views.ReorderState;
 /// A list row dragged up or down to reorder its list: `ReorderableRow(content, &state, index, count, row_height)`.
 pub const ReorderableRow = views.ReorderableRow;
+/// What a `.draggable` view carries and a `.dropDestination` takes, after SwiftUI's `Transferable`: `index`, `kind`, `takes_any` (a folder any kind drops into).
+pub const Transferable = views.Transferable;
+/// A finished swap: `from` (the cell dragged), `to` (the cell it was dropped on).
+pub const SwapMove = views.SwapMove;
+/// What a set of `.draggable` views drags: `SwapState.init()`, `isActive`, `isDragging`, `isTarget`, `offset`, `takeMove`, `cancel`.
+pub const SwapState = views.SwapState;
 /// One node of an outline, in pre-order: `key` (a stable name, a path), `depth`, `has_children`.
 pub const OutlineNode = views.OutlineNode;
 /// What a list of `OutlineRow`s folds: `OutlineState.init(allocator, expanded)`, `isExpanded`, `toggle`, `setExpanded`, `expandAll`, `collapseAll`, `reset`, `visible(allocator, nodes)`, `shownNode(nodes, index)`, `parent(nodes, index)`.
@@ -1403,6 +1411,24 @@ pub const VideoPlayerControlMenu = views.VideoPlayerControlMenu;
 pub const AudioPlayerControls = views.AudioPlayerControls;
 /// What an `AudioPlayerControls` keeps across frames; app-owned.
 pub const AudioPlayerControlsState = views.AudioPlayerControlsState;
+/// What a capture session is doing.
+pub const CaptureState = views.CaptureState;
+/// One sample of a capture session (`CaptureSession.observe`).
+pub const CaptureObservation = views.CaptureObservation;
+/// A platform's capture operations, installed by the SDL runtime.
+pub const CaptureBackend = views.CaptureBackend;
+/// What a capture source captures: a camera or a device's screen.
+pub const CaptureSourceKind = views.CaptureSourceKind;
+/// What `CaptureSource.list` includes.
+pub const CaptureSourceOptions = views.CaptureSourceOptions;
+/// One camera or screen to capture (`list`, `named`).
+pub const CaptureSource = views.CaptureSource;
+/// How `CaptureSession.start` starts.
+pub const CaptureStartOptions = views.CaptureStartOptions;
+/// A live capture of one source, modeled on `AVCaptureSession` (`start`, `observe`, `setMuted`).
+pub const CaptureSession = views.CaptureSession;
+/// A capture session's live picture in the view tree.
+pub const CapturePreview = views.CapturePreview;
 /// What a platform web view reports about its page (`WebPage.update`).
 pub const WebPageState = views.WebPageState;
 /// A message a page posted to a bridge, borrowed for the call.

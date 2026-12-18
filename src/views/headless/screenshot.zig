@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_screenshot);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Renders a body to pixels with the software rasterizer, over the same view
@@ -25,7 +26,7 @@ pub const Screenshot = struct {
     /// - `options`: the size, theme and frame count.
     /// - Returns: the image as RGBA8, rows top-down, owned by the caller;
     ///   propagates allocation and rendering failure.
-    pub fn render(allocator: std.mem.Allocator, state: anytype, body: *const fn (@TypeOf(state)) mod.View, options: mod.ScreenshotOptions) ![]u8 {
+    pub fn render(allocator: std.mem.Allocator, state: anytype, body: *const fn (@TypeOf(state)) views.View, options: mod.ScreenshotOptions) ![]u8 {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
 
         const frame = try mod.ScreenshotFrame.create(allocator, options);
@@ -95,9 +96,9 @@ const Probe = struct {
     ///
     /// - `self`: the probe.
     /// - Returns: the tree.
-    fn body(self: *Self) mod.View {
+    fn body(self: *Self) views.View {
         self.builds += 1;
-        return mod.VStack(.{ mod.Rectangle(renderer.Color.red).frame(6, 2), mod.Spacer() });
+        return views.VStack(.{ views.Rectangle(renderer.Color.red).frame(6, 2), views.Spacer() });
     }
 };
 
@@ -108,8 +109,8 @@ test {
 
 test "a screenshot builds each frame and draws the last as RGBA8" {
     const allocator = std.testing.allocator;
-    const previous = mod.BuildScope.shared().viewport();
-    defer mod.BuildScope.shared().setViewport(previous.width, previous.height);
+    const previous = views.BuildScope.shared().viewport();
+    defer views.BuildScope.shared().setViewport(previous.width, previous.height);
 
     var probe: Probe = .{};
     const rgba = try Screenshot.render(allocator, &probe, Probe.body, .{ .width = 6, .height = 4, .theme = renderer.MacosTheme.light, .frames = 3 });
@@ -122,13 +123,13 @@ test "a screenshot builds each frame and draws the last as RGBA8" {
     const background = renderer.MacosTheme.light.colors.window_background.toRgba8();
     try std.testing.expectEqualSlices(u8, &.{ background.r, background.g, background.b }, rgba[(3 * 6 + 2) * 4 ..][0..3]);
     // The size is published as the window's.
-    try std.testing.expectEqual(@as(f32, 6), mod.BuildScope.shared().viewport().width);
+    try std.testing.expectEqual(@as(f32, 6), views.BuildScope.shared().viewport().width);
 }
 
 test "a screenshot always draws at least one frame" {
     const allocator = std.testing.allocator;
-    const previous = mod.BuildScope.shared().viewport();
-    defer mod.BuildScope.shared().setViewport(previous.width, previous.height);
+    const previous = views.BuildScope.shared().viewport();
+    defer views.BuildScope.shared().setViewport(previous.width, previous.height);
 
     var probe: Probe = .{};
     const rgba = try Screenshot.render(allocator, &probe, Probe.body, .{ .width = 2, .height = 2, .theme = renderer.MacosTheme.light, .frames = 0 });

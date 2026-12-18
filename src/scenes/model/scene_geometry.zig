@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_geometry);
 const mod = @import("module.zig");
+const scenes = @import("../module.zig");
 
 /// One vertex as the scene shaders read it: position, normal and texture
 /// coordinates (u right, v down).
@@ -241,7 +242,7 @@ pub const SceneGeometry = union(enum) {
     /// - `length`: its extent along Z.
     /// - Returns: the bounds.
     fn centered(width: f32, height: f32, length: f32) mod.SceneBounds {
-        const half = mod.Vec3.init(@abs(width) / 2, @abs(height) / 2, @abs(length) / 2);
+        const half = scenes.Vec3.init(@abs(width) / 2, @abs(height) / 2, @abs(length) / 2);
         return mod.SceneBounds.init(half.scale(-1), half);
     }
 
@@ -435,21 +436,21 @@ const TestGeometry = struct {
     /// - Returns: nothing; fails the test on the first problem.
     fn expectWellFormed(data: SceneGeometryData) !void {
         for (data.vertices) |vertex| {
-            const normal = mod.Vec3.init(vertex.normal[0], vertex.normal[1], vertex.normal[2]);
+            const normal = scenes.Vec3.init(vertex.normal[0], vertex.normal[1], vertex.normal[2]);
             try std.testing.expectApproxEqAbs(@as(f32, 1), normal.length(), 1e-5);
             for (vertex.uv) |coordinate| try std.testing.expect(coordinate >= 0 and coordinate <= 1);
         }
         try std.testing.expect(data.indices.len % 3 == 0);
         var triangle: usize = 0;
         while (triangle < data.indices.len) : (triangle += 3) {
-            var corners: [3]mod.Vec3 = undefined;
-            var normal_sum = mod.Vec3.zero;
+            var corners: [3]scenes.Vec3 = undefined;
+            var normal_sum = scenes.Vec3.zero;
             for (0..3) |corner| {
                 const index = data.indices[triangle + corner];
                 try std.testing.expect(index < data.vertices.len);
                 const vertex = data.vertices[index];
-                corners[corner] = mod.Vec3.init(vertex.position[0], vertex.position[1], vertex.position[2]);
-                normal_sum = normal_sum.add(mod.Vec3.init(vertex.normal[0], vertex.normal[1], vertex.normal[2]));
+                corners[corner] = scenes.Vec3.init(vertex.position[0], vertex.position[1], vertex.position[2]);
+                normal_sum = normal_sum.add(scenes.Vec3.init(vertex.normal[0], vertex.normal[1], vertex.normal[2]));
             }
             const face = corners[1].sub(corners[0]).cross(corners[2].sub(corners[0]));
             // A sphere's pole triangles collapse to nothing; any other faces outward.
@@ -475,7 +476,7 @@ test "every primitive's vertices have unit normals, uvs in range and outward tri
         // Every vertex lies inside the geometry's bounds.
         const box = shape.bounds();
         for (data.vertices) |vertex| {
-            const position = mod.Vec3.init(vertex.position[0], vertex.position[1], vertex.position[2]);
+            const position = scenes.Vec3.init(vertex.position[0], vertex.position[1], vertex.position[2]);
             try std.testing.expect(position.x >= box.min.x - 1e-5 and position.x <= box.max.x + 1e-5);
             try std.testing.expect(position.y >= box.min.y - 1e-5 and position.y <= box.max.y + 1e-5);
             try std.testing.expect(position.z >= box.min.z - 1e-5 and position.z <= box.max.z + 1e-5);
@@ -537,7 +538,7 @@ test "a mesh's known bounds are used as given, else measured" {
     const indices = [_]u32{ 0, 1, 2 };
     const measured = (SceneGeometry{ .mesh = .{ .positions = &positions, .normals = &normals, .indices = &indices } }).bounds();
     try std.testing.expectEqual(@as(f32, 3), measured.max.z);
-    const given = mod.SceneBounds.init(mod.Vec3.init(-5, -5, -5), mod.Vec3.init(5, 5, 5));
+    const given = mod.SceneBounds.init(scenes.Vec3.init(-5, -5, -5), scenes.Vec3.init(5, 5, 5));
     const known = (SceneGeometry{ .mesh = .{ .positions = &positions, .normals = &normals, .indices = &indices, .bounds = given } }).bounds();
     try std.testing.expectEqual(@as(f32, 5), known.max.z);
 }
@@ -568,7 +569,7 @@ test "a primitive given negative sizes is drawn at their magnitudes, facing out"
         try TestGeometry.expectWellFormed(data);
         const box = shape.bounds();
         for (data.vertices) |vertex| {
-            const position = mod.Vec3.init(vertex.position[0], vertex.position[1], vertex.position[2]);
+            const position = scenes.Vec3.init(vertex.position[0], vertex.position[1], vertex.position[2]);
             try std.testing.expect(position.x >= box.min.x - 1e-5 and position.x <= box.max.x + 1e-5);
             try std.testing.expect(position.y >= box.min.y - 1e-5 and position.y <= box.max.y + 1e-5);
             try std.testing.expect(position.z >= box.min.z - 1e-5 and position.z <= box.max.z + 1e-5);

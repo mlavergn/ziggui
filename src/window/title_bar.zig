@@ -6,7 +6,7 @@
 //! The row's empty space is the window's drag band. Pure composition over
 //! ziggui's `Canvas`, `GeometryReader` and stacks.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");

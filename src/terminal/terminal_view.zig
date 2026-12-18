@@ -1,7 +1,7 @@
 //! A terminal: a `zigtty.VtScreen` drawn as its program left it, taking keys,
 //! typing, pastes, the wheel and the mouse for the program.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");

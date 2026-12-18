@@ -4,6 +4,8 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_video_player_controls_state);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
+const renderer = @import("renderer");
 
 /// What a `VideoPlayerControls` keeps across frames, owned by the app (like
 /// `SplitState`): the buttons' actions are its methods, so their callbacks
@@ -19,7 +21,7 @@ pub const VideoPlayerControlsState = struct {
 
     /// What the full-screen button does (the app shows the player alone, and
     /// may take the window full screen); null leaves the button out.
-    on_full_screen: ?mod.Callback = null,
+    on_full_screen: ?views.Callback = null,
 
     /// Whether the app shows the player full screen now, for the button's symbol.
     full_screen: bool = false,
@@ -32,7 +34,7 @@ pub const VideoPlayerControlsState = struct {
 
     /// What the subtitles button does instead of stepping to the next track
     /// (an app that keeps the choice); null steps (`nextSubtitles`).
-    on_subtitles: ?mod.Callback = null,
+    on_subtitles: ?views.Callback = null,
 
     /// The `FrameClock` time the controls stay up until wherever the pointer
     /// is (`reveal`: a key pressed); 0 for none.
@@ -55,7 +57,7 @@ pub const VideoPlayerControlsState = struct {
     /// - `self`: the state.
     /// - `duration_ms`: how long, in milliseconds.
     pub fn reveal(self: *Self, duration_ms: u64) void {
-        self.revealed_until_ms = mod.FrameClock.shared().time() + duration_ms;
+        self.revealed_until_ms = views.FrameClock.shared().time() + duration_ms;
     }
 
     /// Whether a `reveal` holds the controls up now.
@@ -63,7 +65,7 @@ pub const VideoPlayerControlsState = struct {
     /// - `self`: the state.
     /// - Returns: true until it ends.
     pub fn revealed(self: *const Self) bool {
-        return self.revealed_until_ms > mod.FrameClock.shared().time();
+        return self.revealed_until_ms > views.FrameClock.shared().time();
     }
 
     /// The speed the speed button names and play resumes at.
@@ -80,7 +82,7 @@ pub const VideoPlayerControlsState = struct {
     ///
     /// - `self`: the state; must outlive the view.
     /// - Returns: the binding.
-    pub fn progressBinding(self: *Self) mod.Binding(f32) {
+    pub fn progressBinding(self: *Self) renderer.Binding(f32) {
         return .{ .context = self, .get_fn = Self.boundProgress, .set_fn = Self.bindProgress };
     }
 

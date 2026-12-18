@@ -39,7 +39,7 @@ pub const WindowId = enum(u32) {
 
 test {
     std.testing.refAllDecls(@This());
-    // A value only: nothing here does I/O to trace.
+    // Nothing here does I/O to trace.
     _ = log;
 }
 

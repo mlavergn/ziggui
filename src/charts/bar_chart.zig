@@ -3,7 +3,7 @@
 //! line through the bars' ends and a caption, in the look every chart here
 //! shares (`ChartStyle`). Composed on `Canvas`.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
@@ -119,10 +119,10 @@ const BarChartFrame = struct {
             }
             // A label wider than its slot is cut with an ellipsis, or left out
             // where not even that fits, so neighbours never overlap.
-            const label = try graphics.context.truncateToWidth(mark.label, mod.ChartStyle.label_size, slot);
+            const label = try graphics.context.truncateToWidth(mark.label, mod.ChartStyle.labelSize(graphics.context), slot);
             if (label.len > 0) {
-                const width = graphics.textWidth(label, mod.ChartStyle.label_size);
-                try graphics.text(label, mod.ChartStyle.label_size, self.label_color, .{ .x = slot_x + (slot - width) / 2, .y = plot.maxY() + mod.ChartStyle.label_gap });
+                const width = graphics.textWidth(label, mod.ChartStyle.labelSize(graphics.context));
+                try graphics.text(label, mod.ChartStyle.labelSize(graphics.context), self.label_color, .{ .x = slot_x + (slot - width) / 2, .y = plot.maxY() + mod.ChartStyle.label_gap });
             }
         }
         if (self.overlay_line) try self.drawLine(graphics, plot, slot);

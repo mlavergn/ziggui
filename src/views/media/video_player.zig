@@ -1,11 +1,12 @@
 //! A player's picture in the view tree (SwiftUI's `VideoPlayer(player:)`).
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_video_player);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// Shows `player`'s picture in its frame, aspect-fit on black. It fills what
 /// it is offered (size it with `.frame`) and draws no controls: views stacked
@@ -17,7 +18,7 @@ const mod = @import("module.zig");
 ///
 /// - `player`: the player; it must outlive the frame.
 /// - Returns: the view.
-pub fn VideoPlayer(player: *mod.Player) mod.View {
+pub fn VideoPlayer(player: *mod.Player) views.View {
     return .{ .kind = .{ .videoPlayer = .{ .player = player } } };
 }
 

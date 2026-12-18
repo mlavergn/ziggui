@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_table_options);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// How a `Table` lays its rows out.
 pub const TableLayout = enum {
@@ -31,7 +32,7 @@ pub fn TableOptions(comptime T: type) type {
 
         /// Whether the header shows (SwiftUI's `.tableColumnHeaders`):
         /// `.automatic` and `.visible` show it, `.hidden` leaves the rows alone.
-        column_headers: mod.Visibility = .automatic,
+        column_headers: views.Visibility = .automatic,
 
         /// Each row's height, in points, or null for a `Table` row's: a line
         /// of the theme's body text and 5 points above and below it.
@@ -46,14 +47,14 @@ pub fn TableOptions(comptime T: type) type {
 
         /// What a double click or Enter calls with the row's position (the
         /// column, in `.cell` mode, is `state.cursor`'s).
-        on_activate: ?mod.IndexCallback = null,
+        on_activate: ?views.IndexCallback = null,
 
         /// What a sorting header tap calls, after `state.sort` changed: the
         /// app re-sorts its rows.
-        on_sort: ?mod.Callback = null,
+        on_sort: ?views.Callback = null,
 
         /// What every selection change calls.
-        on_selection: ?mod.Callback = null,
+        on_selection: ?views.Callback = null,
 
         /// Rows the app marks with the selection fill, beside the selection
         /// (the current find match, say), or null for none.
@@ -69,7 +70,7 @@ pub fn TableOptions(comptime T: type) type {
         /// - `context`: the app's context.
         /// - `column`: the column's index.
         /// - Returns: the view, framed to the column's width.
-        header_accessory: ?*const fn (context: *const T, column: usize) mod.View = null,
+        header_accessory: ?*const fn (context: *const T, column: usize) views.View = null,
 
         /// The header's height, or null for a `Table` header's: a line of the
         /// theme's subheadline and 5 points above and below it (and with
@@ -78,7 +79,7 @@ pub fn TableOptions(comptime T: type) type {
 
         /// What shows in place of the rows while there are none (a scrolling
         /// table's), or null for nothing.
-        empty: ?mod.View = null,
+        empty: ?views.View = null,
 
         /// Whether dragging a header's trailing edge resizes the column; a
         /// fitted table never does (it scrolls nothing, so a column dragged

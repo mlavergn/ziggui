@@ -6,7 +6,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gpu_module);
-const mod = @import("../module.zig");
 
 /// The SDL_GPU backend.
 pub const Gpu = @import("gpu.zig").Gpu;
@@ -42,20 +41,6 @@ pub const SceneRayCookie = @import("scene_ray_cookie.zig").SceneRayCookie;
 pub const SceneRayPlane = @import("scene_ray_plane.zig").SceneRayPlane;
 /// A scene's environment, as `SceneRayTracer.bind` takes it.
 pub const SceneRayEnvironment = @import("scene_ray_environment.zig").SceneRayEnvironment;
-
-// -----------------------------------------------------------------------------
-// From the sdl module
-
-/// This build's ray tracer (Metal's, Vulkan's or the stub), from the sdl module.
-pub const SceneRayTracer = mod.SceneRayTracer;
-/// Whether SDL was built with `vulkan_interop.c` (`VulkanInterop`), from the sdl module.
-pub const has_vulkan_interop = mod.has_vulkan_interop;
-/// The target OS, from the sdl module.
-pub const os_tag = mod.os_tag;
-/// The platform backends (`VideoBackend`, `NativeBackend`, `WebOrigin`, …), from the sdl module.
-pub const backends = mod.backends;
-/// The Windows code (`Win32`, `Win32NativeHost`, `D3d12Interop`, …), from the sdl module.
-pub const windows = mod.windows;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

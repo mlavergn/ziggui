@@ -3,7 +3,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_render_module);
-const mod = @import("../module.zig");
 
 /// An RGBA color with f32 channels.
 pub const Color = @import("color.zig").Color;
@@ -71,17 +70,6 @@ pub const AtlasUpload = @import("atlas_upload.zig").AtlasUpload;
 pub const TextureAtlas = @import("texture_atlas.zig").TextureAtlas;
 /// A display list translated for the GPU.
 pub const GpuScene = @import("gpu_scene.zig").GpuScene;
-
-/// A 2D point (from the renderer).
-pub const Point = mod.Point;
-/// An axis-aligned rectangle (from the renderer).
-pub const Rect = mod.Rect;
-/// Persistent worker threads (from the renderer).
-pub const WorkerPool = mod.WorkerPool;
-/// A range of whole rows (from the renderer).
-pub const RowBand = mod.RowBand;
-/// An image's rows split into bands (from the renderer).
-pub const RowBands = mod.RowBands;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

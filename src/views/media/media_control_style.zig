@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_media_control_style);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The media controls' shared parts.
@@ -22,14 +23,21 @@ pub const MediaControlStyle = struct {
     /// The controls' height inside a group.
     pub const height: f32 = 30;
 
+    /// A skip button's circular-arrow symbol, in points.
+    pub const skip_symbol_size: f32 = 24;
+
+    /// The seconds drawn inside a skip symbol, in points: part of the symbol,
+    /// sized to sit inside its arrow, so not a text style of the theme's.
+    pub const skip_number_size: f32 = 8;
+
     /// A tappable symbol: white, lit under the pointer.
     ///
     /// - `icon`: the symbol.
     /// - `size`: its size.
     /// - `action`: what a tap does.
     /// - Returns: the button.
-    pub fn symbol(icon: renderer.IconName, size: f32, action: mod.Callback) mod.View {
-        return Self.button(mod.HStack(.{mod.Icon(icon, size, ink)}), action);
+    pub fn symbol(icon: renderer.IconName, size: f32, action: views.Callback) views.View {
+        return Self.button(views.HStack(.{views.Icon(icon, size, ink)}), action);
     }
 
     /// A round button of the controls' height around `content`, lit under
@@ -38,7 +46,7 @@ pub const MediaControlStyle = struct {
     /// - `content`: what the button shows, centred.
     /// - `action`: what a tap does.
     /// - Returns: the button.
-    pub fn button(content: mod.View, action: mod.Callback) mod.View {
+    pub fn button(content: views.View, action: views.Callback) views.View {
         return content
             .frame(height, height)
             .hoverFill(ink.withAlpha(0.15))
@@ -51,8 +59,8 @@ pub const MediaControlStyle = struct {
     /// - `text`: the label.
     /// - `action`: what a tap does.
     /// - Returns: the button.
-    pub fn label(text: []const u8, action: mod.Callback) mod.View {
-        return mod.Text(text).font(.footnote).fontWeight(.semibold).foregroundStyle(ink)
+    pub fn label(text: []const u8, action: views.Callback) views.View {
+        return views.Text(text).font(.footnote).fontWeight(.semibold).foregroundStyle(ink)
             .paddingInsets(.{ .leading = 8, .trailing = 8 })
             .frameHeight(height)
             .hoverFill(ink.withAlpha(0.15))
@@ -64,8 +72,8 @@ pub const MediaControlStyle = struct {
     ///
     /// - `content`: the controls.
     /// - Returns: the group.
-    pub fn group(content: mod.View) mod.View {
-        return mod.StackBuilder.make(.horizontal, 0, .center, .{content})
+    pub fn group(content: views.View) views.View {
+        return views.StackBuilder.make(.horizontal, 0, .center, .{content})
             .paddingInsets(.{ .top = 6, .leading = 10, .bottom = 6, .trailing = 10 })
             .background(pill)
             .cornerRadius((height + 12) / 2);
@@ -86,7 +94,7 @@ pub const MediaControlStyle = struct {
     /// - `seconds`: the time.
     /// - Returns: the label, in the build arena.
     pub fn clock(seconds: f64) []const u8 {
-        const allocator = mod.BuildScope.shared().allocator();
+        const allocator = views.BuildScope.shared().allocator();
         // Clamped: a backend reporting an absurd time must not trap the cast.
         const longest: f64 = std.math.maxInt(u32);
         const whole: u64 = if (std.math.isFinite(seconds)) @intFromFloat(std.math.clamp(seconds, 0, longest)) else 0;
@@ -105,7 +113,7 @@ test {
 }
 
 test "the controls' clock reads minutes, and hours from an hour" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
     defer window.end();

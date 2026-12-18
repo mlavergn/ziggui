@@ -7,7 +7,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_linux_module);
-const mod = @import("../module.zig");
 
 /// The Linux status item: a StatusNotifierItem over D-Bus.
 pub const StatusNotifier = @import("status_notifier.zig").StatusNotifier;
@@ -97,19 +96,6 @@ pub const DynamicApi = @import("dynamic_api.zig").DynamicApi;
 pub const GtkNativeHost = @import("gtk_native_host.zig").GtkNativeHost;
 /// The Linux web view: a WebKitGTK `WebKitWebView` per `WebPage`.
 pub const WebKitGtkBackend = @import("web_kit_gtk_backend.zig").WebKitGtkBackend;
-
-// -----------------------------------------------------------------------------
-// From the sdl module
-
-/// The app and its window (`StatusNotifier` and `GtkNativeHost` reach the
-/// app), from the sdl module.
-pub const App = mod.App;
-/// The target OS, from the sdl module.
-pub const os_tag = mod.os_tag;
-/// The platform backends (`VideoBackend`, `NativeBackend`, `WebOrigin`, …), from the sdl module.
-pub const backends = mod.backends;
-/// The windows' code (`WindowPainter`, `PopoverWindow`, `WindowIcon`, …), from the sdl module.
-pub const window = mod.window;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

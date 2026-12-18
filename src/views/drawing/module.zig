@@ -4,7 +4,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_drawing_module);
-const mod = @import("../module.zig");
 
 /// What a `Canvas` draws with (SwiftUI's `GraphicsContext`).
 pub const GraphicsContext = @import("graphics_context.zig").GraphicsContext;
@@ -60,34 +59,6 @@ pub const Icon = @import("icon.zig").Icon;
 pub const IconButton = @import("icon.zig").IconButton;
 /// An app-owned 3D scene, drawn on the GPU.
 pub const SceneView = @import("scene_view.zig").SceneView;
-
-// -----------------------------------------------------------------------------
-// From the views module
-
-/// The build arena, published theme and tokens, viewport, wrap cache and link handler (`BuildScope.shared()`) (from the views module).
-pub const BuildScope = mod.BuildScope;
-/// How a button draws its chrome (from the views module).
-pub const ButtonStyle = mod.ButtonStyle;
-/// A tap handler (`init` wraps a method, `action` a function, `select` a selection) (from the views module).
-pub const Callback = mod.Callback;
-/// What a frame is painted with (from the views module).
-pub const Context = mod.Context;
-/// The empty view (from the views module).
-pub const Empty = mod.Empty;
-/// The frame clock a `TimelineView` reads and asks its next frame of (from the views module).
-pub const FrameClock = mod.FrameClock;
-/// How a `SceneView` draws its scene (from the views module).
-pub const SceneViewOptions = mod.SceneViewOptions;
-/// A headless frame for the view engine's unit tests (from the views module).
-pub const TestEnvironment = mod.TestEnvironment;
-/// A headless window for the unit tests (from the views module).
-pub const TestWindow = mod.TestWindow;
-/// A node of the view tree (from the views module).
-pub const View = mod.View;
-/// A zoomed picture's layout (from the views module).
-pub const ZoomGeometry = mod.ZoomGeometry;
-/// A `ZoomableImage`'s zoom and pan (from the views module).
-pub const ZoomState = mod.ZoomState;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

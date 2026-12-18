@@ -12,6 +12,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_la_context_backend);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const events = @import("events");
 const views = @import("views");
 
@@ -37,7 +38,7 @@ const Request = struct {
     /// The `LAContext` showing the prompt, owned.
     context: mod.Id,
     /// Where its answer stands.
-    state: std.atomic.Value(RequestState) = .init(.pending),
+    state: std.atomic.Value(RequestState) = std.atomic.Value(RequestState).init(.pending),
     /// The answer, once `landed`.
     result: views.AuthenticationResult = .succeeded,
 
@@ -244,7 +245,7 @@ test {
 }
 
 test "LocalAuthentication answers availability and biometry without a prompt" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     // Whatever this Mac has, the answers are consistent: Touch ID is available
     // only where the Mac reports Touch ID.
     const biometry = LaContextBackend.backend.biometry_type();
@@ -260,7 +261,7 @@ test "LAError codes map to failures" {
 }
 
 test "a reply lands once, and a cancelled request is freed by its reply" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     const Block = mod.ObjectiveCBlock(ReplyInvoke);

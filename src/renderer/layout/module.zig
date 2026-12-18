@@ -2,7 +2,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_layout_module);
-const mod = @import("../module.zig");
 
 /// A size a parent proposes to a child.
 pub const Proposal = @import("proposal.zig").Proposal;
@@ -34,21 +33,6 @@ pub const SpaceDistributor = @import("space_distributor.zig").SpaceDistributor;
 pub const LayoutEngine = @import("layout_engine.zig").LayoutEngine;
 /// Measures and arranges a grid's rows and columns.
 pub const GridLayout = @import("grid_layout.zig").GridLayout;
-
-/// A 2D point (from the renderer).
-pub const Point = mod.Point;
-/// A 2D extent (from the renderer).
-pub const Size = mod.Size;
-/// An axis-aligned rectangle (from the renderer).
-pub const Rect = mod.Rect;
-/// Per-side spacing (from the renderer).
-pub const EdgeInsets = mod.EdgeInsets;
-/// A 2D alignment (from the renderer).
-pub const Alignment = mod.Alignment;
-/// The two layout axes (from the renderer).
-pub const Axis = mod.Axis;
-/// A horizontal alignment guide (from the renderer).
-pub const HorizontalAlignment = mod.HorizontalAlignment;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

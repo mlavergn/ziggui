@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_sidebar_item);
-const mod = @import("module.zig");
+const renderer = @import("renderer");
 
 /// One row of a `Sidebar`: a title, an optional leading icon, and an optional
 /// second `detail` line (a chat-list style subtitle). Mirrors SwiftUI's
@@ -14,7 +14,7 @@ pub const SidebarItem = struct {
     label: []const u8,
 
     /// A leading icon, if any.
-    icon: ?mod.IconName = null,
+    icon: ?renderer.IconName = null,
 
     /// A second line under the title, if any.
     detail: ?[]const u8 = null,

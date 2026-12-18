@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_table_state);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// What a `Table` selects.
 pub const TableSelectionMode = enum {
@@ -118,7 +119,7 @@ pub const TableState = struct {
     /// popover window), that last drew the table, or null before the first: the ID
     /// source and the callbacks are used only while it is that window's last
     /// frame (`BuildScope.isLatest`).
-    drawn_in: ?mod.FrameStamp = null,
+    drawn_in: ?views.FrameStamp = null,
     /// The widths the user dragged; negative for a column never dragged.
     widths: std.ArrayList(f32) = .empty,
     /// Each column's width at the last layout.
@@ -128,9 +129,9 @@ pub const TableState = struct {
     /// Where the ID sets and widths live.
     allocator: std.mem.Allocator,
     /// The rows' scroll position, both ways.
-    scroll: mod.ScrollState = .{},
+    scroll: views.ScrollState = .{},
     /// The header's scroll position, kept level with the rows' sideways.
-    header_scroll: mod.ScrollState = .{},
+    header_scroll: views.ScrollState = .{},
     /// The sideways offset both shared at the last frame: whichever moved since leads.
     shared_offset_x: f32 = 0,
     /// The sort; `index` is -1 when unsorted.
@@ -160,11 +161,11 @@ pub const TableState = struct {
     /// The rows' IDs at the last frame, or null for a table without them.
     id_source: ?TableIdSource = null,
     /// What a double click or Enter calls with the row.
-    on_activate: ?mod.IndexCallback = null,
+    on_activate: ?views.IndexCallback = null,
     /// What a sorting header tap calls, after `sort` changed.
-    on_sort: ?mod.Callback = null,
+    on_sort: ?views.Callback = null,
     /// What every selection change calls.
-    on_selection: ?mod.Callback = null,
+    on_selection: ?views.Callback = null,
     /// The column whose trailing edge a drag holds.
     drag_column: usize = 0,
     /// The held column's width when the press came.
@@ -516,7 +517,7 @@ pub const TableState = struct {
     /// - `self`: the state.
     /// - `key`: the key.
     /// - Returns: whether the key was the table's.
-    pub fn handleKey(self: *Self, key: mod.Key) bool {
+    pub fn handleKey(self: *Self, key: views.Key) bool {
         // A table the last frame did not draw takes no keys.
         if (!self.isLive()) return false;
         if (key.command and !key.alt and (key.char == 'a' or key.char == 'A')) {
@@ -568,7 +569,7 @@ pub const TableState = struct {
     /// - `self`: the state.
     /// - `key`: the key.
     /// - Returns: handled when the key was the table's.
-    pub fn pressKey(self: *Self, key: mod.Key) mod.KeyPressResult {
+    pub fn pressKey(self: *Self, key: views.Key) views.KeyPressResult {
         return if (self.handleKey(key)) .handled else .ignored;
     }
 
@@ -581,7 +582,7 @@ pub const TableState = struct {
     pub fn tapCell(self: *Self, tag: usize) void {
         const columns = @max(1, self.laid_out.items.len);
         const cell = TableCell{ .row = tag / columns, .column = tag % columns };
-        const pointer = mod.PointerInput.shared();
+        const pointer = views.PointerInput.shared();
         if (pointer.isDoubleClick()) {
             if (self.on_activate) |callback| callback.call(cell.row);
             return;
@@ -622,7 +623,7 @@ pub const TableState = struct {
         self.drag_column = column;
         self.drag_start = self.laid_out.items[column];
         self.drag_offset = 0;
-        mod.PointerInput.shared().armDrag(.{ .context = self, .function = Self.onDrag });
+        views.PointerInput.shared().armDrag(.{ .context = self, .function = Self.onDrag });
     }
 
     /// Moves a held edge: the column takes the drag's movement, never under
@@ -715,7 +716,7 @@ pub const TableState = struct {
     /// - Returns: true when it did.
     fn isLive(self: *const Self) bool {
         const frame = self.drawn_in orelse return false;
-        return mod.BuildScope.shared().isLatest(frame);
+        return views.BuildScope.shared().isLatest(frame);
     }
 
     /// The ID source, while the last frame drew the table.
@@ -785,7 +786,7 @@ const TestIds = struct {
         errdefer table.deinit();
         table.count = count;
         table.id_source = .{ .context = &Self.context, .function = Self.id };
-        table.drawn_in = mod.BuildScope.shared().stamp();
+        table.drawn_in = views.BuildScope.shared().stamp();
         const columns = [_]mod.TableColumn{ .{ .title = "A", .width = 100 }, .{ .title = "B", .width = 100 }, .{ .title = "C", .width = 100 } };
         try table.layOut(&columns, null);
         return table;
@@ -910,7 +911,7 @@ test "a table state lays out shared columns and drags one edge" {
     try state.layOut(&columns, 400);
     try std.testing.expectEqualSlices(f32, &.{ 100, 134, 150 }, state.laid_out.items);
     state.pressEdge(0);
-    defer mod.PointerInput.shared().endDrag();
+    defer views.PointerInput.shared().endDrag();
     state.drag(30);
     try std.testing.expectEqual(@as(?f32, 130), state.columnWidth(0));
     state.drag(-200);
@@ -944,7 +945,7 @@ test "a table state gives a row selected before it had IDs its ID once it has th
     try std.testing.expect(state.pending_id);
     state.count = 10;
     state.id_source = .{ .context = &TestIds.context, .function = TestIds.id };
-    state.drawn_in = mod.BuildScope.shared().stamp();
+    state.drawn_in = views.BuildScope.shared().stamp();
     state.settleIds();
     try std.testing.expect(state.isSelectedId(1004) and state.isRowSelected(4));
     try std.testing.expect(!state.pending_id);
@@ -992,7 +993,7 @@ test "a table state turns a range into the IDs of its rows before a sort reorder
     defer state.deinit();
     state.count = 100;
     state.id_source = .{ .context = &state, .function = SortedIds.id };
-    state.drawn_in = mod.BuildScope.shared().stamp();
+    state.drawn_in = views.BuildScope.shared().stamp();
     state.select(2);
     state.extend(5);
     state.toggle(3);
@@ -1023,7 +1024,7 @@ test "a table state the last frame did not draw calls nothing of the app's" {
     defer state.deinit();
     state.select(1);
     state.extend(4);
-    state.drawn_in = .{ .popover_window = false, .number = mod.BuildScope.shared().frame_number -% 1 };
+    state.drawn_in = .{ .popover_window = false, .number = views.BuildScope.shared().frame_number -% 1 };
     try std.testing.expect(!state.handleKey(.{ .name = .down }));
     try std.testing.expect(!state.isRowSelected(2));
     // A row selected from code waits for a frame that draws the table.
@@ -1047,7 +1048,7 @@ test "a table state clears its selection with Esc while it shows no rows" {
 test "a table state drawn in the popover window takes keys through the main window's frames, until the popover window hides" {
     var state = try TestIds.state(10);
     defer state.deinit();
-    const scope = mod.BuildScope.shared();
+    const scope = views.BuildScope.shared();
     const saved_main = scope.frame_number;
     const saved_popover = scope.popover_window_frame_number;
     defer {

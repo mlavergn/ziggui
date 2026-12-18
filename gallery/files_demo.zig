@@ -1,3 +1,6 @@
+//! The Files section (`FilesDemo`): a `FileBrowser` over the fixture folder and the system's
+//! open and save panels, with the state they bind to.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_files_demo);
 const gallery = @import("module.zig");

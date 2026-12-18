@@ -24,6 +24,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_web_view2_backend);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// `GetClientRect`.
@@ -838,7 +839,7 @@ pub const WebView2Backend = struct {
             log.warn("bridge message before any trusted origin", .{});
             return;
         };
-        if (!mod.backends.WebOrigin.same(trusted, source)) {
+        if (!sdl.backends.WebOrigin.same(trusted, source)) {
             log.warn("bridge message from an untrusted origin dropped", .{});
             return;
         }
@@ -1079,7 +1080,7 @@ pub const WebView2Backend = struct {
             .{ .root = Self.hkey_local_machine, .path = std.unicode.utf8ToUtf16LeStringLiteral("SOFTWARE\\Microsoft\\EdgeUpdate\\ClientState\\" ++ Self.runtime_client) },
             .{ .root = Self.hkey_current_user, .path = std.unicode.utf8ToUtf16LeStringLiteral("SOFTWARE\\Microsoft\\EdgeUpdate\\ClientState\\" ++ Self.runtime_client) },
         };
-        const architecture = if (mod.cpu_arch == .aarch64) "arm64" else if (mod.cpu_arch == .x86) "x86" else "x64";
+        const architecture = if (sdl.cpu_arch == .aarch64) "arm64" else if (sdl.cpu_arch == .x86) "x86" else "x64";
         const library = std.unicode.utf8ToUtf16LeStringLiteral("\\EBWebView\\" ++ architecture ++ "\\EmbeddedBrowserWebView.dll");
         for (keys) |key| {
             var size: u32 = @intCast((buffer.len - library.len - 1) * 2);

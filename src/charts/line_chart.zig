@@ -3,7 +3,7 @@
 //! optional baseline, a caption over the plot and labels at the ends of its x
 //! axis. Composed on `Canvas`.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
@@ -119,10 +119,10 @@ const LineChartFrame = struct {
         }
         try mod.ChartStyle.drawCaption(graphics, self.caption, rect, self.label_color);
         const axis_y = plot.maxY() + mod.ChartStyle.label_gap;
-        if (self.x_start_label.len > 0) try graphics.text(self.x_start_label, mod.ChartStyle.label_size, self.label_color, .{ .x = plot.x, .y = axis_y });
+        if (self.x_start_label.len > 0) try graphics.text(self.x_start_label, mod.ChartStyle.labelSize(graphics.context), self.label_color, .{ .x = plot.x, .y = axis_y });
         if (self.x_end_label.len > 0) {
-            const width = graphics.textWidth(self.x_end_label, mod.ChartStyle.label_size);
-            try graphics.text(self.x_end_label, mod.ChartStyle.label_size, self.label_color, .{ .x = plot.maxX() - width, .y = axis_y });
+            const width = graphics.textWidth(self.x_end_label, mod.ChartStyle.labelSize(graphics.context));
+            try graphics.text(self.x_end_label, mod.ChartStyle.labelSize(graphics.context), self.label_color, .{ .x = plot.maxX() - width, .y = axis_y });
         }
     }
 
@@ -326,7 +326,7 @@ test "a line chart's labels take their room from the plot, and its color is its 
     const options: mod.LineChartOptions = .{ .caption = "±2.14 %", .x_start_label = "centre", .x_end_label = "r max", .y_domain = .{ .lower = 0, .upper = 2 } };
     try mod.ChartProbe.render(&environment, &display_list, &a11y, LineChart(&series, options), 200, 100);
     const context = environment.context();
-    const band = renderer.TextShaper.init(context.cache.face).lineHeight(mod.ChartStyle.label_size) + mod.ChartStyle.label_gap;
+    const band = renderer.TextShaper.init(context.cache.face).lineHeight(mod.ChartStyle.labelSize(&context)) + mod.ChartStyle.label_gap;
     const plot = display_list.commands.items[0].fillRoundedRect.rect;
     try std.testing.expectEqual(band, plot.y);
     try std.testing.expectApproxEqAbs(100 - 2 * band, plot.height, 1e-4);

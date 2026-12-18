@@ -4,12 +4,13 @@
 //! chosen ones marked, and the families small (`ThemeFamilyPicker`). The
 //! settings component's `ThemePicker` stacks the first two.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_theme_picker);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// One theme family's thumbnail: what its `Canvas` draws.
@@ -43,7 +44,7 @@ const ThemeThumbnail = struct {
     ///
     /// - `family`: the chosen family's index in `ThemeFamily.all`.
     /// - Returns: the index.
-    fn chosenIndex(family: mod.Binding(i64)) usize {
+    fn chosenIndex(family: renderer.Binding(i64)) usize {
         const last: i64 = renderer.ThemeFamily.all.len - 1;
         return @intCast(std.math.clamp(family.get(), 0, last));
     }
@@ -58,7 +59,7 @@ const ThemeThumbnail = struct {
     /// - `contrast`: drawn in high contrast (`AppearanceSettings.withHighContrast`).
     /// - `selection`: the selected family's index, set by a tap.
     /// - Returns: the choice's view.
-    fn choice(family: renderer.ThemeFamily, index: usize, chosen: bool, accent: ?mod.Accent, contrast: bool, selection: mod.Binding(i64)) mod.View {
+    fn choice(family: renderer.ThemeFamily, index: usize, chosen: bool, accent: ?mod.Accent, contrast: bool, selection: renderer.Binding(i64)) views.View {
         const picture = Self.make(family, accent, contrast, 1, radius).frame(size.width, size.height);
         return mod.ThumbnailChoice.view(picture, radius, family.displayName(), .caption, 4, chosen, selection, @intCast(index));
     }
@@ -73,7 +74,7 @@ const ThemeThumbnail = struct {
     /// - `accent`: the accent chosen, or null for each family's own.
     /// - `selection`: the selected family's index, set by a tap.
     /// - Returns: the choice's view.
-    fn mini(family: renderer.ThemeFamily, index: usize, chosen: bool, accent: ?mod.Accent, selection: mod.Binding(i64)) mod.View {
+    fn mini(family: renderer.ThemeFamily, index: usize, chosen: bool, accent: ?mod.Accent, selection: renderer.Binding(i64)) views.View {
         const picture = Self.make(family, accent, false, mini_size.width / size.width, mini_radius).frame(mini_size.width, mini_size.height);
         return mod.ThumbnailChoice.compact(picture, mini_radius, family.displayName(), chosen, selection, @intCast(index));
     }
@@ -87,8 +88,8 @@ const ThemeThumbnail = struct {
     /// - `scale`: how much smaller than `size` it is drawn.
     /// - `corner`: its corner radius.
     /// - Returns: the canvas, to be framed to the scaled size.
-    fn make(family: renderer.ThemeFamily, accent: ?mod.Accent, contrast: bool, scale: f32, corner: f32) mod.View {
-        const scope = mod.BuildScope.shared();
+    fn make(family: renderer.ThemeFamily, accent: ?mod.Accent, contrast: bool, scale: f32, corner: f32) views.View {
+        const scope = views.BuildScope.shared();
         const dark = scope.theme().scheme == .dark;
         const thumbnail = scope.allocator().create(Self) catch @panic("oom");
         const themed = if (accent) |picked| picked.theme(family, dark) else family.forScheme(if (dark) .dark else .light);
@@ -98,7 +99,7 @@ const ThemeThumbnail = struct {
             .scale = scale,
             .corner = corner,
         };
-        return mod.Canvas(Self, thumbnail, Self.draw);
+        return views.Canvas(Self, thumbnail, Self.draw);
     }
 
     /// Draws the thumbnail: a desktop with a little window on it in the
@@ -110,7 +111,7 @@ const ThemeThumbnail = struct {
     /// - `graphics`: what it draws with.
     /// - `frame`: its frame.
     /// - Returns: nothing; propagates allocation failure.
-    fn draw(self: *const Self, graphics: *mod.GraphicsContext, frame: renderer.Rect) std.mem.Allocator.Error!void {
+    fn draw(self: *const Self, graphics: *views.GraphicsContext, frame: renderer.Rect) std.mem.Allocator.Error!void {
         const colors = &self.theme.colors;
         const metrics = &self.theme.metrics;
         const unit = self.scale;
@@ -161,20 +162,20 @@ const AccentSwatches = struct {
     /// - `family`: the theme family chosen, whose own accent the first swatch shows.
     /// - `selection`: the chosen accent's choice index (`Accent.atChoice`), set by a tap.
     /// - Returns: the row and its name.
-    fn row(family: renderer.ThemeFamily, selection: mod.Binding(i64)) mod.View {
-        const scope = mod.BuildScope.shared();
+    fn row(family: renderer.ThemeFamily, selection: renderer.Binding(i64)) views.View {
+        const scope = views.BuildScope.shared();
         const tokens = scope.tokens();
         const own = family.forScheme(scope.theme().scheme).colors;
         const chosen = mod.Accent.atChoice(selection.get());
-        const swatches = scope.allocator().alloc(mod.View, mod.Accent.all.len + 1) catch @panic("oom");
+        const swatches = scope.allocator().alloc(views.View, mod.Accent.all.len + 1) catch @panic("oom");
         swatches[0] = Self.swatch(own.accent, own.on_accent, chosen == null, 0, "Theme", selection);
         for (mod.Accent.all, swatches[1..], 1..) |accent, *swatch_view, index| {
             swatch_view.* = Self.swatch(accent.color(), accent.onColor(), chosen == accent, @intCast(index), accent.displayName(), selection);
         }
         const name = if (chosen) |accent| accent.displayName() else scope.allocator().print("{s}'s own", .{family.displayName()}) catch @panic("oom");
-        return mod.StackBuilder.make(.vertical, 4, .leading, .{
-            mod.StackBuilder.fromSlice(.horizontal, 6, .center, swatches),
-            mod.Text(name).font(.caption).foregroundStyle(tokens.secondary_label),
+        return views.StackBuilder.make(.vertical, 4, .leading, .{
+            views.StackBuilder.fromSlice(.horizontal, 6, .center, swatches),
+            views.Text(name).font(.caption).foregroundStyle(tokens.secondary_label),
         });
     }
 
@@ -188,10 +189,10 @@ const AccentSwatches = struct {
     /// - `name`: what it is called, for accessibility.
     /// - `selection`: the chosen accent's choice index.
     /// - Returns: the swatch.
-    fn swatch(color: renderer.Color, on: renderer.Color, chosen: bool, index: i64, name: []const u8, selection: mod.Binding(i64)) mod.View {
-        const disc = mod.Circle(color).frame(side, side);
-        const marked = if (chosen) mod.StackBuilder.make(.depth, 0, .center, .{ disc, mod.Circle(on).frame(mark, mark) }) else mod.StackBuilder.make(.depth, 0, .center, .{disc});
-        return marked.onTapGesture(mod.Callback.select(selection, index))
+    fn swatch(color: renderer.Color, on: renderer.Color, chosen: bool, index: i64, name: []const u8, selection: renderer.Binding(i64)) views.View {
+        const disc = views.Circle(color).frame(side, side);
+        const marked = if (chosen) views.StackBuilder.make(.depth, 0, .center, .{ disc, views.Circle(on).frame(mark, mark) }) else views.StackBuilder.make(.depth, 0, .center, .{disc});
+        return marked.onTapGesture(views.Callback.select(selection, index))
             .accessibilityLabel(name)
             .accessibilityAddTraits(.{ .is_button = true, .is_selected = chosen });
     }
@@ -206,7 +207,7 @@ const AccentSwatches = struct {
 /// - `family`: the chosen family's index in `ThemeFamily.all`; app-owned.
 /// - `accent`: the chosen accent's choice index (`Accent.atChoice`), for the renderings.
 /// - Returns: the families, in one row.
-pub fn ThemeFamilyChoices(family: mod.Binding(i64), accent: mod.Binding(i64)) mod.View {
+pub fn ThemeFamilyChoices(family: renderer.Binding(i64), accent: renderer.Binding(i64)) views.View {
     return ThemeFamilyChoicesWithContrast(family, accent, false);
 }
 
@@ -218,13 +219,13 @@ pub fn ThemeFamilyChoices(family: mod.Binding(i64), accent: mod.Binding(i64)) mo
 /// - `accent`: the chosen accent's choice index (`Accent.atChoice`), for the renderings.
 /// - `contrast`: whether the renderings are in high contrast (`AppearanceSettings.withHighContrast`).
 /// - Returns: the families, in one row.
-pub fn ThemeFamilyChoicesWithContrast(family: mod.Binding(i64), accent: mod.Binding(i64), contrast: bool) mod.View {
-    const scope = mod.BuildScope.shared();
+pub fn ThemeFamilyChoicesWithContrast(family: renderer.Binding(i64), accent: renderer.Binding(i64), contrast: bool) views.View {
+    const scope = views.BuildScope.shared();
     const chosen_index = ThemeThumbnail.chosenIndex(family);
     const picked = mod.Accent.atChoice(accent.get());
-    const choices = scope.allocator().alloc(mod.View, renderer.ThemeFamily.all.len) catch @panic("oom");
+    const choices = scope.allocator().alloc(views.View, renderer.ThemeFamily.all.len) catch @panic("oom");
     for (renderer.ThemeFamily.all, choices, 0..) |each, *choice, index| choice.* = ThemeThumbnail.choice(each, index, index == chosen_index, picked, contrast, family);
-    return mod.StackBuilder.fromSlice(.horizontal, 8, .top, choices);
+    return views.StackBuilder.fromSlice(.horizontal, 8, .top, choices);
 }
 
 /// The accent choice: a swatch for the chosen theme family's own accent,
@@ -235,7 +236,7 @@ pub fn ThemeFamilyChoicesWithContrast(family: mod.Binding(i64), accent: mod.Bind
 /// - `family`: the chosen family's index in `ThemeFamily.all`, whose own accent the first swatch shows.
 /// - `accent`: the chosen accent's choice index (`Accent.atChoice`); app-owned.
 /// - Returns: the swatches and the name.
-pub fn AccentPicker(family: mod.Binding(i64), accent: mod.Binding(i64)) mod.View {
+pub fn AccentPicker(family: renderer.Binding(i64), accent: renderer.Binding(i64)) views.View {
     return AccentSwatches.row(renderer.ThemeFamily.all[ThemeThumbnail.chosenIndex(family)], accent);
 }
 
@@ -251,13 +252,13 @@ pub fn AccentPicker(family: mod.Binding(i64), accent: mod.Binding(i64)) mod.View
 /// - `family`: the chosen family's index in `ThemeFamily.all`; app-owned.
 /// - `accent`: the chosen accent's choice index (`Accent.atChoice`), for the renderings.
 /// - Returns: the renderings, in rows.
-pub fn ThemeFamilyPicker(family: mod.Binding(i64), accent: mod.Binding(i64)) mod.View {
-    const scope = mod.BuildScope.shared();
+pub fn ThemeFamilyPicker(family: renderer.Binding(i64), accent: renderer.Binding(i64)) views.View {
+    const scope = views.BuildScope.shared();
     const chosen_index = ThemeThumbnail.chosenIndex(family);
     const picked = mod.Accent.atChoice(accent.get());
-    const choices = scope.allocator().alloc(mod.View, renderer.ThemeFamily.all.len) catch @panic("oom");
+    const choices = scope.allocator().alloc(views.View, renderer.ThemeFamily.all.len) catch @panic("oom");
     for (renderer.ThemeFamily.all, choices, 0..) |each, *choice, index| choice.* = ThemeThumbnail.mini(each, index, index == chosen_index, picked, family);
-    return mod.StackBuilder.fromSlice(.flow, 4, .leading, choices);
+    return views.StackBuilder.fromSlice(.flow, 4, .leading, choices);
 }
 
 // -----------------------------------------------------------------------------
@@ -284,7 +285,7 @@ test "a theme picker rings the chosen family and marks the chosen accent; taps c
             return left.x < right.x;
         }
     };
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var family = renderer.State(i64).init(std.testing.allocator, 0);
     defer family.deinit();
@@ -292,13 +293,13 @@ test "a theme picker rings the chosen family and marks the chosen accent; taps c
     defer accent.deinit();
     window.begin(renderer.MacosTheme.light);
     // The two halves stacked, as the settings component's `ThemePicker` does.
-    const picker = mod.StackBuilder.make(.vertical, 12, .leading, .{ ThemeFamilyChoices(family.binding(), accent.binding()), AccentPicker(family.binding(), accent.binding()) });
+    const picker = views.StackBuilder.make(.vertical, 12, .leading, .{ ThemeFamilyChoices(family.binding(), accent.binding()), AccentPicker(family.binding(), accent.binding()) });
     window.end();
     var frame = try window.render(picker, 420, 120);
     defer frame.deinit();
 
     // macOS is chosen: its ring is the accent.
-    const tokens = mod.BuildScope.shared().tokens();
+    const tokens = views.BuildScope.shared().tokens();
     try std.testing.expect(frame.at(1, 20).approxEql(tokens.accent, 0.05));
 
     // Five families and nine swatches take taps; the families sit above the swatches.
@@ -329,7 +330,7 @@ test "a theme picker rings the chosen family and marks the chosen accent; taps c
 }
 
 test "a theme family picker is one mini rendering per family, each the same size, a tap choosing it" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var family = renderer.State(i64).init(std.testing.allocator, 0);
     defer family.deinit();
@@ -352,7 +353,7 @@ test "a theme family picker is one mini rendering per family, each the same size
 }
 
 test "a theme family picker too narrow for one row wraps, so every family can still be chosen" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var family = renderer.State(i64).init(std.testing.allocator, 0);
     defer family.deinit();
@@ -376,7 +377,7 @@ test "a theme family picker too narrow for one row wraps, so every family can st
 }
 
 test "the theme family choices take only the families' taps, and the accent picker only the swatches'" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var family = renderer.State(i64).init(std.testing.allocator, 3);
     defer family.deinit();
@@ -412,7 +413,7 @@ test "the theme family choices take only the families' taps, and the accent pick
 }
 
 test "theme family choices in high contrast draw each little window's ground pure black or white" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var family = renderer.State(i64).init(std.testing.allocator, 0);
     defer family.deinit();

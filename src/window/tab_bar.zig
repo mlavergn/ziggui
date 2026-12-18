@@ -2,7 +2,7 @@
 //! new-tab button after them. Pure composition, like `TabView`: tapping a tab
 //! sets `selection`, and the app keeps the documents and what each shows.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
@@ -46,7 +46,7 @@ const PreviewTap = struct {
     const Self = @This();
 
     /// The selected tab's index.
-    selection: views.Binding(i64),
+    selection: renderer.Binding(i64),
 
     /// The tab's index.
     index: i64,
@@ -60,7 +60,7 @@ const PreviewTap = struct {
     /// - `item`: the tab.
     /// - `index`: its index.
     /// - Returns: the callback.
-    fn of(selection: views.Binding(i64), item: mod.TabBarItem, index: i64) views.Callback {
+    fn of(selection: renderer.Binding(i64), item: mod.TabBarItem, index: i64) views.Callback {
         const on_keep = (if (item.preview) item.on_keep else null) orelse return views.Callback.select(selection, index);
         const tap = views.BuildScope.shared().allocator().create(Self) catch @panic("oom");
         tap.* = .{ .selection = selection, .index = index, .on_keep = on_keep };
@@ -82,7 +82,7 @@ const TabBarContent = struct {
     const Self = @This();
 
     /// The selected tab's index.
-    selection: views.Binding(i64),
+    selection: renderer.Binding(i64),
 
     /// The tabs, in order.
     items: []const mod.TabBarItem,
@@ -115,7 +115,7 @@ const TabBarContent = struct {
     /// - `on_new`: what the new-tab button does; null shows none.
     /// - `state`: the drag state; null for none.
     /// - Returns: the row.
-    fn row(selection: views.Binding(i64), items: []const mod.TabBarItem, on_new: ?views.Callback, state: ?*mod.TabBarState) views.View {
+    fn row(selection: renderer.Binding(i64), items: []const mod.TabBarItem, on_new: ?views.Callback, state: ?*mod.TabBarState) views.View {
         const arena = views.BuildScope.shared().allocator();
         const tokens = views.BuildScope.shared().tokens();
         const colors = views.BuildScope.shared().theme().colors;
@@ -187,7 +187,7 @@ const TabBarContent = struct {
 /// - `on_new`: what the new-tab button does; null shows none.
 /// - `state`: the app's drag state, to reorder the tabs; null keeps them where they are.
 /// - Returns: the bar.
-pub fn TabBar(selection: views.Binding(i64), items: []const mod.TabBarItem, on_new: ?views.Callback, state: ?*mod.TabBarState) views.View {
+pub fn TabBar(selection: renderer.Binding(i64), items: []const mod.TabBarItem, on_new: ?views.Callback, state: ?*mod.TabBarState) views.View {
     const content = views.BuildScope.shared().allocator().create(TabBarContent) catch @panic("oom");
     content.* = .{ .selection = selection, .items = items, .on_new = on_new, .state = state };
     return views.GeometryReader(TabBarContent, content, TabBarContent.build).frameHeight(tab_height + 2 * bar_padding).frameMaxWidth();

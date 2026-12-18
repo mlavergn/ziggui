@@ -28,6 +28,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gtk_native_host);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const renderer = @import("renderer");
 const views = @import("views");
 const events = @import("events");
@@ -317,7 +318,7 @@ pub const GtkNativeHost = struct {
     /// - Returns: true when the handler consumed it, so the view never sees it.
     fn offerKey(key: *const mod.GdkEventKey) bool {
         if ((key.state & (mod.Gtk.control_mask | mod.Gtk.super_mask)) == 0) return false;
-        const handler = mod.App.shared().key_handler orelse return false;
+        const handler = sdl.App.shared().key_handler orelse return false;
         const keycode = Self.keycodeOf(key.keyval) orelse return false;
         if (!handler(keycode, Self.modifiersOf(key.state))) return false;
         events.RunLoop.main.wake(.app);

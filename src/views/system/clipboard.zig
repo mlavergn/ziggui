@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_clipboard);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// The system clipboard and the OS default handler for URLs. Stateless but
 /// for the installed backend: every call goes straight to it.
@@ -71,7 +72,7 @@ pub const Clipboard = struct {
     /// Copies a field's current selection to the clipboard (no-op if empty).
     ///
     /// - `field`: the focused field.
-    pub fn copySelection(field: *mod.TextFieldState) void {
+    pub fn copySelection(field: *views.TextFieldState) void {
         const selection = field.selectedText();
         if (selection.len == 0) return;
         Self.setText(field.allocator, selection);
@@ -80,7 +81,7 @@ pub const Clipboard = struct {
     /// Inserts clipboard text at a field's caret, replacing any selection.
     ///
     /// - `field`: the focused field.
-    pub fn paste(field: *mod.TextFieldState) void {
+    pub fn paste(field: *views.TextFieldState) void {
         const pasted = Self.text(field.allocator) orelse return;
         // The pasted copy may be a password: wiped before it is freed.
         defer {
@@ -111,7 +112,7 @@ test "clipboard: a field's selection is copied, and pasted back at the caret" {
     const allocator = std.testing.allocator;
     const fake = mod.TestClipboard.install();
     defer fake.uninstall();
-    var field = mod.TextFieldState.init(allocator);
+    var field = views.TextFieldState.init(allocator);
     defer field.deinit();
     try field.setText("hello world");
     // Nothing selected: nothing copied.

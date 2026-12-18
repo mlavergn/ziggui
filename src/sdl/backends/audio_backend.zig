@@ -6,7 +6,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_audio_backend);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// This OS's audio output listing, as the event loop installs it.
@@ -14,10 +14,10 @@ pub const AudioBackend = struct {
     const Self = @This();
 
     /// The platform's listing, or null where there is none yet.
-    const platform: ?*const views.AudioOutputBackend = switch (mod.os_tag) {
-        .macos => &mod.macos.CoreAudioOutputs.backend,
-        .windows => &mod.windows.MmDeviceAudioOutputs.backend,
-        .linux => &mod.linux.GstreamerAudioOutputs.backend,
+    const platform: ?*const views.AudioOutputBackend = switch (sdl.os_tag) {
+        .macos => &sdl.macos.CoreAudioOutputs.backend,
+        .windows => &sdl.windows.MmDeviceAudioOutputs.backend,
+        .linux => &sdl.linux.GstreamerAudioOutputs.backend,
         else => null,
     };
 
@@ -26,7 +26,7 @@ pub const AudioBackend = struct {
     /// loop (`RunLoop`, `.sound`).
     pub fn install() void {
         views.AudioOutputs.setBackend(platform);
-        if (mod.os_tag == .macos) mod.macos.CoreAudioOutputs.watch();
+        if (sdl.os_tag == .macos) sdl.macos.CoreAudioOutputs.watch();
     }
 
     /// Uninstalls it; the loop calls this as it ends.

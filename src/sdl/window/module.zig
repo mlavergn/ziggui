@@ -4,7 +4,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_window_module);
-const mod = @import("../module.zig");
 
 /// A window `App.openWindow` opened.
 pub const AppWindow = @import("app_window.zig").AppWindow;
@@ -44,34 +43,6 @@ pub const MenuBarExtraMenu = @import("menu_bar_extra.zig").MenuBarExtraMenu;
 pub const MenuBarExtraEntry = @import("menu_bar_extra.zig").MenuBarExtraEntry;
 /// A plain status icon whose click runs a callback (no menu).
 pub const StatusItem = @import("status_item.zig").StatusItem;
-
-// -----------------------------------------------------------------------------
-// From the sdl module
-
-/// The running app: its window, loop flag, handlers, and `run`, from the sdl module.
-pub const App = mod.App;
-/// How `App.run` opens the window and renders, from the sdl module.
-pub const AppConfig = mod.AppConfig;
-/// Why the runtime could not start, from the sdl module.
-pub const AppError = mod.AppError;
-/// The rolling frame-time log (`App.setFrameLog`), from the sdl module.
-pub const FrameStatistics = mod.FrameStatistics;
-/// A mouse event in the main window, in points, from the sdl module.
-pub const MouseEvent = mod.MouseEvent;
-/// The on-screen keyboard where it is the only one (tvOS), from the sdl module.
-pub const ScreenKeyboard = mod.ScreenKeyboard;
-/// The OS this runtime is built for (a compile-time invariant), from the sdl module.
-pub const os_tag = mod.os_tag;
-/// The platform backends (`VideoBackend`, `NativeBackend`, `WebOrigin`, …), from the sdl module.
-pub const backends = mod.backends;
-/// The GPU code (`Gpu`, `SceneRenderer`, the ray tracers' scene types, …), from the sdl module.
-pub const gpu = mod.gpu;
-/// The Linux code (`Gtk`, `StatusNotifier`, `GstreamerPlayer`, …), from the sdl module.
-pub const linux = mod.linux;
-/// The macOS code (`Cocoa`, `AppKitNativeHost`, `AvFoundationPlayer`, …), from the sdl module.
-pub const macos = mod.macos;
-/// The Windows code (`Win32`, `Win32NativeHost`, `D3d12Interop`, …), from the sdl module.
-pub const windows = mod.windows;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

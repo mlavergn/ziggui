@@ -1,3 +1,6 @@
+//! The Text Editor section's document (`Editor`): text edited in memory, opened and saved
+//! by name, with its find bar, settings and recent files.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_editor);
 const gallery = @import("module.zig");
@@ -701,7 +704,7 @@ pub const Editor = struct {
     ///
     /// - `self`: the editor.
     pub fn showStyle(self: *Self) void {
-        self.settings.proportional_font = Self.registeredName("Noto Serif") orelse ziggui.FontRegistry.bundled_sans;
+        self.settings.proportional_font = Self.registeredName(gallery.fixture_font_family) orelse ziggui.FontRegistry.bundled_sans;
         self.settings.proportional_size = 15;
         self.settings.foreground = ziggui.Color.fromRgb8(0xE5, 0xE5, 0xEA);
         self.settings.background = ziggui.Color.fromRgb8(0x1C, 0x1C, 0x1E);
@@ -893,7 +896,7 @@ pub const Editor = struct {
     /// - `format`: the message's format.
     /// - `args`: the format's arguments.
     fn setStatus(self: *Self, comptime format: []const u8, args: anytype) void {
-        var writer: std.Io.Writer = .fixed(&self.status_buffer);
+        var writer = std.Io.Writer.fixed(&self.status_buffer);
         // A full buffer keeps the message's start.
         writer.print(format, args) catch |err| log.debug("status cut short [{t}]", .{err});
         self.status_length = writer.end;

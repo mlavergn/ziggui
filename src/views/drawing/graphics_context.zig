@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_graphics_context);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// What a `Canvas` draws with, as SwiftUI's `GraphicsContext`: a few primitives in the view's own
@@ -11,7 +11,7 @@ pub const GraphicsContext = struct {
     const Self = @This();
 
     /// The paint context.
-    context: *const mod.Context,
+    context: *const views.Context,
 
     /// Where it draws.
     display_list: *renderer.DisplayList,

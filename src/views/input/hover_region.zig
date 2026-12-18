@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_hover_region);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A view's frame and its `onHover` callback, collected at paint (see
@@ -14,7 +14,7 @@ pub const HoverRegion = struct {
     rect: renderer.Rect,
 
     /// Told when the pointer enters or leaves it.
-    callback: mod.HoverCallback,
+    callback: views.HoverCallback,
 
     /// A disabled region is never told.
     disabled: bool,

@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_node);
 const mod = @import("module.zig");
+const scenes = @import("../module.zig");
 
 /// A node of a `Scene` (SceneKit's `SCNNode`): a transform in its parent's
 /// space and, each optional, a shape with its material, a light and a
@@ -59,10 +60,10 @@ pub const SceneNode = struct {
     /// - `self`: the node.
     /// - `target`: the point, in the parent's space.
     /// - `up`: the direction up should lean toward.
-    pub fn lookAt(self: *Self, target: mod.Vec3, up: mod.Vec3) void {
+    pub fn lookAt(self: *Self, target: scenes.Vec3, up: scenes.Vec3) void {
         const forward = target.sub(self.transform.position);
         if (forward.length() == 0) return;
-        self.transform.rotation = mod.Quaternion.lookRotation(forward, up);
+        self.transform.rotation = scenes.Quaternion.lookRotation(forward, up);
     }
 };
 
@@ -76,12 +77,12 @@ test {
 }
 
 test "look-at turns a node's -Z toward the point" {
-    var node = SceneNode{ .transform = .{ .position = mod.Vec3.init(3, 0, 0) } };
-    node.lookAt(mod.Vec3.zero, mod.Vec3.up);
-    const forward = node.transform.rotation.rotate(mod.Vec3.init(0, 0, -1));
-    try std.testing.expect(forward.approxEql(mod.Vec3.init(-1, 0, 0), 1e-5));
+    var node = SceneNode{ .transform = .{ .position = scenes.Vec3.init(3, 0, 0) } };
+    node.lookAt(scenes.Vec3.zero, scenes.Vec3.up);
+    const forward = node.transform.rotation.rotate(scenes.Vec3.init(0, 0, -1));
+    try std.testing.expect(forward.approxEql(scenes.Vec3.init(-1, 0, 0), 1e-5));
     // Looking at its own position changes nothing.
     const before = node.transform.rotation;
-    node.lookAt(node.transform.position, mod.Vec3.up);
+    node.lookAt(node.transform.position, scenes.Vec3.up);
     try std.testing.expectEqual(before, node.transform.rotation);
 }

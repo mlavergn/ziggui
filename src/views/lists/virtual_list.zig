@@ -2,12 +2,13 @@
 //! or both ways (`VirtualListBoth`, for rows wider than the pane): thousands
 //! of rows cost what a screenful does.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_virtual_list);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The stack a `VirtualList` scrolls: the rows in view between two spacers.
@@ -34,30 +35,30 @@ const ListBody = struct {
         context: *const T,
         count: usize,
         row_height: f32,
-        scroll: *mod.ScrollState,
-        comptime rowFn: fn (*const T, usize) mod.View,
+        scroll: *views.ScrollState,
+        comptime rowFn: fn (*const T, usize) views.View,
         sizer: ?usize,
         taps: ?*mod.ListKeys(T),
-    ) mod.View {
+    ) views.View {
         scroll.followRowHeight(row_height);
         const range = mod.RowRange.visible(count, row_height, scroll);
         const shown = range.end - range.start;
         const extra: usize = if (sizer != null) 1 else 0;
-        const children = mod.BuildScope.shared().allocator().alloc(mod.View, shown + 2 + extra) catch @panic("oom");
+        const children = views.BuildScope.shared().allocator().alloc(views.View, shown + 2 + extra) catch @panic("oom");
         if (sizer) |at| {
             // A measure, not a row: an overlay on it, or on a view inside it,
             // would be presented a second time.
             children[0] = Self.withoutOverlays(rowFn(context, at)).frameHeight(0).clipped();
         }
-        children[extra] = mod.Empty().frameHeight(@as(f32, @floatFromInt(range.start)) * row_height);
+        children[extra] = views.Empty().frameHeight(@as(f32, @floatFromInt(range.start)) * row_height);
         for (0..shown) |offset| {
             var row = rowFn(context, range.start + offset);
             // Wrapped, so the row's own modifiers stay its own; a tap on a view in it (a button) is still the view's.
-            if (taps) |keys| row = mod.StackBuilder.make(.horizontal, 0, .center, .{row}).onTapGesture(keys.rowTap(range.start + offset));
+            if (taps) |keys| row = views.StackBuilder.make(.horizontal, 0, .center, .{row}).onTapGesture(keys.rowTap(range.start + offset));
             children[extra + offset + 1] = row.frameHeight(row_height).frameMaxWidth();
         }
-        children[extra + shown + 1] = mod.Empty().frameHeight(@as(f32, @floatFromInt(count - range.end)) * row_height);
-        return mod.StackBuilder.fromSlice(.vertical, 0, .leading, children).frameMaxWidth();
+        children[extra + shown + 1] = views.Empty().frameHeight(@as(f32, @floatFromInt(count - range.end)) * row_height);
+        return views.StackBuilder.fromSlice(.vertical, 0, .leading, children).frameMaxWidth();
     }
 
     /// A selecting list's keys, kept in the build arena, when `options`
@@ -70,7 +71,7 @@ const ListBody = struct {
     /// - `scroll`: the list's scroll position.
     /// - `options`: how it selects.
     /// - Returns: the keys, or null for a list that selects nothing.
-    fn keysOf(comptime T: type, context: *const T, count: usize, row_height: f32, scroll: *mod.ScrollState, options: mod.VirtualListOptions(T)) ?*mod.ListKeys(T) {
+    fn keysOf(comptime T: type, context: *const T, count: usize, row_height: f32, scroll: *views.ScrollState, options: mod.VirtualListOptions(T)) ?*mod.ListKeys(T) {
         if (options.selection == null and options.selections == null) return null;
         return mod.ListKeys(T).kept(.{
             .context = context,
@@ -95,9 +96,9 @@ const ListBody = struct {
     /// - `keys`: its keys, or null for a list that selects nothing.
     /// - `list`: the list.
     /// - Returns: the list, selecting or as it was.
-    fn selecting(comptime T: type, scroll: *mod.ScrollState, keys: ?*mod.ListKeys(T), list: mod.View) mod.View {
+    fn selecting(comptime T: type, scroll: *views.ScrollState, keys: ?*mod.ListKeys(T), list: views.View) views.View {
         const selecting_keys = keys orelse return list;
-        return list.focusable(true).focusEffectDisabled(true).id(@intFromPtr(scroll)).onKeyPress(mod.KeyPressCallback.init(mod.ListKeys(T), selecting_keys, mod.ListKeys(T).press));
+        return list.focusable(true).focusEffectDisabled(true).id(@intFromPtr(scroll)).onKeyPress(views.KeyPressCallback.init(mod.ListKeys(T), selecting_keys, mod.ListKeys(T).press));
     }
 
     /// A copy of `view` with no overlays (`.sheet`, `.alert`, `.popover`) on
@@ -106,28 +107,28 @@ const ListBody = struct {
     ///
     /// - `view`: the view.
     /// - Returns: the copy, its new children in the build arena.
-    fn withoutOverlays(view: mod.View) mod.View {
-        const arena = mod.BuildScope.shared().allocator();
+    fn withoutOverlays(view: views.View) views.View {
+        const arena = views.BuildScope.shared().allocator();
         var bare = view;
         bare.modifiers.overlay = &.{};
         switch (bare.kind) {
             .stack => |stack| {
-                const children = arena.alloc(mod.View, stack.children.len) catch @panic("oom");
+                const children = arena.alloc(views.View, stack.children.len) catch @panic("oom");
                 for (stack.children, children) |child, *copy| copy.* = Self.withoutOverlays(child);
                 bare.kind.stack.children = children;
             },
             .group => |members| {
-                const copies = arena.alloc(mod.View, members.len) catch @panic("oom");
+                const copies = arena.alloc(views.View, members.len) catch @panic("oom");
                 for (members, copies) |member, *copy| copy.* = Self.withoutOverlays(member);
                 bare.kind.group = copies;
             },
             .scroll => |scroll| {
-                const content = arena.create(mod.View) catch @panic("oom");
+                const content = arena.create(views.View) catch @panic("oom");
                 content.* = Self.withoutOverlays(scroll.content.*);
                 bare.kind.scroll.content = content;
             },
             .scrollState => |scroll| {
-                const content = arena.create(mod.View) catch @panic("oom");
+                const content = arena.create(views.View) catch @panic("oom");
                 content.* = Self.withoutOverlays(scroll.content.*);
                 bare.kind.scrollState.content = content;
             },
@@ -140,7 +141,7 @@ const ListBody = struct {
 /// A vertical list of `count` equal rows that builds only the rows in view:
 /// thousands of rows cost what a screenful does.
 ///
-/// Scrolled by `scroll` (app-owned; the wheel drives it, `mod.ScrollState.reveal`
+/// Scrolled by `scroll` (app-owned; the wheel drives it, `views.ScrollState.reveal`
 /// follows a keyboard cursor). The rows in view are read from `scroll` as the
 /// last frame left it, so the first frame builds a screen's worth from the top.
 /// Rows that change height keep the same rows in view (`ScrollState.followRowHeight`).
@@ -160,13 +161,13 @@ pub fn VirtualList(
     context: *const T,
     count: usize,
     row_height: f32,
-    scroll: *mod.ScrollState,
-    comptime rowFn: fn (*const T, usize) mod.View,
+    scroll: *views.ScrollState,
+    comptime rowFn: fn (*const T, usize) views.View,
     options: mod.VirtualListOptions(T),
-) mod.View {
+) views.View {
     const keys = ListBody.keysOf(T, context, count, row_height, scroll, options);
     const body = ListBody.build(T, context, count, row_height, scroll, rowFn, null, keys);
-    return ListBody.selecting(T, scroll, keys, mod.ScrollViewState(scroll, body).frameMaxWidth().frameMaxHeight());
+    return ListBody.selecting(T, scroll, keys, views.ScrollViewState(scroll, body).frameMaxWidth().frameMaxHeight());
 }
 
 /// A `VirtualList` that also scrolls sideways (ziggui's `ScrollViewStateBoth`):
@@ -193,15 +194,15 @@ pub fn VirtualListBoth(
     context: *const T,
     count: usize,
     row_height: f32,
-    scroll: *mod.ScrollState,
-    comptime rowFn: fn (*const T, usize) mod.View,
+    scroll: *views.ScrollState,
+    comptime rowFn: fn (*const T, usize) views.View,
     widest: ?usize,
     options: mod.VirtualListOptions(T),
-) mod.View {
+) views.View {
     const sizer = if (widest) |at| (if (at < count) at else null) else null;
     const keys = ListBody.keysOf(T, context, count, row_height, scroll, options);
     const body = ListBody.build(T, context, count, row_height, scroll, rowFn, sizer, keys);
-    return ListBody.selecting(T, scroll, keys, mod.ScrollViewStateBoth(scroll, body).frameMaxWidth().frameMaxHeight());
+    return ListBody.selecting(T, scroll, keys, views.ScrollViewStateBoth(scroll, body).frameMaxWidth().frameMaxHeight());
 }
 
 // -----------------------------------------------------------------------------
@@ -225,16 +226,16 @@ const TestRows = struct {
     /// - `self`: the rows.
     /// - `index`: the row.
     /// - Returns: the row.
-    fn row(self: *const Self, index: usize) mod.View {
+    fn row(self: *const Self, index: usize) views.View {
         @constCast(self).built += 1;
-        return mod.Text(mod.BuildScope.shared().allocator().print("Row {d}", .{index}) catch @panic("oom"));
+        return views.Text(views.BuildScope.shared().allocator().print("Row {d}", .{index}) catch @panic("oom"));
     }
 };
 
 test "a virtual list of thousands of rows builds only a screenful" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    var scroll: mod.ScrollState = .{};
+    var scroll: views.ScrollState = .{};
     var rows: TestRows = .{};
     window.begin(renderer.MacosTheme.light);
     const list = VirtualList(TestRows, &rows, 10_000, 20, &scroll, TestRows.row, .{});
@@ -247,8 +248,8 @@ test "a virtual list of thousands of rows builds only a screenful" {
 test "the widest row, built again to set the width, presents no popover of its own" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    mod.BuildScope.shared().begin(arena.allocator());
-    defer mod.BuildScope.shared().end();
+    views.BuildScope.shared().begin(arena.allocator());
+    defer views.BuildScope.shared().end();
     const Rows = struct {
         const Self = @This();
 
@@ -260,11 +261,11 @@ test "the widest row, built again to set the width, presents no popover of its o
         /// - `self`: the rows.
         /// - `index`: the row.
         /// - Returns: the row.
-        fn row(self: *const Self, index: usize) mod.View {
-            const text = mod.Text("row");
+        fn row(self: *const Self, index: usize) views.View {
+            const text = views.Text("row");
             if (index != 0) return text;
             const presented: renderer.Binding(bool) = .{ .context = @constCast(self), .get_fn = Self.get, .set_fn = Self.set };
-            return text.popover(presented, mod.Text("menu"));
+            return text.popover(presented, views.Text("menu"));
         }
 
         /// The popover binding's reader.
@@ -286,7 +287,7 @@ test "the widest row, built again to set the width, presents no popover of its o
         }
     };
     const rows: Rows = .{};
-    var scroll: mod.ScrollState = .{ .viewport_height = 100 };
+    var scroll: views.ScrollState = .{ .viewport_height = 100 };
     const body = ListBody.build(Rows, &rows, 3, 20, &scroll, Rows.row, 0, null);
     const children = body.kind.stack.children;
     // The measure first, bare; row 0 in view keeps its popover.
@@ -297,11 +298,11 @@ test "the widest row, built again to set the width, presents no popover of its o
 test "the widest row, built again to set the width, presents no popover from inside it either" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    mod.BuildScope.shared().begin(arena.allocator());
-    defer mod.BuildScope.shared().end();
+    views.BuildScope.shared().begin(arena.allocator());
+    defer views.BuildScope.shared().end();
     var open = renderer.State(bool).init(std.testing.allocator, true);
     defer open.deinit();
-    const nested = mod.HStack(.{ mod.Text("row"), mod.Text("more").popover(open.binding(), mod.Text("menu")) });
+    const nested = views.HStack(.{ views.Text("row"), views.Text("more").popover(open.binding(), views.Text("menu")) });
     const bare = ListBody.withoutOverlays(nested);
     try std.testing.expectEqual(@as(usize, 0), bare.kind.stack.children[1].modifiers.overlay.len);
     // The row it was copied from keeps its popover.
@@ -309,11 +310,11 @@ test "the widest row, built again to set the width, presents no popover from ins
 }
 
 test "a virtual list over several rows taps its rows itself: a tap selects, ⇧ extends, the keys move" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const focus = mod.Focus.shared();
+    const focus = views.Focus.shared();
     defer focus.clear();
-    var scroll: mod.ScrollState = .{};
+    var scroll: views.ScrollState = .{};
     var rows: TestRows = .{};
     var selections = mod.ListSelection.init(std.testing.allocator);
     defer selections.deinit();
@@ -325,7 +326,7 @@ test "a virtual list over several rows taps its rows itself: a tap selects, ⇧ 
     // The second row's tap: the list's own, a press first giving it the keys.
     try std.testing.expect(window.press(.{ .x = 50, .y = 30 }));
     try std.testing.expect(selections.contains(1) and focus.holdsView(&scroll));
-    const pointer = mod.PointerInput.shared();
+    const pointer = views.PointerInput.shared();
     defer pointer.setClickModifiers(false, false);
     pointer.setClickModifiers(true, false);
     try std.testing.expect(window.tap(.{ .x = 50, .y = 70 }));
@@ -357,21 +358,21 @@ const CountedRows = struct {
     /// - `self`: the rows.
     /// - `index`: the row.
     /// - Returns: the row.
-    fn row(self: *const Self, index: usize) mod.View {
+    fn row(self: *const Self, index: usize) views.View {
         _ = self;
         _ = index;
-        return mod.Text("row");
+        return views.Text("row");
     }
 };
 
 test "a long selecting virtual list's keys do not ask every row its ID" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const focus = mod.Focus.shared();
+    const focus = views.Focus.shared();
     defer focus.clear();
     var asked: usize = 0;
     const rows: CountedRows = .{ .asked = &asked };
-    var scroll: mod.ScrollState = .{};
+    var scroll: views.ScrollState = .{};
     var selected = renderer.State(?u64).init(std.testing.allocator, null);
     defer selected.deinit();
     window.begin(renderer.MacosTheme.light);

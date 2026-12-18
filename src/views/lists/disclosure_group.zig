@@ -2,12 +2,12 @@
 //! `DisclosureGroup`: a tool call or a thought in a transcript, a section of
 //! settings, a group in a list.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_disclosure_group);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A disclosure group's keys while its header has the keyboard focus, in
@@ -18,14 +18,14 @@ const DisclosureKeys = struct {
     /// Whether the content shows.
     expanded: bool,
     /// What folds or unfolds it.
-    on_toggle: mod.Callback,
+    on_toggle: views.Callback,
 
     /// Folds or unfolds the group for →, ← or Space.
     ///
     /// - `self`: the keys.
     /// - `key`: the key.
     /// - Returns: handled for those keys.
-    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
+    fn press(self: *Self, key: views.Key) views.KeyPressResult {
         if (key.command or key.alt or key.control or key.shift) return .ignored;
         const name = key.name orelse return .ignored;
         const toggles = switch (name) {
@@ -59,27 +59,27 @@ const Disclosure = struct {
     /// - `on_toggle`: called when the header row is tapped.
     /// - `content`: what unfolds under the row.
     /// - Returns: the row alone, or the row over the content.
-    fn group(header: mod.View, accessory: ?mod.View, expanded: bool, on_toggle: mod.Callback, content: mod.View) mod.View {
-        const scope = mod.BuildScope.shared();
+    fn group(header: views.View, accessory: ?views.View, expanded: bool, on_toggle: views.Callback, content: views.View) views.View {
+        const scope = views.BuildScope.shared();
         const tokens = scope.tokens();
         // Named by its toggle, so two groups over one app's state stay apart.
         // Its toggle names it: a `Callback.tagged` one by its tag, made again each frame.
         const id = on_toggle.stableId();
-        const focused = mod.Focus.shared().isFocusedView(id, scope.window);
-        const chevron = mod.Icon(if (expanded) .chevronDown else .chevronRight, 12, if (focused) tokens.accent else tokens.secondary_label);
+        const focused = views.Focus.shared().isFocusedView(id, scope.window);
+        const chevron = views.Icon(if (expanded) .chevronDown else .chevronRight, 12, if (focused) tokens.accent else tokens.secondary_label);
         const row_stack = if (accessory) |trailing|
-            mod.HStack(.{ chevron, header, mod.Spacer(), trailing })
+            views.HStack(.{ chevron, header, views.Spacer(), trailing })
         else
-            mod.HStack(.{ chevron, header, mod.Spacer() });
+            views.HStack(.{ chevron, header, views.Spacer() });
         const keys = scope.allocator().create(DisclosureKeys) catch @panic("oom");
         keys.* = .{ .expanded = expanded, .on_toggle = on_toggle };
         const row = row_stack.spacing(6).frameMaxWidth().onTapGesture(on_toggle)
             .focusable(true)
             .focusEffectDisabled(true)
             .id(id)
-            .onKeyPress(mod.KeyPressCallback.init(DisclosureKeys, keys, DisclosureKeys.press));
+            .onKeyPress(views.KeyPressCallback.init(DisclosureKeys, keys, DisclosureKeys.press));
         if (!expanded) return row;
-        return mod.VStack(.{
+        return views.VStack(.{
             row,
             content.paddingInsets(.{ .leading = 18 }).frameMaxWidth().frameAlign(.leading),
         }).spacing(4).alignment(.leading).frameMaxWidth();
@@ -97,7 +97,7 @@ const Disclosure = struct {
 /// - `on_toggle`: called when the header is tapped.
 /// - `content`: what unfolds under the header.
 /// - Returns: the group.
-pub fn DisclosureGroup(header: mod.View, expanded: bool, on_toggle: mod.Callback, content: mod.View) mod.View {
+pub fn DisclosureGroup(header: views.View, expanded: bool, on_toggle: views.Callback, content: views.View) views.View {
     return Disclosure.group(header, null, expanded, on_toggle, content);
 }
 
@@ -112,7 +112,7 @@ pub fn DisclosureGroup(header: mod.View, expanded: bool, on_toggle: mod.Callback
 /// - `on_toggle`: called when the header row is tapped.
 /// - `content`: what unfolds under the header.
 /// - Returns: the group.
-pub fn DisclosureGroupAccessory(header: mod.View, accessory: mod.View, expanded: bool, on_toggle: mod.Callback, content: mod.View) mod.View {
+pub fn DisclosureGroupAccessory(header: views.View, accessory: views.View, expanded: bool, on_toggle: views.Callback, content: views.View) views.View {
     return Disclosure.group(header, accessory, expanded, on_toggle, content);
 }
 
@@ -126,18 +126,18 @@ test {
 }
 
 test "a disclosure group shows its content only while expanded" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     const Probe = struct {
         const Self = @This();
         /// A tap that does nothing.
         fn noop(_: ?*anyopaque) void {}
     };
-    const callback: mod.Callback = .{ .function = Probe.noop };
+    const callback: views.Callback = .{ .function = Probe.noop };
     window.begin(renderer.MacosTheme.light);
     defer window.end();
-    const closed = DisclosureGroup(mod.Text("ls"), false, callback, mod.Text("a.txt"));
-    const open = DisclosureGroup(mod.Text("ls"), true, callback, mod.Text("a.txt"));
+    const closed = DisclosureGroup(views.Text("ls"), false, callback, views.Text("a.txt"));
+    const open = DisclosureGroup(views.Text("ls"), true, callback, views.Text("a.txt"));
     // Closed is the header row alone; open stacks the content under it.
     try std.testing.expect(closed.kind == .stack and closed.kind.stack.direction == .horizontal);
     try std.testing.expect(open.kind == .stack and open.kind.stack.direction == .vertical);
@@ -145,16 +145,16 @@ test "a disclosure group shows its content only while expanded" {
 }
 
 test "a disclosure group's accessory sits at the trailing edge of its row" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     const Probe = struct {
         const Self = @This();
         /// A tap that does nothing.
         fn noop(_: ?*anyopaque) void {}
     };
-    const callback: mod.Callback = .{ .function = Probe.noop };
+    const callback: views.Callback = .{ .function = Probe.noop };
     window.begin(renderer.MacosTheme.light);
-    const group = DisclosureGroupAccessory(mod.Text("Steps"), mod.Rectangle(renderer.Color.red).frame(10, 10), true, callback, mod.Text("one"));
+    const group = DisclosureGroupAccessory(views.Text("Steps"), views.Rectangle(renderer.Color.red).frame(10, 10), true, callback, views.Text("one"));
     window.end();
     // Open, it is the row over the content; the row ends with the accessory, past a spacer.
     try std.testing.expect(group.kind == .stack and group.kind.stack.direction == .vertical);
@@ -188,14 +188,14 @@ test "a disclosure group's header takes the keys on a press: → unfolds, ← fo
             self.open = !self.open;
         }
     };
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const focus = mod.Focus.shared();
+    const focus = views.Focus.shared();
     defer focus.clear();
     var probe: Probe = .{};
     for (0..2) |round| {
         window.begin(renderer.MacosTheme.light);
-        const view = DisclosureGroup(mod.Text("Advanced"), probe.open, mod.Callback.init(Probe, &probe, Probe.toggle), mod.Text("More"));
+        const view = DisclosureGroup(views.Text("Advanced"), probe.open, views.Callback.init(Probe, &probe, Probe.toggle), views.Text("More"));
         window.end();
         var frame = try window.render(view, 300, 100);
         frame.deinit();

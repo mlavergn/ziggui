@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_app_poller);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const task = @import("task");
 
 /// Polls an app as the loop's passes would, until its background work is done
@@ -168,7 +169,7 @@ const Waiter = struct {
     ///
     /// - `self`: the waiter.
     fn work(self: *Self) void {
-        task.Task.main(mod.Callback.init(Self, self, Self.land));
+        task.Task.main(views.Callback.init(Self, self, Self.land));
     }
 
     /// Takes the result, on the UI thread.
@@ -198,23 +199,23 @@ test "app poller settles once a task and the work it scheduled have run" {
 
 test "app poller moves the timers' clock, so delayed work comes due headless" {
     var waiter = Waiter{};
-    mod.FrameClock.shared().setTime(1000);
-    defer mod.FrameClock.shared().setTime(0);
-    _ = task.Task.main(.{ .callback = mod.Callback.init(Waiter, &waiter, Waiter.land), .after_ms = 20 });
-    try AppPoller.until(std.testing.io, &waiter, .{ .interval = .fromMilliseconds(5) }, Waiter.hasLanded);
+    views.FrameClock.shared().setTime(1000);
+    defer views.FrameClock.shared().setTime(0);
+    _ = task.Task.main(.{ .callback = views.Callback.init(Waiter, &waiter, Waiter.land), .after_ms = 20 });
+    try AppPoller.until(std.testing.io, &waiter, .{ .interval = std.Io.Duration.fromMilliseconds(5) }, Waiter.hasLanded);
     try std.testing.expect(waiter.landed);
     // The timers' clock moved past the due time; the frame's did not.
     try std.testing.expect(task.Task.time() >= 1020);
-    try std.testing.expectEqual(@as(u64, 1000), mod.FrameClock.shared().time());
+    try std.testing.expectEqual(@as(u64, 1000), views.FrameClock.shared().time());
     task.Task.forget(&waiter);
 }
 
 test "app poller: intervals under a millisecond add up on the timers' clock" {
     var waiter = Waiter{};
-    mod.FrameClock.shared().setTime(0);
-    defer mod.FrameClock.shared().setTime(0);
-    _ = task.Task.main(.{ .callback = mod.Callback.init(Waiter, &waiter, Waiter.land), .after_ms = 2 });
-    try AppPoller.until(std.testing.io, &waiter, .{ .interval = .fromMicroseconds(500) }, Waiter.hasLanded);
+    views.FrameClock.shared().setTime(0);
+    defer views.FrameClock.shared().setTime(0);
+    _ = task.Task.main(.{ .callback = views.Callback.init(Waiter, &waiter, Waiter.land), .after_ms = 2 });
+    try AppPoller.until(std.testing.io, &waiter, .{ .interval = std.Io.Duration.fromMicroseconds(500) }, Waiter.hasLanded);
     try std.testing.expect(waiter.landed);
     task.Task.forget(&waiter);
 }

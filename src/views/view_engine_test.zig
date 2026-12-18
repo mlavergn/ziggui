@@ -1754,7 +1754,7 @@ test "a selectable row's id rides its tap region" {
     try std.testing.expect(found);
 }
 
-test "view: sheet enqueues an overlay, draws a scrim over content, dismisses on scrim tap" {
+test "view: sheet enqueues an overlay, draws a scrim over content, dismisses on a scrim tap, never on its panel" {
     var environment = mod.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
@@ -1788,6 +1788,9 @@ test "view: sheet enqueues an overlay, draws a scrim over content, dismisses on 
     // dismiss region is last; tapping the scrim flips presented to false
     const last = environment.hits.items[environment.hits.items.len - 1];
     try std.testing.expect(last.action == .dismiss);
+    // A tap on the panel, where its content has no control, keeps it.
+    try std.testing.expect(!mod.PointerInput.shared().tap(environment.hits.items, .{ .x = 100, .y = 100 }));
+    try std.testing.expect(presented.get());
     try std.testing.expect(mod.PointerInput.shared().tap(environment.hits.items, .{ .x = 5, .y = 5 }));
     try std.testing.expect(!presented.get());
 
@@ -4204,4 +4207,207 @@ test "view: a disabled MenuItem draws greyed, lights nothing under the pointer a
     try std.testing.expectEqual(@as(usize, 0), Drawn.fills(&display_list));
     try std.testing.expect(!mod.PointerInput.shared().tap(environment.hits.items, .{ .x = 40, .y = 12 }));
     try std.testing.expectEqual(@as(u32, 1), Counter.value);
+}
+
+/// The cells of the drag-and-drop tests: three 40pt squares in a row, the third a folder
+/// that takes any kind.
+const DragCells = struct {
+    const Self = @This();
+
+    /// The cells' drag state.
+    state: mod.SwapState = mod.SwapState.init(),
+
+    /// The cells.
+    ///
+    /// - `self`: the cells.
+    /// - Returns: the row.
+    fn body(self: *Self) mod.View {
+        const tokens = mod.BuildScope.shared().tokens();
+        return mod.HStack(.{
+            mod.Rectangle(tokens.label).frame(40, 40).draggable(.{ .index = 0 }, &self.state, null).dropDestination(.{ .index = 0 }, &self.state),
+            mod.Rectangle(tokens.label).frame(40, 40).draggable(.{ .index = 1 }, &self.state, null).dropDestination(.{ .index = 1 }, &self.state),
+            mod.Rectangle(tokens.label).frame(40, 40).draggable(.{ .index = 2, .kind = 1, .takes_any = true }, &self.state, null).dropDestination(.{ .index = 2, .kind = 1, .takes_any = true }, &self.state),
+        }).spacing(0);
+    }
+};
+
+test "a dragged .draggable cell is veiled under its preview, outlines the .dropDestination under the pointer, and drops onto it" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var cells = DragCells{};
+    const input = mod.PointerInput.shared();
+    defer input.endDrag();
+
+    window.begin(renderer.MacosTheme.light);
+    var view = cells.body();
+    window.end();
+    var frame = try window.render(view, 120, 40);
+    frame.deinit();
+
+    // Press cell 0, drag it over cell 1.
+    _ = window.hover(null, .{ .x = 20, .y = 20 });
+    try std.testing.expect(window.press(.{ .x = 20, .y = 20 }));
+    input.drag(window.hits.items, .{ .x = 60, .y = 20 });
+    _ = window.hover(.{ .x = 20, .y = 20 }, .{ .x = 60, .y = 20 });
+    try std.testing.expect(cells.state.isDragging(.{ .index = 0 }));
+    try std.testing.expect(cells.state.isTarget(.{ .index = 1 }));
+
+    window.begin(renderer.MacosTheme.light);
+    view = cells.body();
+    window.end();
+    // Cell 0 dims under a veil, its drag preview moved 40pt across; cell 1 is outlined.
+    const dragged = view.kind.stack.children[0];
+    try std.testing.expect(dragged.modifiers.overlay_fill != null);
+    try std.testing.expectEqual(renderer.Point{ .x = 40, .y = 0 }, dragged.modifiers.drag_preview.?.modifiers.offset);
+    try std.testing.expect(view.kind.stack.children[1].modifiers.border_color != null);
+    frame = try window.render(view, 120, 40);
+    frame.deinit();
+
+    input.endDrag();
+    try std.testing.expectEqual(mod.SwapMove{ .from = .{ .index = 0 }, .to = .{ .index = 1 } }, cells.state.takeMove().?);
+}
+
+test "a cell dropped on a folder that takes any kind makes a swap onto it" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var cells = DragCells{};
+    const input = mod.PointerInput.shared();
+    defer input.endDrag();
+
+    window.begin(renderer.MacosTheme.light);
+    const view = cells.body();
+    window.end();
+    var frame = try window.render(view, 120, 40);
+    frame.deinit();
+
+    _ = window.hover(null, .{ .x = 60, .y = 20 });
+    try std.testing.expect(window.press(.{ .x = 60, .y = 20 }));
+    input.drag(window.hits.items, .{ .x = 100, .y = 20 });
+    _ = window.hover(.{ .x = 60, .y = 20 }, .{ .x = 100, .y = 20 });
+    input.endDrag();
+    try std.testing.expectEqual(mod.SwapMove{ .from = .{ .index = 1 }, .to = .{ .index = 2, .kind = 1, .takes_any = true } }, cells.state.takeMove().?);
+}
+
+/// A set whose first cell is dragged, for the drag preview tests.
+const DraggedCell = struct {
+    const Self = @This();
+
+    /// A swap state with cell 0 dragged by `travel`.
+    ///
+    /// - `travel`: how far the pointer has moved since the press.
+    /// - Returns: the state.
+    fn state(travel: renderer.Point) mod.SwapState {
+        const tag = (mod.Transferable{ .index = 0 }).tag();
+        const dragged = mod.SwapState{ .drag = .{ .pressed = tag, .dragging = tag, .travel = travel } };
+        return dragged;
+    }
+};
+
+test "a dragged cell's preview shows over the cells painted after it" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var state = DraggedCell.state(.{ .x = 40, .y = 0 });
+    window.begin(renderer.MacosTheme.light);
+    const tokens = mod.BuildScope.shared().tokens();
+    const view = mod.HStack(.{
+        mod.Rectangle(tokens.accent_mark).frame(40, 40).draggable(.{ .index = 0 }, &state, null).dropDestination(.{ .index = 0 }, &state),
+        mod.Rectangle(renderer.Color.black).frame(40, 40).draggable(.{ .index = 1 }, &state, null).dropDestination(.{ .index = 1 }, &state),
+    }).spacing(0);
+    window.end();
+    var frame = try window.render(view, 80, 40);
+    defer frame.deinit();
+    // Cell 1, painted after cell 0, is under cell 0's accent preview.
+    const over = frame.at(60, 20);
+    try std.testing.expect(over.b > over.r + 0.3);
+}
+
+test "a drag preview shows while its cell is scrolled out of sight" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var state = DraggedCell.state(.{ .x = -60, .y = 0 });
+    window.begin(renderer.MacosTheme.light);
+    const tokens = mod.BuildScope.shared().tokens();
+    // The cell sits past a clipped 40-point frame's edge; its preview is moved back into it.
+    const view = mod.HStack(.{
+        mod.Spacer().frameWidth(60),
+        mod.Rectangle(tokens.accent_mark).frame(40, 40).draggable(.{ .index = 0 }, &state, null),
+    }).spacing(0).frame(40, 40).frameAlign(.leading).clipped();
+    window.end();
+    var frame = try window.render(view, 40, 40);
+    defer frame.deinit();
+    const shown = frame.at(20, 20);
+    try std.testing.expect(shown.b > shown.r + 0.3);
+}
+
+test "a drag preview is for show: it takes no taps, and keeps the preview's own offset" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const Tapped = struct {
+        const Self = @This();
+
+        /// Taps counted.
+        count: u32 = 0,
+
+        /// Counts a tap.
+        ///
+        /// - `self`: the counter.
+        fn hit(self: *Self) void {
+            self.count += 1;
+        }
+    };
+    var tapped = Tapped{};
+    var state = DraggedCell.state(.{ .x = 40, .y = 0 });
+    window.begin(renderer.MacosTheme.light);
+    const tokens = mod.BuildScope.shared().tokens();
+    const preview = mod.Rectangle(tokens.accent_mark).frame(40, 40).offset(10, 0).onTapGesture(mod.Callback.init(Tapped, &tapped, Tapped.hit));
+    const cell = mod.Rectangle(renderer.Color.black).frame(40, 40).draggable(.{ .index = 0 }, &state, preview);
+    const view = mod.HStack(.{ cell, mod.Spacer().frameWidth(80) }).spacing(0);
+    window.end();
+    // Moved by the drag from where its own `.offset` put it.
+    try std.testing.expectEqual(renderer.Point{ .x = 50, .y = 0 }, cell.modifiers.drag_preview.?.modifiers.offset);
+    var frame = try window.render(view, 120, 40);
+    defer frame.deinit();
+    const shown = frame.at(70, 20);
+    try std.testing.expect(shown.b > shown.r + 0.3);
+    // A tap on the preview reaches nothing.
+    try std.testing.expect(!window.tap(.{ .x = 70, .y = 20 }));
+    try std.testing.expectEqual(@as(u32, 0), tapped.count);
+}
+
+test "an offset view paints and takes taps where it is moved, and leaves its siblings where they were" {
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const Tapped = struct {
+        const Self = @This();
+
+        /// Taps counted.
+        count: u32 = 0,
+
+        /// Counts a tap.
+        ///
+        /// - `self`: the counter.
+        fn hit(self: *Self) void {
+            self.count += 1;
+        }
+    };
+    var tapped = Tapped{};
+    window.begin(renderer.MacosTheme.light);
+    const tokens = mod.BuildScope.shared().tokens();
+    const view = mod.HStack(.{
+        mod.Rectangle(tokens.accent_mark).frame(20, 20).offset(60, 0).onTapGesture(mod.Callback.init(Tapped, &tapped, Tapped.hit)),
+        mod.Rectangle(renderer.Color.black).frame(20, 20),
+    }).spacing(0);
+    window.end();
+    var frame = try window.render(view, 100, 20);
+    defer frame.deinit();
+    // The second square stays at 20pt; the first paints at 60pt, not 0.
+    const moved = frame.at(70, 10);
+    try std.testing.expect(moved.b > moved.r + 0.3);
+    const left = frame.at(10, 10);
+    try std.testing.expect(!(left.b > left.r + 0.3));
+    // Its tap went with it.
+    _ = window.tap(.{ .x = 10, .y = 10 });
+    try std.testing.expectEqual(@as(u32, 0), tapped.count);
+    try std.testing.expect(window.tap(.{ .x = 70, .y = 10 }));
+    try std.testing.expectEqual(@as(u32, 1), tapped.count);
 }

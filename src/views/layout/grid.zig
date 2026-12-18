@@ -4,12 +4,13 @@
 //! stack of stacks), so they need no layout primitive of their own; short
 //! final rows/columns are padded with invisible cells to keep tracks aligned.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_grid);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// Rows whose cells share columns, as SwiftUI's `Grid`, centred, 8 points
 /// between columns and between rows: each `GridRow`'s cells sit in columns as
@@ -19,8 +20,8 @@ const mod = @import("module.zig");
 ///
 /// - `children`: a tuple literal or a slice of rows.
 /// - Returns: the grid.
-pub fn Grid(children: anytype) mod.View {
-    return mod.GridBuilder.make(.{}, children);
+pub fn Grid(children: anytype) views.View {
+    return views.GridBuilder.make(.{}, children);
 }
 
 /// A `Grid`'s row: its cells in the grid's columns, the first in the first
@@ -31,8 +32,8 @@ pub fn Grid(children: anytype) mod.View {
 ///
 /// - `cells`: a tuple literal or a slice of cells.
 /// - Returns: the row.
-pub fn GridRow(cells: anytype) mod.View {
-    return mod.GridRowBuilder.fromSlice(mod.StackBuilder.toViews(cells));
+pub fn GridRow(cells: anytype) views.View {
+    return views.GridRowBuilder.fromSlice(views.StackBuilder.toViews(cells));
 }
 
 /// A grid that grows vertically: `items` are mapped to cells via `map` and
@@ -46,22 +47,22 @@ pub fn GridRow(cells: anytype) mod.View {
 /// - `items`: the slice.
 /// - `map`: makes an item's cell.
 /// - Returns: the grid.
-pub fn LazyVGrid(columns: usize, spacing: f32, items: anytype, comptime map: anytype) mod.View {
+pub fn LazyVGrid(columns: usize, spacing: f32, items: anytype, comptime map: anytype) views.View {
     const column_count = if (columns == 0) 1 else columns;
     const count = items.len;
     const row_count = if (count == 0) 0 else (count + column_count - 1) / column_count; // ceil(count/column_count)
-    const row_views = mod.BuildScope.shared().allocator().alloc(mod.View, row_count) catch @panic("oom");
+    const row_views = views.BuildScope.shared().allocator().alloc(views.View, row_count) catch @panic("oom");
     var row: usize = 0;
     while (row < row_count) : (row += 1) {
-        const cells = mod.BuildScope.shared().allocator().alloc(mod.View, column_count) catch @panic("oom");
+        const cells = views.BuildScope.shared().allocator().alloc(views.View, column_count) catch @panic("oom");
         var column: usize = 0;
         while (column < column_count) : (column += 1) {
             const index = row * column_count + column;
             cells[column] = if (index < count) map(items[index]).frameMaxWidth() else mod.Empty().frameMaxWidth();
         }
-        row_views[row] = mod.StackBuilder.fromSlice(.horizontal, spacing, .center, cells);
+        row_views[row] = views.StackBuilder.fromSlice(.horizontal, spacing, .center, cells);
     }
-    return mod.StackBuilder.fromSlice(.vertical, spacing, .center, row_views);
+    return views.StackBuilder.fromSlice(.vertical, spacing, .center, row_views);
 }
 
 /// A grid that grows horizontally: the transpose of `LazyVGrid`. `items` fill
@@ -73,22 +74,22 @@ pub fn LazyVGrid(columns: usize, spacing: f32, items: anytype, comptime map: any
 /// - `items`: the slice.
 /// - `map`: makes an item's cell.
 /// - Returns: the grid.
-pub fn LazyHGrid(rows: usize, spacing: f32, items: anytype, comptime map: anytype) mod.View {
+pub fn LazyHGrid(rows: usize, spacing: f32, items: anytype, comptime map: anytype) views.View {
     const row_count = if (rows == 0) 1 else rows;
     const count = items.len;
     const column_count = if (count == 0) 0 else (count + row_count - 1) / row_count; // ceil(count/row_count)
-    const column_views = mod.BuildScope.shared().allocator().alloc(mod.View, column_count) catch @panic("oom");
+    const column_views = views.BuildScope.shared().allocator().alloc(views.View, column_count) catch @panic("oom");
     var column: usize = 0;
     while (column < column_count) : (column += 1) {
-        const cells = mod.BuildScope.shared().allocator().alloc(mod.View, row_count) catch @panic("oom");
+        const cells = views.BuildScope.shared().allocator().alloc(views.View, row_count) catch @panic("oom");
         var row: usize = 0;
         while (row < row_count) : (row += 1) {
             const index = column * row_count + row;
             cells[row] = if (index < count) map(items[index]).frameMaxHeight() else mod.Empty().frameMaxHeight();
         }
-        column_views[column] = mod.StackBuilder.fromSlice(.vertical, spacing, .center, cells);
+        column_views[column] = views.StackBuilder.fromSlice(.vertical, spacing, .center, cells);
     }
-    return mod.StackBuilder.fromSlice(.horizontal, spacing, .center, column_views);
+    return views.StackBuilder.fromSlice(.horizontal, spacing, .center, column_views);
 }
 
 // -----------------------------------------------------------------------------

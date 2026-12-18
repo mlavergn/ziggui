@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_callback);
 const mod = @import("module.zig");
+const renderer = @import("renderer");
 
 /// What `Callback.select` binds: a (binding, value) pair stored in the build
 /// arena, which outlives the frame until the next rebuild, so a hit region's
@@ -12,7 +13,7 @@ const SelectContext = struct {
     const Self = @This();
 
     /// The selection the callback sets.
-    binding: mod.Binding(i64),
+    binding: renderer.Binding(i64),
 
     /// The value it sets it to.
     value: i64,
@@ -84,7 +85,7 @@ pub const Callback = struct {
     /// - `binding`: the selection.
     /// - `value`: what a tap sets it to.
     /// - Returns: the callback, its context in the build arena.
-    pub fn select(binding: mod.Binding(i64), value: i64) Self {
+    pub fn select(binding: renderer.Binding(i64), value: i64) Self {
         const context = mod.BuildScope.shared().allocator().create(SelectContext) catch @panic("oom");
         context.* = .{ .binding = binding, .value = value };
         const self = Self{ .context = context, .function = SelectContext.apply };
@@ -243,7 +244,7 @@ test "a tagged callback keeps its identity from frame to frame, its tag telling 
             _ = tag;
         }
     };
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var target: Target = .{};
     const scope = mod.BuildScope.shared();

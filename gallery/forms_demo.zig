@@ -1,3 +1,6 @@
+//! The Forms section's cards and the Settings section's setting rows (`FormsDemo`), with the
+//! state they bind to.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_forms_demo);
 const gallery = @import("module.zig");

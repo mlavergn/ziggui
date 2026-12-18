@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_test_environment);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Fonts, glyph caches, a tap sink and a build arena for one test: `init`,
@@ -19,7 +19,7 @@ pub const TestEnvironment = struct {
     /// Glyphs of `icon_font`.
     icon_cache: renderer.GlyphCache,
     /// The tap regions frames register.
-    hits: std.ArrayList(mod.HitRegion),
+    hits: std.ArrayList(views.HitRegion),
     /// The build and frame arena.
     arena_state: std.heap.ArenaAllocator,
 
@@ -39,34 +39,34 @@ pub const TestEnvironment = struct {
         return self;
     }
 
-    /// Builds the glyph caches and opens the build arena; stateless scroll
-    /// views start at the top, whatever an earlier test scrolled.
-    ///
-    /// - `self`: the fixture, at its final address.
-    pub fn setup(self: *Self) void {
-        mod.ScrollMemory.shared().reset();
-        self.cache = renderer.GlyphCache.init(std.testing.allocator, &self.font.face);
-        self.icon_cache = renderer.GlyphCache.init(std.testing.allocator, &self.icon_font.face);
-        mod.BuildScope.shared().begin(self.arena_state.allocator());
-    }
-
     /// Closes the build arena and frees the caches and the arena.
     ///
     /// - `self`: the fixture.
     pub fn deinit(self: *Self) void {
-        mod.BuildScope.shared().end();
+        views.BuildScope.shared().end();
         self.cache.deinit();
         self.icon_cache.deinit();
         // hit regions are appended via the arena, freed by arena_state.deinit()
         self.arena_state.deinit();
     }
 
+    /// Builds the glyph caches and opens the build arena; stateless scroll
+    /// views start at the top, whatever an earlier test scrolled.
+    ///
+    /// - `self`: the fixture, at its final address.
+    pub fn setup(self: *Self) void {
+        views.ScrollMemory.shared().reset();
+        self.cache = renderer.GlyphCache.init(std.testing.allocator, &self.font.face);
+        self.icon_cache = renderer.GlyphCache.init(std.testing.allocator, &self.icon_font.face);
+        views.BuildScope.shared().begin(self.arena_state.allocator());
+    }
+
     /// A macOS light context over the fixture's caches, arena and tap sink.
     ///
     /// - `self`: the fixture.
     /// - Returns: the context.
-    pub fn context(self: *Self) mod.Context {
-        var result = mod.Context.init(renderer.MacosTheme.light, &self.cache, self.arena_state.allocator(), &self.hits);
+    pub fn context(self: *Self) views.Context {
+        var result = views.Context.init(renderer.MacosTheme.light, &self.cache, self.arena_state.allocator(), &self.hits);
         result.icon_cache = &self.icon_cache;
         return result;
     }
@@ -80,11 +80,11 @@ pub const TestEnvironment = struct {
     /// - `width`: the framebuffer's width.
     /// - `height`: the framebuffer's height.
     /// - Returns: the framebuffer, owned by the caller; propagates failure.
-    pub fn renderToFramebuffer(self: *Self, frame_context: *mod.Context, tree: mod.View, rect: renderer.Rect, width: u32, height: u32) !renderer.Framebuffer {
+    pub fn renderToFramebuffer(self: *Self, frame_context: *views.Context, tree: views.View, rect: renderer.Rect, width: u32, height: u32) !renderer.Framebuffer {
         _ = self;
         var display_list = renderer.DisplayList.init(std.testing.allocator);
         defer display_list.deinit();
-        try mod.ViewRenderer.render(frame_context, tree, rect, &display_list);
+        try views.ViewRenderer.render(frame_context, tree, rect, &display_list);
         var framebuffer = try renderer.Framebuffer.init(std.testing.allocator, width, height);
         framebuffer.clear(renderer.Color.white);
         try renderer.Rasterizer.init(std.testing.allocator, &framebuffer).render(display_list.commands.items);

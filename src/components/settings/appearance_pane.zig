@@ -32,7 +32,7 @@ pub const AppearancePane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn appearanceBinding(self: *Self) views.Binding(i64) {
+    pub fn appearanceBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundAppearance, .set_fn = Self.bindAppearance };
     }
 
@@ -40,7 +40,7 @@ pub const AppearancePane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn familyBinding(self: *Self) views.Binding(i64) {
+    pub fn familyBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundFamily, .set_fn = Self.bindFamily };
     }
 
@@ -48,7 +48,7 @@ pub const AppearancePane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn accentBinding(self: *Self) views.Binding(i64) {
+    pub fn accentBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundAccent, .set_fn = Self.bindAccent };
     }
 
@@ -56,7 +56,7 @@ pub const AppearancePane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn contrastBinding(self: *Self) views.Binding(bool) {
+    pub fn contrastBinding(self: *Self) renderer.Binding(bool) {
         return .{ .context = self, .get_fn = Self.boundContrast, .set_fn = Self.bindContrast };
     }
 
@@ -64,7 +64,7 @@ pub const AppearancePane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn macosLookBinding(self: *Self) views.Binding(i64) {
+    pub fn macosLookBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundMacosLook, .set_fn = Self.bindMacosLook };
     }
 

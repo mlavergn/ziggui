@@ -3,7 +3,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_module);
-const mod = @import("../module.zig");
 
 /// A parsed TrueType face.
 pub const TtfFont = @import("ttf_font.zig").TtfFont;
@@ -37,23 +36,6 @@ pub const FontFamily = @import("font_family.zig").FontFamily;
 pub const FontRegistry = @import("font_registry.zig").FontRegistry;
 /// A Lucide icon, valued by its codepoint in the icon font.
 pub const IconName = @import("icon_name.zig").IconName;
-
-/// A 2D point (from the renderer).
-pub const Point = mod.Point;
-/// A 2D extent (from the renderer).
-pub const Size = mod.Size;
-/// An axis-aligned rectangle (from the renderer).
-pub const Rect = mod.Rect;
-/// An RGBA color (from the renderer).
-pub const Color = mod.Color;
-/// A retained list of draw commands (from the renderer).
-pub const DisplayList = mod.DisplayList;
-/// A CPU pixel buffer (from the renderer).
-pub const Framebuffer = mod.Framebuffer;
-/// The CPU rasterizer (from the renderer).
-pub const Rasterizer = mod.Rasterizer;
-/// A font weight (from the renderer).
-pub const FontWeight = mod.FontWeight;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

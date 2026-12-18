@@ -949,6 +949,8 @@ pub fn EventLoop(comptime AppState: type) type {
             mod.backends.VideoBackend.install();
             // `AudioOutputs` lists its sound outputs.
             mod.backends.AudioBackend.install();
+            // `CaptureSession`s capture its cameras and device screens.
+            mod.backends.SystemCaptureBackend.install();
             mod.backends.SdlAudioDevices.install();
             // And `WebPage`s with its web view.
             mod.backends.WebBackend.install();
@@ -1062,6 +1064,7 @@ pub fn EventLoop(comptime AppState: type) type {
             // Before the window goes: the pictures leave it, players live on.
             mod.backends.VideoBackend.uninstall();
             mod.backends.AudioBackend.uninstall();
+            mod.backends.SystemCaptureBackend.uninstall();
             mod.backends.SdlAudioDevices.uninstall();
             mod.backends.WebBackend.uninstall();
             mod.backends.LocalAuthenticationBackend.uninstall();
@@ -1105,12 +1108,6 @@ pub fn EventLoop(comptime AppState: type) type {
             sdl_c.SDL_DestroyWindow(self.window);
             sdl_c.SDL_Quit();
             self.allocator.destroy(self);
-        }
-
-        /// zigtask's waker while the loop runs: work queued for the UI thread
-        /// (`Task.main`, a timer set) wakes the loop as an app's own (`.app`).
-        fn wakeForTasks() void {
-            events.RunLoop.main.wake(.app);
         }
 
         /// Draws, waits and dispatches until a quit clears `running`.
@@ -1479,6 +1476,12 @@ pub fn EventLoop(comptime AppState: type) type {
             self.popover_framebuffer.deinit();
             self.popover_arena.deinit();
         }
+
+        /// zigtask's waker while the loop runs: work queued for the UI thread
+        /// (`Task.main`, a timer set) wakes the loop as an app's own (`.app`).
+        fn wakeForTasks() void {
+            events.RunLoop.main.wake(.app);
+        }
     };
 }
 
@@ -1621,7 +1624,7 @@ test "a window opened at run time draws, takes its own events, asks before closi
     try std.testing.expect(window.draw());
     try std.testing.expect(window.hits.items.len >= 2);
 
-    var running: std.atomic.Value(bool) = .init(true);
+    var running = std.atomic.Value(bool).init(true);
     var pressed = false;
     const router: EventRouter = .{ .running = &running, .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
     // The window takes the keyboard: it is the one in front.
@@ -1972,7 +1975,7 @@ test "displays report their usable areas, a display event reaches the app, and a
     };
     app.setDisplayHandler(Watcher.changed);
     defer app.setDisplayHandler(null);
-    var running: std.atomic.Value(bool) = .init(true);
+    var running = std.atomic.Value(bool).init(true);
     var pressed = false;
     const router: EventRouter = .{ .running = &running, .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
     var event = std.mem.zeroes(sdl_c.SDL_Event);
@@ -2150,7 +2153,7 @@ test "a view that reads the keys itself takes key-downs and typing before the fi
     defer field.deinit();
     views.Focus.shared().setResponder(views.KeyResponder.init(Probe, &probe, Probe.key, Probe.text));
     defer views.Focus.shared().clear();
-    var running: std.atomic.Value(bool) = .init(true);
+    var running = std.atomic.Value(bool).init(true);
     var pressed = false;
     const router: EventRouter = .{ .running = &running, .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
     var event = std.mem.zeroes(sdl_c.SDL_Event);
@@ -2218,7 +2221,7 @@ test "a press focuses the view under it, which hears a plain key before the app;
         app.focus_regions = .empty;
     }
     defer views.Focus.shared().clear();
-    var running: std.atomic.Value(bool) = .init(true);
+    var running = std.atomic.Value(bool).init(true);
     var pressed = false;
     const router: EventRouter = .{ .running = &running, .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
     var event = std.mem.zeroes(sdl_c.SDL_Event);

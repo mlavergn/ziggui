@@ -11,6 +11,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_av_foundation_player);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const events = @import("events");
 const renderer = @import("renderer");
 const views = @import("views");
@@ -27,7 +28,7 @@ const time_control_playing: i64 = 2;
 /// `NSWindowBelow`, for `addSubview:positioned:relativeTo:`.
 const window_below: i64 = -1;
 /// The picture's host is a UIKit view (tvOS), not an AppKit one.
-const uikit = mod.os_tag == .tvos;
+const uikit = sdl.os_tag == .tvos;
 /// The timescale seeks are made in (a multiple of common frame rates).
 const seek_timescale: i32 = 600;
 /// How far AVFoundation may put a seek from its target, each way, in
@@ -153,7 +154,7 @@ pub const AvFoundationPlayer = struct {
 
     /// The content view's resizes, after which the pictures are placed (and
     /// SDL's surface made clear) again until a transition has settled.
-    var resize_settle: mod.window.ResizeSettle = .{};
+    var resize_settle: sdl.window.ResizeSettle = .{};
 
     /// The audio session is set to play media (tvOS): done once, at the
     /// first player.
@@ -667,7 +668,7 @@ pub const AvFoundationPlayer = struct {
         // UIKit's points are design points over the app's event scale (tvOS
         // draws its 1080 points' design at the screen's pixels); AppKit's are
         // design points.
-        const points = if (uikit) 1 / @max(mod.App.shared().event_scale, 0.01) else 1;
+        const points = if (uikit) 1 / @max(sdl.App.shared().event_scale, 0.01) else 1;
         const visible = Self.scaleRect(region.visible, points);
         const rect = Self.scaleRect(region.rect, points);
         if (visible.width <= 0 or visible.height <= 0) {
@@ -757,7 +758,7 @@ test {
 }
 
 test "av foundation player: a missing file fails with AVFoundation's reason, and no item clears it" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const handle = AvFoundationPlayer.backend.create() orelse return error.SkipZigTest;
     defer AvFoundationPlayer.backend.destroy(handle);
     AvFoundationPlayer.backend.load(handle, "/nonexistent/ziggui-test-video.mp4");
@@ -787,7 +788,7 @@ test "av foundation player: a missing file fails with AVFoundation's reason, and
 }
 
 test "av foundation player: the sound goes to a listed output by its UID, and back to the default" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const handle = AvFoundationPlayer.backend.create() orelse return error.SkipZigTest;
     defer AvFoundationPlayer.backend.destroy(handle);
     const route = AvFoundationPlayer.backend.set_audio_output.?;

@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_camera_input);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 const scenes = @import("scenes");
 
@@ -48,8 +48,8 @@ pub const SceneCameraInput = struct {
     fn takes(scene: *const scenes.Scene, point: renderer.Point) bool {
         const viewport = scene.viewport orelse return false;
         if (!viewport.camera_control) return false;
-        const drawn = mod.FrameStamp{ .popover_window = viewport.popover_window, .number = viewport.frame_number, .window = viewport.window };
-        if (!mod.BuildScope.shared().isLatest(drawn)) return false;
+        const drawn = views.FrameStamp{ .popover_window = viewport.popover_window, .number = viewport.frame_number, .window = viewport.window };
+        if (!views.BuildScope.shared().isLatest(drawn)) return false;
         return viewport.shows(point.x, point.y);
     }
 };
@@ -67,7 +67,7 @@ test "a wheel zooms the camera only over a view drawn in the last frame that all
     var scene = try scenes.Scene.init(std.testing.allocator);
     defer scene.deinit();
     scene.point_of_view = try scene.addChild(scene.root(), .{ .camera = .{}, .transform = .{ .position = scenes.Vec3.init(0, 0, 5) } });
-    const scope = mod.BuildScope.shared();
+    const scope = views.BuildScope.shared();
     const saved = scope.frame_number;
     defer scope.frame_number = saved;
     // Never drawn: nothing.

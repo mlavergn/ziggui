@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_macos_version);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 
 /// The macOS version this runs on.
 pub const MacosVersion = struct {
@@ -51,6 +51,6 @@ test "the major version is read from the product version" {
 
 test "this Mac reports its version" {
     // The kernel's name exists only on macOS; a cross-compiled test-sdl skips it.
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     try std.testing.expect(MacosVersion.major().? >= 11);
 }

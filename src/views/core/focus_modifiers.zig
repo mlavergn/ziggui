@@ -5,6 +5,8 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_focus_modifiers);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
+const renderer = @import("renderer");
 
 /// A view's keyboard-focus modifiers, kept in the build arena behind
 /// `Modifiers.focus` so a view without them carries one pointer. A view
@@ -19,14 +21,14 @@ pub const FocusModifiers = struct {
     focusable: bool = false,
 
     /// How it takes the focus (`.focusInteractions`).
-    interactions: mod.FocusInteractions = .automatic,
+    interactions: views.FocusInteractions = .automatic,
 
     /// Whether the subtree draws no focus ring (`.focusEffectDisabled`), or
     /// null to inherit.
     effect_disabled: ?bool = null,
 
     /// Whether the view has the focus, kept level with it both ways (`.focused`).
-    binding: ?mod.Binding(bool) = null,
+    binding: ?renderer.Binding(bool) = null,
 
     /// What hears a key first (`.onKeyPress`): without ⌘ (Ctrl elsewhere)
     /// before the app's key handler, with ⌘ after it.

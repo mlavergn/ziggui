@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_settings_window_state);
-const views = @import("views");
+const renderer = @import("renderer");
 
 /// A `SettingsWindow`'s and a `SettingsSheet`'s state, app-owned at a stable
 /// address (the bindings point at it): the selected tab, whether the sheet is
@@ -24,7 +24,7 @@ pub const SettingsWindowState = struct {
     ///
     /// - `self`: the state.
     /// - Returns: the binding.
-    pub fn selectionBinding(self: *Self) views.Binding(i64) {
+    pub fn selectionBinding(self: *Self) renderer.Binding(i64) {
         return .{ .context = self, .get_fn = Self.boundSelection, .set_fn = Self.bindSelection };
     }
 
@@ -32,7 +32,7 @@ pub const SettingsWindowState = struct {
     ///
     /// - `self`: the state.
     /// - Returns: the binding.
-    pub fn presentedBinding(self: *Self) views.Binding(bool) {
+    pub fn presentedBinding(self: *Self) renderer.Binding(bool) {
         return .{ .context = self, .get_fn = Self.boundPresented, .set_fn = Self.bindPresented };
     }
 

@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_find_actions);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// A `FindBar`'s replace mode: whether its replace row shows, the row's
 /// field and its two buttons.
@@ -13,13 +13,13 @@ pub const FindReplace = struct {
     shown: *bool,
 
     /// The replacement's text; app-owned. Enter in it replaces.
-    field: *mod.TextFieldState,
+    field: *views.TextFieldState,
 
     /// Replace: the current match, then on to the next.
-    on_replace: mod.Callback,
+    on_replace: views.Callback,
 
     /// Replace All.
-    on_replace_all: mod.Callback,
+    on_replace_all: views.Callback,
 };
 
 /// A `FindBar`'s actions, and the keys that reach them while it shows:
@@ -29,18 +29,18 @@ pub const FindActions = struct {
     const Self = @This();
 
     /// Enter in the field: runs the find (or goes to the next match).
-    on_submit: mod.Callback,
+    on_submit: views.Callback,
     /// The next match.
-    on_next: mod.Callback,
+    on_next: views.Callback,
     /// The previous match.
-    on_previous: mod.Callback,
+    on_previous: views.Callback,
     /// Closes the bar.
-    on_done: mod.Callback,
+    on_done: views.Callback,
 
     /// The search's options, which the bar's Aa toggle (match case) and
     /// match menu (Contains, Matches Word, Starts With, Ends With) set; null
     /// for a bar without them.
-    search_options: ?*mod.TextSearchOptions = null,
+    search_options: ?*views.TextSearchOptions = null,
 
     /// The replace mode: the bar's Find/Replace menu, and the replace row
     /// under the find row while it is chosen; null for a find alone.
@@ -51,7 +51,7 @@ pub const FindActions = struct {
     ///
     /// - `key`: the key.
     /// - Returns: the letter, or null for a key without ⌘ or with no ASCII letter.
-    pub fn commandLetter(key: mod.Key) ?u8 {
+    pub fn commandLetter(key: views.Key) ?u8 {
         if (!key.command) return null;
         const char = key.char orelse return null;
         if (char >= 0x80) return null;
@@ -73,12 +73,12 @@ pub const FindActions = struct {
     /// - `key`: the key.
     /// - `field`: the bar's own field, the one passed to `FindBar`.
     /// - Returns: whether the key was the bar's (and was handled).
-    pub fn handleKey(self: *const Self, key: mod.Key, field: *const mod.TextFieldState) bool {
-        const focused = mod.Focus.shared().focused();
+    pub fn handleKey(self: *const Self, key: views.Key, field: *const views.TextFieldState) bool {
+        const focused = views.Focus.shared().focused();
         const in_field = focused == field;
         if (key.isNamed(.escape)) {
             // The loop lets Esc close an open context menu only after the app's key handler declines it.
-            if (mod.TextContextMenu.shared().isOpen()) return false;
+            if (views.TextContextMenu.shared().isOpen()) return false;
             if (!in_field and focused != null) return false;
             self.on_done.call();
             return true;
@@ -118,10 +118,10 @@ const FindProbe = struct {
     /// - Returns: the actions.
     fn actions(self: *Self) FindActions {
         return .{
-            .on_submit = mod.Callback.init(Self, self, Self.next),
-            .on_next = mod.Callback.init(Self, self, Self.next),
-            .on_previous = mod.Callback.init(Self, self, Self.previous),
-            .on_done = mod.Callback.init(Self, self, Self.done),
+            .on_submit = views.Callback.init(Self, self, Self.next),
+            .on_next = views.Callback.init(Self, self, Self.next),
+            .on_previous = views.Callback.init(Self, self, Self.previous),
+            .on_done = views.Callback.init(Self, self, Self.done),
         };
     }
 
@@ -148,12 +148,12 @@ const FindProbe = struct {
 };
 
 test "find actions take Esc, Shift-Enter and Command-G in their field, and leave other keys" {
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
-    defer mod.Focus.shared().clear();
+    defer views.Focus.shared().clear();
     var probe: FindProbe = .{};
     const actions = probe.actions();
-    mod.Focus.shared().set(&field);
+    views.Focus.shared().set(&field);
 
     try std.testing.expect(actions.handleKey(.{ .name = .escape }, &field));
     try std.testing.expectEqualStrings("done", probe.last);
@@ -172,16 +172,16 @@ test "find actions take Esc, Shift-Enter and Command-G in their field, and leave
 }
 
 test "find actions leave Esc and Shift-Enter to another focused field, and take Esc with none" {
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
-    var document = mod.TextFieldState.init(std.testing.allocator);
+    var document = views.TextFieldState.init(std.testing.allocator);
     defer document.deinit();
-    defer mod.Focus.shared().clear();
+    defer views.Focus.shared().clear();
     var probe: FindProbe = .{};
     const actions = probe.actions();
 
     // The document has the keyboard: Shift-Enter types its newline, Esc is its own.
-    mod.Focus.shared().set(&document);
+    views.Focus.shared().set(&document);
     try std.testing.expect(!actions.handleKey(.{ .name = .enter, .shift = true }, &field));
     try std.testing.expect(!actions.handleKey(.{ .name = .escape }, &field));
     try std.testing.expectEqualStrings("", probe.last);
@@ -191,25 +191,25 @@ test "find actions leave Esc and Shift-Enter to another focused field, and take 
 
     // No field has the keyboard: Esc closes the bar; Shift-Enter is nobody's.
     probe.last = "";
-    mod.Focus.shared().clear();
+    views.Focus.shared().clear();
     try std.testing.expect(!actions.handleKey(.{ .name = .enter, .shift = true }, &field));
     try std.testing.expect(actions.handleKey(.{ .name = .escape }, &field));
     try std.testing.expectEqualStrings("done", probe.last);
 }
 
 test "find actions leave Esc to an open text context menu" {
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
-    defer mod.Focus.shared().clear();
-    defer mod.TextContextMenu.shared().close();
+    defer views.Focus.shared().clear();
+    defer views.TextContextMenu.shared().close();
     var probe: FindProbe = .{};
     const actions = probe.actions();
 
-    mod.TextContextMenu.shared().open(&field, .{ .x = 10, .y = 10 });
+    views.TextContextMenu.shared().open(&field, .{ .x = 10, .y = 10 });
     try std.testing.expect(!actions.handleKey(.{ .name = .escape }, &field));
     try std.testing.expectEqualStrings("", probe.last);
     // Closed, Esc closes the bar again.
-    mod.TextContextMenu.shared().close();
+    views.TextContextMenu.shared().close();
     try std.testing.expect(actions.handleKey(.{ .name = .escape }, &field));
     try std.testing.expectEqualStrings("done", probe.last);
 }

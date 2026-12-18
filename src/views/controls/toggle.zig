@@ -1,11 +1,12 @@
 //! A switch over a `Binding(bool)`.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_toggle);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A switch over a `Binding(bool)`, its label on the leading edge.
@@ -13,7 +14,7 @@ const renderer = @import("renderer");
 /// - `label`: the label.
 /// - `value`: the state it shows and flips.
 /// - Returns: the view.
-pub fn Toggle(label: []const u8, value: mod.Binding(bool)) mod.View {
+pub fn Toggle(label: []const u8, value: renderer.Binding(bool)) views.View {
     return mod.ControlKeys.toggle(.{ .kind = .{ .toggle = .{ .value = value, .label = label } } }, value);
 }
 
@@ -27,13 +28,13 @@ test {
 }
 
 test "a checkbox style draws its box: square and circular filled while on, rounded outlined" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var on = renderer.State(bool).init(std.testing.allocator, true);
     defer on.deinit();
     const red = renderer.Color.rgb(1, 0, 0);
-    const side: u32 = @intFromFloat(mod.ControlMetrics.checkbox_size);
-    const cases = [_]struct { style: mod.CheckboxStyle, corner: renderer.Rgba8, inside: renderer.Rgba8 }{
+    const side: u32 = @intFromFloat(views.ControlMetrics.checkbox_size);
+    const cases = [_]struct { style: views.CheckboxStyle, corner: renderer.Rgba8, inside: renderer.Rgba8 }{
         // Filled to its square corner; the check leaves the top edge's middle red.
         .{ .style = .square, .corner = red.toRgba8(), .inside = red.toRgba8() },
         // The corner lies outside the circle; the top edge's middle is filled.
@@ -56,13 +57,13 @@ test "a checkbox style draws its box: square and circular filled while on, round
 }
 
 test "a compact checkbox is a small outlined box: the tint and the check while on, untinted and empty while off" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var on = renderer.State(bool).init(std.testing.allocator, true);
     defer on.deinit();
     const red = renderer.Color.rgb(1, 0, 0);
     const white = renderer.Color.white.toRgba8();
-    const side: u32 = @intFromFloat(mod.ControlMetrics.compact_checkbox_size);
+    const side: u32 = @intFromFloat(views.ControlMetrics.compact_checkbox_size);
     for ([_]bool{ true, false }) |value| {
         on.set(value);
         window.begin(renderer.MacosTheme.light);

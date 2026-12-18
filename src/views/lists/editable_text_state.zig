@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_editable_text_state);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// The app-owned state of an `EditableText`, a label renamed in place as
 /// Finder renames a file: a click on it while it is selected, slower than a
@@ -25,7 +25,7 @@ pub const EditableTextState = struct {
     allocator: std.mem.Allocator,
 
     /// The text, and the field that edits it.
-    field: mod.TextFieldState,
+    field: views.TextFieldState,
 
     /// The text as it was when the edit began, for Esc or an empty commit.
     original: std.ArrayList(u8) = .empty,
@@ -45,12 +45,12 @@ pub const EditableTextState = struct {
     /// What a click on the label also calls (a row's select), as the last
     /// frame passed it. Its context may live in that frame's build arena, so
     /// it is called only before the next frame begins (a tap).
-    on_tap: ?mod.Callback = null,
+    on_tap: ?views.Callback = null,
 
     /// What a commit of a changed text calls, as the last frame passed it.
     /// Like `on_tap`, called only before the next frame begins (Enter), or
     /// after `update` has stored the building frame's (a press elsewhere).
-    on_commit: ?mod.Callback = null,
+    on_commit: ?views.Callback = null,
 
     /// Constructs the state showing `text`.
     ///
@@ -59,7 +59,7 @@ pub const EditableTextState = struct {
     /// - Returns: the state; propagates allocation failure.
     pub fn init(allocator: std.mem.Allocator, initial: []const u8) std.mem.Allocator.Error!Self {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
-        var self = Self{ .allocator = allocator, .field = mod.TextFieldState.init(allocator) };
+        var self = Self{ .allocator = allocator, .field = views.TextFieldState.init(allocator) };
         errdefer self.field.deinit();
         try self.field.setText(initial);
         return self;
@@ -100,7 +100,7 @@ pub const EditableTextState = struct {
         try self.original.appendSlice(self.allocator, self.field.text());
         self.editing = true;
         self.armed_at = null;
-        mod.Focus.shared().set(&self.field);
+        views.Focus.shared().set(&self.field);
         self.field.selectAll();
     }
 
@@ -136,8 +136,8 @@ pub const EditableTextState = struct {
     /// - `modifiers`: its `SDL_Keymod` mask.
     /// - Returns: true when it took the key.
     pub fn keyDown(self: *Self, keycode: u32, modifiers: u16) bool {
-        if (!self.editing or keycode != mod.SdlKey.escape or modifiers & mod.SdlKey.modifier_mask != 0) return false;
-        if (mod.Focus.shared().focused() != &self.field) return false;
+        if (!self.editing or keycode != views.SdlKey.escape or modifiers & views.SdlKey.modifier_mask != 0) return false;
+        if (views.Focus.shared().focused() != &self.field) return false;
         self.cancel();
         return true;
     }
@@ -148,11 +148,11 @@ pub const EditableTextState = struct {
     /// - `self`: the state.
     pub fn press(self: *Self) void {
         if (self.on_tap) |callback| callback.call();
-        if (mod.PointerInput.shared().isDoubleClick()) {
+        if (views.PointerInput.shared().isDoubleClick()) {
             self.armed_at = null;
             return;
         }
-        if (self.selected) self.armed_at = mod.FrameClock.shared().time();
+        if (self.selected) self.armed_at = views.FrameClock.shared().time();
     }
 
     /// Notes the pointer entering or leaving the label (its `onHover`).
@@ -176,11 +176,11 @@ pub const EditableTextState = struct {
     /// - `on_commit`: what a commit of a changed text calls.
     /// - `now`: the frame's time, in milliseconds.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn update(self: *Self, selected: bool, on_tap: ?mod.Callback, on_commit: mod.Callback, now: u64) std.mem.Allocator.Error!void {
+    pub fn update(self: *Self, selected: bool, on_tap: ?views.Callback, on_commit: views.Callback, now: u64) std.mem.Allocator.Error!void {
         self.selected = selected;
         self.on_tap = on_tap;
         self.on_commit = on_commit;
-        if (self.editing and mod.Focus.shared().focused() != &self.field) self.commit();
+        if (self.editing and views.Focus.shared().focused() != &self.field) self.commit();
         const armed_at = self.armed_at orelse return;
         if (!selected) {
             self.armed_at = null;
@@ -188,7 +188,7 @@ pub const EditableTextState = struct {
         }
         const due = armed_at + edit_delay_ms;
         if (now < due) {
-            mod.FrameClock.shared().requestFrameAt(due);
+            views.FrameClock.shared().requestFrameAt(due);
             return;
         }
         self.armed_at = null;
@@ -201,7 +201,7 @@ pub const EditableTextState = struct {
     fn finish(self: *Self) void {
         self.editing = false;
         self.armed_at = null;
-        if (mod.Focus.shared().focused() == &self.field) mod.Focus.shared().clear();
+        if (views.Focus.shared().focused() == &self.field) views.Focus.shared().clear();
     }
 
     /// Puts back the text the edit began with.
@@ -232,12 +232,12 @@ test "a click on a selected label edits it after the delay, unless a double clic
             Self.commits += 1;
         }
     };
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     defer clock.setTime(0);
     var state = try EditableTextState.init(std.testing.allocator, "notes.txt");
     defer state.deinit();
-    defer mod.Focus.shared().clear();
-    const on_commit = mod.Callback.action(Probe.committed);
+    defer views.Focus.shared().clear();
+    const on_commit = views.Callback.action(Probe.committed);
 
     // Not selected: a click arms nothing.
     clock.setTime(1000);
@@ -253,12 +253,12 @@ test "a click on a selected label edits it after the delay, unless a double clic
     try std.testing.expect(!state.editing);
     try state.update(true, null, on_commit, 1000 + EditableTextState.edit_delay_ms);
     try std.testing.expect(state.editing);
-    try std.testing.expectEqual(@as(?*mod.TextFieldState, &state.field), mod.Focus.shared().focused());
+    try std.testing.expectEqual(@as(?*views.TextFieldState, &state.field), views.Focus.shared().focused());
     try std.testing.expectEqualStrings("notes.txt", state.field.selectedText());
 
     // Esc cancels: the old text comes back and nothing is committed.
     try state.field.setText("draft");
-    try std.testing.expect(state.keyDown(mod.SdlKey.escape, 0));
+    try std.testing.expect(state.keyDown(views.SdlKey.escape, 0));
     try std.testing.expect(!state.editing);
     try std.testing.expectEqualStrings("notes.txt", state.text());
     try std.testing.expectEqual(@as(u32, 0), Probe.commits);
@@ -273,7 +273,7 @@ test "a click on a selected label edits it after the delay, unless a double clic
     // Losing the keyboard commits too; an empty text puts the old one back.
     try state.beginEditing();
     try state.field.setText("");
-    mod.Focus.shared().clear();
+    views.Focus.shared().clear();
     try state.update(true, null, on_commit, 2000);
     try std.testing.expect(!state.editing);
     try std.testing.expectEqualStrings("plans.txt", state.text());

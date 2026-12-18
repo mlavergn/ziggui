@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_focus);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The view holding the keyboard focus in place of a field (`.focusable`):
@@ -45,7 +46,7 @@ const FocusPlace = struct {
     const Self = @This();
 
     /// The field, or null for a view.
-    field: ?*mod.TextFieldState = null,
+    field: ?*views.TextFieldState = null,
     /// The view's region, by index into the frame's focus regions, or null for a field.
     region: ?usize = null,
     /// Where it was drawn.
@@ -72,7 +73,7 @@ const ParkedFocus = struct {
     /// The window, by its number (`BuildScope.window`, 0 for the main window).
     window: u32,
     /// The field it had focused, if any.
-    field: ?*mod.TextFieldState = null,
+    field: ?*views.TextFieldState = null,
     /// The view taking its keys, if any.
     responder: ?mod.KeyResponder = null,
     /// The focusable view it had focused, if any.
@@ -99,7 +100,7 @@ pub const Focus = struct {
     pub const left_kept_frames: u64 = 3600;
 
     /// The focused field, if any.
-    focused_field: ?*mod.TextFieldState = null,
+    focused_field: ?*views.TextFieldState = null,
 
     /// Counts each change of the focused field (`fieldChanges`), so what
     /// follows the focus (the on-screen keyboard) tells a new field from a
@@ -145,7 +146,7 @@ pub const Focus = struct {
     ///
     /// - `self`: the focus.
     /// - Returns: the field, or null.
-    pub fn focused(self: *const Self) ?*mod.TextFieldState {
+    pub fn focused(self: *const Self) ?*views.TextFieldState {
         return self.focused_field;
     }
 
@@ -162,7 +163,7 @@ pub const Focus = struct {
     ///
     /// - `self`: the focus.
     /// - `field`: the field.
-    pub fn set(self: *Self, field: *mod.TextFieldState) void {
+    pub fn set(self: *Self, field: *views.TextFieldState) void {
         if (self.focused_field) |previous| {
             if (previous != field) previous.focused = false;
         }
@@ -188,7 +189,7 @@ pub const Focus = struct {
     ///
     /// - `self`: the focus.
     /// - `field`: the field going away.
-    pub fn forget(self: *Self, field: *const mod.TextFieldState) void {
+    pub fn forget(self: *Self, field: *const views.TextFieldState) void {
         if (self.focused_field == field) self.changeField(null);
         for (self.parked[0..self.parked_count]) |*held| {
             if (held.field == field) held.field = null;
@@ -308,7 +309,7 @@ pub const Focus = struct {
     /// - `state`: the view's app-owned state.
     /// - Returns: true when it does.
     pub fn holdsView(self: *const Self, state: *const anyopaque) bool {
-        return self.isFocusedView(@intFromPtr(state), mod.BuildScope.shared().window);
+        return self.isFocusedView(@intFromPtr(state), views.BuildScope.shared().window);
     }
 
     /// Gives the focus to a frame's view, the field, view or responder
@@ -394,7 +395,7 @@ pub const Focus = struct {
         // A window behind another keeps its bindings against its parked focus.
         if (region.window != self.front_window) return self.keepParkedBinding(region, binding, value);
         const has = self.isFocusedView(region.id, region.window);
-        const frame = mod.BuildScope.shared().stamp().number;
+        const frame = views.BuildScope.shared().stamp().number;
         const known = self.seenIndex(region.id, region.window);
         // Seen only in an older frame: the view went away and is back, so its binding is read afresh,
         // unless the focus was moved elsewhere meanwhile: then the binding gives way.
@@ -520,8 +521,8 @@ pub const Focus = struct {
     /// - `region`: the view, as its window's frame draws it.
     /// - `binding`: its binding.
     /// - `value`: what the binding reads.
-    fn keepParkedBinding(self: *Self, region: mod.FocusRegion, binding: mod.Binding(bool), value: bool) void {
-        const frame = mod.BuildScope.shared().stamp().number;
+    fn keepParkedBinding(self: *Self, region: mod.FocusRegion, binding: renderer.Binding(bool), value: bool) void {
+        const frame = views.BuildScope.shared().stamp().number;
         const held = self.parkedIndex(region.window);
         const has = if (held) |index| (if (self.parked[index].view) |view| view.id == region.id else false) else false;
         const seen = self.seenIndex(region.id, region.window);
@@ -570,7 +571,7 @@ pub const Focus = struct {
     /// - `places`: the places.
     /// - `field`: the field.
     /// - Returns: its index, or null.
-    fn fieldPlace(places: []const FocusPlace, field: *const mod.TextFieldState) ?usize {
+    fn fieldPlace(places: []const FocusPlace, field: *const views.TextFieldState) ?usize {
         for (places, 0..) |place, index| {
             if (place.field == field) return index;
         }
@@ -621,7 +622,7 @@ pub const Focus = struct {
     ///
     /// - `self`: the focus.
     /// - `field`: the field, or null for none.
-    fn changeField(self: *Self, field: ?*mod.TextFieldState) void {
+    fn changeField(self: *Self, field: ?*views.TextFieldState) void {
         if (self.focused_field != field) self.field_changes +%= 1;
         self.focused_field = field;
     }
@@ -680,16 +681,16 @@ test {
 }
 
 test "focus: Tab follows reading order within a sheet, never the window under its scrim" {
-    var behind = mod.TextFieldState.init(std.testing.allocator);
+    var behind = views.TextFieldState.init(std.testing.allocator);
     defer behind.deinit();
-    var name = mod.TextFieldState.init(std.testing.allocator);
+    var name = views.TextFieldState.init(std.testing.allocator);
     defer name.deinit();
-    var city = mod.TextFieldState.init(std.testing.allocator);
+    var city = views.TextFieldState.init(std.testing.allocator);
     defer city.deinit();
-    var zip = mod.TextFieldState.init(std.testing.allocator);
+    var zip = views.TextFieldState.init(std.testing.allocator);
     defer zip.deinit();
     try zip.setText("old");
-    var shown: renderer.State(bool) = .init(std.testing.allocator, true);
+    var shown = renderer.State(bool).init(std.testing.allocator, true);
     defer shown.deinit();
     // Drawn out of order: the second row's trailing field first, then the top row's, then the second row's leading one.
     const regions = [_]mod.HitRegion{
@@ -749,7 +750,7 @@ test "focus: a responder takes the keys in place of a field, and each window kee
             return true;
         }
     };
-    var name = mod.TextFieldState.init(std.testing.allocator);
+    var name = views.TextFieldState.init(std.testing.allocator);
     defer name.deinit();
     var probe: Probe = .{};
     const focus = Focus.shared();
@@ -788,9 +789,9 @@ test "focus: a responder takes the keys in place of a field, and each window kee
 
 test "focus: the field changes count each new field, and a freed field's address reused reads as a change" {
     var focus = Focus{};
-    var first = mod.TextFieldState.init(std.testing.allocator);
+    var first = views.TextFieldState.init(std.testing.allocator);
     defer first.deinit();
-    var second = mod.TextFieldState.init(std.testing.allocator);
+    var second = views.TextFieldState.init(std.testing.allocator);
     defer second.deinit();
 
     focus.set(&first);
@@ -806,5 +807,5 @@ test "focus: the field changes count each new field, and a freed field's address
     focus.forget(&second);
     focus.set(&second);
     try std.testing.expect(focus.fieldChanges() != before_forget);
-    try std.testing.expectEqual(@as(?*mod.TextFieldState, &second), focus.focused());
+    try std.testing.expectEqual(@as(?*views.TextFieldState, &second), focus.focused());
 }

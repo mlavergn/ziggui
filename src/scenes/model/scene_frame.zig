@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_frame);
 const mod = @import("module.zig");
+const scenes = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A shape to draw: its geometry and material, and where it is.
@@ -16,9 +17,9 @@ pub const SceneDraw = struct {
     /// How its surface looks.
     material: mod.SceneMaterial,
     /// Its transform in the scene's space.
-    world: mod.Mat4,
+    world: scenes.Mat4,
     /// The matrix that turns its normals into the scene's space.
-    normal: mod.Mat4,
+    normal: scenes.Mat4,
     /// The box holding it, in the scene's space.
     bounds: mod.SceneBounds,
     /// Whether it casts shadows (never a translucent shape).
@@ -41,13 +42,13 @@ pub const SceneFrameDirectionalLight = struct {
     const Self = @This();
 
     /// The way its light travels, a unit vector in the scene's space.
-    direction: mod.Vec3,
+    direction: scenes.Vec3,
     /// Its color times its intensity, linear.
-    color: mod.Vec3,
+    color: scenes.Vec3,
     /// The projection from the scene's space into its shadow map, or null
     /// when it casts no shadow this frame (it casts none, or nothing would
     /// show one).
-    shadow: ?mod.Mat4,
+    shadow: ?scenes.Mat4,
     /// Half the angle its source spans, in radians (`angular_diameter`), for
     /// soft ray-traced shadows; 0 for hard ones.
     angular_radius: f32 = 0,
@@ -60,9 +61,9 @@ pub const SceneFramePointLight = struct {
     const Self = @This();
 
     /// Where it is, in the scene's space.
-    position: mod.Vec3,
+    position: scenes.Vec3,
     /// Its color times its intensity, linear.
-    color: mod.Vec3,
+    color: scenes.Vec3,
     /// How far it reaches.
     range: f32,
     /// Whether it casts ray-traced shadows.
@@ -103,13 +104,13 @@ pub const SceneFrame = struct {
     /// The point lights, at most `max_point_lights`.
     point_lights: []SceneFramePointLight,
     /// The ambient light's color times its intensity, linear.
-    ambient: mod.Vec3,
+    ambient: scenes.Vec3,
     /// From the scene's space to the camera's.
-    view: mod.Mat4,
+    view: scenes.Mat4,
     /// From the camera's space to the view's clip space.
-    projection: mod.Mat4,
+    projection: scenes.Mat4,
     /// Where the camera is, in the scene's space.
-    eye: mod.Vec3,
+    eye: scenes.Vec3,
 
     /// Gathers a frame from a scene seen in a view of the given aspect.
     ///
@@ -131,8 +132,8 @@ pub const SceneFrame = struct {
         var point_lights: std.ArrayList(SceneFramePointLight) = .empty;
         errdefer point_lights.deinit(allocator);
 
-        var eye = mod.Vec3.init(0, 0, 5).add(scene.camera_target);
-        var view = mod.Mat4.lookAt(eye, scene.camera_target, mod.Vec3.up);
+        var eye = scenes.Vec3.init(0, 0, 5).add(scene.camera_target);
+        var view = scenes.Mat4.lookAt(eye, scene.camera_target, scenes.Vec3.up);
         var camera = mod.SceneCamera{};
         for (visits) |visit| {
             const node = visit.node;
@@ -158,20 +159,20 @@ pub const SceneFrame = struct {
             };
             if (node.light) |light| switch (light.kind) {
                 .directional => |directional| if (directional_lights.items.len < max_directional_lights) {
-                    const direction = visit.world.transformDirection(mod.Vec3.init(0, 0, -1)).normalized();
+                    const direction = visit.world.transformDirection(scenes.Vec3.init(0, 0, -1)).normalized();
                     // A degenerate transform leaves no direction: lit as from straight above.
                     try directional_lights.append(allocator, .{
-                        .direction = if (direction.length() == 0) mod.Vec3.init(0, -1, 0) else direction,
+                        .direction = if (direction.length() == 0) scenes.Vec3.init(0, -1, 0) else direction,
                         .color = Self.linear(light.color).scale(Self.amount(light.intensity)),
                         // Marks a light that wants a shadow; fitted once every shape is known.
-                        .shadow = if (directional.casts_shadows) mod.Mat4.identity else null,
+                        .shadow = if (directional.casts_shadows) scenes.Mat4.identity else null,
                         // NaN or negative is 0 (`clamp` would make NaN 90).
                         .angular_radius = if (directional.angular_diameter > 0) std.math.degreesToRadians(@min(directional.angular_diameter, 90)) / 2 else 0,
                         .cookie = Self.usableCookie(directional.cookie),
                     });
                 },
                 .point => |point| if (point_lights.items.len < max_point_lights) try point_lights.append(allocator, .{
-                    .position = visit.world.transformPoint(mod.Vec3.zero),
+                    .position = visit.world.transformPoint(scenes.Vec3.zero),
                     .color = Self.linear(light.color).scale(Self.amount(light.intensity)),
                     .range = @max(point.range, 0),
                     .casts_shadows = point.casts_shadows,
@@ -183,7 +184,7 @@ pub const SceneFrame = struct {
             };
             if (scene.point_of_view) |point_of_view| if (std.meta.eql(point_of_view, visit.id)) if (node.camera) |node_camera| {
                 camera = node_camera;
-                eye = visit.world.transformPoint(mod.Vec3.zero);
+                eye = visit.world.transformPoint(scenes.Vec3.zero);
                 view = visit.world.inverse();
             };
         }
@@ -235,7 +236,7 @@ pub const SceneFrame = struct {
     ///
     /// - `color`: the color.
     /// - Returns: the linear channels.
-    pub fn linear(color: renderer.Color) mod.Vec3 {
+    pub fn linear(color: renderer.Color) scenes.Vec3 {
         return .{ .x = Self.linearChannel(color.r), .y = Self.linearChannel(color.g), .z = Self.linearChannel(color.b) };
     }
 
@@ -247,7 +248,7 @@ pub const SceneFrame = struct {
     /// - `draws`: the frame's shapes.
     /// - Returns: the projection, or null when no shape casts a shadow or
     ///   none receives one.
-    pub fn shadowProjection(direction: mod.Vec3, draws: []const SceneDraw) ?mod.Mat4 {
+    pub fn shadowProjection(direction: scenes.Vec3, draws: []const SceneDraw) ?scenes.Mat4 {
         var receivers = mod.SceneBounds.empty;
         var casters = mod.SceneBounds.empty;
         for (draws) |draw| {
@@ -260,14 +261,14 @@ pub const SceneFrame = struct {
         const reach = everything.max.sub(everything.min).length() + 1;
         // Bounds past f32's range (a position far beyond the scene) would make the shadow NaN: none instead.
         if (!std.math.isFinite(reach)) return null;
-        const up = if (@abs(direction.y) > 0.99) mod.Vec3.init(0, 0, 1) else mod.Vec3.up;
-        const light_view = mod.Mat4.lookAt(center.sub(direction.scale(reach)), center, up);
+        const up = if (@abs(direction.y) > 0.99) scenes.Vec3.init(0, 0, 1) else scenes.Vec3.up;
+        const light_view = scenes.Mat4.lookAt(center.sub(direction.scale(reach)), center, up);
         // Across the light: the receivers. Along it: everything, so a caster
         // between the light and the receivers is never cut off.
         const across = receivers.transformed(light_view);
         const along = everything.transformed(light_view);
         const margin = 0.01 * reach;
-        const projection = mod.Mat4.orthographic(across.min.x - margin, across.max.x + margin, across.min.y - margin, across.max.y + margin, -along.max.z - margin, -along.min.z + margin);
+        const projection = scenes.Mat4.orthographic(across.min.x - margin, across.max.x + margin, across.min.y - margin, across.max.y + margin, -along.max.z - margin, -along.min.z + margin);
         return projection.multiply(light_view);
     }
 
@@ -304,7 +305,7 @@ pub const SceneFrame = struct {
     ///
     /// - `draws`: the shapes.
     /// - `eye`: where the camera is.
-    fn sortBackToFront(draws: []SceneDraw, eye: mod.Vec3) void {
+    fn sortBackToFront(draws: []SceneDraw, eye: scenes.Vec3) void {
         std.mem.sort(SceneDraw, draws, eye, Self.translucentDrawsBefore);
     }
 
@@ -326,7 +327,7 @@ pub const SceneFrame = struct {
     /// - `first`: one shape.
     /// - `second`: the other.
     /// - Returns: true when the first draws first.
-    fn translucentDrawsBefore(eye: mod.Vec3, first: SceneDraw, second: SceneDraw) bool {
+    fn translucentDrawsBefore(eye: scenes.Vec3, first: SceneDraw, second: SceneDraw) bool {
         if (first.rendering_order != second.rendering_order) return first.rendering_order < second.rendering_order;
         const first_distance = first.bounds.center().sub(eye).length();
         const second_distance = second.bounds.center().sub(eye).length();
@@ -348,16 +349,16 @@ test "a frame draws opaque shapes first, then translucent ones back to front" {
     var scene = try mod.Scene.init(allocator);
     defer scene.deinit();
     const glass = renderer.Color.white.withAlpha(0.5);
-    _ = try scene.addChild(scene.root(), .{ .name = "near glass", .geometry = .{ .box = .{} }, .material = .{ .base_color = glass }, .transform = .{ .position = mod.Vec3.init(0, 0, 2) } });
+    _ = try scene.addChild(scene.root(), .{ .name = "near glass", .geometry = .{ .box = .{} }, .material = .{ .base_color = glass }, .transform = .{ .position = scenes.Vec3.init(0, 0, 2) } });
     _ = try scene.addChild(scene.root(), .{ .name = "solid", .geometry = .{ .sphere = .{} } });
-    _ = try scene.addChild(scene.root(), .{ .name = "far glass", .geometry = .{ .box = .{} }, .material = .{ .base_color = glass }, .transform = .{ .position = mod.Vec3.init(0, 0, -2) } });
+    _ = try scene.addChild(scene.root(), .{ .name = "far glass", .geometry = .{ .box = .{} }, .material = .{ .base_color = glass }, .transform = .{ .position = scenes.Vec3.init(0, 0, -2) } });
     var frame = try SceneFrame.gather(allocator, &scene, 1);
     defer frame.deinit(allocator);
     try std.testing.expectEqual(@as(usize, 3), frame.draws.len);
     try std.testing.expectEqual(@as(usize, 1), frame.opaque_count);
     try std.testing.expect(frame.draws[0].geometry == .sphere);
     // The default camera sits at +5 Z: the far glass first.
-    try std.testing.expect(frame.draws[1].world.transformPoint(mod.Vec3.zero).z < frame.draws[2].world.transformPoint(mod.Vec3.zero).z);
+    try std.testing.expect(frame.draws[1].world.transformPoint(scenes.Vec3.zero).z < frame.draws[2].world.transformPoint(scenes.Vec3.zero).z);
     try std.testing.expect(!frame.draws[1].casts_shadows);
 }
 
@@ -365,21 +366,21 @@ test "a frame keeps the first lights in the graph up to its limits, each moving 
     const allocator = std.testing.allocator;
     var scene = try mod.Scene.init(allocator);
     defer scene.deinit();
-    const rig = try scene.addChild(scene.root(), .{ .transform = .{ .position = mod.Vec3.init(0, 3, 0) } });
+    const rig = try scene.addChild(scene.root(), .{ .transform = .{ .position = scenes.Vec3.init(0, 3, 0) } });
     for (0..SceneFrame.max_point_lights + 2) |index| {
         _ = try scene.addChild(rig, .{ .light = .{ .kind = .{ .point = .{ .range = @floatFromInt(index + 1) } } } });
     }
     for (0..SceneFrame.max_directional_lights + 1) |_| {
-        _ = try scene.addChild(scene.root(), .{ .light = .{}, .transform = .{ .rotation = mod.Quaternion.fromAxisAngle(mod.Vec3.init(1, 0, 0), -std.math.pi / 2.0) } });
+        _ = try scene.addChild(scene.root(), .{ .light = .{}, .transform = .{ .rotation = scenes.Quaternion.fromAxisAngle(scenes.Vec3.init(1, 0, 0), -std.math.pi / 2.0) } });
     }
     var frame = try SceneFrame.gather(allocator, &scene, 1);
     defer frame.deinit(allocator);
     try std.testing.expectEqual(@as(usize, SceneFrame.max_point_lights), frame.point_lights.len);
     try std.testing.expectEqual(@as(f32, 1), frame.point_lights[0].range);
-    try std.testing.expect(frame.point_lights[0].position.approxEql(mod.Vec3.init(0, 3, 0), 1e-5));
+    try std.testing.expect(frame.point_lights[0].position.approxEql(scenes.Vec3.init(0, 3, 0), 1e-5));
     try std.testing.expectEqual(@as(usize, SceneFrame.max_directional_lights), frame.directional_lights.len);
     // Turned -90° about X, a light's -Z points down.
-    try std.testing.expect(frame.directional_lights[0].direction.approxEql(mod.Vec3.init(0, -1, 0), 1e-5));
+    try std.testing.expect(frame.directional_lights[0].direction.approxEql(scenes.Vec3.init(0, -1, 0), 1e-5));
     // Nothing to shade: no shadow.
     try std.testing.expectEqual(null, frame.directional_lights[0].shadow);
 }
@@ -407,12 +408,12 @@ test "the camera follows the point-of-view node, its parent included" {
     const allocator = std.testing.allocator;
     var scene = try mod.Scene.init(allocator);
     defer scene.deinit();
-    const dolly = try scene.addChild(scene.root(), .{ .transform = .{ .position = mod.Vec3.init(0, 0, 10) } });
+    const dolly = try scene.addChild(scene.root(), .{ .transform = .{ .position = scenes.Vec3.init(0, 0, 10) } });
     scene.point_of_view = try scene.addChild(dolly, .{ .camera = .{ .field_of_view = 45 } });
     var frame = try SceneFrame.gather(allocator, &scene, 2);
     defer frame.deinit(allocator);
-    try std.testing.expect(frame.eye.approxEql(mod.Vec3.init(0, 0, 10), 1e-5));
-    try std.testing.expect(frame.view.transformPoint(mod.Vec3.zero).approxEql(mod.Vec3.init(0, 0, -10), 1e-5));
+    try std.testing.expect(frame.eye.approxEql(scenes.Vec3.init(0, 0, 10), 1e-5));
+    try std.testing.expect(frame.view.transformPoint(scenes.Vec3.zero).approxEql(scenes.Vec3.init(0, 0, -10), 1e-5));
     try std.testing.expect(frame.projection.approxEql((mod.SceneCamera{ .field_of_view = 45 }).projection(2), 1e-6));
 }
 
@@ -420,26 +421,26 @@ test "a shadow projection holds the receivers across it and every caster along i
     const allocator = std.testing.allocator;
     var scene = try mod.Scene.init(allocator);
     defer scene.deinit();
-    const floor_turn = mod.Quaternion.fromAxisAngle(mod.Vec3.init(1, 0, 0), -std.math.pi / 2.0);
+    const floor_turn = scenes.Quaternion.fromAxisAngle(scenes.Vec3.init(1, 0, 0), -std.math.pi / 2.0);
     _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 10, .height = 10 } }, .transform = .{ .rotation = floor_turn }, .casts_shadows = false });
-    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{} }, .transform = .{ .position = mod.Vec3.init(0, 3, 0) }, .receives_shadows = false });
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{} }, .transform = .{ .position = scenes.Vec3.init(0, 3, 0) }, .receives_shadows = false });
     _ = try scene.addChild(scene.root(), .{ .light = .{}, .transform = .{ .rotation = floor_turn } });
     var frame = try SceneFrame.gather(allocator, &scene, 1);
     defer frame.deinit(allocator);
     const shadow = frame.directional_lights[0].shadow.?;
     // The floor's corners land inside the map; the box above it inside its depth.
-    for ([_]mod.Vec3{ mod.Vec3.init(-5, 0, -5), mod.Vec3.init(5, 0, 5), mod.Vec3.init(0, 3.5, 0), mod.Vec3.init(0, 2.5, 0) }) |point| {
+    for ([_]scenes.Vec3{ scenes.Vec3.init(-5, 0, -5), scenes.Vec3.init(5, 0, 5), scenes.Vec3.init(0, 3.5, 0), scenes.Vec3.init(0, 2.5, 0) }) |point| {
         const projected = shadow.transformPoint(point);
         try std.testing.expect(@abs(projected.x) <= 1 and @abs(projected.y) <= 1);
         try std.testing.expect(projected.z >= 0 and projected.z <= 1);
     }
     // The box is nearer the light than the floor.
-    try std.testing.expect(shadow.transformPoint(mod.Vec3.init(0, 3, 0)).z < shadow.transformPoint(mod.Vec3.zero).z);
+    try std.testing.expect(shadow.transformPoint(scenes.Vec3.init(0, 3, 0)).z < shadow.transformPoint(scenes.Vec3.zero).z);
 }
 
 test "sRGB colors turn linear: black and white stay, mid gray darkens" {
-    try std.testing.expect(SceneFrame.linear(renderer.Color.black).approxEql(mod.Vec3.zero, 0));
-    try std.testing.expect(SceneFrame.linear(renderer.Color.white).approxEql(mod.Vec3.one, 1e-6));
+    try std.testing.expect(SceneFrame.linear(renderer.Color.black).approxEql(scenes.Vec3.zero, 0));
+    try std.testing.expect(SceneFrame.linear(renderer.Color.white).approxEql(scenes.Vec3.one, 1e-6));
     try std.testing.expectApproxEqAbs(@as(f32, 0.2140), SceneFrame.linear(renderer.Color.rgb(0.5, 0.5, 0.5)).x, 1e-3);
 }
 
@@ -449,9 +450,9 @@ test "translucent shapes draw by rendering order, then back to front; opaque one
     defer scene.deinit();
     const glass = mod.SceneMaterial{ .base_color = renderer.Color.white.withAlpha(0.5) };
     // The camera is 5 back along +Z: the near pane is at z 4, the far ones at z -20.
-    _ = try scene.addChild(scene.root(), .{ .name = "near", .geometry = .{ .box = .{} }, .material = glass, .transform = .{ .position = mod.Vec3.init(0, 0, 4) } });
-    _ = try scene.addChild(scene.root(), .{ .name = "far", .geometry = .{ .box = .{} }, .material = glass, .transform = .{ .position = mod.Vec3.init(0, 0, -20) } });
-    _ = try scene.addChild(scene.root(), .{ .name = "late", .geometry = .{ .box = .{} }, .material = glass, .rendering_order = 1, .transform = .{ .position = mod.Vec3.init(0, 0, -30) } });
+    _ = try scene.addChild(scene.root(), .{ .name = "near", .geometry = .{ .box = .{} }, .material = glass, .transform = .{ .position = scenes.Vec3.init(0, 0, 4) } });
+    _ = try scene.addChild(scene.root(), .{ .name = "far", .geometry = .{ .box = .{} }, .material = glass, .transform = .{ .position = scenes.Vec3.init(0, 0, -20) } });
+    _ = try scene.addChild(scene.root(), .{ .name = "late", .geometry = .{ .box = .{} }, .material = glass, .rendering_order = 1, .transform = .{ .position = scenes.Vec3.init(0, 0, -30) } });
     _ = try scene.addChild(scene.root(), .{ .name = "backdrop", .geometry = .{ .box = .{} }, .rendering_order = -1 });
     _ = try scene.addChild(scene.root(), .{ .name = "ground", .geometry = .{ .box = .{} } });
     var frame = try SceneFrame.gather(allocator, &scene, 1);
@@ -459,8 +460,8 @@ test "translucent shapes draw by rendering order, then back to front; opaque one
     try std.testing.expectEqual(@as(usize, 2), frame.opaque_count);
     try std.testing.expectEqual(@as(i32, -1), frame.draws[0].rendering_order);
     // Back to front within order 0, and the later order last though it's farthest.
-    try std.testing.expectEqual(@as(f32, -20), frame.draws[2].world.transformPoint(mod.Vec3.zero).z);
-    try std.testing.expectEqual(@as(f32, 4), frame.draws[3].world.transformPoint(mod.Vec3.zero).z);
+    try std.testing.expectEqual(@as(f32, -20), frame.draws[2].world.transformPoint(scenes.Vec3.zero).z);
+    try std.testing.expectEqual(@as(f32, 4), frame.draws[3].world.transformPoint(scenes.Vec3.zero).z);
     try std.testing.expectEqual(@as(i32, 1), frame.draws[4].rendering_order);
 }
 
@@ -491,8 +492,8 @@ test "a light's cookie is carried to the frame, and one spanning no plane is dro
     defer scene.deinit();
     const pixels = [_]u8{ 255, 255, 255, 255 };
     const texture = mod.SceneTexture{ .image = .{ .width = 1, .height = 1, .pixels = &pixels } };
-    _ = try scene.addChild(scene.root(), .{ .light = .{ .kind = .{ .directional = .{ .cookie = mod.ScenePlaneTexture.level(texture, mod.Vec3.init(12, 1600, 0), 4000) } } } });
-    _ = try scene.addChild(scene.root(), .{ .light = .{ .kind = .{ .directional = .{ .cookie = mod.ScenePlaneTexture.level(texture, mod.Vec3.init(0, 10, 0), 0) } } } });
+    _ = try scene.addChild(scene.root(), .{ .light = .{ .kind = .{ .directional = .{ .cookie = mod.ScenePlaneTexture.level(texture, scenes.Vec3.init(12, 1600, 0), 4000) } } } });
+    _ = try scene.addChild(scene.root(), .{ .light = .{ .kind = .{ .directional = .{ .cookie = mod.ScenePlaneTexture.level(texture, scenes.Vec3.init(0, 10, 0), 0) } } } });
     var frame = try SceneFrame.gather(allocator, &scene, 1);
     defer frame.deinit(allocator);
     try std.testing.expectEqual(@as(f32, 1600), frame.directional_lights[0].cookie.?.origin.y);
@@ -505,7 +506,7 @@ test "a camera-hidden shape is gathered to cast its shadow and be reflected, a s
     var scene = try mod.Scene.init(allocator);
     defer scene.deinit();
     _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{} }, .camera_hidden = true });
-    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{} }, .shadow_only = true, .transform = .{ .position = mod.Vec3.init(3, 0, 0) } });
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{} }, .shadow_only = true, .transform = .{ .position = scenes.Vec3.init(3, 0, 0) } });
     var frame = try SceneFrame.gather(allocator, &scene, 1);
     defer frame.deinit(allocator);
     try std.testing.expectEqual(@as(usize, 2), frame.draws.len);
@@ -528,9 +529,9 @@ test "a light's intensity or a source's radius that is not a number, negative or
     _ = try scene.addChild(scene.root(), .{ .light = .{ .intensity = -2, .kind = .{ .point = .{ .radius = std.math.inf(f32) } } } });
     var frame = try SceneFrame.gather(allocator, &scene, 1);
     defer frame.deinit(allocator);
-    try std.testing.expect(frame.ambient.approxEql(mod.Vec3.zero, 0));
-    try std.testing.expect(frame.directional_lights[0].color.approxEql(mod.Vec3.zero, 0));
-    try std.testing.expect(frame.point_lights[0].color.approxEql(mod.Vec3.zero, 0));
+    try std.testing.expect(frame.ambient.approxEql(scenes.Vec3.zero, 0));
+    try std.testing.expect(frame.directional_lights[0].color.approxEql(scenes.Vec3.zero, 0));
+    try std.testing.expect(frame.point_lights[0].color.approxEql(scenes.Vec3.zero, 0));
     try std.testing.expectEqual(@as(f32, 0), frame.point_lights[0].radius);
 }
 
@@ -539,16 +540,16 @@ test "a shadow map is fitted to the shapes the camera draws, and one past f32's 
     var scene = try mod.Scene.init(allocator);
     defer scene.deinit();
     _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{} } });
-    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{} }, .shadow_only = true, .transform = .{ .position = mod.Vec3.init(500, 0, 0) } });
-    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{} }, .camera_hidden = true, .transform = .{ .position = mod.Vec3.init(-500, 0, 0) } });
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{} }, .shadow_only = true, .transform = .{ .position = scenes.Vec3.init(500, 0, 0) } });
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{} }, .camera_hidden = true, .transform = .{ .position = scenes.Vec3.init(-500, 0, 0) } });
     _ = try scene.addChild(scene.root(), .{ .light = .{} });
     var frame = try SceneFrame.gather(allocator, &scene, 1);
     defer frame.deinit(allocator);
     for (frame.draws) |draw| try std.testing.expectEqual(!draw.shadow_only and !draw.camera_hidden, draw.receives_shadows);
     // Fitted across the drawn box alone: the unseen ones, 500 away, land outside the map.
     const shadow = frame.directional_lights[0].shadow.?;
-    try std.testing.expect(@abs(shadow.transformPoint(mod.Vec3.init(0.5, 0.5, 0)).x) <= 1);
-    try std.testing.expect(@abs(shadow.transformPoint(mod.Vec3.init(500, 0, 0)).x) > 1);
+    try std.testing.expect(@abs(shadow.transformPoint(scenes.Vec3.init(0.5, 0.5, 0)).x) <= 1);
+    try std.testing.expect(@abs(shadow.transformPoint(scenes.Vec3.init(500, 0, 0)).x) > 1);
 
     const positions = [_][3]f32{ .{ 0, 0, 0 }, .{ std.math.inf(f32), 0, 0 }, .{ 0, 1, 0 } };
     const normals = [_][3]f32{ .{ 0, 0, 1 }, .{ 0, 0, 1 }, .{ 0, 0, 1 } };

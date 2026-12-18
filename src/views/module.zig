@@ -80,12 +80,6 @@ pub const SceneViewData = @import("core/module.zig").SceneViewData;
 pub const Modifiers = @import("core/module.zig").Modifiers;
 /// A `.sheet`/`.alert`/`.popover` modifier.
 pub const OverlayModifier = @import("core/module.zig").OverlayModifier;
-/// The semantic appearance of a button.
-pub const ButtonRole = @import("core/module.zig").ButtonRole;
-/// The icon font's glyph names.
-pub const IconName = @import("core/module.zig").IconName;
-/// A read/write handle on a `State`.
-pub const Binding = @import("core/module.zig").Binding;
 /// A tap handler (`init` wraps a method, `action` a function, `select` a selection).
 pub const Callback = @import("core/module.zig").Callback;
 /// What `View.onHover` calls: true on entering a view, false on leaving it.
@@ -578,12 +572,20 @@ pub const SelectableRow = @import("lists/module.zig").SelectableRow;
 pub const SelectableCompactRow = @import("lists/module.zig").SelectableCompactRow;
 /// A `SelectableRow` of an icon, a title and a trailing value (`LabeledContent`).
 pub const SelectableLabeledRow = @import("lists/module.zig").SelectableLabeledRow;
+/// The press-then-drag `ReorderState` and `SwapState` share: an item pressed, dragged past a threshold, let go.
+pub const DragTracker = @import("lists/module.zig").DragTracker;
 /// A finished reorder: `from`, `to` (`apply` makes it on a slice).
 pub const ReorderMove = @import("lists/module.zig").ReorderMove;
 /// What a list of `ReorderableRow`s drags (`dropIndex`, `isDragging`, `takeMove`, `cancel`).
 pub const ReorderState = @import("lists/module.zig").ReorderState;
 /// A list row dragged up or down to reorder its list.
 pub const ReorderableRow = @import("lists/module.zig").ReorderableRow;
+/// What a `.draggable` view carries and a `.dropDestination` takes, after SwiftUI's `Transferable`: its `index`, its `kind`, and whether it `takes_any` kind.
+pub const Transferable = @import("lists/module.zig").Transferable;
+/// A finished swap: the cell dragged (`from`) and the cell it was dropped on (`to`).
+pub const SwapMove = @import("lists/module.zig").SwapMove;
+/// What a set of `.draggable` views drags (`isActive`, `isDragging`, `isTarget`, `offset`, `takeMove`, `cancel`).
+pub const SwapState = @import("lists/module.zig").SwapState;
 /// One node of an outline: its key, depth and whether it can expand.
 pub const OutlineNode = @import("lists/module.zig").OutlineNode;
 /// What a list of `OutlineRow`s folds (`isExpanded`, `toggle`, `expandAll`, `collapseAll`, `visible`, `shownNode`).
@@ -894,6 +896,24 @@ pub const VideoPlayerControlMenu = @import("media/module.zig").VideoPlayerContro
 pub const AudioPlayerControls = @import("media/module.zig").AudioPlayerControls;
 /// What an `AudioPlayerControls` keeps across frames; app-owned.
 pub const AudioPlayerControlsState = @import("media/module.zig").AudioPlayerControlsState;
+/// What a capture session is doing.
+pub const CaptureState = @import("media/module.zig").CaptureState;
+/// One sample of a capture session (`CaptureSession.observe`).
+pub const CaptureObservation = @import("media/module.zig").CaptureObservation;
+/// A platform's capture operations, installed by the SDL runtime.
+pub const CaptureBackend = @import("media/module.zig").CaptureBackend;
+/// What a capture source captures: a camera or a device's screen.
+pub const CaptureSourceKind = @import("media/module.zig").CaptureSourceKind;
+/// What `CaptureSource.list` includes.
+pub const CaptureSourceOptions = @import("media/module.zig").CaptureSourceOptions;
+/// One camera or screen to capture (`list`, `named`).
+pub const CaptureSource = @import("media/module.zig").CaptureSource;
+/// How `CaptureSession.start` starts.
+pub const CaptureStartOptions = @import("media/module.zig").CaptureStartOptions;
+/// A live capture of one source, modeled on `AVCaptureSession` (`start`, `observe`, `setMuted`).
+pub const CaptureSession = @import("media/module.zig").CaptureSession;
+/// A capture session's live picture in the view tree.
+pub const CapturePreview = @import("media/module.zig").CapturePreview;
 
 // -----------------------------------------------------------------------------
 // Web content (web/)

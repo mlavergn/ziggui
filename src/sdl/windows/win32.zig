@@ -6,7 +6,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_win32);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const events = @import("events");
 const views = @import("views");
 
@@ -264,7 +264,7 @@ pub const Win32 = struct {
     ///
     /// - Returns: true when it does; always false elsewhere.
     pub fn hasIconResource() bool {
-        if (mod.os_tag != .windows) return false;
+        if (sdl.os_tag != .windows) return false;
         return FindResourceW(GetModuleHandleW(null), 1, Self.RT_GROUP_ICON) != null;
     }
 
@@ -323,7 +323,7 @@ pub const Win32 = struct {
             // opens the popover window, which carries everything the menu did.
             switch (@as(u16, @truncate(@as(usize, @bitCast(lparam))))) {
                 Self.NIN_SELECT, Self.NIN_KEYSELECT, Self.WM_CONTEXTMENU => if (self.status_callback) |callback| {
-                    if (!mod.window.PopoverWindow.shared().statusClickCounts()) return 0;
+                    if (!sdl.window.PopoverWindow.shared().statusClickCounts()) return 0;
                     callback.call();
                     events.RunLoop.main.wake(.tray);
                 },
@@ -355,7 +355,7 @@ pub const Win32 = struct {
     fn makeIcon(rgba: []const u8, width: c_int, height: c_int) ?*anyopaque {
         // The DIB holds exactly width * height pixels; the copy below fills it
         // from `rgba`, so a longer buffer would write past it.
-        if (!mod.window.WindowIcon.pixelsMatch(rgba, width, height)) return null;
+        if (!sdl.window.WindowIcon.pixelsMatch(rgba, width, height)) return null;
         var bits: ?*anyopaque = null;
         const color = CreateDIBSection(null, &.{ .biWidth = width, .biHeight = -height }, 0, &bits, null, 0) orelse return null;
         defer _ = DeleteObject(color);

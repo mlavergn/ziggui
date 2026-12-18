@@ -2,12 +2,13 @@
 //! toolbar or a format bar clusters them: icon buttons, toggles and one-of
 //! choices, or any other view (a menu `Picker`, a `Stepper`).
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_control_group);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// What a `ControlToggle`'s tap flips: its binding, kept in the build arena.
@@ -15,7 +16,7 @@ const ToggleContext = struct {
     const Self = @This();
 
     /// The flag the toggle shows and flips.
-    binding: mod.Binding(bool),
+    binding: renderer.Binding(bool),
 
     /// Flips the binding; the toggle's callback.
     ///
@@ -38,14 +39,14 @@ const Cells = struct {
     /// - `action`: what a tap calls.
     /// - `on`: a toggle that is on, or the selected choice.
     /// - Returns: the item.
-    fn item(icon: renderer.IconName, title: []const u8, action: mod.Callback, on: bool) mod.View {
-        const base = mod.IconButton(icon, Self.iconSize(), action)
+    fn item(icon: renderer.IconName, title: []const u8, action: views.Callback, on: bool) views.View {
+        const base = views.IconButton(icon, Self.iconSize(), action)
             .buttonStyle(.accessoryBar)
             .frame(Self.itemWidth(), Self.itemHeight())
             .help(title)
             .accessibilityLabel(title);
         if (!on) return base;
-        const tokens = mod.BuildScope.shared().tokens();
+        const tokens = views.BuildScope.shared().tokens();
         return base
             .foregroundStyle(tokens.on_accent)
             .background(tokens.accent)
@@ -58,7 +59,7 @@ const Cells = struct {
     ///
     /// - Returns: the radius, in points.
     fn itemRadius() f32 {
-        return mod.BuildScope.shared().theme().metrics.control_group_corner_radius orelse mod.ControlMetrics.control_item_height / 2;
+        return views.BuildScope.shared().theme().metrics.control_group_corner_radius orelse views.ControlMetrics.control_item_height / 2;
     }
 
     /// The room between the pill and its items: `control_group_inset` in a
@@ -68,7 +69,7 @@ const Cells = struct {
     ///
     /// - Returns: the inset, in points.
     fn inset() f32 {
-        return if (mod.BuildScope.shared().theme().metrics.control_group_corner_radius == null) mod.ControlMetrics.control_group_inset else 0;
+        return if (views.BuildScope.shared().theme().metrics.control_group_corner_radius == null) views.ControlMetrics.control_group_inset else 0;
     }
 
     /// An item's cell height: the theme's group height
@@ -76,7 +77,7 @@ const Cells = struct {
     ///
     /// - Returns: the height, in points.
     fn itemHeight() f32 {
-        return mod.BuildScope.shared().theme().metrics.control_group_height - 2 * Self.inset();
+        return views.BuildScope.shared().theme().metrics.control_group_height - 2 * Self.inset();
     }
 
     /// An icon item's cell width: `control_item_width` in a capsule, a square
@@ -84,7 +85,7 @@ const Cells = struct {
     ///
     /// - Returns: the width, in points.
     fn itemWidth() f32 {
-        return if (Self.inset() != 0) mod.ControlMetrics.control_item_width else Self.itemHeight();
+        return if (Self.inset() != 0) views.ControlMetrics.control_item_width else Self.itemHeight();
     }
 
     /// An icon item's glyph: `control_item_icon`, smaller in a cell too
@@ -92,7 +93,7 @@ const Cells = struct {
     ///
     /// - Returns: the size, in points.
     fn iconSize() f32 {
-        return @min(mod.ControlMetrics.control_item_icon, @round(Self.itemHeight() * 0.6));
+        return @min(views.ControlMetrics.control_item_icon, @round(Self.itemHeight() * 0.6));
     }
 
     /// A divider's height: `control_divider_height`, shorter in a cell too
@@ -100,7 +101,7 @@ const Cells = struct {
     ///
     /// - Returns: the height, in points.
     fn dividerHeight() f32 {
-        return @min(mod.ControlMetrics.control_divider_height, @round(Self.itemHeight() * 0.6));
+        return @min(views.ControlMetrics.control_divider_height, @round(Self.itemHeight() * 0.6));
     }
 
     /// An item as its cell holds it: an icon item as it is; any other view (a
@@ -109,10 +110,10 @@ const Cells = struct {
     ///
     /// - `content`: the item.
     /// - Returns: the cell's view.
-    fn cell(content: mod.View) mod.View {
+    fn cell(content: views.View) views.View {
         if (Self.inset() != 0 or content.kind == .iconButton) return content;
-        const side = 2 * mod.ControlMetrics.control_group_inset;
-        return mod.StackBuilder.make(.horizontal, 0, .center, .{content}).paddingInsets(.{ .leading = side, .trailing = side });
+        const side = 2 * views.ControlMetrics.control_group_inset;
+        return views.StackBuilder.make(.horizontal, 0, .center, .{content}).paddingInsets(.{ .leading = side, .trailing = side });
     }
 
     /// A number naming a toggle's or choice's callback from frame to frame:
@@ -142,25 +143,25 @@ const Cells = struct {
 /// - `content`: the items: `ControlButton`, `ControlToggle`, `ControlChoice`, or
 ///   any view; a tuple literal or a slice.
 /// - Returns: the group.
-pub fn ControlGroup(options: mod.ControlGroupOptions, content: anytype) mod.View {
-    const items = mod.StackBuilder.toViews(content);
+pub fn ControlGroup(options: mod.ControlGroupOptions, content: anytype) views.View {
+    const items = views.StackBuilder.toViews(content);
     const count = if (options.dividers and items.len > 1) 2 * items.len - 1 else items.len;
-    const cells = mod.BuildScope.shared().allocator().alloc(mod.View, count) catch @panic("oom");
+    const cells = views.BuildScope.shared().allocator().alloc(views.View, count) catch @panic("oom");
     var index: usize = 0;
     for (items, 0..) |item, position| {
         if (options.dividers and position > 0) {
-            cells[index] = mod.VDivider().frameHeight(Cells.dividerHeight());
+            cells[index] = views.VDivider().frameHeight(Cells.dividerHeight());
             index += 1;
         }
         cells[index] = Cells.cell(item).frameHeight(Cells.itemHeight());
         index += 1;
     }
 
-    const group = mod.StackBuilder.fromSlice(.horizontal, mod.ControlMetrics.control_group_spacing, .center, cells)
+    const group = views.StackBuilder.fromSlice(.horizontal, views.ControlMetrics.control_group_spacing, .center, cells)
         .padding(Cells.inset())
         .buttonStyle(.borderless)
         .glassEffect();
-    const radius = mod.BuildScope.shared().theme().metrics.control_group_corner_radius orelse return group;
+    const radius = views.BuildScope.shared().theme().metrics.control_group_corner_radius orelse return group;
     return group.cornerRadius(radius);
 }
 
@@ -170,7 +171,7 @@ pub fn ControlGroup(options: mod.ControlGroupOptions, content: anytype) mod.View
 /// - `title`: what it does: its hover hint and accessibility label.
 /// - `action`: what a tap calls.
 /// - Returns: the item.
-pub fn ControlButton(icon: renderer.IconName, title: []const u8, action: mod.Callback) mod.View {
+pub fn ControlButton(icon: renderer.IconName, title: []const u8, action: views.Callback) views.View {
     return Cells.item(icon, title, action, false);
 }
 
@@ -181,10 +182,10 @@ pub fn ControlButton(icon: renderer.IconName, title: []const u8, action: mod.Cal
 /// - `title`: what it turns on: its hover hint and accessibility label.
 /// - `binding`: the flag.
 /// - Returns: the item.
-pub fn ControlToggle(icon: renderer.IconName, title: []const u8, binding: mod.Binding(bool)) mod.View {
-    const context = mod.BuildScope.shared().allocator().create(ToggleContext) catch @panic("oom");
+pub fn ControlToggle(icon: renderer.IconName, title: []const u8, binding: renderer.Binding(bool)) views.View {
+    const context = views.BuildScope.shared().allocator().create(ToggleContext) catch @panic("oom");
     context.* = .{ .binding = binding };
-    var action = mod.Callback{ .context = context, .function = ToggleContext.apply };
+    var action = views.Callback{ .context = context, .function = ToggleContext.apply };
     action.identity = Cells.identity(binding.context, -1, title);
     return Cells.item(icon, title, action, binding.get());
 }
@@ -197,8 +198,8 @@ pub fn ControlToggle(icon: renderer.IconName, title: []const u8, binding: mod.Bi
 /// - `binding`: the choice.
 /// - `value`: what this item sets it to.
 /// - Returns: the item.
-pub fn ControlChoice(icon: renderer.IconName, title: []const u8, binding: mod.Binding(i64), value: i64) mod.View {
-    var action = mod.Callback.select(binding, value);
+pub fn ControlChoice(icon: renderer.IconName, title: []const u8, binding: renderer.Binding(i64), value: i64) views.View {
+    var action = views.Callback.select(binding, value);
     action.identity = Cells.identity(binding.context, value, title);
     return Cells.item(icon, title, action, binding.get() == value);
 }
@@ -228,17 +229,17 @@ const Taps = struct {
 };
 
 test "a control group draws its pill, calls a button's action, and ignores a disabled one" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var taps = Taps{};
 
     window.begin(renderer.MacosTheme.light);
-    const bar = mod.HStack(.{
+    const bar = views.HStack(.{
         ControlGroup(.{}, .{
-            ControlButton(.refreshCw, "Refresh", mod.Callback.init(Taps, &taps, Taps.tapped)),
-            ControlButton(.camera, "Screenshot", mod.Callback.init(Taps, &taps, Taps.tapped)).disabled(true),
+            ControlButton(.refreshCw, "Refresh", views.Callback.init(Taps, &taps, Taps.tapped)),
+            ControlButton(.camera, "Screenshot", views.Callback.init(Taps, &taps, Taps.tapped)).disabled(true),
         }),
-        mod.Spacer(),
+        views.Spacer(),
     });
     window.end();
     var frame = try window.render(bar, 300, 40);
@@ -246,9 +247,9 @@ test "a control group draws its pill, calls a button's action, and ignores a dis
 
     // Two 32pt cells, a 2pt gap and the 4pt inset: the pill ends near x = 74;
     // the window's white ground shows beyond it.
-    const inset = mod.ControlMetrics.control_group_inset;
-    const first = inset + mod.ControlMetrics.control_item_width / 2;
-    const second = first + mod.ControlMetrics.control_item_width + mod.ControlMetrics.control_group_spacing;
+    const inset = views.ControlMetrics.control_group_inset;
+    const first = inset + views.ControlMetrics.control_item_width / 2;
+    const second = first + views.ControlMetrics.control_item_width + views.ControlMetrics.control_group_spacing;
     try std.testing.expect(frame.at(200, 20).r > 0.99);
     try std.testing.expect(frame.at(@intFromFloat(inset + 1), 20).r < 0.99);
 
@@ -259,15 +260,15 @@ test "a control group draws its pill, calls a button's action, and ignores a dis
 }
 
 test "a control toggle flips its binding and sits on the accent while on" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var bold = renderer.State(bool).init(std.testing.allocator, false);
     defer bold.deinit();
     const theme = renderer.MacosTheme.light;
-    const center = mod.ControlMetrics.control_group_inset + mod.ControlMetrics.control_item_width / 2;
+    const center = views.ControlMetrics.control_group_inset + views.ControlMetrics.control_item_width / 2;
 
     window.begin(theme);
-    const off = mod.HStack(.{ ControlGroup(.{}, .{ControlToggle(.bold, "Bold", bold.binding())}), mod.Spacer() });
+    const off = views.HStack(.{ ControlGroup(.{}, .{ControlToggle(.bold, "Bold", bold.binding())}), views.Spacer() });
     window.end();
     var before = try window.render(off, 200, 40);
     defer before.deinit();
@@ -275,7 +276,7 @@ test "a control toggle flips its binding and sits on the accent while on" {
     try std.testing.expect(bold.get());
 
     window.begin(theme);
-    const on = mod.HStack(.{ ControlGroup(.{}, .{ControlToggle(.bold, "Bold", bold.binding())}), mod.Spacer() });
+    const on = views.HStack(.{ ControlGroup(.{}, .{ControlToggle(.bold, "Bold", bold.binding())}), views.Spacer() });
     window.end();
     var after = try window.render(on, 200, 40);
     defer after.deinit();
@@ -286,7 +287,7 @@ test "a control toggle flips its binding and sits on the accent while on" {
 }
 
 test "a control choice sets its value and only the chosen one is selected" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var alignment = renderer.State(i64).init(std.testing.allocator, 0);
     defer alignment.deinit();
@@ -294,7 +295,7 @@ test "a control choice sets its value and only the chosen one is selected" {
     window.begin(renderer.MacosTheme.light);
     const left = ControlChoice(.alignLeft, "Left", alignment.binding(), 0);
     const right = ControlChoice(.alignRight, "Right", alignment.binding(), 1);
-    const bar = mod.HStack(.{ ControlGroup(.{ .dividers = true }, .{ left, right }), mod.Spacer() });
+    const bar = views.HStack(.{ ControlGroup(.{ .dividers = true }, .{ left, right }), views.Spacer() });
     window.end();
     try std.testing.expect(left.modifiers.a11y_traits.is_selected);
     try std.testing.expect(!right.modifiers.a11y_traits.is_selected);
@@ -303,36 +304,36 @@ test "a control choice sets its value and only the chosen one is selected" {
     var frame = try window.render(bar, 200, 40);
     defer frame.deinit();
     // The second cell sits past the first, its divider and two gaps.
-    const second = mod.ControlMetrics.control_group_inset + mod.ControlMetrics.control_item_width * 1.5 + 2 * mod.ControlMetrics.control_group_spacing + 1;
+    const second = views.ControlMetrics.control_group_inset + views.ControlMetrics.control_item_width * 1.5 + 2 * views.ControlMetrics.control_group_spacing + 1;
     try std.testing.expect(window.tap(.{ .x = second, .y = 20 }));
     try std.testing.expectEqual(@as(i64, 1), alignment.get());
 }
 
 test "a control group is a capsule under Liquid Glass and the family's rounded rectangle elsewhere" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var taps = Taps{};
 
     window.begin(renderer.MacosTheme.light);
-    const glass = ControlGroup(.{}, .{ControlButton(.camera, "Screenshot", mod.Callback.init(Taps, &taps, Taps.tapped))});
+    const glass = ControlGroup(.{}, .{ControlButton(.camera, "Screenshot", views.Callback.init(Taps, &taps, Taps.tapped))});
     window.end();
     try std.testing.expectEqual(@as(f32, 0), glass.modifiers.corner_radius);
 
     window.begin(renderer.MacosTheme.flat_light);
-    const flat = ControlGroup(.{}, .{ControlButton(.camera, "Screenshot", mod.Callback.init(Taps, &taps, Taps.tapped))});
+    const flat = ControlGroup(.{}, .{ControlButton(.camera, "Screenshot", views.Callback.init(Taps, &taps, Taps.tapped))});
     window.end();
     try std.testing.expectEqual(renderer.MacosTheme.flat_light.metrics.control_group_corner_radius.?, flat.modifiers.corner_radius);
 }
 
 test "a rounded control group's cells reach its edges, a chosen one filling its cell" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var alignment = renderer.State(i64).init(std.testing.allocator, 0);
     defer alignment.deinit();
     const theme = renderer.MacosTheme.flat_light;
 
     window.begin(theme);
-    const bar = mod.HStack(.{ ControlGroup(.{}, .{ControlChoice(.alignLeft, "Left", alignment.binding(), 0)}), mod.Spacer() });
+    const bar = views.HStack(.{ ControlGroup(.{}, .{ControlChoice(.alignLeft, "Left", alignment.binding(), 0)}), views.Spacer() });
     window.end();
     var frame = try window.render(bar, 200, 40);
     defer frame.deinit();

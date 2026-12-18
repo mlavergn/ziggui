@@ -25,6 +25,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_web_kit_gtk_backend);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// `WEBKIT_LOAD_COMMITTED`: a load started showing its page.
@@ -492,7 +493,7 @@ pub const WebKitGtkBackend = struct {
             log.warn("bridge ignored a message without its sender's address", .{});
             return;
         };
-        if (!mod.backends.WebOrigin.same(trusted, message.sender)) {
+        if (!sdl.backends.WebOrigin.same(trusted, message.sender)) {
             log.warn("bridge ignored a message from outside the loaded origin", .{});
             return;
         }

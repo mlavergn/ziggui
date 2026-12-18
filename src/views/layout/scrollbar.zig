@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scrollbar);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A scrollbar thumb along one axis: where it starts, how long it is, and how
@@ -55,7 +55,7 @@ pub const Scrollbar = struct {
     /// - `scroll_state`: the scroll position, its heights recorded.
     /// - `view_rect`: the viewport.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn addStrip(context: *const mod.Context, scroll_state: *mod.ScrollState, view_rect: renderer.Rect) std.mem.Allocator.Error!void {
+    pub fn addStrip(context: *const views.Context, scroll_state: *views.ScrollState, view_rect: renderer.Rect) std.mem.Allocator.Error!void {
         if (!context.scroll_indicators.draws() or scroll_state.maxOffset() <= 0.5) return;
         try context.hit_regions.append(context.arena, .{
             .rect = Self.strip(view_rect),
@@ -71,7 +71,7 @@ pub const Scrollbar = struct {
     /// - `scroll_state`: the scroll position, its widths recorded.
     /// - `view_rect`: the viewport.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn addStripHorizontal(context: *const mod.Context, scroll_state: *mod.ScrollState, view_rect: renderer.Rect) std.mem.Allocator.Error!void {
+    pub fn addStripHorizontal(context: *const views.Context, scroll_state: *views.ScrollState, view_rect: renderer.Rect) std.mem.Allocator.Error!void {
         if (!context.scroll_indicators.draws() or scroll_state.maxOffsetX() <= 0.5) return;
         try context.hit_regions.append(context.arena, .{
             .rect = Self.stripHorizontal(view_rect),
@@ -88,7 +88,7 @@ pub const Scrollbar = struct {
     /// - `scroll_state`: the scroll position.
     /// - `view_rect`: the viewport.
     /// - Returns: true while any of the bar shows.
-    pub fn isShowing(context: *const mod.Context, scroll_state: *const mod.ScrollState, view_rect: renderer.Rect) bool {
+    pub fn isShowing(context: *const views.Context, scroll_state: *const views.ScrollState, view_rect: renderer.Rect) bool {
         if (Self.thumb(scroll_state, view_rect.y) == null) return false;
         return Self.fadeAmount(context, scroll_state, Self.isHot(context, scroll_state, view_rect)) != null;
     }
@@ -99,7 +99,7 @@ pub const Scrollbar = struct {
     /// - `scroll_state`: the scroll position, with its recorded heights.
     /// - `top`: the viewport's top edge.
     /// - Returns: the thumb; null when the content fits.
-    pub fn thumb(scroll_state: *const mod.ScrollState, top: f32) ?Thumb {
+    pub fn thumb(scroll_state: *const views.ScrollState, top: f32) ?Thumb {
         return Self.thumbAlong(top, scroll_state.viewport_height, scroll_state.content_height, scroll_state.offset, scroll_state.maxOffset());
     }
 
@@ -108,7 +108,7 @@ pub const Scrollbar = struct {
     /// - `scroll_state`: the scroll position, with its recorded widths.
     /// - `left`: the viewport's left edge.
     /// - Returns: the thumb, its `start` the left and `length` the width; null when the content fits.
-    pub fn thumbHorizontal(scroll_state: *const mod.ScrollState, left: f32) ?Thumb {
+    pub fn thumbHorizontal(scroll_state: *const views.ScrollState, left: f32) ?Thumb {
         return Self.thumbAlong(left, scroll_state.viewport_width, scroll_state.content_width, scroll_state.offset_x, scroll_state.maxOffsetX());
     }
 
@@ -117,14 +117,14 @@ pub const Scrollbar = struct {
     ///
     /// - `context`: the `ScrollState`.
     pub fn press(context: ?*anyopaque) void {
-        const scroll_state: *mod.ScrollState = @ptrCast(@alignCast(context.?));
+        const scroll_state: *views.ScrollState = @ptrCast(@alignCast(context.?));
         const found = Self.thumb(scroll_state, scroll_state.viewport_y) orelse return;
-        const input = mod.PointerInput.shared();
+        const input = views.PointerInput.shared();
         if (input.press_point.y < found.start or input.press_point.y > found.start + found.length) {
             const fraction = (input.press_point.y - scroll_state.viewport_y - inset - found.length / 2) / found.travel;
             scroll_state.offset = std.math.clamp(fraction, 0, 1) * scroll_state.maxOffset();
         }
-        scroll_state.last_active_ms = mod.FrameClock.shared().time_ms;
+        scroll_state.last_active_ms = views.FrameClock.shared().time_ms;
         input.armDrag(.{ .context = scroll_state, .function = Self.drag });
     }
 
@@ -133,24 +133,24 @@ pub const Scrollbar = struct {
     /// - `context`: the `ScrollState`.
     /// - `delta_y`: how far the pointer moved down.
     pub fn drag(context: ?*anyopaque, _: f32, delta_y: f32) void {
-        const scroll_state: *mod.ScrollState = @ptrCast(@alignCast(context.?));
+        const scroll_state: *views.ScrollState = @ptrCast(@alignCast(context.?));
         const found = Self.thumb(scroll_state, scroll_state.viewport_y) orelse return;
         scroll_state.scrollBy(delta_y * scroll_state.maxOffset() / found.travel);
-        scroll_state.last_active_ms = mod.FrameClock.shared().time_ms;
+        scroll_state.last_active_ms = views.FrameClock.shared().time_ms;
     }
 
     /// A press in the horizontal bar's strip: `press` across.
     ///
     /// - `context`: the `ScrollState`.
     pub fn pressHorizontal(context: ?*anyopaque) void {
-        const scroll_state: *mod.ScrollState = @ptrCast(@alignCast(context.?));
+        const scroll_state: *views.ScrollState = @ptrCast(@alignCast(context.?));
         const found = Self.thumbHorizontal(scroll_state, scroll_state.viewport_x) orelse return;
-        const input = mod.PointerInput.shared();
+        const input = views.PointerInput.shared();
         if (input.press_point.x < found.start or input.press_point.x > found.start + found.length) {
             const fraction = (input.press_point.x - scroll_state.viewport_x - inset - found.length / 2) / found.travel;
             scroll_state.offset_x = std.math.clamp(fraction, 0, 1) * scroll_state.maxOffsetX();
         }
-        scroll_state.last_active_ms = mod.FrameClock.shared().time_ms;
+        scroll_state.last_active_ms = views.FrameClock.shared().time_ms;
         input.armDrag(.{ .context = scroll_state, .function = Self.dragHorizontal });
     }
 
@@ -159,10 +159,10 @@ pub const Scrollbar = struct {
     /// - `context`: the `ScrollState`.
     /// - `delta_x`: how far the pointer moved across.
     pub fn dragHorizontal(context: ?*anyopaque, delta_x: f32, _: f32) void {
-        const scroll_state: *mod.ScrollState = @ptrCast(@alignCast(context.?));
+        const scroll_state: *views.ScrollState = @ptrCast(@alignCast(context.?));
         const found = Self.thumbHorizontal(scroll_state, scroll_state.viewport_x) orelse return;
         scroll_state.scrollByX(delta_x * scroll_state.maxOffsetX() / found.travel);
-        scroll_state.last_active_ms = mod.FrameClock.shared().time_ms;
+        scroll_state.last_active_ms = views.FrameClock.shared().time_ms;
     }
 
     /// Draws the vertical thumb on the right edge of `rect` when the content
@@ -174,7 +174,7 @@ pub const Scrollbar = struct {
     /// - `rect`: the viewport.
     /// - `display_list`: where it draws.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn paint(context: *const mod.Context, scroll_state: *const mod.ScrollState, rect: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
+    pub fn paint(context: *const views.Context, scroll_state: *const views.ScrollState, rect: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
         const found = Self.thumb(scroll_state, rect.y) orelse return; // fits → nothing to show
         // Grabbed, or the pointer over its strip: shown solid and a little wider.
         const hot = Self.isHot(context, scroll_state, rect);
@@ -196,9 +196,9 @@ pub const Scrollbar = struct {
     /// - `rect`: the viewport.
     /// - `display_list`: where it draws.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn paintHorizontal(context: *const mod.Context, scroll_state: *const mod.ScrollState, rect: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
+    pub fn paintHorizontal(context: *const views.Context, scroll_state: *const views.ScrollState, rect: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
         const found = Self.thumbHorizontal(scroll_state, rect.x) orelse return;
-        const dragging = if (mod.PointerInput.shared().area_drag) |armed| armed.context == @as(?*anyopaque, @ptrCast(@constCast(scroll_state))) and armed.function == Self.dragHorizontal else false;
+        const dragging = if (views.PointerInput.shared().area_drag) |armed| armed.context == @as(?*anyopaque, @ptrCast(@constCast(scroll_state))) and armed.function == Self.dragHorizontal else false;
         const hot = dragging or (if (context.hover_point) |point| Self.stripHorizontal(rect).contains(point) else false);
         const fade = Self.fadeAmount(context, scroll_state, hot) orelse return;
         const height: f32 = if (hot) 7 else 4;
@@ -213,8 +213,8 @@ pub const Scrollbar = struct {
     /// - `scroll_state`: the scroll position.
     /// - `rect`: the viewport.
     /// - Returns: true while it is.
-    fn isHot(context: *const mod.Context, scroll_state: *const mod.ScrollState, rect: renderer.Rect) bool {
-        const dragging = if (mod.PointerInput.shared().area_drag) |armed| armed.context == @as(?*anyopaque, @ptrCast(@constCast(scroll_state))) and armed.function == Self.drag else false;
+    fn isHot(context: *const views.Context, scroll_state: *const views.ScrollState, rect: renderer.Rect) bool {
+        const dragging = if (views.PointerInput.shared().area_drag) |armed| armed.context == @as(?*anyopaque, @ptrCast(@constCast(scroll_state))) and armed.function == Self.drag else false;
         return dragging or (if (context.hover_point) |point| Self.strip(rect).contains(point) else false);
     }
 
@@ -241,14 +241,14 @@ pub const Scrollbar = struct {
     /// - `scroll_state`: the scroll position, with its last scroll's time.
     /// - `hot`: grabbed, or under the pointer.
     /// - Returns: the opacity; null when hidden (`.hidden`, never scrolled, headless, faded out).
-    fn fadeAmount(context: *const mod.Context, scroll_state: *const mod.ScrollState, hot: bool) ?f32 {
+    fn fadeAmount(context: *const views.Context, scroll_state: *const views.ScrollState, hot: bool) ?f32 {
         if (!context.scroll_indicators.draws()) return null;
         if (hot or context.scroll_indicators == .visible) return 1;
-        const now = mod.FrameClock.shared().time_ms;
+        const now = views.FrameClock.shared().time_ms;
         if (scroll_state.last_active_ms == 0 or now == 0) return null;
         const since = now -| scroll_state.last_active_ms;
-        if (since >= mod.FrameClock.scrollbar_visible_ms) return null;
-        if (since > mod.FrameClock.scrollbar_hold_ms) return 1 - @as(f32, @floatFromInt(since - mod.FrameClock.scrollbar_hold_ms)) / @as(f32, @floatFromInt(mod.FrameClock.scrollbar_fade_ms));
+        if (since >= views.FrameClock.scrollbar_visible_ms) return null;
+        if (since > views.FrameClock.scrollbar_hold_ms) return 1 - @as(f32, @floatFromInt(since - views.FrameClock.scrollbar_hold_ms)) / @as(f32, @floatFromInt(views.FrameClock.scrollbar_fade_ms));
         return 1;
     }
 };
@@ -263,9 +263,9 @@ test {
 }
 
 test "view: dragging the horizontal scrollbar thumb scrolls the content sideways" {
-    var scroll_state = mod.ScrollState{ .content_width = 1000, .viewport_width = 100, .viewport_x = 0 };
+    var scroll_state = views.ScrollState{ .content_width = 1000, .viewport_width = 100, .viewport_x = 0 };
     const first = Scrollbar.thumbHorizontal(&scroll_state, 0).?;
-    const input = mod.PointerInput.shared();
+    const input = views.PointerInput.shared();
     // Press on the thumb, drag it all the way right: the content reaches its end.
     input.press_point = .{ .x = first.start + 1, .y = 95 };
     Scrollbar.pressHorizontal(&scroll_state);
@@ -282,9 +282,9 @@ test "view: dragging the horizontal scrollbar thumb scrolls the content sideways
 }
 
 test "view: dragging the scrollbar thumb scrolls the content" {
-    var scroll_state = mod.ScrollState{ .content_height = 1000, .viewport_height = 100, .viewport_y = 0 };
+    var scroll_state = views.ScrollState{ .content_height = 1000, .viewport_height = 100, .viewport_y = 0 };
     const first = Scrollbar.thumb(&scroll_state, 0).?;
-    const input = mod.PointerInput.shared();
+    const input = views.PointerInput.shared();
     // Press on the thumb, drag it all the way down: the content reaches its end.
     input.press_point = .{ .x = 95, .y = first.start + 1 };
     Scrollbar.press(&scroll_state);

@@ -1,12 +1,13 @@
 //! A label renamed in place, as Finder renames a file: a click while it is
 //! selected, slower than a double click, turns it into a field.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_editable_text);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A label that edits in place (`EditableTextState` has the rules): its text,
@@ -25,23 +26,23 @@ const renderer = @import("renderer");
 /// - `on_tap`: what a click on it also calls, or null.
 /// - `on_commit`: what a commit of a changed text calls; it reads `state.text()`.
 /// - Returns: the label, or its field while editing.
-pub fn EditableText(state: *mod.EditableTextState, selected: bool, on_tap: ?mod.Callback, on_commit: mod.Callback) mod.View {
-    state.update(selected, on_tap, on_commit, mod.FrameClock.shared().time()) catch @panic("oom");
+pub fn EditableText(state: *mod.EditableTextState, selected: bool, on_tap: ?views.Callback, on_commit: views.Callback) views.View {
+    state.update(selected, on_tap, on_commit, views.FrameClock.shared().time()) catch @panic("oom");
     if (state.editing) {
-        const scope = mod.BuildScope.shared();
+        const scope = views.BuildScope.shared();
         const tokens = scope.tokens();
         // Opaque, never the translucent control ground: the row's accent must not show through.
-        return mod.TextField("", &state.field)
+        return views.TextField("", &state.field)
             .textFieldStyle(.plain)
             .foregroundStyle(tokens.label)
             .background(scope.theme().colors.window_background.withAlpha(1))
-            .cornerRadius(mod.ControlMetrics.inline_field_radius)
-            .border(tokens.focus_ring, mod.ControlMetrics.inline_field_ring)
-            .onSubmit(mod.Callback.init(mod.EditableTextState, state, mod.EditableTextState.commit));
+            .cornerRadius(views.ControlMetrics.inline_field_radius)
+            .border(tokens.focus_ring, views.ControlMetrics.inline_field_ring)
+            .onSubmit(views.Callback.init(mod.EditableTextState, state, mod.EditableTextState.commit));
     }
-    return mod.Text(state.text())
+    return views.Text(state.text())
         .truncated()
-        .onTapGesture(mod.Callback.init(mod.EditableTextState, state, mod.EditableTextState.press))
+        .onTapGesture(views.Callback.init(mod.EditableTextState, state, mod.EditableTextState.press))
         .onHover(.{ .context = state, .function = mod.EditableTextState.hoverChanged });
 }
 
@@ -63,12 +64,12 @@ test "an editable text is a tappable label, then a field while editing" {
     };
     var state = try mod.EditableTextState.init(std.testing.allocator, "notes.txt");
     defer state.deinit();
-    defer mod.Focus.shared().clear();
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer views.Focus.shared().clear();
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
 
     window.begin(renderer.MacosTheme.light);
-    const label = EditableText(&state, true, null, mod.Callback.action(Probe.ignore));
+    const label = EditableText(&state, true, null, views.Callback.action(Probe.ignore));
     window.end();
     try std.testing.expect(label.kind == .text);
     var frame = try window.render(label, 200, 30);
@@ -77,7 +78,7 @@ test "an editable text is a tappable label, then a field while editing" {
 
     try state.beginEditing();
     window.begin(renderer.MacosTheme.light);
-    const field = EditableText(&state, true, null, mod.Callback.action(Probe.ignore));
+    const field = EditableText(&state, true, null, views.Callback.action(Probe.ignore));
     window.end();
     try std.testing.expect(field.kind == .textField);
 }

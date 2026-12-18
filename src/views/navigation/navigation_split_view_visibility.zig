@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_navigation_split_view_visibility);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Which of a `NavigationSplitView`'s columns show (SwiftUI's
@@ -34,9 +35,9 @@ pub const NavigationSplitViewVisibility = enum {
     ///
     /// - `visibility`: the split view's `column_visibility`.
     /// - Returns: the binding (its context in the build arena otherwise).
-    pub fn shown(visibility: mod.Binding(Self)) mod.Binding(bool) {
+    pub fn shown(visibility: renderer.Binding(Self)) renderer.Binding(bool) {
         if (mod.DrawerState.ofVisibility(visibility)) |state| return state.binding();
-        const bound = mod.BuildScope.shared().allocator().create(mod.Binding(Self)) catch @panic("oom");
+        const bound = views.BuildScope.shared().allocator().create(renderer.Binding(Self)) catch @panic("oom");
         bound.* = visibility;
         return .{ .context = bound, .get_fn = Self.readShown, .set_fn = Self.writeShown };
     }
@@ -46,7 +47,7 @@ pub const NavigationSplitViewVisibility = enum {
     /// - `context`: the visibility binding.
     /// - Returns: whether the sidebar shows.
     fn readShown(context: *anyopaque) bool {
-        const visibility: *mod.Binding(Self) = @ptrCast(@alignCast(context));
+        const visibility: *renderer.Binding(Self) = @ptrCast(@alignCast(context));
         return visibility.get().showsSidebar();
     }
 
@@ -55,7 +56,7 @@ pub const NavigationSplitViewVisibility = enum {
     /// - `context`: the visibility binding.
     /// - `value`: whether the sidebar shows.
     fn writeShown(context: *anyopaque, value: bool) void {
-        const visibility: *mod.Binding(Self) = @ptrCast(@alignCast(context));
+        const visibility: *renderer.Binding(Self) = @ptrCast(@alignCast(context));
         visibility.set(if (value) .all else .detailOnly);
     }
 };
@@ -71,9 +72,9 @@ test {
 }
 
 test "a visibility's shown binding reads and writes the sidebar's column" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const scope = mod.BuildScope.shared();
+    const scope = views.BuildScope.shared();
     scope.begin(arena.allocator());
     defer scope.end();
     var visibility = renderer.State(NavigationSplitViewVisibility).init(std.testing.allocator, .automatic);

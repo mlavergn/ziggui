@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene);
 const mod = @import("module.zig");
+const scenes = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// One slot of the graph: a node, its parent's slot, and the slot's
@@ -29,7 +30,7 @@ const PendingVisit = struct {
     /// The node's slot.
     slot: u32,
     /// Its parent's transform in the scene's space.
-    parent_world: mod.Mat4,
+    parent_world: scenes.Mat4,
     /// Its parent's opacity, its ancestors' multiplied in.
     parent_opacity: f32,
 };
@@ -44,7 +45,7 @@ pub const SceneVisit = struct {
     /// The node.
     node: *const mod.SceneNode,
     /// Its transform in the scene's space.
-    world: mod.Mat4,
+    world: scenes.Mat4,
     /// Its opacity times its ancestors', 0 to 1.
     opacity: f32,
 };
@@ -70,7 +71,7 @@ pub const Scene = struct {
     point_of_view: ?mod.SceneNodeId = null,
     /// The point camera control orbits and zooms about, in the space of the
     /// point-of-view node's parent.
-    camera_target: mod.Vec3 = mod.Vec3.zero,
+    camera_target: scenes.Vec3 = scenes.Vec3.zero,
     /// Where a `SceneView` last drew the scene (the view writes it).
     viewport: ?mod.SceneViewport = null,
     /// How shadows and reflections are drawn: `rayTraced` where the GPU can
@@ -223,7 +224,7 @@ pub const Scene = struct {
     /// - `self`: the scene.
     /// - `id`: the node's handle.
     /// - Returns: the transform, or null when the node is gone.
-    pub fn worldTransform(self: *const Self, id: mod.SceneNodeId) ?mod.Mat4 {
+    pub fn worldTransform(self: *const Self, id: mod.SceneNodeId) ?scenes.Mat4 {
         if (!self.contains(id)) return null;
         var world = self.slots.items[id.slot].node.transform.matrix();
         var parent = self.slots.items[id.slot].parent;
@@ -265,7 +266,7 @@ pub const Scene = struct {
         errdefer visits.deinit(allocator);
         var pending: std.ArrayList(PendingVisit) = .empty;
         defer pending.deinit(allocator);
-        try pending.append(allocator, .{ .slot = 0, .parent_world = mod.Mat4.identity, .parent_opacity = 1 });
+        try pending.append(allocator, .{ .slot = 0, .parent_world = scenes.Mat4.identity, .parent_opacity = 1 });
         while (pending.pop()) |entry| {
             const slot = &self.slots.items[entry.slot];
             if (slot.node.hidden) continue;
@@ -347,17 +348,17 @@ test "a child moves with its parent, and the walk composes parents first and ski
     var scene = try Scene.init(allocator);
     defer scene.deinit();
     const arm = try scene.addChild(scene.root(), .{ .transform = .{
-        .position = mod.Vec3.init(1, 0, 0),
-        .rotation = mod.Quaternion.fromAxisAngle(mod.Vec3.up, std.math.pi / 2.0),
+        .position = scenes.Vec3.init(1, 0, 0),
+        .rotation = scenes.Quaternion.fromAxisAngle(scenes.Vec3.up, std.math.pi / 2.0),
     } });
-    const hand = try scene.addChild(arm, .{ .transform = .{ .position = mod.Vec3.init(1, 0, 0) } });
+    const hand = try scene.addChild(arm, .{ .transform = .{ .position = scenes.Vec3.init(1, 0, 0) } });
     _ = try scene.addChild(scene.root(), .{ .hidden = true });
 
     // The hand is one unit along the arm's X, which the arm turned to -Z.
-    const hand_at = scene.worldTransform(hand).?.transformPoint(mod.Vec3.zero);
-    try std.testing.expect(hand_at.approxEql(mod.Vec3.init(1, 0, -1), 1e-5));
-    scene.node(arm).?.transform.position = mod.Vec3.init(0, 2, 0);
-    try std.testing.expect(scene.worldTransform(hand).?.transformPoint(mod.Vec3.zero).approxEql(mod.Vec3.init(0, 2, -1), 1e-5));
+    const hand_at = scene.worldTransform(hand).?.transformPoint(scenes.Vec3.zero);
+    try std.testing.expect(hand_at.approxEql(scenes.Vec3.init(1, 0, -1), 1e-5));
+    scene.node(arm).?.transform.position = scenes.Vec3.init(0, 2, 0);
+    try std.testing.expect(scene.worldTransform(hand).?.transformPoint(scenes.Vec3.zero).approxEql(scenes.Vec3.init(0, 2, -1), 1e-5));
 
     const visits = try scene.walk(allocator);
     defer allocator.free(visits);

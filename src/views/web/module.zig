@@ -3,7 +3,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_web_module);
-const mod = @import("../module.zig");
 
 /// What a platform web view reports about its page (`WebPage.update`).
 pub const WebPageState = @import("web_page.zig").WebPageState;
@@ -33,18 +32,6 @@ pub const WebPage = @import("web_page.zig").WebPage;
 pub const WebPageBackend = @import("web_page_backend.zig").WebPageBackend;
 /// A web page's view in the view tree.
 pub const WebView = @import("web_view.zig").WebView;
-
-// -----------------------------------------------------------------------------
-// From the views module
-
-/// A type-erased tap handler (from the views module).
-pub const Callback = mod.Callback;
-/// The app's millisecond clock and scrollbar fade timing (`FrameClock.shared()`) (from the views module).
-pub const FrameClock = mod.FrameClock;
-/// A platform view the app owns, placed where layout puts it (from the views module).
-pub const NativeView = mod.NativeView;
-/// A node of the view tree (from the views module).
-pub const View = mod.View;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

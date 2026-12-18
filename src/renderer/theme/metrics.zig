@@ -31,6 +31,16 @@ pub const Metrics = struct {
     panel_corner_radius: f32 = 16,
     /// Standard control (button/field) height.
     control_height: f32 = 28,
+    /// A list row's height at the default interface size (`SelectableRow`, a
+    /// file browser's rows), which grows with the interface size, as macOS's
+    /// lists and sidebars follow its text size (`SelectableRowStyle.height`).
+    row_height: f32 = 28,
+    /// A dense list's row height at the default interface size (`SelectableCompactRow`,
+    /// a file tree), growing likewise (`SelectableRowStyle.compactHeight`).
+    compact_row_height: f32 = 22,
+    /// A list row's leading symbol at the default interface size, growing likewise
+    /// (`SelectableRowStyle.iconSize`).
+    row_icon_size: f32 = 14,
     /// Rounded selection-highlight radius for sidebar / list rows.
     selection_corner_radius: f32 = 8,
     /// Window corner radius.

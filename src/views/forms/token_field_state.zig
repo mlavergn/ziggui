@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_token_field_state);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// A `TokenField`'s tokens (toolsets, tags), each owned by the state's
 /// allocator, and the input field they are typed into. App-owned, so it
@@ -12,7 +12,7 @@ pub const TokenFieldState = struct {
     const Self = @This();
 
     /// The field new tokens are typed into; `commit` takes its text.
-    input: mod.TextFieldState,
+    input: views.TextFieldState,
 
     /// The committed tokens, in order, each owned by `allocator`.
     entries: std.ArrayList([]const u8) = .empty,
@@ -26,7 +26,7 @@ pub const TokenFieldState = struct {
     /// - Returns: the state.
     pub fn init(allocator: std.mem.Allocator) Self {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
-        const self = Self{ .input = mod.TextFieldState.init(allocator), .allocator = allocator };
+        const self = Self{ .input = views.TextFieldState.init(allocator), .allocator = allocator };
         return self;
     }
 

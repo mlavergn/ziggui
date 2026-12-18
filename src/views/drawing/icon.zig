@@ -1,11 +1,11 @@
 //! Glyphs from the bundled icon font, plain and tappable.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_icon);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A glyph from the bundled icon set, laid out as a `size`×`size` square and
@@ -16,7 +16,7 @@ const renderer = @import("renderer");
 /// - `size`: the square's side.
 /// - `color`: the tint; null inherits the foreground.
 /// - Returns: the view.
-pub fn Icon(icon: renderer.IconName, size: f32, color: ?renderer.Color) mod.View {
+pub fn Icon(icon: renderer.IconName, size: f32, color: ?renderer.Color) views.View {
     return .{ .kind = .{ .icon = .{ .icon = icon, .size = size, .color = color } } };
 }
 
@@ -28,7 +28,7 @@ pub fn Icon(icon: renderer.IconName, size: f32, color: ?renderer.Color) mod.View
 /// - `size`: the glyph's side.
 /// - `on_tap`: what a tap calls.
 /// - Returns: the view.
-pub fn IconButton(icon: renderer.IconName, size: f32, on_tap: mod.Callback) mod.View {
+pub fn IconButton(icon: renderer.IconName, size: f32, on_tap: views.Callback) views.View {
     return .{ .kind = .{ .iconButton = .{ .icon = icon, .size = size, .action = on_tap } } };
 }
 
@@ -52,11 +52,11 @@ const StyleProbe = struct {
     ///
     /// - `style`: the subtree's button style, or null for none.
     /// - Returns: the pixels, owned by the caller; propagates allocation failure.
-    fn draw(style: ?mod.ButtonStyle) ![]renderer.Color {
-        const window = try mod.TestWindow.create(std.testing.allocator);
+    fn draw(style: ?views.ButtonStyle) ![]renderer.Color {
+        const window = try views.TestWindow.create(std.testing.allocator);
         defer window.destroy();
         window.begin(renderer.MacosTheme.dark);
-        var view = IconButton(.plus, 14, mod.Callback.action(Self.tapped)).frame(40, 40);
+        var view = IconButton(.plus, 14, views.Callback.action(Self.tapped)).frame(40, 40);
         if (style) |chosen| view = view.buttonStyle(chosen);
         window.end();
         var frame = try window.render(view, 40, 40);

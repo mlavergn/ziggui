@@ -11,6 +11,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_layout_engine);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// A key into the measure memo: the pointer that makes a node unique and the
 /// proposal's two dimensions (each tagged so a missing dimension differs from
@@ -57,7 +58,7 @@ pub const LayoutEngine = struct {
     /// `beginMeasureCache` and `endMeasureCache` (the view layer's `render`),
     /// because the next frame's arena reuses those addresses. The map's storage
     /// persists (cleared, not freed) so a frame never pays for growing it again.
-    memo: std.AutoHashMapUnmanaged(MeasureKey, mod.Size) = .empty,
+    memo: std.AutoHashMapUnmanaged(MeasureKey, renderer.Size) = .empty,
 
     /// Whether `measure` memoizes (between `beginMeasureCache` and
     /// `endMeasureCache`).
@@ -99,7 +100,7 @@ pub const LayoutEngine = struct {
     /// - `node`: the tree.
     /// - `proposal`: the size offered.
     /// - Returns: the size the node takes.
-    pub fn measure(self: *Self, node: mod.Node, proposal: mod.Proposal) mod.Size {
+    pub fn measure(self: *Self, node: mod.Node, proposal: mod.Proposal) renderer.Size {
         if (self.memo_active) if (Self.measureKey(node, proposal)) |key| {
             if (self.memo.get(key)) |size| return size;
             const size = self.measureUncached(node, proposal);
@@ -148,7 +149,7 @@ pub const LayoutEngine = struct {
     /// - `node`: the tree.
     /// - `rect`: the rect the node gets.
     /// - Returns: the placements; propagates allocation failure.
-    pub fn arrange(self: *Self, allocator: std.mem.Allocator, node: mod.Node, rect: mod.Rect) std.mem.Allocator.Error!mod.LayoutResult {
+    pub fn arrange(self: *Self, allocator: std.mem.Allocator, node: mod.Node, rect: renderer.Rect) std.mem.Allocator.Error!mod.LayoutResult {
         switch (node) {
             // Leaf-like nodes simply take the rect they are given.
             .leaf, .spacer, .measured => return .{ .frame = rect },
@@ -168,7 +169,7 @@ pub const LayoutEngine = struct {
                 // overflowing it (centred, past both edges).
                 const child_size = Self.within(self.measure(frame.child.*, child_proposal), rect.size());
                 const position = frame.alignment.position(rect.size(), child_size);
-                const child_rect = mod.Rect.fromOriginSize(
+                const child_rect = renderer.Rect.fromOriginSize(
                     .{ .x = rect.x + position.x, .y = rect.y + position.y },
                     child_size,
                 );
@@ -182,6 +183,136 @@ pub const LayoutEngine = struct {
 
     // -------------------------------------------------------------------------
     // Measure pass
+
+    // -------------------------------------------------------------------------
+    // Arrange pass
+
+    // -------------------------------------------------------------------------
+    // Axis helpers
+
+    /// A child's size cut to the bounds it is laid out in, so a child that
+    /// cannot shrink to them is placed within them rather than past their edges
+    /// (a stack's, a frame's or a grid's cell).
+    ///
+    /// - `size`: the child's measured size.
+    /// - `bounds`: the size of the rect it is laid out in.
+    /// - Returns: the size, no larger than `bounds` on either axis.
+    pub fn within(size: renderer.Size, bounds: renderer.Size) renderer.Size {
+        return .{ .width = @min(size.width, @max(bounds.width, 0)), .height = @min(size.height, @max(bounds.height, 0)) };
+    }
+
+    /// `minuend - subtrahend`, keeping a null minuend null.
+    ///
+    /// - `minuend`: the optional length.
+    /// - `subtrahend`: the amount taken off.
+    /// - Returns: the difference, or null.
+    fn subtractOptional(minuend: ?f32, subtrahend: f32) ?f32 {
+        return if (minuend) |value| value - subtrahend else null;
+    }
+
+    /// A proposal's main-axis dimension.
+    ///
+    /// - `axis`: the main axis.
+    /// - `proposal`: the proposal.
+    /// - Returns: the dimension.
+    fn mainOf(axis: renderer.Axis, proposal: mod.Proposal) ?f32 {
+        return if (axis == .horizontal) proposal.width else proposal.height;
+    }
+
+    /// A proposal's cross-axis dimension.
+    ///
+    /// - `axis`: the main axis.
+    /// - `proposal`: the proposal.
+    /// - Returns: the dimension.
+    fn crossOf(axis: renderer.Axis, proposal: mod.Proposal) ?f32 {
+        return if (axis == .horizontal) proposal.height else proposal.width;
+    }
+
+    /// A size's main-axis dimension.
+    ///
+    /// - `axis`: the main axis.
+    /// - `size`: the size.
+    /// - Returns: the dimension.
+    fn mainAxis(axis: renderer.Axis, size: renderer.Size) f32 {
+        return if (axis == .horizontal) size.width else size.height;
+    }
+
+    /// A size's cross-axis dimension.
+    ///
+    /// - `axis`: the main axis.
+    /// - `size`: the size.
+    /// - Returns: the dimension.
+    fn crossAxis(axis: renderer.Axis, size: renderer.Size) f32 {
+        return if (axis == .horizontal) size.height else size.width;
+    }
+
+    /// A point's main-axis coordinate.
+    ///
+    /// - `axis`: the main axis.
+    /// - `point`: the point.
+    /// - Returns: the coordinate.
+    fn mainOfPoint(axis: renderer.Axis, point: renderer.Point) f32 {
+        return if (axis == .horizontal) point.x else point.y;
+    }
+
+    /// A point's cross-axis coordinate.
+    ///
+    /// - `axis`: the main axis.
+    /// - `point`: the point.
+    /// - Returns: the coordinate.
+    fn crossOfPoint(axis: renderer.Axis, point: renderer.Point) f32 {
+        return if (axis == .horizontal) point.y else point.x;
+    }
+
+    /// A size from main- and cross-axis lengths.
+    ///
+    /// - `axis`: the main axis.
+    /// - `main`: the main-axis length.
+    /// - `cross`: the cross-axis length.
+    /// - Returns: the size.
+    fn sizeFrom(axis: renderer.Axis, main: f32, cross: f32) renderer.Size {
+        return if (axis == .horizontal)
+            .{ .width = main, .height = cross }
+        else
+            .{ .width = cross, .height = main };
+    }
+
+    /// A proposal from main- and cross-axis lengths.
+    ///
+    /// - `axis`: the main axis.
+    /// - `main`: the main-axis length, or null.
+    /// - `cross`: the cross-axis length, or null.
+    /// - Returns: the proposal.
+    fn proposalFrom(axis: renderer.Axis, main: ?f32, cross: ?f32) mod.Proposal {
+        return if (axis == .horizontal)
+            .{ .width = main, .height = cross }
+        else
+            .{ .width = cross, .height = main };
+    }
+
+    /// A rect from main- and cross-axis positions and lengths.
+    ///
+    /// - `axis`: the main axis.
+    /// - `main_position`: the main-axis origin.
+    /// - `cross_position`: the cross-axis origin.
+    /// - `main_length`: the main-axis length.
+    /// - `cross_length`: the cross-axis length.
+    /// - Returns: the rect.
+    fn rectFrom(axis: renderer.Axis, main_position: f32, cross_position: f32, main_length: f32, cross_length: f32) renderer.Rect {
+        return if (axis == .horizontal)
+            .{ .x = main_position, .y = cross_position, .width = main_length, .height = cross_length }
+        else
+            .{ .x = cross_position, .y = main_position, .width = cross_length, .height = main_length };
+    }
+
+    /// Where on the cross axis a stack's children sit.
+    ///
+    /// - `axis`: the main axis.
+    /// - `alignment`: the stack's alignment.
+    /// - Returns: the cross-axis fraction.
+    fn crossAlignFraction(axis: renderer.Axis, alignment: renderer.Alignment) f32 {
+        return if (axis == .horizontal) alignment.vertical.fraction() else alignment.horizontal.fraction();
+    }
 
     /// One proposal dimension as a memo key part.
     ///
@@ -214,14 +345,14 @@ pub const LayoutEngine = struct {
     /// - `node`: the node.
     /// - `proposal`: the size offered.
     /// - Returns: the size the node takes.
-    fn measureUncached(self: *Self, node: mod.Node, proposal: mod.Proposal) mod.Size {
+    fn measureUncached(self: *Self, node: mod.Node, proposal: mod.Proposal) renderer.Size {
         return switch (node) {
             .leaf => |hints| .{
                 .width = Self.resolveAxis(proposal.width, hints.min.width, hints.ideal.width, hints.max.width),
                 .height = Self.resolveAxis(proposal.height, hints.min.height, hints.ideal.height, hints.max.height),
             },
             // A bare spacer outside a stack has no intrinsic size.
-            .spacer => mod.Size{},
+            .spacer => renderer.Size{},
             .measured => |measured| measured.measure_fn(measured.context, proposal),
             .padding => |padding| blk: {
                 const child_size = self.measure(padding.child.*, .{
@@ -244,7 +375,7 @@ pub const LayoutEngine = struct {
     /// - `frame`: the frame.
     /// - `proposal`: the size offered.
     /// - Returns: the frame's size.
-    fn measureFrame(self: *Self, frame: mod.FrameNode, proposal: mod.Proposal) mod.Size {
+    fn measureFrame(self: *Self, frame: mod.FrameNode, proposal: mod.Proposal) renderer.Size {
         const child_proposal = mod.Proposal{
             .width = Self.frameChildProposal(frame.width, frame.max_width, proposal.width),
             .height = Self.frameChildProposal(frame.height, frame.max_height, proposal.height),
@@ -297,7 +428,7 @@ pub const LayoutEngine = struct {
     /// - `stack`: the stack.
     /// - `proposal`: the size offered.
     /// - Returns: the stack's size.
-    fn measureStack(self: *Self, stack: mod.StackNode, proposal: mod.Proposal) mod.Size {
+    fn measureStack(self: *Self, stack: mod.StackNode, proposal: mod.Proposal) renderer.Size {
         if (stack.children.len == 0) return .{};
         if (stack.direction == .depth) return self.measureDepthStack(stack, proposal);
         if (stack.direction == .flow) return self.measureFlowStack(stack, proposal);
@@ -307,7 +438,7 @@ pub const LayoutEngine = struct {
         const main_proposal = Self.mainOf(axis, proposal);
         const cross_proposal = Self.crossOf(axis, proposal);
 
-        var sizes_scratch: mod.Scratch(mod.Size) = .{};
+        var sizes_scratch: mod.Scratch(renderer.Size) = .{};
         defer sizes_scratch.deinit();
         const sizes = sizes_scratch.get(stack.children.len);
         self.layoutStackChildren(stack, axis, main_proposal, cross_proposal, sizes);
@@ -328,7 +459,7 @@ pub const LayoutEngine = struct {
     /// - `stack`: the stack.
     /// - `proposal`: the size offered.
     /// - Returns: the stack's size.
-    fn measureDepthStack(self: *Self, stack: mod.StackNode, proposal: mod.Proposal) mod.Size {
+    fn measureDepthStack(self: *Self, stack: mod.StackNode, proposal: mod.Proposal) renderer.Size {
         var width: f32 = 0;
         var height: f32 = 0;
         for (stack.children) |child| {
@@ -347,8 +478,8 @@ pub const LayoutEngine = struct {
     /// - `stack`: the stack.
     /// - `proposal`: the size offered; only its width matters.
     /// - Returns: the stack's size.
-    fn measureFlowStack(self: *Self, stack: mod.StackNode, proposal: mod.Proposal) mod.Size {
-        var sizes_scratch: mod.Scratch(mod.Size) = .{};
+    fn measureFlowStack(self: *Self, stack: mod.StackNode, proposal: mod.Proposal) renderer.Size {
+        var sizes_scratch: mod.Scratch(renderer.Size) = .{};
         defer sizes_scratch.deinit();
         const sizes = sizes_scratch.get(stack.children.len);
         self.flowChildSizes(stack, proposal.width, sizes);
@@ -363,7 +494,7 @@ pub const LayoutEngine = struct {
     /// - `stack`: the flow stack.
     /// - `width`: the width offered, or null for an open one.
     /// - `sizes`: receives each child's size.
-    fn flowChildSizes(self: *Self, stack: mod.StackNode, width: ?f32, sizes: []mod.Size) void {
+    fn flowChildSizes(self: *Self, stack: mod.StackNode, width: ?f32, sizes: []renderer.Size) void {
         for (stack.children, sizes) |child, *size| {
             if (child == .spacer) {
                 size.* = .{};
@@ -388,7 +519,7 @@ pub const LayoutEngine = struct {
     /// - `sizes`: each child's size.
     /// - `origins`: receives each child's place, or null to measure only.
     /// - Returns: the packed extent, its widest row by its rows' height.
-    fn packFlow(stack: mod.StackNode, width: ?f32, sizes: []const mod.Size, origins: ?[]mod.Point) mod.Size {
+    fn packFlow(stack: mod.StackNode, width: ?f32, sizes: []const renderer.Size, origins: ?[]renderer.Point) renderer.Size {
         var widest: f32 = 0;
         var top: f32 = 0;
         var start: usize = 0;
@@ -426,7 +557,7 @@ pub const LayoutEngine = struct {
     /// - `main_proposal`: the main-axis length offered, or null.
     /// - `cross_proposal`: the cross-axis length offered, or null.
     /// - `sizes`: receives each child's size.
-    fn layoutStackChildren(self: *Self, stack: mod.StackNode, axis: mod.Axis, main_proposal: ?f32, cross_proposal: ?f32, sizes: []mod.Size) void {
+    fn layoutStackChildren(self: *Self, stack: mod.StackNode, axis: renderer.Axis, main_proposal: ?f32, cross_proposal: ?f32, sizes: []renderer.Size) void {
         const count = stack.children.len;
         if (main_proposal) |available| {
             // Bounded main axis: distribute space.
@@ -465,7 +596,7 @@ pub const LayoutEngine = struct {
     /// - `main`: the main-axis length offered, or null.
     /// - `cross`: the cross-axis length offered, or null.
     /// - Returns: the child's size.
-    fn measureInStack(self: *Self, child: mod.Node, axis: mod.Axis, main: ?f32, cross: ?f32) mod.Size {
+    fn measureInStack(self: *Self, child: mod.Node, axis: renderer.Axis, main: ?f32, cross: ?f32) renderer.Size {
         switch (child) {
             .spacer => |spacer| {
                 const length = if (main) |value| @max(value, spacer.min_length) else spacer.min_length;
@@ -483,12 +614,9 @@ pub const LayoutEngine = struct {
     /// - `main`: the main-axis length offered, or null.
     /// - `cross`: the cross-axis length offered, or null.
     /// - Returns: the length.
-    fn childMain(self: *Self, child: mod.Node, axis: mod.Axis, main: ?f32, cross: ?f32) f32 {
+    fn childMain(self: *Self, child: mod.Node, axis: renderer.Axis, main: ?f32, cross: ?f32) f32 {
         return Self.mainAxis(axis, self.measureInStack(child, axis, main, cross));
     }
-
-    // -------------------------------------------------------------------------
-    // Arrange pass
 
     /// Place a stack's children along its axis.
     ///
@@ -497,7 +625,7 @@ pub const LayoutEngine = struct {
     /// - `stack`: the stack.
     /// - `rect`: the rect the stack gets.
     /// - Returns: the placements; propagates allocation failure.
-    fn arrangeStack(self: *Self, allocator: std.mem.Allocator, stack: mod.StackNode, rect: mod.Rect) std.mem.Allocator.Error!mod.LayoutResult {
+    fn arrangeStack(self: *Self, allocator: std.mem.Allocator, stack: mod.StackNode, rect: renderer.Rect) std.mem.Allocator.Error!mod.LayoutResult {
         if (stack.children.len == 0) return .{ .frame = rect };
         if (stack.direction == .depth) return self.arrangeDepthStack(allocator, stack, rect);
         if (stack.direction == .flow) return self.arrangeFlowStack(allocator, stack, rect);
@@ -506,7 +634,7 @@ pub const LayoutEngine = struct {
         const axis = stack.direction.mainAxis().?;
         const cross_extent = Self.crossAxis(axis, rect.size());
 
-        var sizes_scratch: mod.Scratch(mod.Size) = .{};
+        var sizes_scratch: mod.Scratch(renderer.Size) = .{};
         defer sizes_scratch.deinit();
         const sizes = sizes_scratch.get(stack.children.len);
         self.layoutStackChildren(stack, axis, Self.mainAxis(axis, rect.size()), cross_extent, sizes);
@@ -536,12 +664,12 @@ pub const LayoutEngine = struct {
     /// - `stack`: the stack.
     /// - `rect`: the rect the stack gets.
     /// - Returns: the placements; propagates allocation failure.
-    fn arrangeFlowStack(self: *Self, allocator: std.mem.Allocator, stack: mod.StackNode, rect: mod.Rect) std.mem.Allocator.Error!mod.LayoutResult {
-        var sizes_scratch: mod.Scratch(mod.Size) = .{};
+    fn arrangeFlowStack(self: *Self, allocator: std.mem.Allocator, stack: mod.StackNode, rect: renderer.Rect) std.mem.Allocator.Error!mod.LayoutResult {
+        var sizes_scratch: mod.Scratch(renderer.Size) = .{};
         defer sizes_scratch.deinit();
         const sizes = sizes_scratch.get(stack.children.len);
         self.flowChildSizes(stack, rect.width, sizes);
-        var origins_scratch: mod.Scratch(mod.Point) = .{};
+        var origins_scratch: mod.Scratch(renderer.Point) = .{};
         defer origins_scratch.deinit();
         const origins = origins_scratch.get(stack.children.len);
         _ = Self.packFlow(stack, rect.width, sizes, origins);
@@ -549,7 +677,7 @@ pub const LayoutEngine = struct {
         const results = try allocator.alloc(mod.LayoutResult, stack.children.len);
         errdefer allocator.free(results);
         for (stack.children, sizes, origins, results) |child, size, origin, *result| {
-            result.* = try self.arrange(allocator, child, mod.Rect.fromOriginSize(.{ .x = rect.x + origin.x, .y = rect.y + origin.y }, size));
+            result.* = try self.arrange(allocator, child, renderer.Rect.fromOriginSize(.{ .x = rect.x + origin.x, .y = rect.y + origin.y }, size));
         }
         return .{ .frame = rect, .children = results };
     }
@@ -561,13 +689,13 @@ pub const LayoutEngine = struct {
     /// - `stack`: the stack.
     /// - `rect`: the rect the stack gets.
     /// - Returns: the placements; propagates allocation failure.
-    fn arrangeDepthStack(self: *Self, allocator: std.mem.Allocator, stack: mod.StackNode, rect: mod.Rect) std.mem.Allocator.Error!mod.LayoutResult {
+    fn arrangeDepthStack(self: *Self, allocator: std.mem.Allocator, stack: mod.StackNode, rect: renderer.Rect) std.mem.Allocator.Error!mod.LayoutResult {
         const results = try allocator.alloc(mod.LayoutResult, stack.children.len);
         errdefer allocator.free(results);
         for (stack.children, 0..) |child, index| {
             const child_size = Self.within(self.measure(child, mod.Proposal.fixed(rect.size())), rect.size());
             const position = stack.alignment.position(rect.size(), child_size);
-            const child_rect = mod.Rect.fromOriginSize(
+            const child_rect = renderer.Rect.fromOriginSize(
                 .{ .x = rect.x + position.x, .y = rect.y + position.y },
                 child_size,
             );
@@ -575,9 +703,6 @@ pub const LayoutEngine = struct {
         }
         return .{ .frame = rect, .children = results };
     }
-
-    // -------------------------------------------------------------------------
-    // Axis helpers
 
     /// A leaf's length on one axis: the proposal clamped to its bounds, or
     /// its ideal when unspecified.
@@ -590,130 +715,6 @@ pub const LayoutEngine = struct {
     fn resolveAxis(proposed: ?f32, min: f32, ideal: f32, max: f32) f32 {
         if (proposed) |offered| return std.math.clamp(offered, min, max);
         return ideal;
-    }
-
-    /// A child's size cut to the bounds it is laid out in, so a child that
-    /// cannot shrink to them is placed within them rather than past their edges
-    /// (a stack's, a frame's or a grid's cell).
-    ///
-    /// - `size`: the child's measured size.
-    /// - `bounds`: the size of the rect it is laid out in.
-    /// - Returns: the size, no larger than `bounds` on either axis.
-    pub fn within(size: mod.Size, bounds: mod.Size) mod.Size {
-        return .{ .width = @min(size.width, @max(bounds.width, 0)), .height = @min(size.height, @max(bounds.height, 0)) };
-    }
-
-    /// `minuend - subtrahend`, keeping a null minuend null.
-    ///
-    /// - `minuend`: the optional length.
-    /// - `subtrahend`: the amount taken off.
-    /// - Returns: the difference, or null.
-    fn subtractOptional(minuend: ?f32, subtrahend: f32) ?f32 {
-        return if (minuend) |value| value - subtrahend else null;
-    }
-
-    /// A proposal's main-axis dimension.
-    ///
-    /// - `axis`: the main axis.
-    /// - `proposal`: the proposal.
-    /// - Returns: the dimension.
-    fn mainOf(axis: mod.Axis, proposal: mod.Proposal) ?f32 {
-        return if (axis == .horizontal) proposal.width else proposal.height;
-    }
-
-    /// A proposal's cross-axis dimension.
-    ///
-    /// - `axis`: the main axis.
-    /// - `proposal`: the proposal.
-    /// - Returns: the dimension.
-    fn crossOf(axis: mod.Axis, proposal: mod.Proposal) ?f32 {
-        return if (axis == .horizontal) proposal.height else proposal.width;
-    }
-
-    /// A size's main-axis dimension.
-    ///
-    /// - `axis`: the main axis.
-    /// - `size`: the size.
-    /// - Returns: the dimension.
-    fn mainAxis(axis: mod.Axis, size: mod.Size) f32 {
-        return if (axis == .horizontal) size.width else size.height;
-    }
-
-    /// A size's cross-axis dimension.
-    ///
-    /// - `axis`: the main axis.
-    /// - `size`: the size.
-    /// - Returns: the dimension.
-    fn crossAxis(axis: mod.Axis, size: mod.Size) f32 {
-        return if (axis == .horizontal) size.height else size.width;
-    }
-
-    /// A point's main-axis coordinate.
-    ///
-    /// - `axis`: the main axis.
-    /// - `point`: the point.
-    /// - Returns: the coordinate.
-    fn mainOfPoint(axis: mod.Axis, point: mod.Point) f32 {
-        return if (axis == .horizontal) point.x else point.y;
-    }
-
-    /// A point's cross-axis coordinate.
-    ///
-    /// - `axis`: the main axis.
-    /// - `point`: the point.
-    /// - Returns: the coordinate.
-    fn crossOfPoint(axis: mod.Axis, point: mod.Point) f32 {
-        return if (axis == .horizontal) point.y else point.x;
-    }
-
-    /// A size from main- and cross-axis lengths.
-    ///
-    /// - `axis`: the main axis.
-    /// - `main`: the main-axis length.
-    /// - `cross`: the cross-axis length.
-    /// - Returns: the size.
-    fn sizeFrom(axis: mod.Axis, main: f32, cross: f32) mod.Size {
-        return if (axis == .horizontal)
-            .{ .width = main, .height = cross }
-        else
-            .{ .width = cross, .height = main };
-    }
-
-    /// A proposal from main- and cross-axis lengths.
-    ///
-    /// - `axis`: the main axis.
-    /// - `main`: the main-axis length, or null.
-    /// - `cross`: the cross-axis length, or null.
-    /// - Returns: the proposal.
-    fn proposalFrom(axis: mod.Axis, main: ?f32, cross: ?f32) mod.Proposal {
-        return if (axis == .horizontal)
-            .{ .width = main, .height = cross }
-        else
-            .{ .width = cross, .height = main };
-    }
-
-    /// A rect from main- and cross-axis positions and lengths.
-    ///
-    /// - `axis`: the main axis.
-    /// - `main_position`: the main-axis origin.
-    /// - `cross_position`: the cross-axis origin.
-    /// - `main_length`: the main-axis length.
-    /// - `cross_length`: the cross-axis length.
-    /// - Returns: the rect.
-    fn rectFrom(axis: mod.Axis, main_position: f32, cross_position: f32, main_length: f32, cross_length: f32) mod.Rect {
-        return if (axis == .horizontal)
-            .{ .x = main_position, .y = cross_position, .width = main_length, .height = cross_length }
-        else
-            .{ .x = cross_position, .y = main_position, .width = cross_length, .height = main_length };
-    }
-
-    /// Where on the cross axis a stack's children sit.
-    ///
-    /// - `axis`: the main axis.
-    /// - `alignment`: the stack's alignment.
-    /// - Returns: the cross-axis fraction.
-    fn crossAlignFraction(axis: mod.Axis, alignment: mod.Alignment) f32 {
-        return if (axis == .horizontal) alignment.vertical.fraction() else alignment.horizontal.fraction();
     }
 };
 
@@ -743,7 +744,7 @@ const WrapProbe = struct {
     /// - `context`: unused.
     /// - `proposal`: the size offered.
     /// - Returns: the proposed width and its wrapped height.
-    fn measure(context: *const anyopaque, proposal: mod.Proposal) mod.Size {
+    fn measure(context: *const anyopaque, proposal: mod.Proposal) renderer.Size {
         _ = context;
         const width = proposal.width orelse 0;
         return .{ .width = width, .height = @ceil(width / 10) };
@@ -785,7 +786,7 @@ test "measure: leaf reports ideal when proposal unspecified" {
         .ideal = .{ .width = 50, .height = 20 },
         .max = .{ .width = 100, .height = 100 },
     } };
-    try std.testing.expectEqual(mod.Size{ .width = 50, .height = 20 }, LayoutEngine.shared().measure(node, .unspecified));
+    try std.testing.expectEqual(renderer.Size{ .width = 50, .height = 20 }, LayoutEngine.shared().measure(node, .unspecified));
 }
 
 test "measure: leaf clamps to proposal within min/max" {
@@ -795,20 +796,20 @@ test "measure: leaf clamps to proposal within min/max" {
         .max = .{ .width = 100, .height = 100 },
     } };
     // width 200 clamps down to max 100; height 50 passes through (within bounds)
-    try std.testing.expectEqual(mod.Size{ .width = 100, .height = 50 }, LayoutEngine.shared().measure(node, .{ .width = 200, .height = 50 }));
+    try std.testing.expectEqual(renderer.Size{ .width = 100, .height = 50 }, LayoutEngine.shared().measure(node, .{ .width = 200, .height = 50 }));
 }
 
 test "measure: HStack of two fixed leaves with spacing" {
     const children = [_]mod.Node{ TestNodes.leaf(50, 20), TestNodes.leaf(30, 40) };
     const node = mod.Node{ .stack = .{ .direction = .horizontal, .spacing = 10, .children = &children } };
     // 50 + 10 + 30 = 90 wide, max height 40
-    try std.testing.expectEqual(mod.Size{ .width = 90, .height = 40 }, LayoutEngine.shared().measure(node, .unspecified));
+    try std.testing.expectEqual(renderer.Size{ .width = 90, .height = 40 }, LayoutEngine.shared().measure(node, .unspecified));
 }
 
 test "measure: VStack stacks heights, max width" {
     const children = [_]mod.Node{ TestNodes.leaf(50, 20), TestNodes.leaf(30, 40) };
     const node = mod.Node{ .stack = .{ .direction = .vertical, .spacing = 5, .children = &children } };
-    try std.testing.expectEqual(mod.Size{ .width = 50, .height = 65 }, LayoutEngine.shared().measure(node, .unspecified));
+    try std.testing.expectEqual(renderer.Size{ .width = 50, .height = 65 }, LayoutEngine.shared().measure(node, .unspecified));
 }
 
 test "arrange: HStack places children sequentially with spacing" {
@@ -817,8 +818,8 @@ test "arrange: HStack places children sequentially with spacing" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const result = try LayoutEngine.shared().arrange(arena.allocator(), node, .{ .x = 0, .y = 0, .width = 90, .height = 20 });
-    try std.testing.expectEqual(mod.Rect{ .x = 0, .y = 0, .width = 50, .height = 20 }, result.children[0].frame);
-    try std.testing.expectEqual(mod.Rect{ .x = 60, .y = 0, .width = 30, .height = 20 }, result.children[1].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 0, .y = 0, .width = 50, .height = 20 }, result.children[0].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 60, .y = 0, .width = 30, .height = 20 }, result.children[1].frame);
 }
 
 test "arrange: Spacer pushes siblings apart" {
@@ -847,18 +848,18 @@ test "arrange: HStack cross-axis alignment centers shorter child" {
 
 test "measure+arrange: padding wraps child" {
     const child = TestNodes.leaf(50, 20);
-    const node = mod.Node{ .padding = .{ .insets = mod.EdgeInsets.all(10), .child = &child } };
-    try std.testing.expectEqual(mod.Size{ .width = 70, .height = 40 }, LayoutEngine.shared().measure(node, .unspecified));
+    const node = mod.Node{ .padding = .{ .insets = renderer.EdgeInsets.all(10), .child = &child } };
+    try std.testing.expectEqual(renderer.Size{ .width = 70, .height = 40 }, LayoutEngine.shared().measure(node, .unspecified));
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const result = try LayoutEngine.shared().arrange(arena.allocator(), node, .{ .x = 0, .y = 0, .width = 70, .height = 40 });
-    try std.testing.expectEqual(mod.Rect{ .x = 10, .y = 10, .width = 50, .height = 20 }, result.children[0].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 10, .y = 10, .width = 50, .height = 20 }, result.children[0].frame);
 }
 
 test "measure: fixed frame overrides child size" {
     const child = TestNodes.leaf(50, 20);
     const node = mod.Node{ .frame = .{ .width = 100, .height = 100, .child = &child } };
-    try std.testing.expectEqual(mod.Size{ .width = 100, .height = 100 }, LayoutEngine.shared().measure(node, .unspecified));
+    try std.testing.expectEqual(renderer.Size{ .width = 100, .height = 100 }, LayoutEngine.shared().measure(node, .unspecified));
 }
 
 test "arrange: fixed frame centers child by default" {
@@ -868,7 +869,7 @@ test "arrange: fixed frame centers child by default" {
     defer arena.deinit();
     const result = try LayoutEngine.shared().arrange(arena.allocator(), node, .{ .x = 0, .y = 0, .width = 100, .height = 100 });
     // (100-50)/2 = 25 ; (100-20)/2 = 40
-    try std.testing.expectEqual(mod.Rect{ .x = 25, .y = 40, .width = 50, .height = 20 }, result.children[0].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 25, .y = 40, .width = 50, .height = 20 }, result.children[0].frame);
 }
 
 test "arrange: a frame lays a child larger than itself out within it, not past both edges" {
@@ -877,13 +878,13 @@ test "arrange: a frame lays a child larger than itself out within it, not past b
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const result = try LayoutEngine.shared().arrange(arena.allocator(), node, .{ .x = 0, .y = 0, .width = 30, .height = 10 });
-    try std.testing.expectEqual(mod.Rect{ .x = 0, .y = 0, .width = 30, .height = 10 }, result.children[0].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 0, .y = 0, .width = 30, .height = 10 }, result.children[0].frame);
     // A stack in it shares the frame's width, its rigid children running on past the trailing edge only.
     const row_children = [_]mod.Node{ TestNodes.leaf(20, 10), TestNodes.leaf(20, 10) };
     const row = mod.Node{ .stack = .{ .direction = .horizontal, .spacing = 0, .children = &row_children } };
     const framed = mod.Node{ .frame = .{ .max_width = LayoutEngine.infinity, .child = &row } };
     const placed = try LayoutEngine.shared().arrange(arena.allocator(), framed, .{ .x = 0, .y = 0, .width = 30, .height = 10 });
-    try std.testing.expectEqual(mod.Rect{ .x = 0, .y = 0, .width = 30, .height = 10 }, placed.children[0].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 0, .y = 0, .width = 30, .height = 10 }, placed.children[0].frame);
     try std.testing.expectEqual(@as(f32, 20), placed.children[0].children[1].frame.x);
 }
 
@@ -893,9 +894,9 @@ test "arrange: a stack lays a child wider than itself out within it across its a
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const result = try LayoutEngine.shared().arrange(arena.allocator(), node, .{ .x = 0, .y = 0, .width = 30, .height = 20 });
-    try std.testing.expectEqual(mod.Rect{ .x = 0, .y = 0, .width = 30, .height = 10 }, result.children[0].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 0, .y = 0, .width = 30, .height = 10 }, result.children[0].frame);
     // One that fits is still centred.
-    try std.testing.expectEqual(mod.Rect{ .x = 10, .y = 10, .width = 10, .height = 10 }, result.children[1].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 10, .y = 10, .width = 10, .height = 10 }, result.children[1].frame);
 }
 
 test "measure: frame maxWidth infinity fills proposal" {
@@ -912,7 +913,7 @@ test "measure+arrange: .measured leaf is width-dependent and arranges to its rec
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const result = try LayoutEngine.shared().arrange(arena.allocator(), node, .{ .x = 1, .y = 2, .width = 30, .height = 40 });
-    try std.testing.expectEqual(mod.Rect{ .x = 1, .y = 2, .width = 30, .height = 40 }, result.frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 1, .y = 2, .width = 30, .height = 40 }, result.frame);
 }
 
 test "measure: .measured inside a VStack reports its proposed-width height" {
@@ -925,13 +926,13 @@ test "measure: .measured inside a VStack reports its proposed-width height" {
 test "measure+arrange: ZStack overlays children, sized to largest" {
     const children = [_]mod.Node{ TestNodes.leaf(50, 20), TestNodes.leaf(30, 40) };
     const node = mod.Node{ .stack = .{ .direction = .depth, .alignment = .center, .children = &children } };
-    try std.testing.expectEqual(mod.Size{ .width = 50, .height = 40 }, LayoutEngine.shared().measure(node, .unspecified));
+    try std.testing.expectEqual(renderer.Size{ .width = 50, .height = 40 }, LayoutEngine.shared().measure(node, .unspecified));
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const result = try LayoutEngine.shared().arrange(arena.allocator(), node, .{ .x = 0, .y = 0, .width = 50, .height = 40 });
     // child0 (50x20) centered -> y=10 ; child1 (30x40) centered -> x=10
-    try std.testing.expectEqual(mod.Rect{ .x = 0, .y = 10, .width = 50, .height = 20 }, result.children[0].frame);
-    try std.testing.expectEqual(mod.Rect{ .x = 10, .y = 0, .width = 30, .height = 40 }, result.children[1].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 0, .y = 10, .width = 50, .height = 20 }, result.children[0].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 10, .y = 0, .width = 30, .height = 40 }, result.children[1].frame);
 }
 
 test "a flow stack wraps its children into rows as wide as offered" {
@@ -939,18 +940,18 @@ test "a flow stack wraps its children into rows as wide as offered" {
     const node = mod.Node{ .stack = .{ .direction = .flow, .spacing = 5, .alignment = .topLeading, .children = &children } };
     const engine = LayoutEngine.shared();
     // Open width: one row.
-    try std.testing.expectEqual(mod.Size{ .width = 40 + 50 + 30 + 60 + 3 * 5, .height = 20 }, engine.measure(node, .{}));
+    try std.testing.expectEqual(renderer.Size{ .width = 40 + 50 + 30 + 60 + 3 * 5, .height = 20 }, engine.measure(node, .{}));
     // 100 wide: 40+5+50 fits, then 30+5+60, rows 5 apart.
-    try std.testing.expectEqual(mod.Size{ .width = 95, .height = 20 + 5 + 10 }, engine.measure(node, .{ .width = 100 }));
+    try std.testing.expectEqual(renderer.Size{ .width = 95, .height = 20 + 5 + 10 }, engine.measure(node, .{ .width = 100 }));
     var result = try engine.arrange(std.testing.allocator, node, .{ .x = 10, .y = 10, .width = 100, .height = 35 });
     defer result.deinit(std.testing.allocator);
-    try std.testing.expectEqual(mod.Rect{ .x = 10, .y = 10, .width = 40, .height = 10 }, result.children[0].frame);
-    try std.testing.expectEqual(mod.Rect{ .x = 55, .y = 10, .width = 50, .height = 20 }, result.children[1].frame);
-    try std.testing.expectEqual(mod.Rect{ .x = 10, .y = 35, .width = 30, .height = 10 }, result.children[2].frame);
-    try std.testing.expectEqual(mod.Rect{ .x = 45, .y = 35, .width = 60, .height = 10 }, result.children[3].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 10, .y = 10, .width = 40, .height = 10 }, result.children[0].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 55, .y = 10, .width = 50, .height = 20 }, result.children[1].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 10, .y = 35, .width = 30, .height = 10 }, result.children[2].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 45, .y = 35, .width = 60, .height = 10 }, result.children[3].frame);
     // Its minimum width is its widest child: narrower, each child has a row.
     try std.testing.expectEqual(@as(f32, 60), engine.minWidth(node));
-    try std.testing.expectEqual(mod.Size{ .width = 60, .height = 10 + 20 + 10 + 10 + 3 * 5 }, engine.measure(node, .{ .width = 60 }));
+    try std.testing.expectEqual(renderer.Size{ .width = 60, .height = 10 + 20 + 10 + 10 + 3 * 5 }, engine.measure(node, .{ .width = 60 }));
 }
 
 test "a flow stack centres its rows and its children in them" {
@@ -959,6 +960,6 @@ test "a flow stack centres its rows and its children in them" {
     var result = try LayoutEngine.shared().arrange(std.testing.allocator, node, .{ .x = 0, .y = 0, .width = 100, .height = 20 });
     defer result.deinit(std.testing.allocator);
     // The 80-wide row sits 10 in; the short child halfway down the row.
-    try std.testing.expectEqual(mod.Rect{ .x = 10, .y = 5, .width = 40, .height = 10 }, result.children[0].frame);
-    try std.testing.expectEqual(mod.Rect{ .x = 50, .y = 0, .width = 40, .height = 20 }, result.children[1].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 10, .y = 5, .width = 40, .height = 10 }, result.children[0].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 50, .y = 0, .width = 40, .height = 20 }, result.children[1].frame);
 }

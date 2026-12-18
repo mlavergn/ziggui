@@ -10,7 +10,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_system_notification_backend);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// This OS's notifications, as the event loop installs them.
@@ -18,10 +18,10 @@ pub const SystemNotificationBackend = struct {
     const Self = @This();
 
     /// The platform's notifications, or null where there are none.
-    const platform: ?*const views.UserNotificationBackend = switch (mod.os_tag) {
-        .macos => &mod.macos.UnUserNotificationBackend.backend,
-        .linux => &mod.linux.FreedesktopNotificationBackend.backend,
-        .windows => &mod.windows.ShellNotificationBackend.backend,
+    const platform: ?*const views.UserNotificationBackend = switch (sdl.os_tag) {
+        .macos => &sdl.macos.UnUserNotificationBackend.backend,
+        .linux => &sdl.linux.FreedesktopNotificationBackend.backend,
+        .windows => &sdl.windows.ShellNotificationBackend.backend,
         else => null,
     };
 
@@ -29,7 +29,7 @@ pub const SystemNotificationBackend = struct {
     /// finishes launching the app: the center's delegate must be in place by
     /// then, or a click that launched the app is lost.
     pub fn prepare() void {
-        if (mod.os_tag == .macos) mod.macos.UnUserNotificationBackend.prepare();
+        if (sdl.os_tag == .macos) sdl.macos.UnUserNotificationBackend.prepare();
     }
 
     /// Installs this OS's notifications as the ones `UserNotifications` shows through.
@@ -47,7 +47,7 @@ pub const SystemNotificationBackend = struct {
     /// which would otherwise stay until the pointer passes over it. A
     /// notification shown by the system itself (macOS, Linux) stays.
     pub fn withdraw() void {
-        if (mod.os_tag == .windows) mod.windows.ShellNotificationBackend.withdraw();
+        if (sdl.os_tag == .windows) sdl.windows.ShellNotificationBackend.withdraw();
     }
 };
 

@@ -1,23 +1,23 @@
 //! Hairlines across and down a stack.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_divider);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// A horizontal hairline across a stack.
 ///
 /// - Returns: the view.
-pub fn Divider() mod.View {
+pub fn Divider() views.View {
     return .{ .kind = .divider };
 }
 
 /// A vertical hairline, the `HStack` counterpart to `Divider`.
 ///
 /// - Returns: the view.
-pub fn VDivider() mod.View {
+pub fn VDivider() views.View {
     return .{ .kind = .verticalDivider };
 }
 

@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_modifiers);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A `.sheet`/`.alert`/`.popover` modifier: present `content` over everything
@@ -12,13 +13,13 @@ pub const OverlayModifier = struct {
     const Self = @This();
 
     /// Whether the overlay shows; a tap outside it sets this false.
-    presented: mod.Binding(bool),
+    presented: renderer.Binding(bool),
 
     /// What the overlay shows.
     content: *const mod.View,
 
     /// How it is drawn.
-    style: mod.OverlayStyle,
+    style: views.OverlayStyle,
 };
 
 /// The modifiers applied around a view's content.
@@ -28,24 +29,24 @@ pub const Modifiers = struct {
     /// Space around the content.
     padding: ?renderer.EdgeInsets = null,
     /// Fixed, minimum or maximum sizes.
-    frame: ?mod.FrameSpecification = null,
+    frame: ?views.FrameSpecification = null,
     /// Takes its ideal width whatever it is offered (see `View.fixedSize`).
     fixed_width: bool = false,
     /// What is painted behind the content.
-    background: ?mod.Fill = null,
+    background: ?views.Fill = null,
     /// The corner radius of the background, border and clip.
     corner_radius: f32 = 0,
     /// The text and glyph color the subtree inherits.
     foreground: ?renderer.Color = null,
     /// The text style the subtree inherits.
-    font: ?mod.FontToken = null,
+    font: ?views.FontToken = null,
     /// The font family the subtree draws in (`.font(.custom(name, size))`),
     /// or null to inherit; borrowed, it must outlive the frame.
     font_family: ?[]const u8 = null,
     /// The app's fonts the subtree draws in (`.appFonts()`, as
     /// `BuildScope.setFonts` published them): every text style scaled, the
     /// interface and monospaced families; in the build arena, or null to inherit.
-    app_fonts: ?*const mod.FontSettings = null,
+    app_fonts: ?*const views.FontSettings = null,
     /// Overrides the weight a `.font()` token (or the inherited style) implies.
     weight: ?renderer.FontWeight = null,
     /// A point size, overriding the font token's.
@@ -62,6 +63,17 @@ pub const Modifiers = struct {
     border_dash: ?[2]f32 = null,
     /// The subtree's opacity.
     opacity: f32 = 1,
+    /// How far the subtree paints, and takes input, from where it is laid
+    /// out (see `View.offset`).
+    offset: renderer.Point = .{},
+    /// A color laid over the content, in its frame and corner radius, under
+    /// the border (see `View.overlayFill`).
+    overlay_fill: ?renderer.Color = null,
+    /// A view painted over the rest of the window, after every other view and
+    /// before the overlays, at its own size, centred on this view's frame and
+    /// moved by its own `.offset`: a drag's preview (`View.draggable`), which the
+    /// views painted after this one would otherwise cover. It takes no room.
+    drag_preview: ?*const mod.View = null,
     /// Called on a primary tap.
     on_tap: ?mod.Callback = null,
     /// Called as the pointer drags after a press here.
@@ -86,7 +98,7 @@ pub const Modifiers = struct {
     /// sidebar or an inspector's view asks for them
     /// (`.navigationSplitViewColumnWidth()`, `.inspectorColumnWidth()`);
     /// null for the drawer's defaults.
-    column_width: ?*const mod.ColumnWidth = null,
+    column_width: ?*const views.ColumnWidth = null,
     /// Whether an inspector's view draws a hairline toward the view it is
     /// on (see `View.inspectorDivider`); null for the default, one.
     inspector_divider: ?bool = null,
@@ -98,7 +110,7 @@ pub const Modifiers = struct {
     modal_passthrough: bool = false,
     /// Where this view, presented as a sheet or alert, stands in the window
     /// (see `View.presentationPlacement`).
-    presentation_placement: mod.PresentationPlacement = .center,
+    presentation_placement: views.PresentationPlacement = .center,
     /// Fired when a focused `TextField` is submitted (Enter). Stashed on the
     /// field's `TextFieldState` during paint; see `Focus.submit`.
     on_submit: ?mod.Callback = null,
@@ -120,20 +132,20 @@ pub const Modifiers = struct {
     id: ?u64 = null,
     /// The pointer's look over this view (`.pointerStyle()`), carried by its
     /// tap, secondary-tap and drag regions; null leaves it to what is under it.
-    pointer_style: ?mod.PointerStyle = null,
+    pointer_style: ?views.PointerStyle = null,
     /// Painted only while the cursor is inside the nearest `hover_scope`.
     reveal_on_hover: bool = false,
     /// Painted only while the cursor is outside the nearest `hover_scope`.
     conceal_on_hover: bool = false,
     /// How the `TextField`s in this subtree draw their chrome, or null to
     /// inherit. See `.textFieldStyle()`.
-    text_field_style: ?mod.TextFieldStyle = null,
+    text_field_style: ?views.TextFieldStyle = null,
     /// How the buttons in this subtree draw their chrome, or null to
     /// inherit. See `.buttonStyle()`.
-    button_style: ?mod.ButtonStyle = null,
+    button_style: ?views.ButtonStyle = null,
     /// How the `WrappedText`s in this subtree line up their lines, or null to
     /// inherit. See `.multilineTextAlignment()`.
-    text_alignment: ?mod.TextAlignment = null,
+    text_alignment: ?views.TextAlignment = null,
     /// The most lines a `WrappedText` shows, the last ending in an ellipsis
     /// when the text runs on, or null for all of them. See `.lineLimit()`.
     line_limit: ?u16 = null,
@@ -142,7 +154,7 @@ pub const Modifiers = struct {
     grid_column_alignment: ?renderer.HorizontalAlignment = null,
     /// How the `TextEditor`s in this subtree draw their chrome, or null to
     /// inherit. See `.textEditorStyle()`.
-    text_editor_style: ?mod.TextEditorStyle = null,
+    text_editor_style: ?views.TextEditorStyle = null,
     /// A `TextEditor`'s inner margin around its text, or null for 8pt. See
     /// `.contentMargins()`.
     content_margins: ?f32 = null,
@@ -162,7 +174,7 @@ pub const Modifiers = struct {
     /// automation to find it by (`accessibilityIdentifier`); empty for none.
     a11y_identifier: []const u8 = "",
     /// Accessibility traits added to this view (`accessibilityAddTraits`).
-    a11y_traits: mod.AccessibilityTraits = .{},
+    a11y_traits: views.AccessibilityTraits = .{},
     /// Draw the theme's freestanding Liquid Glass surface behind this view
     /// (SwiftUI's `.glassEffect()`): a capsule by default, or the view's
     /// `corner_radius` when one is set. See `Painter.glass_surface`.
@@ -174,7 +186,7 @@ pub const Modifiers = struct {
     truncate: bool = false,
     /// Where a `Text` too long for its width is cut: its tail (the default)
     /// or its middle. See `.truncationMode()`.
-    truncation_mode: mod.TruncationMode = .tail,
+    truncation_mode: views.TruncationMode = .tail,
     /// An `Image` that scales to fit its frame, preserving aspect ratio and
     /// centering (letterboxed) — instead of rendering at fixed native pixels.
     /// See `.scaledToFit()`.
@@ -184,18 +196,18 @@ pub const Modifiers = struct {
     /// See `.softWrap()`.
     soft_wrap: bool = false,
     /// How the `Toggle`s in this subtree draw, or null to inherit. See `.toggleStyle()`.
-    toggle_style: ?mod.ToggleStyle = null,
+    toggle_style: ?views.ToggleStyle = null,
     /// How the checkbox `Toggle`s in this subtree draw their box, or null to
     /// inherit. See `.checkboxStyle()`.
-    checkbox_style: ?mod.CheckboxStyle = null,
+    checkbox_style: ?views.CheckboxStyle = null,
     /// How the `Picker`s in this subtree draw, or null to inherit. See `.pickerStyle()`.
-    picker_style: ?mod.PickerStyle = null,
+    picker_style: ?views.PickerStyle = null,
     /// The colors the `TextEditor`s in this subtree draw in, or null to
     /// inherit (in the build arena). See `.textEditorColors()`.
-    text_editor_colors: ?*const mod.TextEditorColors = null,
+    text_editor_colors: ?*const views.TextEditorColors = null,
     /// Whether the scroll views in this subtree draw their scrollbars, or
     /// null to inherit. See `.scrollIndicators()`.
-    scroll_indicators: ?mod.ScrollIndicatorVisibility = null,
+    scroll_indicators: ?views.ScrollIndicatorVisibility = null,
     /// The scroll view holding this view scrolls it into sight (a list's row
     /// its keys moved to, `ScrollTarget`); it paints even when out of sight.
     scroll_target: bool = false,

@@ -1,3 +1,5 @@
+//! The Lists section's cards built from rows (`ListsDemo`), with the state they bind to.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_lists_demo);
 const gallery = @import("module.zig");
@@ -30,13 +32,35 @@ const labeled_rows = [_]struct { ?ziggui.IconName, []const u8, []const u8 }{
     .{ null, "Untitled", "draft" },
 };
 
-/// The distance from one Reorder row's top to the next's: a 28pt
-/// `SelectableRow` and the rows' spacing.
-const reorder_pitch: f32 = 28 + row_spacing;
+/// The reorder and drag-and-drop cards' states: the live one, and one held mid-drag.
+const drag_titles = [_][]const u8{ "Live", "Mid-drag" };
 
-/// The Lists section's reorder cards's frozen drag: the second row held 50pt down, over
-/// the gap above the last row.
-const reorder_frozen = ziggui.ReorderState{ .pressed = 1, .dragging = 1, .offset = 50, .row_height = reorder_pitch, .count = sample_items.len };
+/// The reorder card's names: everything it can show.
+const reorder_names = "ziggui.ReorderableRow · ziggui.ReorderState · ziggui.DragTracker";
+
+/// The drag-and-drop card's names: everything it can show.
+const swap_names = ".draggable · .dropDestination · ziggui.Transferable · ziggui.SwapState · .offset";
+
+/// The Lists section's swap cards' tiles, by index: a 3×2 grid.
+const swap_labels = [_][]const u8{ "A", "B", "C", "D", "E", "F" };
+
+/// The swap cards' tiles at first, as indices into `swap_labels`, in grid order.
+const swap_start = [swap_labels.len]usize{ 0, 1, 2, 3, 4, 5 };
+
+/// How many tiles a row of the swap grid holds.
+const swap_columns = 3;
+
+/// A swap tile's side, in points.
+const swap_tile: f32 = 56;
+
+/// The space between swap tiles, in points.
+const swap_spacing: f32 = 8;
+
+/// The drag-and-drop card's frozen drag: the first tile carried over the fifth.
+const swap_frozen = ziggui.SwapState{
+    .drag = .{ .pressed = 0, .dragging = 0, .travel = .{ .x = swap_tile + swap_spacing + 20, .y = swap_tile + swap_spacing - 12 } },
+    .over = .{ .index = 4 },
+};
 
 /// The CheckList card's options: a network's name and what it says under it.
 const check_options = [_]struct { []const u8, []const u8 }{
@@ -90,15 +114,28 @@ pub const ListsDemo = struct {
 
     /// The Lists section's reorder cards's selected row, by item, so it follows a moved row.
     reorder_selection: ziggui.State(i64),
+    /// The reorder card's choice of `drag_titles`.
+    reorder_shown: ziggui.State(i64),
+    /// The drag-and-drop card's choice of `drag_titles`.
+    swap_shown: ziggui.State(i64),
 
     /// The Lists section's reorder cards's rows, as indices into `sample_items`, in the order shown.
     reorder_order: [sample_items.len]usize = reorder_start,
 
     /// The Lists section's reorder cards's live list's drag.
-    reorder: ziggui.ReorderState = .init(),
+    reorder: ziggui.ReorderState = ziggui.ReorderState.init(),
 
-    /// The Lists section's reorder cards's frozen list's drag, reset to `reorder_frozen` each frame.
-    reorder_preview: ziggui.ReorderState = reorder_frozen,
+    /// The Lists section's reorder cards's frozen list's drag, reset to `reorderFrozen` each frame.
+    reorder_preview: ziggui.ReorderState = ziggui.ReorderState.init(),
+
+    /// The Lists section's swap cards' tiles, as indices into `swap_labels`, in grid order.
+    swap_order: [swap_labels.len]usize = swap_start,
+
+    /// The Lists section's swap cards' live grid's drag.
+    swap: ziggui.SwapState = ziggui.SwapState.init(),
+
+    /// The Lists section's swap cards' frozen grid's drag, reset to `swap_frozen` each frame.
+    swap_preview: ziggui.SwapState = swap_frozen,
 
     /// The Lists section's outline's folds: collapsed at first, `src/` opened.
     outline: ziggui.OutlineState,
@@ -148,7 +185,9 @@ pub const ListsDemo = struct {
         var self = Self{
             .row_selection = ziggui.State(i64).init(allocator, 1),
             .reorder_selection = ziggui.State(i64).init(allocator, 0),
-            .outline = .init(allocator, false),
+            .reorder_shown = ziggui.State(i64).init(allocator, 0),
+            .swap_shown = ziggui.State(i64).init(allocator, 0),
+            .outline = ziggui.OutlineState.init(allocator, false),
             .outline_selection = ziggui.State(i64).init(allocator, 5),
             .list_selection = ziggui.ListSelection.init(allocator),
             .rename_items = rename_items,
@@ -172,6 +211,13 @@ pub const ListsDemo = struct {
         self.outline_selection.deinit();
         self.outline.deinit();
         self.reorder_selection.deinit();
+        self.reorder_shown.deinit();
+        self.swap_shown.deinit();
+        // Let go of any drag the pointer still holds on these states.
+        self.reorder.deinit();
+        self.reorder_preview.deinit();
+        self.swap.deinit();
+        self.swap_preview.deinit();
         self.row_selection.deinit();
         for (&self.rename_items) |*item| item.deinit();
     }
@@ -246,19 +292,48 @@ pub const ListsDemo = struct {
         }).frameHeight(220).background(theme.colors.window_background).cornerRadius(theme.metrics.corner_radius));
     }
 
-    /// The Lists section's reorder cards: a list whose rows drag up and down, and one held
-    /// mid-drag. The live list's finished drag reorders it here.
+    /// The Lists section's reorder card: a list whose rows drag up and down,
+    /// or one held mid-drag, as the options choose; both while every state
+    /// shows. The live list's finished drag reorders it here.
     ///
     /// - `self`: the lists demo.
     /// - `theme`: the theme this frame draws with.
-    /// - Returns: the panel's view.
+    /// - Returns: the card.
     pub fn reorderPanel(self: *Self, theme: ziggui.Theme) ziggui.View {
         if (self.reorder.takeMove()) |move| move.apply(usize, &self.reorder_order);
-        self.reorder_preview = reorder_frozen;
-        return ziggui.VStack(.{
-            gallery.Card.view(theme, "ReorderableRow: drag a row up or down; ↑↓ select", "ziggui.ReorderableRow", Self.sampleList(&self.reorder_order, &self.reorder_selection, @intFromPtr(&self.reorder_selection), &self.reorder)),
-            gallery.Card.view(theme, "Mid-drag: the second row held two rows down", "ziggui.ReorderableRow", Self.sampleList(&reorder_start, &self.reorder_selection, @intFromPtr(&self.reorder_selection) + 1, &self.reorder_preview)),
-        }).spacing(16);
+        self.reorder_preview = Self.reorderFrozen();
+        const title = "ReorderableRow: drag a row up or down; ↑↓ select";
+        const options = gallery.Card.options(.{ziggui.Picker(self.reorder_shown.binding(), &drag_titles).pickerStyle(.segmented)});
+        const live = gallery.Card.sample(theme, "ziggui.ReorderableRow", Self.sampleList(&self.reorder_order, &self.reorder_selection, @intFromPtr(&self.reorder_selection), &self.reorder));
+        const held = gallery.Card.sample(theme, "ziggui.ReorderableRow", Self.sampleList(&reorder_start, &self.reorder_selection, @intFromPtr(&self.reorder_selection) + 1, &self.reorder_preview));
+        if (!gallery.CardDisplay.shared().showsEvery(reorder_names)) return gallery.Card.viewWith(theme, title, reorder_names, options, if (self.reorder_shown.get() == 1) held else live);
+        const every = ziggui.VStack(.{
+            gallery.Card.state(theme, drag_titles[0], live),
+            gallery.Card.state(theme, drag_titles[1], held),
+        }).spacing(16).alignment(.leading).frameMaxWidth();
+        return gallery.Card.viewWith(theme, title, reorder_names, options, every);
+    }
+
+    /// The Lists section's drag-and-drop card: a grid whose tiles drag onto
+    /// each other to swap, or one held mid-drag, as the options choose; both
+    /// while every state shows. The live grid's finished drag swaps here.
+    ///
+    /// - `self`: the lists demo.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    pub fn swapPanel(self: *Self, theme: ziggui.Theme) ziggui.View {
+        if (self.swap.takeMove()) |move| std.mem.swap(usize, &self.swap_order[move.from.index], &self.swap_order[move.to.index]);
+        self.swap_preview = swap_frozen;
+        const title = "Drag and drop: drag a tile onto another to swap them";
+        const options = gallery.Card.options(.{ziggui.Picker(self.swap_shown.binding(), &drag_titles).pickerStyle(.segmented)});
+        const live = gallery.Card.sample(theme, ".draggable · .dropDestination", Self.swapGrid(theme, &self.swap_order, &self.swap));
+        const held = gallery.Card.sample(theme, ".draggable · .dropDestination", Self.swapGrid(theme, &swap_start, &self.swap_preview));
+        if (!gallery.CardDisplay.shared().showsEvery(swap_names)) return gallery.Card.viewWith(theme, title, swap_names, options, if (self.swap_shown.get() == 1) held else live);
+        const every = ziggui.VStack(.{
+            gallery.Card.state(theme, drag_titles[0], live),
+            gallery.Card.state(theme, drag_titles[1], held),
+        }).spacing(16).alignment(.leading).frameMaxWidth();
+        return gallery.Card.viewWith(theme, title, swap_names, options, every);
     }
 
     /// The Lists section's outline: a folder tree whose folders fold (a tap on a
@@ -523,7 +598,7 @@ pub const ListsDemo = struct {
             const tapped = ziggui.Callback.select(selection.binding(), @intCast(item));
             if (reorder) |state| {
                 const label = ziggui.HStack(.{ ziggui.Icon(.gripVertical, 14, color), glyph, name }).spacing(8);
-                row.* = ziggui.ReorderableRow(ziggui.SelectableRow(label, selected, focused, tapped), state, index, order.len, reorder_pitch);
+                row.* = ziggui.ReorderableRow(ziggui.SelectableRow(label, selected, focused, tapped), state, index, order.len, Self.reorderPitch());
             } else {
                 row.* = ziggui.SelectableRow(ziggui.HStack(.{ glyph, name }).spacing(8), selected, focused, tapped);
             }
@@ -603,6 +678,47 @@ pub const ListsDemo = struct {
     fn acted(self: *Self) void {
         _ = self;
     }
+
+    /// A swap card's grid: `swap_columns` tiles a row, each `.draggable` onto the others.
+    ///
+    /// - `theme`: the theme this frame draws with.
+    /// - `order`: the tiles, as indices into `swap_labels`, in grid order.
+    /// - `state`: the grid's swap state.
+    /// - Returns: the grid.
+    fn swapGrid(theme: ziggui.Theme, order: []const usize, state: *ziggui.SwapState) ziggui.View {
+        const allocator = ziggui.BuildScope.shared().allocator();
+        const rows = allocator.alloc(ziggui.View, order.len / swap_columns) catch @panic("oom");
+        for (rows, 0..) |*row, row_index| {
+            const tiles = allocator.alloc(ziggui.View, swap_columns) catch @panic("oom");
+            for (tiles, 0..) |*tile, column| {
+                const place = row_index * swap_columns + column;
+                const face = ziggui.Text(swap_labels[order[place]]).font(.headline)
+                    .frame(swap_tile, swap_tile).background(theme.colors.window_background).cornerRadius(theme.metrics.corner_radius);
+                const transferable = ziggui.Transferable.at(place, 0);
+                tile.* = face.draggable(transferable, state, null).dropDestination(transferable, state);
+            }
+            row.* = ziggui.StackBuilder.fromSlice(.horizontal, swap_spacing, .center, tiles);
+        }
+        return ziggui.StackBuilder.fromSlice(.vertical, swap_spacing, .leading, rows).frameMaxWidth();
+    }
+
+    /// The distance from one reorder row's top to the next's: a
+    /// `SelectableRow`'s height now and the rows' spacing.
+    ///
+    /// - Returns: the pitch, in points.
+    fn reorderPitch() f32 {
+        return ziggui.SelectableRowStyle.height() + row_spacing;
+    }
+
+    /// The reorder card's frozen drag: the second row held most of two rows
+    /// down, over the gap above the last row, at the rows' height now.
+    ///
+    /// - Returns: the state.
+    fn reorderFrozen() ziggui.ReorderState {
+        const held = ziggui.SelectableRowStyle.scaled(50);
+        const frozen = ziggui.ReorderState{ .drag = .{ .vertical = true, .pressed = 1, .dragging = 1, .travel = .{ .y = held } }, .row_height = Self.reorderPitch(), .count = sample_items.len };
+        return frozen;
+    }
 };
 
 // -----------------------------------------------------------------------------
@@ -627,12 +743,12 @@ test "the Reorder panel's list reorders on a drag and selects on a tap" {
     var frame = try window.render(list, 300, 150);
     frame.deinit();
     // A tap selects the third row's item.
-    try std.testing.expect(window.tap(.{ .x = 100, .y = 2 * reorder_pitch + 10 }));
+    try std.testing.expect(window.tap(.{ .x = 100, .y = 2 * ListsDemo.reorderPitch() + 10 }));
     input.endDrag();
     try std.testing.expectEqual(@as(i64, 2), lists_demo.reorder_selection.get());
     // Drag the first row three rows down: it lands fourth.
     try std.testing.expect(window.tap(.{ .x = 100, .y = 10 }));
-    input.drag(window.hits.items, .{ .x = 100, .y = 10 + 3 * reorder_pitch });
+    input.drag(window.hits.items, .{ .x = 100, .y = 10 + 3 * ListsDemo.reorderPitch() });
     input.endDrag();
 
     window.begin(ziggui.MacosTheme.light);
@@ -644,6 +760,35 @@ test "the Reorder panel's list reorders on a drag and selects on a tap" {
     try std.testing.expectEqual(@as(i64, 0), lists_demo.reorder_selection.get());
     frame = try window.render(list, 300, 150);
     frame.deinit();
+}
+
+test "the Swap panel's grid swaps two tiles on a drag" {
+    var lists_demo = try ListsDemo.init(std.testing.allocator);
+    defer lists_demo.deinit();
+    const window = try ziggui.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const input = ziggui.PointerInput.shared();
+    defer input.endDrag();
+
+    window.begin(ziggui.MacosTheme.light);
+    const grid = ListsDemo.swapGrid(ziggui.MacosTheme.light, &lists_demo.swap_order, &lists_demo.swap);
+    window.end();
+    // At the grid's own width, so its first tile sits at the left edge.
+    var frame = try window.render(grid, 3 * swap_tile + 2 * swap_spacing, 2 * swap_tile + swap_spacing);
+    frame.deinit();
+    // Drag tile A onto tile E, a row down and a column across.
+    const start = ziggui.Point{ .x = swap_tile / 2, .y = swap_tile / 2 };
+    const end = ziggui.Point{ .x = start.x + swap_tile + swap_spacing, .y = start.y + swap_tile + swap_spacing };
+    _ = window.hover(null, start);
+    try std.testing.expect(window.press(start));
+    input.drag(window.hits.items, end);
+    _ = window.hover(start, end);
+    input.endDrag();
+
+    window.begin(ziggui.MacosTheme.light);
+    _ = lists_demo.swapPanel(ziggui.MacosTheme.light);
+    window.end();
+    try std.testing.expectEqualSlices(usize, &.{ 4, 1, 2, 3, 0, 5 }, &lists_demo.swap_order);
 }
 
 test "the Outline panel takes the keyboard on a press: ↑↓ move, → opens, ← closes or goes up" {

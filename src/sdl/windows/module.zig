@@ -7,7 +7,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_windows_module);
-const mod = @import("../module.zig");
 
 /// The Win32 calls SDL does not make: the notification-area icon and the icon resource.
 pub const Win32 = @import("win32.zig").Win32;
@@ -45,22 +44,6 @@ pub const WebView2Backend = @import("web_view2_backend.zig").WebView2Backend;
 pub const ActivationEvent = @import("activation_event.zig").ActivationEvent;
 /// The Windows Reduce Motion: client-area animations turned off, followed as settings change.
 pub const ClientAreaAnimation = @import("client_area_animation.zig").ClientAreaAnimation;
-
-// -----------------------------------------------------------------------------
-// From the sdl module
-
-/// The target CPU (`WebView2Backend` picks the runtime's library by it), from the sdl module.
-pub const cpu_arch = mod.cpu_arch;
-/// Whether SDL was built with `d3d12_interop.c` (`D3d12Interop`), from the sdl module.
-pub const has_d3d12_interop = mod.has_d3d12_interop;
-/// The app (`ClientAreaAnimation` publishes Reduce Motion into it), from the sdl module.
-pub const App = mod.App;
-/// The target OS, from the sdl module.
-pub const os_tag = mod.os_tag;
-/// The platform backends (`VideoBackend`, `NativeBackend`, `WebOrigin`, …), from the sdl module.
-pub const backends = mod.backends;
-/// The windows' code (`WindowPainter`, `PopoverWindow`, `WindowIcon`, …), from the sdl module.
-pub const window = mod.window;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

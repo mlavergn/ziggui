@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_file_manager);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// The system's file manager, asked to show a file.
@@ -33,7 +33,7 @@ pub const FileManager = struct {
             log.warn("the file manager was not asked: the path is not absolute", .{});
             return false;
         }
-        switch (mod.os_tag) {
+        switch (sdl.os_tag) {
             .macos => return Self.run(io, &.{ "/usr/bin/open", "-R", path }),
             .windows => {
                 if (std.mem.findScalar(u8, path, ',') != null) return Self.openFolder(allocator, path, true);
@@ -72,7 +72,7 @@ pub const FileManager = struct {
         const drive = windows and path.len >= 3 and path[1] == ':';
         const root_length: usize = if (drive) 3 else 1;
         const folder = if (cut) |at| path[0..@max(at, root_length)] else path;
-        var url: std.Io.Writer.Allocating = .init(allocator);
+        var url = std.Io.Writer.Allocating.init(allocator);
         defer url.deinit();
         try url.writer.writeAll(if (windows) "file:///" else "file://");
         for (folder, 0..) |byte, index| {

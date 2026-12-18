@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_parallel_rasterizer);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// A pool task: fill one band with a color.
 const ClearJob = struct {
@@ -11,7 +12,7 @@ const ClearJob = struct {
     /// The framebuffer cleared.
     framebuffer: *mod.Framebuffer,
     /// How its rows split.
-    bands: mod.RowBands,
+    bands: renderer.RowBands,
     /// The color.
     color: mod.Color,
 
@@ -42,7 +43,7 @@ const BandBuckets = struct {
     /// - `items`: the run.
     /// - `bands`: how the rows split.
     /// - Returns: the buckets; propagates allocation failure.
-    fn init(allocator: std.mem.Allocator, items: []const mod.RasterItem, bands: mod.RowBands) !Self {
+    fn init(allocator: std.mem.Allocator, items: []const mod.RasterItem, bands: renderer.RowBands) !Self {
         const starts = try allocator.alloc(usize, bands.count + 1);
         @memset(starts, 0);
         for (items) |*item| {
@@ -79,7 +80,7 @@ const BandBuckets = struct {
     /// - `item`: the item.
     /// - `bands`: how the rows split.
     /// - Returns: the first and last band, or null when it reaches none.
-    fn reachOf(item: *const mod.RasterItem, bands: mod.RowBands) ?struct { first: usize, last: usize } {
+    fn reachOf(item: *const mod.RasterItem, bands: renderer.RowBands) ?struct { first: usize, last: usize } {
         if (bands.height == 0) return null;
         const height: f32 = @floatFromInt(bands.height);
         // A NaN extent reaches every band, as `mayTouch` never skips it.
@@ -103,7 +104,7 @@ const DrawJob = struct {
     /// The rasterizer of every row, narrowed per band.
     rasterizer: mod.Rasterizer,
     /// How its rows split.
-    bands: mod.RowBands,
+    bands: renderer.RowBands,
     /// The color the band is cleared to first, or null to keep its pixels.
     background: ?mod.Color = null,
     /// The items, none reading its neighbours.
@@ -133,7 +134,7 @@ const ConvertJob = struct {
     /// The framebuffer converted.
     framebuffer: *const mod.Framebuffer,
     /// How its rows split.
-    bands: mod.RowBands,
+    bands: renderer.RowBands,
     /// The whole image's RGBA8 pixels.
     bytes: []u8,
 
@@ -166,7 +167,7 @@ pub const ParallelRasterizer = struct {
     /// The framebuffer painted into.
     framebuffer: *mod.Framebuffer,
     /// The workers, or null to work on the calling thread alone.
-    pool: ?*mod.WorkerPool,
+    pool: ?*renderer.WorkerPool,
 
     /// A rasterizer painting `framebuffer` with `pool`'s workers.
     ///
@@ -174,7 +175,7 @@ pub const ParallelRasterizer = struct {
     /// - `framebuffer`: the framebuffer painted into; sized before the calls.
     /// - `pool`: the workers, or null for the calling thread alone.
     /// - Returns: the rasterizer.
-    pub fn init(allocator: std.mem.Allocator, framebuffer: *mod.Framebuffer, pool: ?*mod.WorkerPool) Self {
+    pub fn init(allocator: std.mem.Allocator, framebuffer: *mod.Framebuffer, pool: ?*renderer.WorkerPool) Self {
         const self = Self{ .allocator = allocator, .framebuffer = framebuffer, .pool = pool };
         return self;
     }
@@ -230,7 +231,7 @@ pub const ParallelRasterizer = struct {
                 .bands = row_bands,
                 .background = if (first) background else null,
                 .items = items,
-                .buckets = try .init(bucket_arena.allocator(), items, row_bands),
+                .buckets = try BandBuckets.init(bucket_arena.allocator(), items, row_bands),
                 .bytes = if (last) bytes else null,
             };
             if (job.background != null or job.items.len > 0 or job.bytes != null) self.runBands(DrawJob, &job, DrawJob.task);
@@ -255,9 +256,9 @@ pub const ParallelRasterizer = struct {
     ///
     /// - `self`: the rasterizer.
     /// - Returns: the bands.
-    fn bands(self: *const Self) mod.RowBands {
+    fn bands(self: *const Self) renderer.RowBands {
         const workers = if (self.pool) |pool| pool.workerCount() else 1;
-        return .init(self.framebuffer.height, @as(usize, self.framebuffer.width) * @sizeOf(mod.Color), workers);
+        return renderer.RowBands.init(self.framebuffer.height, @as(usize, self.framebuffer.width) * @sizeOf(mod.Color), workers);
     }
 
     /// Runs `function` once per band of `job`, on the pool or the calling thread.
@@ -286,11 +287,11 @@ const TestScene = struct {
     /// - `height`: the image's height.
     /// - Returns: nothing; propagates allocation failure.
     fn build(display_list: *mod.DisplayList, width: f32, height: f32) !void {
-        const whole: mod.Rect = .{ .x = 0, .y = 0, .width = width, .height = height };
+        const whole: renderer.Rect = .{ .x = 0, .y = 0, .width = width, .height = height };
         try display_list.fillRect(whole, mod.Color.white);
         var index: f32 = 0;
         while (index < 40) : (index += 1) {
-            const rect: mod.Rect = .{ .x = index * 7.3, .y = index * 5.1 + 0.4, .width = 60.5, .height = 33.25 };
+            const rect: renderer.Rect = .{ .x = index * 7.3, .y = index * 5.1 + 0.4, .width = 60.5, .height = 33.25 };
             try display_list.fillRoundedRect(rect, 9, mod.Color.fromRgba8(30, @intFromFloat(index * 5), 200, 180));
             try display_list.strokeRoundedRect(rect, 9, 1.5, mod.Color.black);
             try display_list.line(.{ .x = 0, .y = index * 6 }, .{ .x = width, .y = height - index * 3 }, 1.25, mod.Color.red);
@@ -327,13 +328,13 @@ test "ParallelRasterizer: bands make the image one rasterizer makes, byte for by
     const expected = try single.toRgba8Alloc(allocator);
     defer allocator.free(expected);
 
-    const pool = try mod.WorkerPool.create(allocator, std.testing.io, 6);
+    const pool = try renderer.WorkerPool.create(allocator, std.testing.io, 6);
     defer pool.destroy();
     var banded = try mod.Framebuffer.init(allocator, width, height);
     defer banded.deinit();
     const actual = try allocator.alloc(u8, expected.len);
     defer allocator.free(actual);
-    for ([_]?*mod.WorkerPool{ null, pool }) |maybe_pool| {
+    for ([_]?*renderer.WorkerPool{ null, pool }) |maybe_pool| {
         const parallel = mod.ParallelRasterizer.init(allocator, &banded, maybe_pool);
         @memset(actual, 0);
         parallel.clear(mod.Color.transparent);

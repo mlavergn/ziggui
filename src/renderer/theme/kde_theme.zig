@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_kde_theme);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// The KDE Plasma theme family: its painter and its light and dark themes.
 pub const KdeTheme = struct {
@@ -62,21 +63,21 @@ pub const KdeTheme = struct {
         .menu_picker = mod.MenuPickerLook.kde,
         .painter = Self.painter,
         .colors = .{
-            .accent = mod.Color.fromRgb8(61, 174, 233), // Breeze blue
-            .label = mod.Color.fromRgb8(35, 38, 41), // Breeze "Text"
-            .secondary_label = mod.Color.fromRgb8(91, 95, 99),
-            .tertiary_label = mod.Color.fromRgb8(136, 140, 144),
-            .on_accent = mod.Color.white,
-            .window_background = mod.Color.fromRgb8(239, 240, 241), // Breeze Window
-            .secondary_background = mod.Color.fromRgb8(227, 229, 231),
-            .control_background = mod.Color.fromRgb8(252, 252, 252), // Breeze View
-            .separator = mod.Color.fromRgb8(188, 192, 196),
-            .selection = mod.Color.fromRgb8(61, 174, 233),
-            .destructive = mod.Color.fromRgb8(218, 68, 83), // Breeze red
-            .hover = mod.Color.fromRgb8(61, 174, 233).withAlpha(0.12),
-            .control_border = mod.Color.fromRgb8(188, 192, 196),
-            .glass = mod.Color.fromRgb8(239, 240, 241).withAlpha(0.85),
-            .control_track = mod.Color.fromRgb8(239, 240, 241),
+            .accent = renderer.Color.fromRgb8(61, 174, 233), // Breeze blue
+            .label = renderer.Color.fromRgb8(35, 38, 41), // Breeze "Text"
+            .secondary_label = renderer.Color.fromRgb8(91, 95, 99),
+            .tertiary_label = renderer.Color.fromRgb8(136, 140, 144),
+            .on_accent = renderer.Color.white,
+            .window_background = renderer.Color.fromRgb8(239, 240, 241), // Breeze Window
+            .secondary_background = renderer.Color.fromRgb8(227, 229, 231),
+            .control_background = renderer.Color.fromRgb8(252, 252, 252), // Breeze View
+            .separator = renderer.Color.fromRgb8(188, 192, 196),
+            .selection = renderer.Color.fromRgb8(61, 174, 233),
+            .destructive = renderer.Color.fromRgb8(218, 68, 83), // Breeze red
+            .hover = renderer.Color.fromRgb8(61, 174, 233).withAlpha(0.12),
+            .control_border = renderer.Color.fromRgb8(188, 192, 196),
+            .glass = renderer.Color.fromRgb8(239, 240, 241).withAlpha(0.85),
+            .control_track = renderer.Color.fromRgb8(239, 240, 241),
         },
     };
 
@@ -89,21 +90,21 @@ pub const KdeTheme = struct {
         .menu_picker = mod.MenuPickerLook.kde,
         .painter = Self.painter,
         .colors = .{
-            .accent = mod.Color.fromRgb8(61, 174, 233),
-            .label = mod.Color.fromRgb8(252, 252, 252),
-            .secondary_label = mod.Color.fromRgb8(189, 195, 199),
-            .tertiary_label = mod.Color.fromRgb8(127, 140, 141),
-            .on_accent = mod.Color.white,
-            .window_background = mod.Color.fromRgb8(42, 46, 50), // Breeze Dark Window
-            .secondary_background = mod.Color.fromRgb8(49, 54, 59),
-            .control_background = mod.Color.fromRgb8(35, 38, 41), // Breeze Dark View
-            .separator = mod.Color.fromRgb8(81, 86, 91),
-            .selection = mod.Color.fromRgb8(61, 174, 233),
-            .destructive = mod.Color.fromRgb8(218, 68, 83),
-            .hover = mod.Color.fromRgb8(61, 174, 233).withAlpha(0.18),
-            .control_border = mod.Color.fromRgb8(81, 86, 91),
-            .glass = mod.Color.fromRgb8(42, 46, 50).withAlpha(0.85),
-            .control_track = mod.Color.fromRgb8(49, 54, 59),
+            .accent = renderer.Color.fromRgb8(61, 174, 233),
+            .label = renderer.Color.fromRgb8(252, 252, 252),
+            .secondary_label = renderer.Color.fromRgb8(189, 195, 199),
+            .tertiary_label = renderer.Color.fromRgb8(127, 140, 141),
+            .on_accent = renderer.Color.white,
+            .window_background = renderer.Color.fromRgb8(42, 46, 50), // Breeze Dark Window
+            .secondary_background = renderer.Color.fromRgb8(49, 54, 59),
+            .control_background = renderer.Color.fromRgb8(35, 38, 41), // Breeze Dark View
+            .separator = renderer.Color.fromRgb8(81, 86, 91),
+            .selection = renderer.Color.fromRgb8(61, 174, 233),
+            .destructive = renderer.Color.fromRgb8(218, 68, 83),
+            .hover = renderer.Color.fromRgb8(61, 174, 233).withAlpha(0.18),
+            .control_border = renderer.Color.fromRgb8(81, 86, 91),
+            .glass = renderer.Color.fromRgb8(42, 46, 50).withAlpha(0.85),
+            .control_track = renderer.Color.fromRgb8(49, 54, 59),
         },
     };
 
@@ -118,7 +119,7 @@ pub const KdeTheme = struct {
     /// - `role`: the button's role.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the label is drawn in; propagates allocation failure.
-    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+    fn button(surface: mod.Surface, rect: renderer.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!renderer.Color {
         const radius = surface.metrics.control_corner_radius;
         if (role == .plain) return surface.palette.accent;
         if (state.disabled) {
@@ -157,7 +158,7 @@ pub const KdeTheme = struct {
     /// - `radius`: the corner radius, in points.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn field(surface: mod.Surface, rect: mod.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn field(surface: mod.Surface, rect: renderer.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
         // Disabled, the well takes the window's grey and a faint border, never the focus.
         if (state.disabled) {
             try surface.fill(rect, radius, surface.palette.control_track);
@@ -176,7 +177,7 @@ pub const KdeTheme = struct {
     /// - `rect`: the whole control's frame.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn segmentedTrack(surface: mod.Surface, rect: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         const radius = surface.metrics.control_corner_radius;
         try surface.fill(rect, radius, surface.palette.control_track);
         try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
@@ -188,7 +189,7 @@ pub const KdeTheme = struct {
     /// - `segment`: the selected segment's frame.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the selected segment's label is drawn in; propagates allocation failure.
-    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+    fn segmentedSelection(surface: mod.Surface, segment: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!renderer.Color {
         const inner = segment.insetBy(2, 2);
         const radius = surface.metrics.control_corner_radius - 1;
         if (state.disabled) {
@@ -208,7 +209,7 @@ pub const KdeTheme = struct {
     /// - `on`: whether the switch is on.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn switchTrack(surface: mod.Surface, rect: renderer.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         const radius = rect.height / 2;
         if (on) {
             // Disabled, an on track is grey rather than the accent.
@@ -227,7 +228,7 @@ pub const KdeTheme = struct {
     /// - `on`: whether the switch is on.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn switchKnob(surface: mod.Surface, knob: renderer.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         _ = on;
         // A pale circular handle with a thin Breeze border, fainter while disabled.
         const radius = knob.width / 2;
@@ -243,11 +244,11 @@ pub const KdeTheme = struct {
     /// - `knob`: the square bounding the knob.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn slider(surface: mod.Surface, track: mod.Rect, fraction: f32, knob: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn slider(surface: mod.Surface, track: renderer.Rect, fraction: f32, knob: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         const track_radius = track.height / 2;
         try surface.fill(track, track_radius, surface.palette.control_track.darken(0.04));
         try surface.stroke(track, track_radius, 1, surface.palette.control_border);
-        const filled = mod.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
+        const filled = renderer.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
         const fill_color = if (state.disabled) surface.palette.disabledLabel() else surface.palette.accent;
         try surface.fill(filled, track_radius, fill_color);
         const radius = knob.width / 2;
@@ -261,7 +262,7 @@ pub const KdeTheme = struct {
     /// - `rect`: the box's frame.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn stepperBox(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn stepperBox(surface: mod.Surface, rect: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         const radius = surface.metrics.control_corner_radius;
         try surface.verticalGradient(rect, radius, surface.palette.control_track.lighten(0.05), surface.palette.control_track.darken(0.04));
         try surface.stroke(rect, radius, 1, surface.palette.control_border.multiplyAlpha(state.disabledOpacity(0.5)));
@@ -273,11 +274,11 @@ pub const KdeTheme = struct {
     /// - `rect`: the bar's frame.
     /// - `fraction`: how much is filled, 0 to 1.
     /// - Returns: nothing; propagates allocation failure.
-    fn progress(surface: mod.Surface, rect: mod.Rect, fraction: f32) std.mem.Allocator.Error!void {
+    fn progress(surface: mod.Surface, rect: renderer.Rect, fraction: f32) std.mem.Allocator.Error!void {
         const radius = rect.height / 2;
         try surface.fill(rect, radius, surface.palette.control_track.darken(0.04));
         try surface.stroke(rect, radius, 1, surface.palette.control_border);
-        const filled = mod.Rect{ .x = rect.x, .y = rect.y, .width = rect.width * std.math.clamp(fraction, 0, 1), .height = rect.height };
+        const filled = renderer.Rect{ .x = rect.x, .y = rect.y, .width = rect.width * std.math.clamp(fraction, 0, 1), .height = rect.height };
         try surface.fill(filled, radius, surface.palette.accent);
     }
 
@@ -288,7 +289,7 @@ pub const KdeTheme = struct {
     /// - `radius`: the corner radius, in points.
     /// - `kind`: a modal (sheet, alert), or a popover or menu.
     /// - Returns: nothing; propagates allocation failure.
-    fn panel(surface: mod.Surface, rect: mod.Rect, radius: f32, kind: mod.PanelKind) std.mem.Allocator.Error!void {
+    fn panel(surface: mod.Surface, rect: renderer.Rect, radius: f32, kind: mod.PanelKind) std.mem.Allocator.Error!void {
         _ = kind; // one panel style fits all in this family
         try surface.fill(rect, radius, surface.palette.window_background);
         try surface.stroke(rect, radius, 1, surface.palette.control_border);
@@ -299,8 +300,8 @@ pub const KdeTheme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the title bar's frame.
     /// - Returns: nothing; propagates allocation failure.
-    fn titleBar(surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void {
-        try surface.fill(rect, 0, if (surface.scheme == .dark) mod.Color.fromRgb8(42, 46, 50) else mod.Color.fromRgb8(222, 224, 226));
+    fn titleBar(surface: mod.Surface, rect: renderer.Rect) std.mem.Allocator.Error!void {
+        try surface.fill(rect, 0, if (surface.scheme == .dark) renderer.Color.fromRgb8(42, 46, 50) else renderer.Color.fromRgb8(222, 224, 226));
     }
 };
 

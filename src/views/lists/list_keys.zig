@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_list_keys);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A selecting list's keys and taps, made in the build arena by the list
@@ -28,16 +29,16 @@ pub fn ListKeys(comptime T: type) type {
         /// Names row `index`; null names each by its position.
         id_fn: ?*const fn (context: *const T, index: usize) u64 = null,
         /// The one selected row's ID, app-owned; null when `selections` is used.
-        selection: ?mod.Binding(?u64) = null,
+        selection: ?renderer.Binding(?u64) = null,
         /// The selected rows, app-owned; null for a list selecting one row.
         selections: ?*mod.ListSelection = null,
         /// What Return and a double click call with the row's position; null for nothing.
-        on_activate: ?mod.IndexCallback = null,
+        on_activate: ?views.IndexCallback = null,
         /// Whether `on_activate` gets the row's ID in place of its position
         /// (an outline's rows, named by their node's index).
         activates_by_id: bool = false,
         /// The list's scroll position, revealed to the row moved to; null for none.
-        scroll: ?*mod.ScrollState = null,
+        scroll: ?*views.ScrollState = null,
         /// Each row's height, for revealing and for a page.
         row_height: f32 = 0,
         /// The list's focus identity, when it reveals the row moved to
@@ -72,7 +73,7 @@ pub fn ListKeys(comptime T: type) type {
         /// - `keys`: what they hold.
         /// - Returns: the kept keys.
         pub fn kept(keys: ListKeys(T)) *ListKeys(T) {
-            const copy = mod.BuildScope.shared().allocator().create(ListKeys(T)) catch @panic("oom");
+            const copy = views.BuildScope.shared().allocator().create(ListKeys(T)) catch @panic("oom");
             copy.* = keys;
             return copy;
         }
@@ -81,8 +82,8 @@ pub fn ListKeys(comptime T: type) type {
         ///
         /// - `keys`: what it holds.
         /// - Returns: the callback.
-        pub fn callback(keys: ListKeys(T)) mod.KeyPressCallback {
-            return mod.KeyPressCallback.init(ListKeys(T), ListKeys(T).kept(keys), ListKeys(T).press);
+        pub fn callback(keys: ListKeys(T)) views.KeyPressCallback {
+            return views.KeyPressCallback.init(ListKeys(T), ListKeys(T).kept(keys), ListKeys(T).press);
         }
 
         /// The tap a row hands the pointer, in the build arena.
@@ -90,8 +91,8 @@ pub fn ListKeys(comptime T: type) type {
         /// - `self`: the kept keys (`kept`).
         /// - `index`: the row's position.
         /// - Returns: the callback.
-        pub fn rowTap(self: *ListKeys(T), index: usize) mod.Callback {
-            const tap = mod.BuildScope.shared().allocator().create(RowTap) catch @panic("oom");
+        pub fn rowTap(self: *ListKeys(T), index: usize) views.Callback {
+            const tap = views.BuildScope.shared().allocator().create(RowTap) catch @panic("oom");
             tap.* = .{ .keys = self, .index = index };
             return .{ .context = tap, .function = RowTap.fire };
         }
@@ -138,7 +139,7 @@ pub fn ListKeys(comptime T: type) type {
         /// - `self`: the keys.
         /// - `key`: the key.
         /// - Returns: handled when the key was the list's.
-        pub fn press(self: *ListKeys(T), key: mod.Key) mod.KeyPressResult {
+        pub fn press(self: *ListKeys(T), key: views.Key) views.KeyPressResult {
             const current = self.headIndex();
             if (key.name == .enter and !key.command and !key.alt) {
                 const handler = self.on_activate orelse return .ignored;
@@ -150,12 +151,12 @@ pub fn ListKeys(comptime T: type) type {
                 self.selectSpan(0, self.count - 1, self.count - 1);
                 return .handled;
             }
-            const page = if (self.scroll) |scroll| mod.RowMotion.pageOf(scroll.viewport_height, self.row_height) else 10;
-            const next = mod.RowMotion.target(key, current, self.count, page) orelse return .ignored;
+            const page = if (self.scroll) |scroll| views.RowMotion.pageOf(scroll.viewport_height, self.row_height) else 10;
+            const next = views.RowMotion.target(key, current, self.count, page) orelse return .ignored;
             if (key.shift and self.selections != null and current != null) self.extendTo(next) else self.selectAt(next);
             if (self.scroll) |scroll| {
                 scroll.reveal(next, self.row_height);
-            } else if (self.reveals_in) |list| mod.ScrollTarget.shared().request(list, self.idAt(next));
+            } else if (self.reveals_in) |list| views.ScrollTarget.shared().request(list, self.idAt(next));
             return .handled;
         }
 
@@ -165,7 +166,7 @@ pub fn ListKeys(comptime T: type) type {
         /// - `self`: the keys.
         /// - `index`: the row's position.
         pub fn tapRow(self: *ListKeys(T), index: usize) void {
-            const pointer = mod.PointerInput.shared();
+            const pointer = views.PointerInput.shared();
             if (pointer.isDoubleClick()) if (self.on_activate) |handler| return self.activateRow(handler, index);
             if (self.selections) |set| {
                 if (pointer.clickCommand()) return set.toggle(self.idAt(index));
@@ -180,7 +181,7 @@ pub fn ListKeys(comptime T: type) type {
         /// - `self`: the keys.
         /// - `handler`: `on_activate`.
         /// - `index`: the row's position.
-        fn activateRow(self: *const ListKeys(T), handler: mod.IndexCallback, index: usize) void {
+        fn activateRow(self: *const ListKeys(T), handler: views.IndexCallback, index: usize) void {
             handler.call(if (self.activates_by_id) @intCast(self.idAt(index)) else index);
         }
 
@@ -293,10 +294,10 @@ test "list keys move the selection by ID, reveal it, and activate it on Return" 
     var rows: Rows = .{};
     var selected = renderer.State(?u64).init(std.testing.allocator, null);
     defer selected.deinit();
-    var scroll: mod.ScrollState = .{ .viewport_height = 40 };
-    var keys: ListKeys(Rows) = .{ .context = &rows, .count = 4, .id_fn = Rows.id, .selection = selected.binding(), .on_activate = mod.IndexCallback.init(Rows, &rows, Rows.activate), .scroll = &scroll, .row_height = 20 };
-    try std.testing.expectEqual(mod.KeyPressResult.ignored, keys.press(.{ .name = .enter }));
-    try std.testing.expectEqual(mod.KeyPressResult.handled, keys.press(.{ .name = .down }));
+    var scroll: views.ScrollState = .{ .viewport_height = 40 };
+    var keys: ListKeys(Rows) = .{ .context = &rows, .count = 4, .id_fn = Rows.id, .selection = selected.binding(), .on_activate = views.IndexCallback.init(Rows, &rows, Rows.activate), .scroll = &scroll, .row_height = 20 };
+    try std.testing.expectEqual(views.KeyPressResult.ignored, keys.press(.{ .name = .enter }));
+    try std.testing.expectEqual(views.KeyPressResult.handled, keys.press(.{ .name = .down }));
     try std.testing.expectEqual(@as(?u64, 10), selected.get());
     _ = keys.press(.{ .name = .end });
     try std.testing.expectEqual(@as(?u64, 40), selected.get());
@@ -304,9 +305,9 @@ test "list keys move the selection by ID, reveal it, and activate it on Return" 
     try std.testing.expectEqual(@as(f32, 40), scroll.offset);
     _ = keys.press(.{ .name = .pageUp });
     try std.testing.expectEqual(@as(?u64, 20), selected.get());
-    try std.testing.expectEqual(mod.KeyPressResult.handled, keys.press(.{ .name = .enter }));
+    try std.testing.expectEqual(views.KeyPressResult.handled, keys.press(.{ .name = .enter }));
     try std.testing.expectEqual(@as(?usize, 1), rows.activated);
-    try std.testing.expectEqual(mod.KeyPressResult.ignored, keys.press(.{ .char = 'x' }));
+    try std.testing.expectEqual(views.KeyPressResult.ignored, keys.press(.{ .char = 'x' }));
 }
 
 test "list keys over several rows: ⇧ extends a run from the anchor, ⌘A selects all, ⌘-tap toggles" {
@@ -317,7 +318,7 @@ test "list keys over several rows: ⇧ extends a run from the anchor, ⌘A selec
     };
     const rows: Rows = .{};
     var keys: ListKeys(Rows) = .{ .context = &rows, .count = 6, .selections = &selections };
-    try std.testing.expectEqual(mod.KeyPressResult.handled, keys.press(.{ .name = .down }));
+    try std.testing.expectEqual(views.KeyPressResult.handled, keys.press(.{ .name = .down }));
     try std.testing.expect(selections.contains(0) and selections.count() == 1);
     _ = keys.press(.{ .name = .down, .shift = true });
     _ = keys.press(.{ .name = .down, .shift = true });
@@ -329,13 +330,13 @@ test "list keys over several rows: ⇧ extends a run from the anchor, ⌘A selec
     _ = keys.press(.{ .name = .up, .shift = true });
     _ = keys.press(.{ .name = .up, .shift = true });
     try std.testing.expect(selections.contains(0) and selections.contains(2) and !selections.contains(3) and selections.count() == 3);
-    try std.testing.expectEqual(mod.KeyPressResult.handled, keys.press(.{ .char = 'a', .command = true }));
+    try std.testing.expectEqual(views.KeyPressResult.handled, keys.press(.{ .char = 'a', .command = true }));
     try std.testing.expectEqual(@as(usize, 6), selections.count());
     // A key without ⇧ collapses to one row.
     _ = keys.press(.{ .name = .home });
     try std.testing.expectEqual(@as(usize, 1), selections.count());
     // ⌘-tap toggles a row in; ⇧-tap extends to one.
-    const pointer = mod.PointerInput.shared();
+    const pointer = views.PointerInput.shared();
     defer pointer.setClickModifiers(false, false);
     pointer.setClickModifiers(false, true);
     keys.tapRow(5);

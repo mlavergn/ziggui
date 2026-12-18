@@ -3,13 +3,14 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_draw_command);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// Fill a (possibly rounded) rect with a solid color.
 pub const FillRoundedRectCommand = struct {
     const Self = @This();
 
     /// The rect filled.
-    rect: mod.Rect,
+    rect: renderer.Rect,
     /// The corner radius.
     radius: f32 = 0,
     /// The fill color.
@@ -21,7 +22,7 @@ pub const StrokeRoundedRectCommand = struct {
     const Self = @This();
 
     /// The rect outlined.
-    rect: mod.Rect,
+    rect: renderer.Rect,
     /// The corner radius.
     radius: f32 = 0,
     /// The stroke's width, centered on the outline.
@@ -36,13 +37,13 @@ pub const LinearGradientCommand = struct {
     const Self = @This();
 
     /// The rect filled.
-    rect: mod.Rect,
+    rect: renderer.Rect,
     /// The corner radius.
     radius: f32 = 0,
     /// Where the gradient is `start_color`.
-    start: mod.Point,
+    start: renderer.Point,
     /// Where the gradient is `end_color`.
-    end: mod.Point,
+    end: renderer.Point,
     /// The color at `start`.
     start_color: mod.Color,
     /// The color at `end`.
@@ -54,9 +55,9 @@ pub const LineCommand = struct {
     const Self = @This();
 
     /// One end of the segment.
-    start: mod.Point,
+    start: renderer.Point,
     /// The other end of the segment.
-    end: mod.Point,
+    end: renderer.Point,
     /// The line's width.
     width: f32 = 1,
     /// The line's color.
@@ -73,7 +74,7 @@ pub const GlyphCommand = struct {
     const Self = @This();
 
     /// Where the mask is drawn.
-    rect: mod.Rect,
+    rect: renderer.Rect,
     /// The tint.
     color: mod.Color,
     /// The mask.
@@ -87,7 +88,7 @@ pub const ImageCommand = struct {
     const Self = @This();
 
     /// Where the image is drawn.
-    rect: mod.Rect,
+    rect: renderer.Rect,
     /// The pixels.
     image: mod.Image,
 };
@@ -100,7 +101,7 @@ pub const VideoFrameCommand = struct {
     const Self = @This();
 
     /// Where the image is drawn.
-    rect: mod.Rect,
+    rect: renderer.Rect,
     /// The pixels, valid until the frame is drawn.
     image: mod.Image,
     /// What the pictures come from (a player), stable while it lives.
@@ -117,7 +118,7 @@ pub const BlurRectCommand = struct {
     const Self = @This();
 
     /// The region blurred.
-    rect: mod.Rect,
+    rect: renderer.Rect,
     /// The region's corner radius.
     radius: f32 = 0,
     /// The blur's extent.
@@ -134,7 +135,7 @@ pub const EraseRectCommand = struct {
     const Self = @This();
 
     /// The rect erased.
-    rect: mod.Rect,
+    rect: renderer.Rect,
     /// The corner radius.
     radius: f32 = 0,
 };
@@ -151,7 +152,7 @@ pub const SceneCommand = struct {
     pub const placeholder_count = 10;
 
     /// Where the scene is drawn.
-    rect: mod.Rect,
+    rect: renderer.Rect,
     /// The scene (a `scenes.Scene`), valid until the frame is drawn.
     scene: *const anyopaque,
     /// The placeholder's ground.
@@ -167,12 +168,12 @@ pub const SceneCommand = struct {
     pub fn placeholder(self: *const Self) [placeholder_count]DrawCommand {
         var commands: [placeholder_count]DrawCommand = undefined;
         commands[0] = .{ .fillRoundedRect = .{ .rect = self.rect, .color = self.ground } };
-        const center = mod.Point{ .x = self.rect.x + self.rect.width / 2, .y = self.rect.y + self.rect.height / 2 };
+        const center = renderer.Point{ .x = self.rect.x + self.rect.width / 2, .y = self.rect.y + self.rect.height / 2 };
         const radius = @min(self.rect.width, self.rect.height) * 0.18;
         const width = @max(1, radius * 0.08);
         // A pointy-top hexagon (its corners clockwise from the top), then
         // the three edges meeting at its center that make it a cube.
-        var corners: [6]mod.Point = undefined;
+        var corners: [6]renderer.Point = undefined;
         for (&corners, 0..) |*corner, index| {
             const angle = std.math.degreesToRadians(-90 + 60 * @as(f32, @floatFromInt(index)));
             corner.* = .{ .x = center.x + radius * @cos(angle), .y = center.y + radius * @sin(angle) };
@@ -193,7 +194,7 @@ pub const PushClipCommand = struct {
     const Self = @This();
 
     /// The clip's rect.
-    rect: mod.Rect,
+    rect: renderer.Rect,
     /// The clip's corner radius.
     radius: f32 = 0,
 };
@@ -243,7 +244,7 @@ test "a scene's placeholder fills its rect and draws a cube inside it" {
     const commands = command.placeholder();
     try std.testing.expectEqual(command.rect, commands[0].fillRoundedRect.rect);
     for (commands[1..]) |edge| {
-        for ([_]mod.Point{ edge.line.start, edge.line.end }) |point| {
+        for ([_]renderer.Point{ edge.line.start, edge.line.end }) |point| {
             try std.testing.expect(command.rect.contains(point));
         }
     }

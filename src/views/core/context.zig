@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_context);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Where the input-region sinks stood before some clipped content painted
@@ -74,7 +75,7 @@ pub const Context = struct {
     /// The frame arena.
     arena: std.mem.Allocator,
     /// Where tap regions are collected.
-    hit_regions: *std.ArrayList(mod.HitRegion),
+    hit_regions: *std.ArrayList(views.HitRegion),
     /// The inherited text and glyph color.
     foreground: renderer.Color,
     /// The color the view being painted asked for with its own `.foregroundStyle()`,
@@ -88,28 +89,28 @@ pub const Context = struct {
     /// The subtree is disabled.
     disabled: bool = false,
     /// How the subtree's `Toggle`s draw (`.toggleStyle()`).
-    toggle_style: mod.ToggleStyle = .automatic,
+    toggle_style: views.ToggleStyle = .automatic,
 
     /// How a `TextField` here draws its chrome (`.textFieldStyle()`).
-    text_field_style: mod.TextFieldStyle = .automatic,
+    text_field_style: views.TextFieldStyle = .automatic,
 
     /// How a `Button` or `IconButton` here draws its chrome (`.buttonStyle()`).
-    button_style: mod.ButtonStyle = .automatic,
+    button_style: views.ButtonStyle = .automatic,
 
     /// How a `WrappedText` here lines up its lines (`.multilineTextAlignment()`).
-    text_alignment: mod.TextAlignment = .leading,
+    text_alignment: views.TextAlignment = .leading,
 
     /// How a `TextEditor` here draws its chrome (`.textEditorStyle()`).
-    text_editor_style: mod.TextEditorStyle = .automatic,
+    text_editor_style: views.TextEditorStyle = .automatic,
     /// How the subtree's checkbox `Toggle`s draw their box (`.checkboxStyle()`).
-    checkbox_style: mod.CheckboxStyle = .automatic,
+    checkbox_style: views.CheckboxStyle = .automatic,
     /// How the subtree's `Picker`s draw (`.pickerStyle()`).
-    picker_style: mod.PickerStyle = .automatic,
+    picker_style: views.PickerStyle = .automatic,
 
     /// The colors a `TextEditor` here draws in (`.textEditorColors()`), null for the theme's.
-    text_editor_colors: ?*const mod.TextEditorColors = null,
+    text_editor_colors: ?*const views.TextEditorColors = null,
     /// Whether the subtree's scroll views draw their scrollbars (`.scrollIndicators()`).
-    scroll_indicators: mod.ScrollIndicatorVisibility = .automatic,
+    scroll_indicators: views.ScrollIndicatorVisibility = .automatic,
     /// The subtree is inside a `Form`: its automatic toggles are checkboxes,
     /// its automatic pickers menus.
     in_form: bool = false,
@@ -124,21 +125,21 @@ pub const Context = struct {
     /// overlay modifiers are silently ignored — the 0-overlay fast path.
     overlays: ?*std.ArrayList(mod.OverlayRequest) = null,
     /// Optional sink for the accessibility tree.
-    a11y: ?*std.ArrayList(mod.A11yNode) = null,
+    a11y: ?*std.ArrayList(views.A11yNode) = null,
     /// Optional sink for scrollable regions. When set, `ScrollViewState`
     /// registers its viewport so the app can route wheel events with
     /// `PointerInput.scroll`.
-    scroll_regions: ?*std.ArrayList(mod.ScrollRegion) = null,
+    scroll_regions: ?*std.ArrayList(views.ScrollRegion) = null,
     /// Optional sink for `onHover` regions. When set, each view with an
     /// `onHover` callback registers its frame so the app can route pointer
     /// motion with `PointerInput.hover`; when null, `onHover` is ignored.
-    hover_regions: ?*std.ArrayList(mod.HoverRegion) = null,
+    hover_regions: ?*std.ArrayList(views.HoverRegion) = null,
     /// Optional sink for focus regions (`View.focusable`, `.onKeyPress`, …).
     /// When set, each view taking part in keyboard focus registers its
     /// frame, a parent before what it holds, so the app can give the keys
     /// to the focused view (`Focus.dispatchKey`) and focus it on a press
     /// (`Focus.press`) or Tab (`Focus.advance`); when null they are ignored.
-    focus_regions: ?*std.ArrayList(mod.FocusRegion) = null,
+    focus_regions: ?*std.ArrayList(views.FocusRegion) = null,
     /// The focus region around this subtree, by `id`, or null at the top.
     focus_parent: ?u64 = null,
     /// Whether this subtree is the focused view's (`Focus.isFocusedView`):
@@ -159,6 +160,9 @@ pub const Context = struct {
     /// then registers its frame here and paints nothing. When null (headless,
     /// or a platform with no host yet) it draws a placeholder.
     native_regions: ?*std.ArrayList(mod.NativeRegion) = null,
+    /// Drag previews (`Modifiers.drag_preview`), painted over the rest of the
+    /// window after it. `ViewRenderer.render` supplies a list when this is null.
+    drag_previews: ?*std.ArrayList(mod.DragPreview) = null,
     /// Frames of `popoverPassthrough` views, which popover dismiss regions
     /// leave out. `ViewRenderer.render` supplies a list when this is null.
     passthrough: ?*std.ArrayList(renderer.Rect) = null,
@@ -219,7 +223,7 @@ pub const Context = struct {
     /// - `arena`: the frame arena.
     /// - `hit_regions`: where tap regions are collected.
     /// - Returns: the context, with the theme's label color and body size.
-    pub fn init(theme: renderer.Theme, cache: *renderer.GlyphCache, arena: std.mem.Allocator, hit_regions: *std.ArrayList(mod.HitRegion)) Self {
+    pub fn init(theme: renderer.Theme, cache: *renderer.GlyphCache, arena: std.mem.Allocator, hit_regions: *std.ArrayList(views.HitRegion)) Self {
         const self = Self{
             .theme = theme,
             .cache = cache,
@@ -245,9 +249,9 @@ pub const Context = struct {
         theme: renderer.Theme,
         cache: *renderer.GlyphCache,
         arena: std.mem.Allocator,
-        hit_regions: *std.ArrayList(mod.HitRegion),
+        hit_regions: *std.ArrayList(views.HitRegion),
         overlays: ?*std.ArrayList(mod.OverlayRequest),
-        a11y: ?*std.ArrayList(mod.A11yNode),
+        a11y: ?*std.ArrayList(views.A11yNode),
     ) Self {
         var self = Self.init(theme, cache, arena, hit_regions);
         self.overlays = overlays;
@@ -360,7 +364,7 @@ pub const Context = struct {
     ///
     /// - `self`: the context.
     /// - Returns: `.switch` or `.checkbox`.
-    pub fn resolvedToggleStyle(self: *const Self) mod.ToggleStyle {
+    pub fn resolvedToggleStyle(self: *const Self) views.ToggleStyle {
         return self.toggle_style.resolved(self.in_form);
     }
 
@@ -369,7 +373,7 @@ pub const Context = struct {
     ///
     /// - `self`: the context.
     /// - Returns: `.segmented` or `.menu`.
-    pub fn resolvedPickerStyle(self: *const Self) mod.PickerStyle {
+    pub fn resolvedPickerStyle(self: *const Self) views.PickerStyle {
         return self.picker_style.resolved(self.in_form);
     }
 
@@ -377,7 +381,7 @@ pub const Context = struct {
     ///
     /// - `self`: the context.
     /// - Returns: the font set and the families text here draws in, the current face as the fallback.
-    pub fn richFaces(self: *const Self) mod.RichFaces {
+    pub fn richFaces(self: *const Self) views.RichFaces {
         return .{ .fonts = self.fonts, .fallback = self.cache.face, .base_weight = self.font_weight, .family = self.font_family, .mono_family = self.mono_family };
     }
 
@@ -413,7 +417,7 @@ pub const Context = struct {
     /// - `default_label`: its label without an override.
     /// - `value`: its value.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn emitAccessibility(self: *const Self, view: mod.View, rect: renderer.Rect, role: mod.A11yRole, default_label: []const u8, value: []const u8) std.mem.Allocator.Error!void {
+    pub fn emitAccessibility(self: *const Self, view: mod.View, rect: renderer.Rect, role: views.A11yRole, default_label: []const u8, value: []const u8) std.mem.Allocator.Error!void {
         const list = self.a11y orelse return;
         const traits = view.modifiers.a11y_traits;
         try list.append(self.arena, .{
@@ -436,7 +440,7 @@ pub const Context = struct {
     /// - `label`: what it says.
     /// - `selected`: whether it is the chosen one of its group.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn emitAccessibilityPart(self: *const Self, rect: renderer.Rect, role: mod.A11yRole, label: []const u8, selected: bool) std.mem.Allocator.Error!void {
+    pub fn emitAccessibilityPart(self: *const Self, rect: renderer.Rect, role: views.A11yRole, label: []const u8, selected: bool) std.mem.Allocator.Error!void {
         const list = self.a11y orelse return;
         try list.append(self.arena, .{ .rect = rect, .role = role, .label = label, .selected = selected });
     }
@@ -472,7 +476,7 @@ pub const Context = struct {
         var index: usize = 0;
         var width: f32 = 0;
         while (index < string.len) {
-            const next = mod.TextLines.init(string).nextCodepointEnd(index);
+            const next = views.TextLines.init(string).nextCodepointEnd(index);
             width += renderer.TextShaper.init(self.cache.face).measureLineWidth(string[index..next], pixel_size);
             if (width > budget) break;
             fit = next;
@@ -499,7 +503,7 @@ pub const Context = struct {
         if (max_width <= ellipsis_width) return ellipsis;
         // Half the room each side, the end taking what the start leaves.
         const budget = max_width - ellipsis_width;
-        const lines = mod.TextLines.init(string);
+        const lines = views.TextLines.init(string);
         var head: usize = 0;
         var head_width: f32 = 0;
         while (head < string.len) {
@@ -591,9 +595,9 @@ pub const Context = struct {
                 region.hit_mark = marks.hits + survivors;
             }
         }
-        InputMarks.clipRegions(mod.HitRegion, self.hit_regions, marks.hits, clip);
-        if (self.hover_regions) |list| InputMarks.clipRegions(mod.HoverRegion, list, marks.hovers, clip);
-        if (self.scroll_regions) |list| InputMarks.clipRegions(mod.ScrollRegion, list, marks.scrolls, clip);
+        InputMarks.clipRegions(views.HitRegion, self.hit_regions, marks.hits, clip);
+        if (self.hover_regions) |list| InputMarks.clipRegions(views.HoverRegion, list, marks.hovers, clip);
+        if (self.scroll_regions) |list| InputMarks.clipRegions(views.ScrollRegion, list, marks.scrolls, clip);
         if (self.passthrough) |list| InputMarks.clipRegions(renderer.Rect, list, marks.passthrough, clip);
         if (self.modal_passthrough) |list| InputMarks.clipRegions(renderer.Rect, list, marks.modal_passthrough, clip);
         // A focus region clipped away is kept, empty: its view still holds
@@ -627,7 +631,7 @@ test {
 }
 
 test "truncateMiddleToWidth keeps both ends around the ellipsis, and fits" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
     const context = environment.context();
@@ -651,7 +655,7 @@ test "truncateMiddleToWidth keeps both ends around the ellipsis, and fits" {
 }
 
 test "truncateHeadToWidth keeps the end after the ellipsis, and fits" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
     const context = environment.context();
@@ -670,7 +674,7 @@ test "truncateHeadToWidth keeps the end after the ellipsis, and fits" {
 }
 
 test "truncateToWidth cuts where measuring every prefix would" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
     const context = environment.context();
@@ -707,7 +711,7 @@ test "truncateToWidth cuts where measuring every prefix would" {
 }
 
 test "truncateToWidth steps over bad UTF-8 a byte at a time" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
     const context = environment.context();
@@ -725,7 +729,7 @@ test "truncateToWidth steps over bad UTF-8 a byte at a time" {
             const body = out[0 .. out.len - "…".len];
             try std.testing.expect(std.mem.startsWith(u8, string, body));
             var boundary: usize = 0;
-            while (boundary < body.len) boundary = mod.TextLines.init(string).nextCodepointEnd(boundary);
+            while (boundary < body.len) boundary = views.TextLines.init(string).nextCodepointEnd(boundary);
             try std.testing.expectEqual(body.len, boundary);
         }
     }
@@ -736,7 +740,7 @@ test "truncateToWidth steps over bad UTF-8 a byte at a time" {
 }
 
 test "an app's fonts scale every text style and the inherited size, set both families, and keep a size in points" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
     var context = environment.context();
@@ -745,35 +749,35 @@ test "an app's fonts scale every text style and the inherited size, set both fam
     const scope = mod.BuildScope.shared();
     defer scope.setFonts(.{});
     scope.setFonts(.{ .ui_size = 19.5, .mono_family = renderer.FontRegistry.bundled_mono });
-    context.applyFontModifiers(mod.Text("x").appFonts());
+    context.applyFontModifiers(views.Text("x").appFonts());
     try std.testing.expectEqual(body * 1.5, context.font_size);
     try std.testing.expectEqual(body * 1.5, context.theme.typography.body.size);
     try std.testing.expectEqualStrings(renderer.FontRegistry.bundled_sans, context.font_family.?);
     try std.testing.expectEqualStrings(renderer.FontRegistry.bundled_mono, context.mono_family.?);
 
     var styled = context;
-    const caption = mod.Text("y").font(.footnote);
+    const caption = views.Text("y").font(.footnote);
     styled.applyFontModifiers(caption);
     try std.testing.expectEqual(footnote * 1.5, styled.resolvedFontSize(caption));
     var sized = context;
-    const fixed = mod.Text("z").font(.system(12));
+    const fixed = views.Text("z").font(views.Font.system(12));
     sized.applyFontModifiers(fixed);
     try std.testing.expectEqual(@as(f32, 12), sized.resolvedFontSize(fixed));
 
     // Inside another, the app's fonts scale nothing again.
     var nested = context;
-    nested.applyFontModifiers(mod.Text("n").appFonts());
+    nested.applyFontModifiers(views.Text("n").appFonts());
     try std.testing.expectEqual(body * 1.5, nested.font_size);
     try std.testing.expectEqual(body * 1.5, nested.theme.typography.body.size);
     // A family a view names is its monospaced text's too, when it is a monospaced one.
     defer renderer.FontRegistry.shared().reset();
     try renderer.FontRegistry.shared().register(std.testing.allocator, .{ .name = "Code", .regular = renderer.TtfFont.inter_ttf, .monospaced = true });
     var named = context;
-    named.applyFontModifiers(mod.Text("c").font(.custom("Code", 12)).monospaced());
+    named.applyFontModifiers(views.Text("c").font(views.Font.custom("Code", 12)).monospaced());
     try std.testing.expectEqualStrings("Code", named.font_family.?);
     try std.testing.expectEqualStrings("Code", named.mono_family.?);
     try std.testing.expectEqualStrings("Code", named.richFaces().mono_family.?);
     var serif = context;
-    serif.applyFontModifiers(mod.Text("s").font(.custom("Serif", 12)));
+    serif.applyFontModifiers(views.Text("s").font(views.Font.custom("Serif", 12)));
     try std.testing.expect(serif.mono_family == null);
 }

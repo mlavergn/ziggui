@@ -7,7 +7,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_system_module);
-const mod = @import("../module.zig");
 
 /// How the window's frames are drawn: GPU, software, or not yet known.
 pub const GraphicsRenderer = @import("system_report.zig").GraphicsRenderer;
@@ -89,20 +88,6 @@ pub const PowerSettings = @import("power_settings.zig").PowerSettings;
 pub const PowerAssertionBackend = @import("power_assertion_backend.zig").PowerAssertionBackend;
 /// The screensaver and sleep the app keeps away (nothing held headless).
 pub const PowerAssertions = @import("power_assertions.zig").PowerAssertions;
-
-// -----------------------------------------------------------------------------
-// From the views module
-
-/// Text made safe to draw (from the views module).
-pub const DisplayText = mod.DisplayText;
-/// One audio output (from the views module).
-pub const AudioOutput = mod.AudioOutput;
-/// The audio outputs (from the views module).
-pub const AudioOutputs = mod.AudioOutputs;
-/// The media player (its installed backend's name and version) (from the views module).
-pub const Player = mod.Player;
-/// A text field's buffer, caret and selection (`Clipboard.copySelection`, `.paste`) (from the views module).
-pub const TextFieldState = mod.TextFieldState;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

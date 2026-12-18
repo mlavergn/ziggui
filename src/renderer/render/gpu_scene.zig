@@ -13,6 +13,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gpu_scene);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// The clip state distilled to what one shader instance can evaluate: the
 /// axis-aligned intersection of every clip rect, plus the innermost clip that
@@ -36,7 +37,7 @@ const ClipState = struct {
     /// - `framebuffer_width`: the framebuffer's width (the unclipped extent).
     /// - `framebuffer_height`: the framebuffer's height.
     /// - Returns: the clip state.
-    fn resolve(clips: []const mod.Rect, radii: []const f32, framebuffer_width: f32, framebuffer_height: f32) Self {
+    fn resolve(clips: []const renderer.Rect, radii: []const f32, framebuffer_width: f32, framebuffer_height: f32) Self {
         var left: f32 = 0;
         var top: f32 = 0;
         var right: f32 = framebuffer_width;
@@ -93,7 +94,7 @@ pub const GpuScene = struct {
     ) error{ OutOfMemory, AtlasFull }!Self {
         var instances: std.ArrayList(mod.Instance) = .empty;
         var steps: std.ArrayList(mod.Step) = .empty;
-        var clip_rects: std.ArrayList(mod.Rect) = .empty;
+        var clip_rects: std.ArrayList(renderer.Rect) = .empty;
         var clip_radii: std.ArrayList(f32) = .empty;
         var run_start: u32 = 0;
 
@@ -253,7 +254,7 @@ pub const GpuScene = struct {
                 instance.parameters[1] = gradient.radius;
             },
             .line => |segment| {
-                const bounding_box = mod.Rect{
+                const bounding_box = renderer.Rect{
                     .x = @min(segment.start.x, segment.end.x),
                     .y = @min(segment.start.y, segment.end.y),
                     .width = @abs(segment.end.x - segment.start.x),
@@ -311,7 +312,7 @@ pub const GpuScene = struct {
     ///
     /// - `rect`: the rect.
     /// - Returns: x, y, width, height.
-    fn rectArray(rect: mod.Rect) [4]f32 {
+    fn rectArray(rect: renderer.Rect) [4]f32 {
         return .{ rect.x, rect.y, rect.width, rect.height };
     }
 
@@ -324,7 +325,7 @@ pub const GpuScene = struct {
     /// - `rect`: where the glyph is drawn.
     /// - `coverage`: its mask.
     /// - Returns: x, y, width, height.
-    fn glyphQuad(rect: mod.Rect, coverage: mod.Coverage) [4]f32 {
+    fn glyphQuad(rect: renderer.Rect, coverage: mod.Coverage) [4]f32 {
         const unscaled = rect.width == @as(f32, @floatFromInt(coverage.width)) and rect.height == @as(f32, @floatFromInt(coverage.height));
         if (!unscaled) return Self.rectArray(rect);
         return .{ @ceil(rect.x - 0.5), @ceil(rect.y - 0.5), rect.width, rect.height };
@@ -335,7 +336,7 @@ pub const GpuScene = struct {
     /// - `rect`: the rect.
     /// - `padding`: how far each side grows.
     /// - Returns: x, y, width, height.
-    fn paddedQuad(rect: mod.Rect, padding: f32) [4]f32 {
+    fn paddedQuad(rect: renderer.Rect, padding: f32) [4]f32 {
         return .{ rect.x - padding, rect.y - padding, rect.width + 2 * padding, rect.height + 2 * padding };
     }
 
@@ -479,7 +480,7 @@ test "gpu_scene: blur splits the instance stream into steps" {
     var atlas = mod.TextureAtlas.init(std.testing.allocator, 64);
     defer atlas.deinit();
 
-    const rect = mod.Rect{ .x = 0, .y = 0, .width = 10, .height = 10 };
+    const rect = renderer.Rect{ .x = 0, .y = 0, .width = 10, .height = 10 };
     const commands = [_]mod.DrawCommand{
         .{ .fillRoundedRect = .{ .rect = rect, .color = mod.Color.red } },
         .{ .blurRect = .{ .rect = rect, .sigma = 4, .tint = mod.Color.white.withAlpha(0.5) } },
@@ -500,7 +501,7 @@ test "gpu_scene: a scene breaks the stream, its placeholder's instances kept apa
     var atlas = mod.TextureAtlas.init(std.testing.allocator, 64);
     defer atlas.deinit();
 
-    const rect = mod.Rect{ .x = 10, .y = 10, .width = 40, .height = 30 };
+    const rect = renderer.Rect{ .x = 10, .y = 10, .width = 40, .height = 30 };
     const marker: u8 = 0;
     const commands = [_]mod.DrawCommand{
         .{ .fillRoundedRect = .{ .rect = rect, .color = mod.Color.red } },
@@ -529,7 +530,7 @@ test "gpu_scene: an erase is a fill instance in a step of its own" {
     var atlas = mod.TextureAtlas.init(std.testing.allocator, 64);
     defer atlas.deinit();
 
-    const rect = mod.Rect{ .x = 10, .y = 20, .width = 30, .height = 40 };
+    const rect = renderer.Rect{ .x = 10, .y = 20, .width = 30, .height = 40 };
     const commands = [_]mod.DrawCommand{
         .{ .fillRoundedRect = .{ .rect = rect, .color = mod.Color.red } },
         .{ .eraseRect = .{ .rect = rect, .radius = 6 } },
@@ -556,7 +557,7 @@ test "gpu_scene: a video frame is an image instance in a step of its own" {
     var atlas = mod.TextureAtlas.init(std.testing.allocator, 64);
     defer atlas.deinit();
 
-    const rect = mod.Rect{ .x = 10, .y = 20, .width = 30, .height = 40 };
+    const rect = renderer.Rect{ .x = 10, .y = 20, .width = 30, .height = 40 };
     const pixels: [16]u8 = @splat(255);
     const picture = mod.Image{ .width = 2, .height = 2, .pixels = &pixels };
     const empty = mod.Image{ .width = 0, .height = 0, .pixels = &.{} };

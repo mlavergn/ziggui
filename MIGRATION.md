@@ -1,3 +1,24 @@
+# Text sizes from the theme (the release after 5.6.0)
+
+ziggui's own views no longer hardcode text sizes: each draws in a text style of the theme's type scale (`Typography`, which every theme family defines), so its text follows the family and, under `.appFonts()`, the interface size the app published.
+
+| Before | After |
+|---|---|
+| `ControlMetrics.key_cap_text_size` (11) | gone: a key cap (`KeyCap`, a `ButtonKeyed`'s shortcut) draws in the theme's `.subheadline` (`theme.typography.subheadline.size`) |
+| `CanvasMarkers.label_size` (13) | gone: a pill, a chip and a callout's detail draw in the theme's `.body` (`theme.typography.body.size`); a callout's title shrinks from `.title` to `.body` (it was 20 to 13) |
+| `Badge`, `KeyCap`, `TokenField`'s tokens, `SettingRow`, `LabeledField`, `HelpTip`, `ConfirmAlert`, `PaneHeader`, `PaneTitle`, `SegmentedControl`, `FileBrowser`, `LineChart`/`BarChart` labels drawn at fixed sizes | each in a text style: in the macOS family the same sizes as before; in the other families their scale's (Windows 2000's `.body` is 12, Material's 14), and under `.appFonts()` scaled with the interface size |
+| `ReorderState`'s `pressed`, `dragging` and `offset` | its `drag`, a `DragTracker` (`drag.pressed`, `drag.dragging`, `drag.travel.y`); a frozen state is `.{ .drag = .{ .vertical = true, .pressed = 1, .dragging = 1, .travel = .{ .y = 50 } }, … }` |
+| `SwapState`'s `pressed`, `dragging` and `travel` (`Transferable`s) | its `drag`, a `DragTracker` holding the cells' tags (`Transferable.tag()`, `Transferable.fromTag`); `SwapState.dragged()` is the cell dragged |
+| a dragged `ReorderableRow` drawn at half opacity | under the drag veil (`BuildTokens.drag_veil`), as a `.draggable` view is, so a picture in it fades too |
+| `FileBrowserState.row_height`, a constant 28 | a field `FileBrowser` sets as it builds (`SelectableRowStyle.height()`), so read it from the state |
+| `SelectableRow` 28 points high, `SelectableCompactRow` 22, `SelectableLabeledRow`'s icon 13 | the theme's `Metrics.row_height`, `compact_row_height` and `row_icon_size` (28, 22, 14), grown with the interface size the app published, as macOS's lists follow its text size: `SelectableRowStyle.height()`, `compactHeight()`, `iconSize()`. A list's pitch (`VirtualList`, `ReorderableRow`) is `SelectableRowStyle.height()` plus its spacing, not 28; a list whose rows the app draws itself scales its own pitch with `SelectableRowStyle.scaled(points)`. Controls, menus and the window's chrome keep their fixed sizes |
+
+New: live capture, as AVFoundation's: `CaptureSource.list(allocator, .{ .screens = true })` lists the cameras and, on macOS, the iPhone and iPad screens on USB (turned on as QuickTime does; one appears a moment after the first listing, named as the device; `named` finds one by kind and name); `CaptureSession` (`init`, `start(id, .{ .audio = true })`, `observe` (`CaptureObservation`: a `CaptureState`, the picture's size, a failure), `setMuted`, `stop`) runs one, and `CapturePreview(&session)` shows it live, a `NativeView` over the platform's preview layer that samples the session every 500 ms. Capture needs `NSCameraUsageDescription` in the app's `Info.plist` (zigbuildx `AppBundle.plist_extra`), or macOS ends the app as it starts one. `CaptureBackend` is the platform seam (AVFoundation on macOS; none elsewhere yet, where sessions report `.unsupported`); tests install a fake with `CaptureSession.setBackend`. The gallery's Media Video section shows it.
+
+New: `ReorderState`, `SwapState`, `SplitState` and `DrawerState` have a `deinit` that lets go of a drag the pointer still holds on them (`PointerInput.forgetDrag`); call it before such a state's memory goes, so a drag under way never calls into it.
+
+New: a drag preview (`.draggable`) is for show only: it takes no taps, hover, focus or accessibility, keeps the preview's own `.offset`, and is drawn while its cell is scrolled out of sight.
+
 # Keys that scroll a document, and Markdown's images (the release after 5.3.0)
 
 | Before | After |
@@ -340,7 +361,7 @@ sed -E -i '' \
 
 Check each match before running it: a method of your own named `weight`, `onTap` or `selectable` (a `MenuBarMenu` item's `selectable()` is one) must keep its name. Change `.size(n)` by hand, since `Rect.size()` and other `size` methods share the name.
 
-The ones still to come are listed in CLAUDE.md (`ContextMenu` → `.contextMenu`, `RichTextSpaced`/`RichTextPreformatted` → `.lineSpacing`/`.preformatted`, `ScrollViewOffset` → `.scrollPosition`, `.onDrag` → `.gesture(DragGesture(…))`, the frame modifiers → `.frame(.{ … })`, `.truncated()` → `.lineLimit(1)`).
+The ones still to come are listed in AGENT.md (`ContextMenu` → `.contextMenu`, `RichTextSpaced`/`RichTextPreformatted` → `.lineSpacing`/`.preformatted`, `ScrollViewOffset` → `.scrollPosition`, `.onDrag` → `.gesture(DragGesture(…))`, the frame modifiers → `.frame(.{ … })`, `.truncated()` → `.lineLimit(1)`).
 
 # Migrating to the one `Table` (ziggui 3.3.0)
 

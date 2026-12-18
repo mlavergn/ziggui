@@ -32,6 +32,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_wk_web_view_backend);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// `NSURLErrorCancelled`: a load the user or a newer load stopped, not a failure.
@@ -161,10 +162,10 @@ pub const WkWebViewBackend = struct {
         .go_forward = Self.goForward,
         .reload = Self.reload,
         .add_bridge = Self.addBridge,
-        .set_media_volume = if (mod.has_webkit_private_api) Self.setMediaVolume else null,
+        .set_media_volume = if (sdl.has_webkit_private_api) Self.setMediaVolume else null,
         .set_inspectable = Self.setInspectable,
-        .set_developer_tools = if (mod.has_webkit_private_api) Self.setDeveloperTools else null,
-        .show_inspector = if (mod.has_webkit_private_api) Self.showInspector else null,
+        .set_developer_tools = if (sdl.has_webkit_private_api) Self.setDeveloperTools else null,
+        .show_inspector = if (sdl.has_webkit_private_api) Self.showInspector else null,
         .evaluate_script = Self.evaluateScript,
         .take_snapshot = Self.takeSnapshot,
     };
@@ -182,7 +183,7 @@ pub const WkWebViewBackend = struct {
         .{ .selector = "webView:decidePolicyForNavigationResponse:decisionHandler:", .implementation = @ptrCast(&Self.onDecideResponse), .types = "v@:@@@?" },
         .{ .selector = "webView:navigationAction:didBecomeDownload:", .implementation = @ptrCast(&Self.onBecameDownload), .types = "v@:@@@" },
         .{ .selector = "webView:navigationResponse:didBecomeDownload:", .implementation = @ptrCast(&Self.onBecameDownload), .types = "v@:@@@" },
-    } ++ (if (mod.has_webkit_private_api) [_]mod.ObjectiveCMethod{
+    } ++ (if (sdl.has_webkit_private_api) [_]mod.ObjectiveCMethod{
         .{ .selector = "_webView:contextMenuDidCreateDownload:", .implementation = @ptrCast(&Self.onContextMenuDownload), .types = "v@:@@" },
     } else [_]mod.ObjectiveCMethod{});
 
@@ -637,7 +638,7 @@ pub const WkWebViewBackend = struct {
     /// - `web_view`: the `WKWebView`.
     /// - `volume`: the level, 0…1.
     fn applyMediaVolume(web_view: mod.Id, volume: f32) void {
-        if (comptime !mod.has_webkit_private_api) return;
+        if (comptime !sdl.has_webkit_private_api) return;
         const set = Self.privateSetMediaVolume() orelse return Self.logMediaVolumeMissing("WKPageSetMediaVolume");
         if (mod.ObjectiveC.send(u8, web_view, "respondsToSelector:", .{mod.ObjectiveC.selectorNamed("_pageRefForTransitionToWKWebView")}) == 0) {
             return Self.logMediaVolumeMissing("-[WKWebView _pageRefForTransitionToWKWebView]");
@@ -879,7 +880,7 @@ pub const WkWebViewBackend = struct {
         // process. WebKit drops a set equal to the level it last had, and one
         // set before the page had a process may never have reached it, so
         // nudge it off and back: the second set is always sent.
-        if (mod.has_webkit_private_api and native.page.media_volume != 1) {
+        if (sdl.has_webkit_private_api and native.page.media_volume != 1) {
             const level = native.page.media_volume;
             Self.applyMediaVolume(native.view, if (level > 0.5) level - 0.01 else level + 0.01);
             Self.applyMediaVolume(native.view, level);
@@ -899,7 +900,7 @@ pub const WkWebViewBackend = struct {
         if (first_url == null or second_url == null) return false;
         const first_address = mod.ObjectiveC.utf8(mod.ObjectiveC.send(mod.Id, first_url, "absoluteString", .{}));
         const second_address = mod.ObjectiveC.utf8(mod.ObjectiveC.send(mod.Id, second_url, "absoluteString", .{}));
-        return mod.backends.WebOrigin.same(first_address, second_address);
+        return sdl.backends.WebOrigin.same(first_address, second_address);
     }
 
     /// A new instance (+1) of an `NSObject` subclass answering `methods`,
@@ -945,18 +946,18 @@ const TestSupport = struct {
 test {
     std.testing.refAllDecls(@This());
     // Its bodies reach the Objective-C runtime, which only macOS links.
-    if (comptime mod.os_tag == .macos) std.testing.refAllDecls(WkWebViewBackend);
+    if (comptime sdl.os_tag == .macos) std.testing.refAllDecls(WkWebViewBackend);
 }
 
 test "wk web view backend resolves the WebKit classes it builds from" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     try std.testing.expect(mod.ObjectiveC.class("WKWebView") != null);
     try std.testing.expect(mod.ObjectiveC.class("WKWebViewConfiguration") != null);
     try std.testing.expect(mod.ObjectiveC.class("NSURLRequest") != null);
 }
 
 test "wk web view backend registers each of its classes once" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     const methods = [_]mod.ObjectiveCMethod{.{ .selector = "userContentController:didReceiveScriptMessage:", .implementation = @ptrCast(&WkWebViewBackend.onMessage), .types = "v@:@@" }};
@@ -970,7 +971,7 @@ test "wk web view backend registers each of its classes once" {
 }
 
 test "wk web view backend hears only the origin it loaded" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     const console = TestSupport.url("http://127.0.0.1:8080/console");
@@ -991,7 +992,7 @@ test "wk web view backend hears only the origin it loaded" {
 }
 
 test "wk web view backend answers the navigation and edit actions it sends" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const class = mod.ObjectiveC.class("WKWebView");
     for ([_][*:0]const u8{ "goBack", "goForward", "reload", "canGoBack", "canGoForward", "stopLoading", "loadHTMLString:baseURL:", "copy:", "cut:", "paste:", "selectAll:" }) |action| {
         try std.testing.expect(mod.ObjectiveC.send(u8, class, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed(action)}) != 0);
@@ -999,9 +1000,9 @@ test "wk web view backend answers the navigation and edit actions it sends" {
 }
 
 test "wk web view backend finds WebKit's internal media volume when built in" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     // Off (the default), nothing private is built in: there is nothing to find.
-    if (comptime !mod.has_webkit_private_api) {
+    if (comptime !sdl.has_webkit_private_api) {
         try std.testing.expect(WkWebViewBackend.backend.set_media_volume == null);
         try std.testing.expect(WkWebViewBackend.backend.set_developer_tools == null);
         try std.testing.expect(WkWebViewBackend.backend.show_inspector == null);
@@ -1016,13 +1017,13 @@ test "wk web view backend finds WebKit's internal media volume when built in" {
 }
 
 test "wk web view backend can let pages go full screen" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const class = mod.ObjectiveC.class("WKPreferences");
     try std.testing.expect(mod.ObjectiveC.send(u8, class, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed("setElementFullscreenEnabled:")}) != 0);
 }
 
 test "wk web view backend names the app in a page's user agent" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     const configuration = mod.ObjectiveC.new("WKWebViewConfiguration");
@@ -1033,13 +1034,13 @@ test "wk web view backend names the app in a page's user agent" {
 }
 
 test "wk web view backend can let Safari's Web Inspector attach" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const class = mod.ObjectiveC.class("WKWebView");
     try std.testing.expect(mod.ObjectiveC.send(u8, class, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed("setInspectable:")}) != 0);
 }
 
 test "wk web view backend's private pages share a store that keeps nothing on disk" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     const store = WkWebViewBackend.ephemeralStore();
@@ -1049,7 +1050,7 @@ test "wk web view backend's private pages share a store that keeps nothing on di
 }
 
 test "wk web view backend finds WebKit's internal developer tools on this macOS" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const preferences = mod.ObjectiveC.class("WKPreferences");
     try std.testing.expect(mod.ObjectiveC.send(u8, preferences, "instancesRespondToSelector:", .{mod.ObjectiveC.selectorNamed("_setDeveloperExtrasEnabled:")}) != 0);
     const web_view = mod.ObjectiveC.class("WKWebView");
@@ -1057,7 +1058,7 @@ test "wk web view backend finds WebKit's internal developer tools on this macOS"
 }
 
 test "wk web view backend answers what an app's scripts and snapshots need" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     const web_view = mod.ObjectiveC.class("WKWebView");
@@ -1075,7 +1076,7 @@ test "wk web view backend answers what an app's scripts and snapshots need" {
 }
 
 test "wk web view backend reads a script exception's message before the error's description" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     const info = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSDictionary"), "dictionaryWithObject:forKey:", .{ mod.ObjectiveC.string("ReferenceError: nope"), mod.ObjectiveC.string(WkWebViewBackend.exception_message_key) });
@@ -1117,7 +1118,7 @@ const TestAnswers = struct {
 };
 
 test "wk web view backend answers a page's waiting calls as it goes, and drops WebKit's late answers" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const Block = mod.ObjectiveCBlock(fn (*anyopaque, mod.Id, mod.Id) callconv(.c) void);
     var page = views.WebPage.init(std.testing.allocator);
     defer page.deinit();

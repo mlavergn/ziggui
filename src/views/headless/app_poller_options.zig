@@ -10,7 +10,7 @@ pub const AppPollerOptions = struct {
     /// How many polls, the first included, before `error.Timeout`.
     max_polls: usize = 5000,
     /// The wait between polls.
-    interval: std.Io.Duration = .fromMilliseconds(1),
+    interval: std.Io.Duration = std.Io.Duration.fromMilliseconds(1),
     /// Poll once more after the condition holds, for an app whose busy check
     /// clears before its last result is applied.
     final_poll: bool = false,

@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_window_hit_area);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The window state a hit test needs.
@@ -23,7 +24,7 @@ pub const WindowHitArea = struct {
     resize_edge: f32 = 0,
 
     /// Within the band, the frame's tap regions (they keep their clicks).
-    hits: []const mod.HitRegion = &.{},
+    hits: []const views.HitRegion = &.{},
 
     /// A popup (the text context menu) is open: everything is content.
     menu_open: bool = false,
@@ -95,8 +96,8 @@ test "window hit: edges and corners resize, the band drags, its controls keep th
         }
     };
     var shown = true;
-    const dismiss: mod.Binding(bool) = .{ .context = &shown, .get_fn = Probe.get, .set_fn = Probe.set };
-    const hits = [_]mod.HitRegion{
+    const dismiss: renderer.Binding(bool) = .{ .context = &shown, .get_fn = Probe.get, .set_fn = Probe.set };
+    const hits = [_]views.HitRegion{
         // A menu title in the band, then a modal's dismiss region over everything.
         .{ .rect = .{ .x = 40, .y = 0, .width = 50, .height = 32 }, .action = .{ .callback = .{ .function = Probe.noop } }, .disabled = false },
         .{ .rect = .{ .x = 0, .y = 0, .width = 800, .height = 600 }, .action = .{ .dismiss = dismiss }, .disabled = false },

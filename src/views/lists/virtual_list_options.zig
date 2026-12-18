@@ -3,6 +3,8 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_virtual_list_options);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
+const renderer = @import("renderer");
 
 /// How a `VirtualList` (or `VirtualListBoth`) selects, one row or several: with either, the
 /// list takes the keyboard focus on a press or Tab (its identity is its
@@ -19,7 +21,7 @@ pub fn VirtualListOptions(comptime T: type) type {
         const Self = @This();
 
         /// The selected row's ID, app-owned; null for a list that selects several rows, or none.
-        selection: ?mod.Binding(?u64) = null,
+        selection: ?renderer.Binding(?u64) = null,
 
         /// The selected rows, app-owned, in place of `selection` (SwiftUI's
         /// selection over a `Set`): a tap selects a row, ⇧ extends the run,
@@ -31,7 +33,7 @@ pub fn VirtualListOptions(comptime T: type) type {
         id_fn: ?*const fn (context: *const T, index: usize) u64 = null,
 
         /// What Return or a double click on the selected row calls, with its position.
-        on_activate: ?mod.IndexCallback = null,
+        on_activate: ?views.IndexCallback = null,
     };
 }
 

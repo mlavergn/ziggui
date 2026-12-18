@@ -357,7 +357,7 @@ test "app instance never follows a link where its lock goes, and empties the loc
     defer linked.deinit();
     try std.testing.expectEqual(AppInstanceClaim.claimed, linked.claim());
     try std.testing.expect(linked.file == null);
-    const victim = try temporary.dir.readFileAlloc(io, "victim", allocator, .limited(64));
+    const victim = try temporary.dir.readFileAlloc(io, "victim", allocator, std.Io.Limit.limited(64));
     defer allocator.free(victim);
     try std.testing.expectEqualStrings("keep me", victim);
 
@@ -365,7 +365,7 @@ test "app instance never follows a link where its lock goes, and empties the loc
     defer held.deinit();
     try std.testing.expectEqual(AppInstanceClaim.claimed, held.claim());
     held.release();
-    const left = try temporary.dir.readFileAlloc(io, "held.lock", allocator, .limited(64));
+    const left = try temporary.dir.readFileAlloc(io, "held.lock", allocator, std.Io.Limit.limited(64));
     defer allocator.free(left);
     try std.testing.expectEqualStrings("", left);
 }
@@ -427,6 +427,6 @@ test "app instance: another launch's activation reaches the running copy" {
     var tries: usize = 0;
     while (!app.takeActivationRequest()) : (tries += 1) {
         if (tries > 2000) return error.Timeout;
-        try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+        try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
     }
 }

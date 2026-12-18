@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_find_state);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Every find state a frame attached to an editor, so the event loop can
@@ -48,7 +49,7 @@ const Navigators = struct {
     ///
     /// - `self`: the list.
     fn dropStale(self: *Self) void {
-        const scope = mod.BuildScope.shared();
+        const scope = views.BuildScope.shared();
         var index: usize = 0;
         while (index < self.count) {
             const stamp = self.items[index].attached_in;
@@ -88,36 +89,36 @@ pub const TextFindState = struct {
     const Self = @This();
 
     /// The most matches counted and marked (`FindMatches.limit`).
-    pub const max_matches: usize = mod.FindMatches(mod.TextRange).limit;
+    pub const max_matches: usize = mod.FindMatches(views.TextRange).limit;
 
     /// What the fields and the match list come from.
     allocator: std.mem.Allocator,
 
     /// The text looked for.
-    query: mod.TextFieldState,
+    query: views.TextFieldState,
 
     /// The text a replace puts in.
-    replacement: mod.TextFieldState,
+    replacement: views.TextFieldState,
 
     /// How the query matches.
-    options: mod.TextSearchOptions = .{},
+    options: views.TextSearchOptions = .{},
 
     /// Whether the bar is in replace mode, its With row showing; the bar's Find/Replace menu sets it.
     shows_replace: bool = false,
 
     /// The editor's text, as the last frame attached it.
-    document: ?*mod.TextFieldState = null,
+    document: ?*views.TextFieldState = null,
 
     /// Whether the bar shows, as the last frame attached it.
-    is_presented: ?mod.Binding(bool) = null,
+    is_presented: ?renderer.Binding(bool) = null,
 
     /// The frame that last attached it, so keys reach only a find on show.
-    attached_in: ?mod.FrameStamp = null,
+    attached_in: ?views.FrameStamp = null,
 
     /// The matches, kept until the document (its address and revision), the
     /// query or the options change, and the query a match was last chosen
     /// for, so typing in the field finds as it goes.
-    found: mod.FindMatches(mod.TextRange),
+    found: mod.FindMatches(views.TextRange),
 
     /// Where the caret was when the find opened: typing finds from there.
     origin: usize = 0,
@@ -130,9 +131,9 @@ pub const TextFindState = struct {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         const self = Self{
             .allocator = allocator,
-            .query = mod.TextFieldState.init(allocator),
-            .replacement = mod.TextFieldState.init(allocator),
-            .found = mod.FindMatches(mod.TextRange).init(allocator),
+            .query = views.TextFieldState.init(allocator),
+            .replacement = views.TextFieldState.init(allocator),
+            .found = mod.FindMatches(views.TextRange).init(allocator),
         };
         return self;
     }
@@ -155,7 +156,7 @@ pub const TextFindState = struct {
     /// - `editor`: the `TextEditor`'s view (any other view is returned as it is).
     /// - `is_presented`: whether the bar shows; the find sets it as it opens and closes.
     /// - Returns: the editor, with the bar above it while it shows.
-    pub fn navigate(self: *Self, editor: mod.View, is_presented: mod.Binding(bool)) mod.View {
+    pub fn navigate(self: *Self, editor: views.View, is_presented: renderer.Binding(bool)) views.View {
         var view = editor;
         switch (view.kind) {
             .textEditor => |*data| {
@@ -165,15 +166,15 @@ pub const TextFindState = struct {
             else => return editor,
         }
         self.is_presented = is_presented;
-        self.attached_in = mod.BuildScope.shared().stamp();
+        self.attached_in = views.BuildScope.shared().stamp();
         Navigators.shared_navigators.note(self);
         if (!is_presented.get()) return view;
         // Find mode chosen from the bar's menu while the With field had the keyboard:
         // the field is no longer drawn, so the query takes the keys typed next.
-        if (!self.shows_replace and mod.Focus.shared().focused() == &self.replacement) mod.Focus.shared().set(&self.query);
+        if (!self.shows_replace and views.Focus.shared().focused() == &self.replacement) views.Focus.shared().set(&self.query);
         self.follow();
         const bar = mod.FindBar("Text", &self.query, self.count(), self.actions());
-        return mod.StackBuilder.make(.vertical, 0, .leading, .{ bar, view });
+        return views.StackBuilder.make(.vertical, 0, .leading, .{ bar, view });
     }
 
     /// Opens the bar, the query taken from a selection on one line and
@@ -193,7 +194,7 @@ pub const TextFindState = struct {
         }
         if (self.is_presented) |presented| presented.set(true);
         self.query.selectAll();
-        mod.Focus.shared().set(&self.query);
+        views.Focus.shared().set(&self.query);
     }
 
     /// Closes the bar, the replace row with it, and gives the keyboard back to the editor.
@@ -202,7 +203,7 @@ pub const TextFindState = struct {
     pub fn close(self: *Self) void {
         self.shows_replace = false;
         if (self.is_presented) |presented| presented.set(false);
-        if (self.document) |document| mod.Focus.shared().set(document);
+        if (self.document) |document| views.Focus.shared().set(document);
     }
 
     /// Finds the selection (⌘E): the query becomes it, and the next match is chosen.
@@ -223,7 +224,7 @@ pub const TextFindState = struct {
     ///
     /// - `self`: the find.
     /// - Returns: the matches, valid until the next change.
-    pub fn matchList(self: *Self) []const mod.TextRange {
+    pub fn matchList(self: *Self) []const views.TextRange {
         const document = self.document orelse return &.{};
         const key: mod.FindMatchesKey = .{ .source = @intFromPtr(document), .version = document.revision, .query = self.query.revision, .options = self.options };
         if (!self.found.holds(key)) _ = self.found.collect(document.text(), self.query.text(), self.options, 0, Self.rangeMatch);
@@ -297,7 +298,7 @@ pub const TextFindState = struct {
     /// - Returns: how many were replaced.
     pub fn replaceAll(self: *Self) usize {
         const document = self.document orelse return 0;
-        const found = self.allocator.dupe(mod.TextRange, self.matchList()) catch |err| {
+        const found = self.allocator.dupe(views.TextRange, self.matchList()) catch |err| {
             log.warn("nothing replaced: {s}", .{@errorName(err)});
             return 0;
         };
@@ -332,16 +333,16 @@ pub const TextFindState = struct {
     /// - Returns: the actions, pointing at the find.
     pub fn actions(self: *Self) mod.FindActions {
         return .{
-            .on_submit = mod.Callback.init(Self, self, Self.findNext),
-            .on_next = mod.Callback.init(Self, self, Self.findNext),
-            .on_previous = mod.Callback.init(Self, self, Self.findPrevious),
-            .on_done = mod.Callback.init(Self, self, Self.close),
+            .on_submit = views.Callback.init(Self, self, Self.findNext),
+            .on_next = views.Callback.init(Self, self, Self.findNext),
+            .on_previous = views.Callback.init(Self, self, Self.findPrevious),
+            .on_done = views.Callback.init(Self, self, Self.close),
             .search_options = &self.options,
             .replace = .{
                 .shown = &self.shows_replace,
                 .field = &self.replacement,
-                .on_replace = mod.Callback.init(Self, self, Self.replaceCurrent),
-                .on_replace_all = mod.Callback.init(Self, self, Self.replaceEvery),
+                .on_replace = views.Callback.init(Self, self, Self.replaceCurrent),
+                .on_replace_all = views.Callback.init(Self, self, Self.replaceEvery),
             },
         };
     }
@@ -352,9 +353,9 @@ pub const TextFindState = struct {
     /// - `key`: the key.
     /// - `mac`: whether this is macOS (⌥⌘F there, Ctrl+H elsewhere).
     /// - Returns: whether a find took it.
-    pub fn keyDown(key: mod.Key, mac: bool) bool {
-        const focused = mod.Focus.shared().focused() orelse return false;
-        const scope = mod.BuildScope.shared();
+    pub fn keyDown(key: views.Key, mac: bool) bool {
+        const focused = views.Focus.shared().focused() orelse return false;
+        const scope = views.BuildScope.shared();
         for (Navigators.shared_navigators.items[0..Navigators.shared_navigators.count]) |find| {
             const stamp = find.attached_in orelse continue;
             if (!scope.isLatest(stamp)) continue;
@@ -370,7 +371,7 @@ pub const TextFindState = struct {
     /// - `key`: the key.
     /// - `mac`: whether this is macOS.
     /// - Returns: whether it took the key.
-    pub fn handleKey(self: *Self, key: mod.Key, mac: bool) bool {
+    pub fn handleKey(self: *Self, key: views.Key, mac: bool) bool {
         if (mod.FindActions.commandLetter(key)) |letter| {
             if (letter == 'f' and !key.shift) {
                 self.open(mac and key.alt);
@@ -388,7 +389,7 @@ pub const TextFindState = struct {
         }
         const presented = if (self.is_presented) |binding| binding.get() else false;
         if (!presented) return false;
-        if (key.isNamed(.escape) and !mod.TextContextMenu.shared().isOpen()) {
+        if (key.isNamed(.escape) and !views.TextContextMenu.shared().isOpen()) {
             self.close();
             return true;
         }
@@ -407,7 +408,7 @@ pub const TextFindState = struct {
     /// - `found`: the matches.
     /// - `at`: the byte.
     /// - Returns: its index, or `found.len`.
-    pub fn firstEndingAfter(found: []const mod.TextRange, at: usize) usize {
+    pub fn firstEndingAfter(found: []const views.TextRange, at: usize) usize {
         var low: usize = 0;
         var high: usize = found.len;
         while (low < high) {
@@ -422,7 +423,7 @@ pub const TextFindState = struct {
     /// - `range`: the range found.
     /// - `tag`: ignored (a document is one text).
     /// - Returns: the range.
-    fn rangeMatch(range: mod.TextRange, tag: usize) mod.TextRange {
+    fn rangeMatch(range: views.TextRange, tag: usize) views.TextRange {
         _ = tag;
         return range;
     }
@@ -453,7 +454,7 @@ pub const TextFindState = struct {
     ///
     /// - `self`: the find.
     /// - `range`: the match.
-    fn select(self: *Self, range: mod.TextRange) void {
+    fn select(self: *Self, range: views.TextRange) void {
         const document = self.document orelse return;
         const length = document.text().len;
         document.selection_anchor = @min(range.start, length);
@@ -474,7 +475,7 @@ const FindFixture = struct {
     const Self = @This();
 
     /// The document.
-    document: mod.TextFieldState,
+    document: views.TextFieldState,
     /// The find.
     find: TextFindState,
     /// Whether the bar shows.
@@ -487,7 +488,7 @@ const FindFixture = struct {
     /// - Returns: nothing; propagates allocation failure.
     fn setUp(self: *Self, text: []const u8) !void {
         self.* = .{
-            .document = mod.TextFieldState.init(std.testing.allocator),
+            .document = views.TextFieldState.init(std.testing.allocator),
             .find = TextFindState.init(std.testing.allocator),
             .presented = renderer.State(bool).init(std.testing.allocator, false),
         };
@@ -501,7 +502,7 @@ const FindFixture = struct {
     ///
     /// - `self`: the fixture.
     fn tearDown(self: *Self) void {
-        mod.Focus.shared().clear();
+        views.Focus.shared().clear();
         self.presented.deinit();
         self.find.deinit();
         self.document.deinit();
@@ -572,7 +573,7 @@ test "find: the keys open it from the editor, Esc closes it, and the selection s
     try std.testing.expect(find.handleKey(.{ .char = 'f', .command = true }, true));
     try std.testing.expect(fixture.presented.get());
     try std.testing.expectEqualStrings("alpha", find.query.text());
-    try std.testing.expect(mod.Focus.shared().focused() == &find.query);
+    try std.testing.expect(views.Focus.shared().focused() == &find.query);
     try std.testing.expect(!find.shows_replace);
     try std.testing.expect(find.handleKey(.{ .char = 'f', .command = true, .alt = true }, true));
     try std.testing.expect(find.shows_replace);
@@ -584,7 +585,7 @@ test "find: the keys open it from the editor, Esc closes it, and the selection s
     try std.testing.expectEqual(@as(?usize, 1), find.currentIndex());
     try std.testing.expect(find.handleKey(.{ .name = .escape }, true));
     try std.testing.expect(!fixture.presented.get());
-    try std.testing.expect(mod.Focus.shared().focused() == &fixture.document);
+    try std.testing.expect(views.Focus.shared().focused() == &fixture.document);
     // Off macOS, Ctrl+H opens it with the replace row.
     try std.testing.expect(find.handleKey(.{ .char = 'h', .command = true }, false));
     try std.testing.expect(find.shows_replace and fixture.presented.get());
@@ -595,39 +596,39 @@ test "find: the keys open it from the editor, Esc closes it, and the selection s
 }
 
 test "find: leaving replace mode from the bar's menu takes the keyboard out of the hidden With field" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var fixture: FindFixture = undefined;
     try fixture.setUp("cat dog");
     defer fixture.tearDown();
-    var scroll: mod.ScrollState = .{};
+    var scroll: views.ScrollState = .{};
     fixture.presented.set(true);
     fixture.find.shows_replace = true;
-    mod.Focus.shared().set(&fixture.find.replacement);
+    views.Focus.shared().set(&fixture.find.replacement);
     // The menu's Find: the row goes, and the next frame hands the keyboard to the query.
     fixture.find.shows_replace = false;
     window.begin(renderer.MacosTheme.light);
-    _ = mod.TextEditor(&fixture.document, &scroll, false).findNavigator(fixture.presented.binding(), &fixture.find);
+    _ = views.TextEditor(&fixture.document, &scroll, false).findNavigator(fixture.presented.binding(), &fixture.find);
     window.end();
-    try std.testing.expect(mod.Focus.shared().focused() == &fixture.find.query);
+    try std.testing.expect(views.Focus.shared().focused() == &fixture.find.query);
 }
 
 test "find: an editor with a navigator shows the bar while presented, and its keys reach it" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var fixture: FindFixture = undefined;
     try fixture.setUp("needle in a haystack, needle");
     defer fixture.tearDown();
-    var scroll: mod.ScrollState = .{};
-    mod.Focus.shared().set(&fixture.document);
+    var scroll: views.ScrollState = .{};
+    views.Focus.shared().set(&fixture.document);
     window.begin(renderer.MacosTheme.light);
-    _ = mod.TextEditor(&fixture.document, &scroll, false).findNavigator(fixture.presented.binding(), &fixture.find);
+    _ = views.TextEditor(&fixture.document, &scroll, false).findNavigator(fixture.presented.binding(), &fixture.find);
     window.end();
     try std.testing.expect(TextFindState.keyDown(.{ .char = 'f', .command = true }, true));
     try std.testing.expect(fixture.presented.get());
     try fixture.find.query.setText("needle");
     window.begin(renderer.MacosTheme.light);
-    const view = mod.TextEditor(&fixture.document, &scroll, false).findNavigator(fixture.presented.binding(), &fixture.find);
+    const view = views.TextEditor(&fixture.document, &scroll, false).findNavigator(fixture.presented.binding(), &fixture.find);
     window.end();
     // Typing the query chose the first match.
     try std.testing.expectEqual(@as(?usize, 0), fixture.find.currentIndex());

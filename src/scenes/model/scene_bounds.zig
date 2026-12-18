@@ -2,16 +2,16 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_bounds);
-const mod = @import("module.zig");
+const scenes = @import("../module.zig");
 
 /// An axis-aligned box from `min` to `max`, empty while `min` exceeds `max`.
 pub const SceneBounds = struct {
     const Self = @This();
 
     /// The corner with the smallest components.
-    min: mod.Vec3 = .{ .x = std.math.inf(f32), .y = std.math.inf(f32), .z = std.math.inf(f32) },
+    min: scenes.Vec3 = .{ .x = std.math.inf(f32), .y = std.math.inf(f32), .z = std.math.inf(f32) },
     /// The corner with the largest components.
-    max: mod.Vec3 = .{ .x = -std.math.inf(f32), .y = -std.math.inf(f32), .z = -std.math.inf(f32) },
+    max: scenes.Vec3 = .{ .x = -std.math.inf(f32), .y = -std.math.inf(f32), .z = -std.math.inf(f32) },
 
     /// The box holding nothing.
     pub const empty = Self{};
@@ -21,7 +21,7 @@ pub const SceneBounds = struct {
     /// - `min`: the corner with the smallest components.
     /// - `max`: the corner with the largest components.
     /// - Returns: the box.
-    pub fn init(min: mod.Vec3, max: mod.Vec3) Self {
+    pub fn init(min: scenes.Vec3, max: scenes.Vec3) Self {
         const self = Self{ .min = min, .max = max };
         return self;
     }
@@ -39,7 +39,7 @@ pub const SceneBounds = struct {
     /// - `self`: the box.
     /// - `point`: the point.
     /// - Returns: the grown box.
-    pub fn including(self: *const Self, point: mod.Vec3) Self {
+    pub fn including(self: *const Self, point: scenes.Vec3) Self {
         return .{ .min = self.min.min(point), .max = self.max.max(point) };
     }
 
@@ -57,8 +57,8 @@ pub const SceneBounds = struct {
     ///
     /// - `self`: the box.
     /// - Returns: the corners.
-    pub fn corners(self: *const Self) [8]mod.Vec3 {
-        var points: [8]mod.Vec3 = undefined;
+    pub fn corners(self: *const Self) [8]scenes.Vec3 {
+        var points: [8]scenes.Vec3 = undefined;
         for (&points, 0..) |*point, index| point.* = .{
             .x = if (index & 1 == 0) self.min.x else self.max.x,
             .y = if (index & 2 == 0) self.min.y else self.max.y,
@@ -72,7 +72,7 @@ pub const SceneBounds = struct {
     /// - `self`: the box.
     /// - `matrix`: the transform.
     /// - Returns: the transformed box; empty for an empty one.
-    pub fn transformed(self: *const Self, matrix: mod.Mat4) Self {
+    pub fn transformed(self: *const Self, matrix: scenes.Mat4) Self {
         if (self.isEmpty()) return empty;
         var result = empty;
         for (self.corners()) |corner| result = result.including(matrix.transformPoint(corner));
@@ -83,8 +83,8 @@ pub const SceneBounds = struct {
     ///
     /// - `self`: the box.
     /// - Returns: the center; the origin for an empty box.
-    pub fn center(self: *const Self) mod.Vec3 {
-        if (self.isEmpty()) return mod.Vec3.zero;
+    pub fn center(self: *const Self) scenes.Vec3 {
+        if (self.isEmpty()) return scenes.Vec3.zero;
         return self.min.add(self.max).scale(0.5);
     }
 };
@@ -100,9 +100,9 @@ test {
 
 test "bounds grow to hold points and boxes, and move with a transform" {
     try std.testing.expect(SceneBounds.empty.isEmpty());
-    const box = SceneBounds.empty.including(mod.Vec3.init(-1, -1, -1)).including(mod.Vec3.init(1, 1, 1));
+    const box = SceneBounds.empty.including(scenes.Vec3.init(-1, -1, -1)).including(scenes.Vec3.init(1, 1, 1));
     try std.testing.expect(!box.isEmpty());
-    const moved = box.transformed(mod.Mat4.translation(mod.Vec3.init(2, 0, 0)));
-    try std.testing.expect(moved.center().approxEql(mod.Vec3.init(2, 0, 0), 1e-6));
+    const moved = box.transformed(scenes.Mat4.translation(scenes.Vec3.init(2, 0, 0)));
+    try std.testing.expect(moved.center().approxEql(scenes.Vec3.init(2, 0, 0), 1e-6));
     try std.testing.expect(box.merged(SceneBounds.empty).max.approxEql(box.max, 0));
 }

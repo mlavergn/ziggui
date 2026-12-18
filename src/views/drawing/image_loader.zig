@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_image_loader);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 const task = @import("task");
 
@@ -66,7 +67,7 @@ const ImageLoaderBatch = struct {
     /// Set by the task once it touches the batch no more; the loader takes
     /// it only then. Stored with `.release` after the last write to `images`
     /// and loaded with `.acquire`, so a loader reading true sees every image.
-    finished: std.atomic.Value(bool) = .init(false),
+    finished: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
 
     /// Frees the batch and what it still holds (images its loader did not take).
     ///
@@ -88,7 +89,7 @@ const ImageLoaderBatch = struct {
     /// - `fetch`: the app's fetch.
     /// - `max_side`: the largest side kept.
     /// - `landed`: the loader's callback taking the batch, run on the UI thread.
-    fn work(self: *Self, io: std.Io, fetch: ImageLoaderFetch, max_side: u32, landed: mod.Callback) void {
+    fn work(self: *Self, io: std.Io, fetch: ImageLoaderFetch, max_side: u32, landed: views.Callback) void {
         // Nothing to decode with (headless, in tests): nothing fetched.
         const decodes = mod.ImageDecoder.hasBackend();
         for (self.keys, self.images) |key, *slot| {
@@ -252,7 +253,7 @@ pub const ImageLoader = struct {
         self.waiting.replaceRangeAssumeCapacity(0, count, &.{});
         // Out before the task starts, as with no thread to be had it runs here.
         self.out = batch;
-        self.task = task.Task.init(self.io, self, ImageLoaderBatch.work, .{ batch, self.io, self.fetch, self.max_side, mod.Callback.init(Self, self, Self.land) });
+        self.task = task.Task.init(self.io, self, ImageLoaderBatch.work, .{ batch, self.io, self.fetch, self.max_side, views.Callback.init(Self, self, Self.land) });
     }
 
     /// A batch of keys, copied for the task.
@@ -350,7 +351,7 @@ const TestImages = struct {
 
     /// How many keys were fetched; `.monotonic`, a count the test reads
     /// only after the batches landed (`finished`'s release and acquire).
-    fetched: std.atomic.Value(usize) = .init(0),
+    fetched: std.atomic.Value(usize) = std.atomic.Value(usize).init(0),
 
     /// Fetches a key.
     ///
@@ -395,7 +396,7 @@ test "image loader fetches and decodes off the UI thread, keeps what loaded and 
     var polls: usize = 0;
     while (loader.busy()) : (polls += 1) {
         if (polls == 5000) return error.Timeout;
-        try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+        try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
         task.Task.drain();
     }
     try std.testing.expectEqual(@as(u8, 'a'), loader.image("a").?.pixels[0]);
@@ -415,7 +416,7 @@ test "image loader keeps at most its capacity, letting the least recently asked 
         var polls: usize = 0;
         while (loader.busy()) : (polls += 1) {
             if (polls == 5000) return error.Timeout;
-            try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+            try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
             task.Task.drain();
         }
         // "a" asked for again each time: "b" is the least recent when "c" lands.
@@ -440,7 +441,7 @@ test "image loader keeps an image that just landed over older ones" {
         var polls: usize = 0;
         while (loader.busy()) : (polls += 1) {
             if (polls == 5000) return error.Timeout;
-            try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+            try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
             task.Task.drain();
         }
     }
@@ -458,7 +459,7 @@ test "image loader fetches nothing it could not decode" {
     var polls: usize = 0;
     while (loader.busy()) : (polls += 1) {
         if (polls == 5000) return error.Timeout;
-        try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+        try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
         task.Task.drain();
     }
     try std.testing.expectEqual(@as(usize, 0), images.fetched.load(.monotonic));
@@ -495,7 +496,7 @@ test "image loader takes a batch whose callback was dropped at the next ask, and
     var polls: usize = 0;
     while (loader.busy()) : (polls += 1) {
         if (polls == 5000) return error.Timeout;
-        try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+        try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
         task.Task.drain();
     }
     // A finished batch whose callback the queue dropped (no room for it),
@@ -519,7 +520,7 @@ test "image loader takes a batch whose callback was dropped at the next ask, and
     polls = 0;
     while (loader.busy()) : (polls += 1) {
         if (polls == 5000) return error.Timeout;
-        try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+        try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
         task.Task.drain();
     }
     try std.testing.expectEqual(@as(u8, 'l'), loader.image("late").?.pixels[0]);

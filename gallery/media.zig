@@ -1,3 +1,6 @@
+//! The Media Video panel (`Media`): a `VideoPlayer` with its controls, the buttons that load
+//! and clear its item, and the capture card.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_media);
 const gallery = @import("module.zig");
@@ -99,6 +102,8 @@ pub const Media = struct {
     /// The Media Native section's platform view: an `NSView` `main.zig` makes on
     /// macOS; null headless and elsewhere, where the panel shows the placeholder.
     native_sample: ?*anyopaque = null,
+    /// The capture card under the player.
+    capture: gallery.CaptureDemo,
 
     /// Constructs the panel's player, with no item.
     ///
@@ -115,6 +120,7 @@ pub const Media = struct {
             .audio_player = ziggui.Player.init(allocator),
             .audio_output_menu = ziggui.State(bool).init(allocator, false),
             .memos = gallery.VoiceMemos.init(allocator),
+            .capture = gallery.CaptureDemo.init(allocator),
         };
         return self;
     }
@@ -130,6 +136,7 @@ pub const Media = struct {
         self.audio_player.deinit();
         self.audio_output_menu.deinit();
         self.memos.deinit();
+        self.capture.deinit();
     }
 
     /// The Media Video panel: the picture with the standard controls over it, the
@@ -146,6 +153,7 @@ pub const Media = struct {
             buttons,
             ziggui.Text(Self.describe(observation, "No item. Load sample stream plays Apple's HLS example (over the network).")).foregroundStyle(ziggui.BuildScope.shared().tokens().secondary_label).truncated().frameMaxWidth().frameAlign(.leading),
             self.accessoriesCard(theme),
+            self.capture.card(theme),
             self.infoCard(theme, "VideoInfoView: how the window draws and the media player", "ziggui.VideoInfoView · ziggui.SystemInfo", .video),
             self.infoCard(theme, "SystemInfoView: drawing, the player and the audio outputs, an app's System Info sheet", "ziggui.SystemInfoView · ziggui.SystemReport", .system),
         }).spacing(16);

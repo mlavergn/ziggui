@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_view_painter);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 const events = @import("events");
 
@@ -61,6 +62,19 @@ const DashPhase = struct {
     }
 };
 
+/// A drag's preview painted over the rest of the window (`Modifiers.drag_preview`),
+/// waiting for `ViewRenderer.render` to paint it after everything else.
+pub const DragPreview = struct {
+    const Self = @This();
+
+    /// The view.
+    view: mod.View,
+    /// Where it is laid out: its own size, centred on the view it previews.
+    rect: renderer.Rect,
+    /// The context it inherited, its viewport cut removed, so it shows whole.
+    context: mod.Context,
+};
+
 /// Paints views into a display list, registering their input regions, overlay
 /// requests and accessibility nodes in the context's sinks.
 pub const ViewPainter = struct {
@@ -77,13 +91,23 @@ pub const ViewPainter = struct {
     /// - `display_list`: where it is painted.
     /// - Returns: nothing; propagates allocation failure.
     pub fn paint(context: *const mod.Context, view: mod.View, layout: renderer.LayoutResult, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
+        // `.offset()`: the subtree paints, and registers its input, moved; its
+        // layout (and so its siblings') is as it was arranged.
+        if (view.modifiers.offset.x != 0 or view.modifiers.offset.y != 0) {
+            var moved = view;
+            moved.modifiers.offset = .{};
+            return Self.paint(context, moved, try layout.offsetBy(context.arena, view.modifiers.offset.x, view.modifiers.offset.y), display_list);
+        }
         const outer = layout.frame;
         if (view.modifiers.reveal_on_hover and !context.in_hover_scope) return;
         if (view.modifiers.conceal_on_hover and context.in_hover_scope) return;
         // Scrolled out of view: nothing of it can show (a long transcript paints
         // only the screenful it shows). A view that presents an overlay still
         // paints, so the overlay request is not lost.
-        if (context.visible) |visible| if (!outer.intersects(visible) and view.modifiers.overlay.len == 0 and !view.modifiers.scroll_target) return;
+        // Out of sight it paints nothing, unless it presents an overlay, is the
+        // row a list scrolls to, or carries a drag preview, which follows the
+        // pointer wherever its view has scrolled.
+        if (context.visible) |visible| if (!outer.intersects(visible) and view.modifiers.overlay.len == 0 and !view.modifiers.scroll_target and view.modifiers.drag_preview == null) return;
         if (view.modifiers.scroll_target) if (context.scroll_target) |sink| {
             sink.* = outer;
         };
@@ -164,7 +188,7 @@ pub const ViewPainter = struct {
         // The hover hint: the innermost hinted view under the pointer, and on screen, offers its text.
         if (view.modifiers.help.len > 0) if (context.hover_point) |point| {
             const on_screen = if (context.visible) |visible| visible.contains(point) else true;
-            if (on_screen and outer.contains(point)) mod.HelpTip.shared().offer(view.modifiers.help, outer);
+            if (on_screen and outer.contains(point)) views.HelpTip.shared().offer(view.modifiers.help, outer);
         };
         if (view.modifiers.on_hover) |hover_callback| if (context.hover_regions) |list| {
             try list.append(context.arena, .{ .rect = outer, .callback = hover_callback, .disabled = child_context.disabled });
@@ -187,6 +211,16 @@ pub const ViewPainter = struct {
             try display_list.popClip();
             context.clipInput(marks, outer);
         }
+
+        // `.overlayFill()`: a veil over the content, under the border.
+        if (view.modifiers.overlay_fill) |veil| try Self.paintFill(display_list, outer, child_context.theme.metrics.radius(view.modifiers.corner_radius), .{ .color = veil }, opacity, &child_context.theme.colors);
+        // A drag preview: painted after the rest of the window, so nothing
+        // painted after this view covers it; without a sink it is not drawn.
+        if (view.modifiers.drag_preview) |copy| if (context.drag_previews) |sink| {
+            const size = try mod.ViewRenderer.measure(&child_context, copy.*, .unspecified);
+            const rect = renderer.Rect{ .x = outer.x + (outer.width - size.width) / 2, .y = outer.y + (outer.height - size.height) / 2, .width = size.width, .height = size.height };
+            try sink.append(context.arena, .{ .view = copy.*, .rect = rect, .context = try Self.previewContext(&child_context) });
+        };
 
         // Border (in front of content).
         if (view.modifiers.border_color) |border_color| {
@@ -247,7 +281,7 @@ pub const ViewPainter = struct {
             },
             .shape => |shape| try Self.paintShape(context, shape, rect, opacity, display_list),
             .canvas => |drawn| {
-                var graphics = mod.GraphicsContext{ .context = context, .display_list = display_list };
+                var graphics = views.GraphicsContext{ .context = context, .display_list = display_list };
                 try drawn.draw(drawn.context, &graphics, rect);
                 // A canvas is an image to accessibility once it is named, as a
                 // SwiftUI `Canvas` given an `accessibilityLabel` is.
@@ -346,7 +380,7 @@ pub const ViewPainter = struct {
     /// - `opacity`: the inherited opacity.
     /// - `palette`: the theme's colors (a material's glass tint).
     /// - Returns: nothing; propagates allocation failure.
-    pub fn paintFill(display_list: *renderer.DisplayList, rect: renderer.Rect, radius: f32, fill: mod.Fill, opacity: f32, palette: *const renderer.Palette) !void {
+    pub fn paintFill(display_list: *renderer.DisplayList, rect: renderer.Rect, radius: f32, fill: views.Fill, opacity: f32, palette: *const renderer.Palette) !void {
         switch (fill) {
             .color => |color| try display_list.fillRoundedRect(rect, radius, color.multiplyAlpha(opacity)),
             .linearGradient => |gradient| {
@@ -389,7 +423,7 @@ pub const ViewPainter = struct {
         if (!focus.registers()) return false;
         const list = context.focus_regions orelse return false;
         const window = mod.BuildScope.shared().window;
-        const region: mod.FocusRegion = .{
+        const region: views.FocusRegion = .{
             .rect = outer,
             .id = view.modifiers.id orelse Self.placeId(list.items, context.focus_parent, window),
             .parent = context.focus_parent,
@@ -405,7 +439,7 @@ pub const ViewPainter = struct {
             .on_exit_command = focus.on_exit_command,
         };
         try list.append(context.arena, region);
-        const shared = mod.Focus.shared();
+        const shared = views.Focus.shared();
         shared.keepBinding(region);
         child_context.focus_parent = region.id;
         if (!focus.focusable) return false;
@@ -423,7 +457,7 @@ pub const ViewPainter = struct {
     /// - `parent`: the region around it, by `id`, or null at the top.
     /// - `window`: its window.
     /// - Returns: the identity.
-    fn placeId(regions: []const mod.FocusRegion, parent: ?u64, window: u32) u64 {
+    fn placeId(regions: []const views.FocusRegion, parent: ?u64, window: u32) u64 {
         var ordinal: u64 = 0;
         for (regions) |region| {
             if (region.window == window and std.meta.eql(region.parent, parent)) ordinal += 1;
@@ -590,7 +624,7 @@ pub const ViewPainter = struct {
         const rect = layout.frame;
         const horizontal = stack.direction.mainAxis() == .horizontal;
         const extent = Self.stackExtent(stack.direction, layout);
-        const state = mod.ScrollMemory.shared().state(stack.scroll_key, mod.BuildScope.shared().frame_number);
+        const state = views.ScrollMemory.shared().state(stack.scroll_key, mod.BuildScope.shared().frame_number);
         // The cross axis fits, so a delta along it goes on to what is behind.
         state.content_width = if (horizontal) extent else rect.width;
         state.viewport_width = rect.width;
@@ -608,12 +642,12 @@ pub const ViewPainter = struct {
         if (context.scroll_regions) |regions| try regions.append(context.arena, .{ .rect = rect, .state = state, .horizontal = horizontal });
         const marks = context.markInput();
         for (stack.children, 0..) |child, index| {
-            try Self.paint(&inner, child, try Self.shifted(context.arena, layout.children[index], -state.offset_x, -state.offset), display_list);
+            try Self.paint(&inner, child, try layout.children[index].offsetBy(context.arena, -state.offset_x, -state.offset), display_list);
         }
         context.clipInput(marks, rect);
         // The bar shows where the row stands but takes no clicks: a strip along
         // a control-high row would cover half its controls.
-        if (horizontal) try mod.Scrollbar.paintHorizontal(context, state, rect, display_list) else try mod.Scrollbar.paint(context, state, rect, display_list);
+        if (horizontal) try views.Scrollbar.paintHorizontal(context, state, rect, display_list) else try views.Scrollbar.paint(context, state, rect, display_list);
     }
 
     /// How far a stack's children reach along its main axis from its leading
@@ -640,23 +674,6 @@ pub const ViewPainter = struct {
     /// - Returns: the length, in points.
     fn stackLength(direction: renderer.Direction, rect: renderer.Rect) f32 {
         return if (direction.mainAxis() == .vertical) rect.height else rect.width;
-    }
-
-    /// A copy of `layout` moved by `dx`, `dy`, children and all, in `arena`.
-    ///
-    /// - `arena`: the frame arena.
-    /// - `layout`: the arranged frames.
-    /// - `dx`: the move across.
-    /// - `dy`: the move down.
-    /// - Returns: the moved copy; propagates allocation failure.
-    fn shifted(arena: std.mem.Allocator, layout: renderer.LayoutResult, dx: f32, dy: f32) std.mem.Allocator.Error!renderer.LayoutResult {
-        var moved = layout;
-        moved.frame.x += dx;
-        moved.frame.y += dy;
-        if (dx == 0 and dy == 0) return moved;
-        moved.children = try arena.alloc(renderer.LayoutResult, layout.children.len);
-        for (layout.children, moved.children) |child, *out| out.* = try Self.shifted(arena, child, dx, dy);
-        return moved;
     }
 
     /// Paints a fixed-offset scroll view: its content, clipped.
@@ -691,7 +708,7 @@ pub const ViewPainter = struct {
     /// - `state`: the scroll view's state.
     /// - `frame`: the view's frame as drawn.
     /// - `viewport`: the scroll view's frame.
-    fn bringIntoSight(state: *mod.ScrollState, frame: renderer.Rect, viewport: renderer.Rect) void {
+    fn bringIntoSight(state: *views.ScrollState, frame: renderer.Rect, viewport: renderer.Rect) void {
         const above = viewport.y - frame.y;
         const below = (frame.y + frame.height) - (viewport.y + viewport.height);
         // A view taller than the viewport shows its top.
@@ -755,12 +772,12 @@ pub const ViewPainter = struct {
         // The scrollbar's strip takes clicks over the content's edge: press to grab
         // (or jump to) the thumb, then drag it. A hidden bar has no strip, so
         // nothing unseen takes the content's taps there.
-        try mod.Scrollbar.addStrip(context, state, rect);
+        try views.Scrollbar.addStrip(context, state, rect);
         // The horizontal bar's strip along the bottom, registered after the
         // vertical one so it takes the corner the two share.
-        if (scroll.horizontal) try mod.Scrollbar.addStripHorizontal(context, state, rect);
-        try mod.Scrollbar.paint(context, state, rect, display_list);
-        if (scroll.horizontal) try mod.Scrollbar.paintHorizontal(context, state, rect, display_list);
+        if (scroll.horizontal) try views.Scrollbar.addStripHorizontal(context, state, rect);
+        try views.Scrollbar.paint(context, state, rect, display_list);
+        if (scroll.horizontal) try views.Scrollbar.paintHorizontal(context, state, rect, display_list);
     }
 
     /// Builds a `GeometryReader`'s content for `rect`'s size, then lays it out and
@@ -826,7 +843,7 @@ pub const ViewPainter = struct {
         const observation = video.player.observe();
         if (observation.time_control != .paused or observation.seeking) {
             const clock = mod.FrameClock.shared();
-            clock.requestFrameAt(clock.time() + mod.Player.refresh_interval_ms);
+            clock.requestFrameAt(clock.time() + views.Player.refresh_interval_ms);
         }
         try context.emitAccessibility(view, rect, .image, "Video", "");
     }
@@ -893,6 +910,33 @@ pub const ViewPainter = struct {
             clock.requestFrameAt(clock.time() + clock.frameInterval());
         }
         try context.emitAccessibility(view, rect, .image, scene_view.options.label, "");
+    }
+
+    /// The context a drag preview paints in: `context` with its viewport's
+    /// cut lifted, so the preview shows whole, and no sink but the display
+    /// list and the queue of drag previews, so it is for show only: its
+    /// taps, hover, focus, scroll, overlays, accessibility and platform
+    /// regions go nowhere, never doubling its view's.
+    ///
+    /// - `context`: the context the dragged view's content paints in.
+    /// - Returns: the preview's context; propagates allocation failure.
+    fn previewContext(context: *const mod.Context) std.mem.Allocator.Error!mod.Context {
+        var shown = context.*;
+        shown.visible = null;
+        const discarded = try context.arena.create(std.ArrayList(views.HitRegion));
+        discarded.* = .empty;
+        shown.hit_regions = discarded;
+        shown.hover_regions = null;
+        shown.focus_regions = null;
+        shown.scroll_regions = null;
+        shown.scroll_target = null;
+        shown.overlays = null;
+        shown.a11y = null;
+        shown.video_regions = null;
+        shown.native_regions = null;
+        shown.passthrough = null;
+        shown.modal_passthrough = null;
+        return shown;
     }
 };
 

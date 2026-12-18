@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_desktop_install);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -93,7 +93,7 @@ pub const DesktopInstall = struct {
     /// - `icon_png`: the icon as PNG bytes.
     /// - Returns: false off Linux or on any I/O failure (logged).
     pub fn install(name: []const u8, icon_png: []const u8) bool {
-        if (mod.os_tag != .linux) return false;
+        if (sdl.os_tag != .linux) return false;
         var executable_buffer: [4096]u8 = undefined;
         var data_buffer: [4096]u8 = undefined;
         var desktop_buffer: [4096]u8 = undefined;
@@ -147,7 +147,7 @@ pub const DesktopInstall = struct {
     ///
     /// - Returns: the entry's state.
     pub fn state() views.DesktopEntryState {
-        if (mod.os_tag != .linux) return .unsupported;
+        if (sdl.os_tag != .linux) return .unsupported;
         var executable_buffer: [4096]u8 = undefined;
         var data_buffer: [4096]u8 = undefined;
         var desktop_buffer: [4096]u8 = undefined;
@@ -182,7 +182,7 @@ pub const DesktopInstall = struct {
     ///
     /// - Returns: false off Linux or when the entry could not be removed (logged).
     pub fn remove() bool {
-        if (mod.os_tag != .linux) return false;
+        if (sdl.os_tag != .linux) return false;
         var executable_buffer: [4096]u8 = undefined;
         var data_buffer: [4096]u8 = undefined;
         var desktop_buffer: [4096]u8 = undefined;
@@ -201,7 +201,7 @@ pub const DesktopInstall = struct {
     /// - `buffer`: holds the executable's path.
     /// - Returns: the ID, in the buffer, or null when the executable's path cannot be read (and off Linux).
     pub fn appId(buffer: *[4096]u8) ?[]const u8 {
-        if (mod.os_tag != .linux) return null;
+        if (sdl.os_tag != .linux) return null;
         return Self.idOf(Self.executablePath(buffer) orelse return null);
     }
 
@@ -413,7 +413,7 @@ test "desktop install: only a bare program name counts as one" {
 }
 
 test "desktop install: PATH finds the running executable by its identity" {
-    if (comptime mod.os_tag != .linux) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .linux) return error.SkipZigTest;
     var temporary = std.testing.tmpDir(.{});
     defer temporary.cleanup();
     const io = std.testing.io;

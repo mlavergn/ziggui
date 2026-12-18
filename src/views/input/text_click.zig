@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_click);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Geometry captured for a `TextEditor`'s (or `TextField`'s) clickable text
@@ -13,7 +13,7 @@ pub const TextClick = struct {
     const Self = @This();
 
     /// The field the click edits.
-    state: *mod.TextFieldState,
+    state: *views.TextFieldState,
 
     /// The face the text is drawn in.
     face: *const renderer.TtfFont,
@@ -56,13 +56,13 @@ pub const TextClick = struct {
             const row = self.rows[row_index];
             const start = @min(row.start, text.len);
             const end = @min(row.end, text.len);
-            return start + mod.EditorMetrics.forField(self.face, self.pixel_size, self.state).caretInLine(text[start..end], point.x - self.origin.x);
+            return start + views.EditorMetrics.forField(self.face, self.pixel_size, self.state).caretInLine(text[start..end], point.x - self.origin.x);
         }
-        const total = mod.TextLines.init(text).lineCount();
+        const total = views.TextLines.init(text).lineCount();
         var line_index: usize = if (relative_y <= 0) 0 else @intFromFloat(relative_y / self.line_height);
         if (line_index >= total) line_index = total - 1;
-        const range = mod.TextLines.init(text).lineRange(line_index);
-        return range.start + mod.EditorMetrics.forField(self.face, self.pixel_size, self.state).caretInLine(text[range.start..range.end], point.x - self.origin.x);
+        const range = views.TextLines.init(text).lineRange(line_index);
+        return range.start + views.EditorMetrics.forField(self.face, self.pixel_size, self.state).caretInLine(text[range.start..range.end], point.x - self.origin.x);
     }
 };
 
@@ -76,10 +76,10 @@ test {
 }
 
 test "a soft-wrap click after an edit shrank the text stays inside it" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
     try field.setText("hello world, a prompt that is typed");
     // Rows wrapped at the last paint, before select-all and delete emptied it.

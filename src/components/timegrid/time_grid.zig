@@ -2,7 +2,7 @@
 //! channels and programmes. Only the rows and the stretch of time in view
 //! are built, so days of a thousand channels cost what a screenful does.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");

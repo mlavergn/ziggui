@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_overlay_request);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A request, collected during painting, to draw an overlay on top of the whole
@@ -15,13 +16,13 @@ pub const OverlayRequest = struct {
     content: mod.View,
 
     /// How it is drawn.
-    style: mod.OverlayStyle,
+    style: views.OverlayStyle,
 
     /// The presenting view's frame, used to position popovers/menus.
     anchor: renderer.Rect,
 
     /// Binding flipped to false when the scrim is tapped (tap-to-dismiss).
-    dismiss: ?mod.Binding(bool) = null,
+    dismiss: ?renderer.Binding(bool) = null,
 
     /// A popover laid over its anchor rather than beside it: the point in
     /// the content placed on the anchor's origin (a pop-up menu's chosen row

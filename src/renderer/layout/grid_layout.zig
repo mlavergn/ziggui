@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_grid_layout);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// Measures and arranges a grid (a stack running `.grid`) as SwiftUI's `Grid`
 /// lays one out. Its `gridRow` children are rows whose cells sit in shared
@@ -89,7 +90,7 @@ pub const GridLayout = struct {
     /// - `self`: the layout.
     /// - `proposal`: the size offered.
     /// - Returns: the size.
-    pub fn measure(self: *const Self, proposal: mod.Proposal) mod.Size {
+    pub fn measure(self: *const Self, proposal: mod.Proposal) renderer.Size {
         var widths_scratch: mod.Scratch(f32) = .{};
         defer widths_scratch.deinit();
         const widths = widths_scratch.get(Self.columnCount(self.grid));
@@ -109,7 +110,7 @@ pub const GridLayout = struct {
     /// - `allocator`: allocator for the result's children.
     /// - `rect`: the rect the grid gets.
     /// - Returns: the placements; propagates allocation failure.
-    pub fn arrange(self: *const Self, allocator: std.mem.Allocator, rect: mod.Rect) std.mem.Allocator.Error!mod.LayoutResult {
+    pub fn arrange(self: *const Self, allocator: std.mem.Allocator, rect: renderer.Rect) std.mem.Allocator.Error!mod.LayoutResult {
         var widths_scratch: mod.Scratch(f32) = .{};
         defer widths_scratch.deinit();
         const widths = widths_scratch.get(Self.columnCount(self.grid));
@@ -126,18 +127,18 @@ pub const GridLayout = struct {
                 var x = left;
                 for (row.stack.children, cells, 0..) |cell, *placed, column| {
                     const size = mod.LayoutEngine.within(self.engine.measure(cell, .{ .width = widths[column] }), .{ .width = widths[column], .height = height });
-                    const origin = mod.Point{
+                    const origin = renderer.Point{
                         .x = x + (widths[column] - size.width) * self.columnAlignment(column).fraction(),
                         .y = top + (height - size.height) * self.grid.alignment.vertical.fraction(),
                     };
-                    placed.* = try self.engine.arrange(allocator, cell, mod.Rect.fromOriginSize(origin, size));
+                    placed.* = try self.engine.arrange(allocator, cell, renderer.Rect.fromOriginSize(origin, size));
                     x += widths[column] + self.grid.column_spacing;
                 }
                 result.* = .{ .frame = .{ .x = left, .y = top, .width = width, .height = height }, .children = cells };
             } else {
                 const size = mod.LayoutEngine.within(self.engine.measure(row, .{ .width = width }), .{ .width = width, .height = height });
-                const origin = mod.Point{ .x = left + (width - size.width) * self.grid.alignment.horizontal.fraction(), .y = top };
-                result.* = try self.engine.arrange(allocator, row, mod.Rect.fromOriginSize(origin, size));
+                const origin = renderer.Point{ .x = left + (width - size.width) * self.grid.alignment.horizontal.fraction(), .y = top };
+                result.* = try self.engine.arrange(allocator, row, renderer.Rect.fromOriginSize(origin, size));
             }
             top += height + self.grid.spacing;
         }
@@ -229,7 +230,7 @@ pub const GridLayout = struct {
     /// - `self`: the layout.
     /// - `column`: the column.
     /// - Returns: its alignment, else the grid's.
-    fn columnAlignment(self: *const Self, column: usize) mod.HorizontalAlignment {
+    fn columnAlignment(self: *const Self, column: usize) renderer.HorizontalAlignment {
         if (column < self.grid.column_alignments.len) if (self.grid.column_alignments[column]) |alignment| return alignment;
         return self.grid.alignment.horizontal;
     }
@@ -311,7 +312,7 @@ const WrappingCell = struct {
     /// - `context`: the `WrappingCell`.
     /// - `proposal`: the size offered.
     /// - Returns: its size.
-    fn measure(context: *const anyopaque, proposal: mod.Proposal) mod.Size {
+    fn measure(context: *const anyopaque, proposal: mod.Proposal) renderer.Size {
         const self: *const Self = @ptrCast(@alignCast(context));
         const offered = @max(proposal.width orelse self.natural, self.word);
         if (offered <= 0) return .{ .width = 0, .height = self.line };
@@ -334,34 +335,34 @@ test "a grid's columns are as wide as their widest cell, its rows as tall as the
     const second = [_]mod.Node{ TestGrid.leaf(33, 16), TestGrid.leaf(7, 16), TestGrid.leaf(32, 16) };
     const third = [_]mod.Node{ TestGrid.leaf(121, 16), TestGrid.leaf(39, 32), TestGrid.leaf(47, 16) };
     const rows = [_]mod.Node{ TestGrid.row(&first), TestGrid.row(&second), TestGrid.row(&third) };
-    const alignments = [_]?mod.HorizontalAlignment{ null, .trailing, .center };
+    const alignments = [_]?renderer.HorizontalAlignment{ null, .trailing, .center };
     const grid = mod.StackNode{ .direction = .grid, .spacing = 6, .column_spacing = 16, .alignment = .leading, .children = &rows, .column_alignments = &alignments };
     const engine = mod.LayoutEngine.shared();
-    try std.testing.expectEqual(mod.Size{ .width = 121 + 39 + 47 + 32, .height = 16 + 6 + 16 + 6 + 32 }, engine.measure(.{ .stack = grid }, .{ .width = 544 }));
+    try std.testing.expectEqual(renderer.Size{ .width = 121 + 39 + 47 + 32, .height = 16 + 6 + 16 + 6 + 32 }, engine.measure(.{ .stack = grid }, .{ .width = 544 }));
     var result = try engine.arrange(std.testing.allocator, .{ .stack = grid }, .{ .x = 0, .y = 0, .width = 239, .height = 76 });
     defer result.deinit(std.testing.allocator);
     // Leading, trailing at the column's edge (x 137 + 39 = 176) and centred (215.5).
-    try std.testing.expectEqual(mod.Rect{ .x = 0, .y = 0, .width = 37, .height = 16 }, result.children[0].children[0].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 0, .y = 0, .width = 37, .height = 16 }, result.children[0].children[0].frame);
     try std.testing.expectEqual(@as(f32, 176), result.children[1].children[1].frame.maxX());
     try std.testing.expectEqual(@as(f32, 215.5), result.children[1].children[2].frame.x + result.children[1].children[2].frame.width / 2);
     // The short cell sits centred down its taller row.
     try std.testing.expectEqual(@as(f32, 44 + 8), result.children[2].children[0].frame.y);
     // Each row spans the grid.
-    try std.testing.expectEqual(mod.Rect{ .x = 0, .y = 22, .width = 239, .height = 16 }, result.children[1].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 0, .y = 22, .width = 239, .height = 16 }, result.children[1].frame);
 }
 
 test "a divider spans the grid and widens its columns equally to the width offered" {
     const header = [_]mod.Node{ TestGrid.leaf(37, 16), TestGrid.leaf(27, 16), TestGrid.leaf(38, 16) };
     const body = [_]mod.Node{ TestGrid.leaf(121, 16), TestGrid.leaf(39, 16), TestGrid.leaf(47, 16) };
     const rows = [_]mod.Node{ TestGrid.row(&header), TestGrid.divider(), TestGrid.row(&body) };
-    const alignments = [_]?mod.HorizontalAlignment{ null, .trailing, .center };
+    const alignments = [_]?renderer.HorizontalAlignment{ null, .trailing, .center };
     const grid = mod.StackNode{ .direction = .grid, .spacing = 6, .column_spacing = 16, .alignment = .leading, .children = &rows, .column_alignments = &alignments };
     const engine = mod.LayoutEngine.shared();
     // SwiftUI: offered 544, the columns are 222.7, 140.7 and 148.7.
-    try std.testing.expectEqual(mod.Size{ .width = 544, .height = 16 + 6 + 1 + 6 + 16 }, engine.measure(.{ .stack = grid }, .{ .width = 544 }));
+    try std.testing.expectEqual(renderer.Size{ .width = 544, .height = 16 + 6 + 1 + 6 + 16 }, engine.measure(.{ .stack = grid }, .{ .width = 544 }));
     var result = try engine.arrange(std.testing.allocator, .{ .stack = grid }, .{ .x = 0, .y = 0, .width = 544, .height = 45 });
     defer result.deinit(std.testing.allocator);
-    try std.testing.expectEqual(mod.Rect{ .x = 0, .y = 22, .width = 544, .height = 1 }, result.children[1].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 0, .y = 22, .width = 544, .height = 1 }, result.children[1].frame);
     try std.testing.expectApproxEqAbs(@as(f32, 379), result.children[2].children[1].frame.maxX(), 0.5);
     try std.testing.expectApproxEqAbs(@as(f32, 469.5), result.children[2].children[2].frame.x + result.children[2].children[2].frame.width / 2, 0.5);
     try std.testing.expectEqual(@as(f32, 29), result.children[2].frame.y);
@@ -401,7 +402,7 @@ test "a row shorter than the grid leaves its last columns empty; a grid row alon
     const rows = [_]mod.Node{ TestGrid.row(&full), TestGrid.row(&short) };
     const grid = mod.StackNode{ .direction = .grid, .spacing = 8, .column_spacing = 8, .alignment = .center, .children = &rows };
     const engine = mod.LayoutEngine.shared();
-    try std.testing.expectEqual(mod.Size{ .width = 40 + 8 + 30, .height = 28 }, engine.measure(.{ .stack = grid }, .{}));
+    try std.testing.expectEqual(renderer.Size{ .width = 40 + 8 + 30, .height = 28 }, engine.measure(.{ .stack = grid }, .{}));
     var result = try engine.arrange(std.testing.allocator, .{ .stack = grid }, .{ .x = 0, .y = 0, .width = 78, .height = 28 });
     defer result.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 1), result.children[1].children.len);
@@ -409,7 +410,7 @@ test "a row shorter than the grid leaves its last columns empty; a grid row alon
     try std.testing.expectEqual(@as(f32, 10), result.children[0].children[0].frame.x);
     try std.testing.expectEqual(@as(f32, 48), result.children[0].children[1].frame.x);
     // Outside a grid, a grid row is a row.
-    try std.testing.expectEqual(mod.Size{ .width = 58, .height = 10 }, engine.measure(TestGrid.row(&full), .{}));
+    try std.testing.expectEqual(renderer.Size{ .width = 58, .height = 10 }, engine.measure(TestGrid.row(&full), .{}));
 }
 
 test "laid out in the width it measured, a grid gets the columns and rows it measured" {
@@ -425,7 +426,7 @@ test "laid out in the width it measured, a grid gets the columns and rows it mea
     // Each column keeps its share of 400 (its text uses 180 and 140 of it, on
     // two lines), so the grid is 400 wide.
     const measured = engine.measure(.{ .stack = grid }, .{ .width = 400 });
-    try std.testing.expectEqual(mod.Size{ .width = 400, .height = 32 + 16 }, measured);
+    try std.testing.expectEqual(renderer.Size{ .width = 400, .height = 32 + 16 }, measured);
     var widths: [2]f32 = undefined;
     try std.testing.expectEqual(measured.width, layout.columnWidths(400, &widths));
     var again: [2]f32 = undefined;
@@ -434,7 +435,7 @@ test "laid out in the width it measured, a grid gets the columns and rows it mea
     try std.testing.expectEqual(widths, again);
     // Arranged in that width, the row is as tall as measured and the next
     // row sits below it, not over it.
-    var result = try engine.arrange(std.testing.allocator, .{ .stack = grid }, mod.Rect.fromOriginSize(.{}, measured));
+    var result = try engine.arrange(std.testing.allocator, .{ .stack = grid }, renderer.Rect.fromOriginSize(.{}, measured));
     defer result.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(f32, 32), result.children[0].frame.height);
     try std.testing.expectEqual(@as(f32, 32), result.children[0].children[0].frame.height);
@@ -463,9 +464,9 @@ test "a column holding a filler takes the width the others leave, as in an HStac
     try std.testing.expectEqual([2]f32{ 40, 552 }, widths);
     var result = try engine.arrange(std.testing.allocator, .{ .stack = grid }, .{ .x = 0, .y = 0, .width = 600, .height = 22 });
     defer result.deinit(std.testing.allocator);
-    try std.testing.expectEqual(mod.Rect{ .x = 48, .y = 0, .width = 552, .height = 22 }, result.children[0].children[1].frame);
+    try std.testing.expectEqual(renderer.Rect{ .x = 48, .y = 0, .width = 552, .height = 22 }, result.children[0].children[1].frame);
     // Offered nothing, the field's column is its ideal.
-    try std.testing.expectEqual(mod.Size{ .width = 40 + 8 + 180, .height = 22 }, engine.measure(.{ .stack = grid }, .{}));
+    try std.testing.expectEqual(renderer.Size{ .width = 40 + 8 + 180, .height = 22 }, engine.measure(.{ .stack = grid }, .{}));
     // A `Divider` cell and a `Spacer` cell widen their columns too, between
     // two rigid ones; a spanning divider offered nothing widens none.
     const divided = [_]mod.Node{ TestGrid.leaf(40, 16), TestGrid.divider(), TestGrid.leaf(30, 16) };

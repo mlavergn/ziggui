@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_popover_window);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const events = @import("events");
 const renderer = @import("renderer");
 const views = @import("views");
@@ -122,7 +122,7 @@ pub const PopoverWindow = struct {
         _ = sdl_c.SDL_SetWindowPosition(window, x, y);
         _ = sdl_c.SDL_ShowWindow(window);
         _ = sdl_c.SDL_RaiseWindow(window);
-        if (mod.os_tag == .linux) Self.x11Focus(window);
+        if (sdl.os_tag == .linux) Self.x11Focus(window);
         _ = sdl_c.SDL_StartTextInput(window);
         self.shown = true;
         events.RunLoop.main.wake(.window);

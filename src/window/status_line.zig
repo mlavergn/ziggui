@@ -2,7 +2,7 @@
 //! one row, the bottom of the frame TUIDESIGN, WUIDESIGN and GUIDESIGN share
 //! (under the notice row). Pure composition over ziggui's stacks.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");

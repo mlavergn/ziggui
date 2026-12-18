@@ -7,6 +7,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_win2000_theme);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// The Windows 2000 theme family: its painter and its light and dark themes.
 pub const Win2000Theme = struct {
@@ -65,28 +66,28 @@ pub const Win2000Theme = struct {
         .menu_picker = mod.MenuPickerLook.win2000,
         .painter = Self.painter,
         .colors = .{
-            .accent = mod.Color.fromRgb8(10, 36, 106), // classic navy selection
-            .label = mod.Color.black,
-            .secondary_label = mod.Color.fromRgb8(64, 64, 64),
-            .tertiary_label = mod.Color.fromRgb8(128, 128, 128),
-            .on_accent = mod.Color.white,
-            .window_background = mod.Color.fromRgb8(212, 208, 200), // 3DFACE
-            .secondary_background = mod.Color.fromRgb8(212, 208, 200),
-            .control_background = mod.Color.white, // edit fields / lists
-            .separator = mod.Color.fromRgb8(128, 128, 128),
-            .selection = mod.Color.fromRgb8(10, 36, 106),
-            .destructive = mod.Color.fromRgb8(170, 0, 0),
-            .hover = mod.Color.fromRgb8(10, 36, 106).withAlpha(0.12),
-            .control_border = mod.Color.fromRgb8(128, 128, 128),
-            .glass = mod.Color.fromRgb8(212, 208, 200).withAlpha(0.95),
-            .control_track = mod.Color.fromRgb8(212, 208, 200),
+            .accent = renderer.Color.fromRgb8(10, 36, 106), // classic navy selection
+            .label = renderer.Color.black,
+            .secondary_label = renderer.Color.fromRgb8(64, 64, 64),
+            .tertiary_label = renderer.Color.fromRgb8(128, 128, 128),
+            .on_accent = renderer.Color.white,
+            .window_background = renderer.Color.fromRgb8(212, 208, 200), // 3DFACE
+            .secondary_background = renderer.Color.fromRgb8(212, 208, 200),
+            .control_background = renderer.Color.white, // edit fields / lists
+            .separator = renderer.Color.fromRgb8(128, 128, 128),
+            .selection = renderer.Color.fromRgb8(10, 36, 106),
+            .destructive = renderer.Color.fromRgb8(170, 0, 0),
+            .hover = renderer.Color.fromRgb8(10, 36, 106).withAlpha(0.12),
+            .control_border = renderer.Color.fromRgb8(128, 128, 128),
+            .glass = renderer.Color.fromRgb8(212, 208, 200).withAlpha(0.95),
+            .control_track = renderer.Color.fromRgb8(212, 208, 200),
             // Bevel edges (the 3D scheme colors).
-            .control_face = mod.Color.fromRgb8(212, 208, 200),
-            .control_highlight = mod.Color.white,
-            .control_light = mod.Color.fromRgb8(227, 224, 219),
-            .control_shadow = mod.Color.fromRgb8(128, 128, 128),
-            .control_dark_shadow = mod.Color.fromRgb8(64, 64, 64),
-            .on_control = mod.Color.black,
+            .control_face = renderer.Color.fromRgb8(212, 208, 200),
+            .control_highlight = renderer.Color.white,
+            .control_light = renderer.Color.fromRgb8(227, 224, 219),
+            .control_shadow = renderer.Color.fromRgb8(128, 128, 128),
+            .control_dark_shadow = renderer.Color.fromRgb8(64, 64, 64),
+            .on_control = renderer.Color.black,
         },
     };
 
@@ -100,27 +101,27 @@ pub const Win2000Theme = struct {
         .menu_picker = mod.MenuPickerLook.win2000,
         .painter = Self.painter,
         .colors = .{
-            .accent = mod.Color.fromRgb8(70, 110, 215),
-            .label = mod.Color.fromRgb8(235, 235, 235),
-            .secondary_label = mod.Color.fromRgb8(190, 190, 190),
-            .tertiary_label = mod.Color.fromRgb8(130, 130, 130),
-            .on_accent = mod.Color.white,
-            .window_background = mod.Color.fromRgb8(56, 56, 56),
-            .secondary_background = mod.Color.fromRgb8(56, 56, 56),
-            .control_background = mod.Color.fromRgb8(28, 28, 28),
-            .separator = mod.Color.fromRgb8(24, 24, 24),
-            .selection = mod.Color.fromRgb8(70, 110, 215),
-            .destructive = mod.Color.fromRgb8(230, 80, 80),
-            .hover = mod.Color.fromRgb8(70, 110, 215).withAlpha(0.25),
-            .control_border = mod.Color.fromRgb8(24, 24, 24),
-            .glass = mod.Color.fromRgb8(56, 56, 56).withAlpha(0.95),
-            .control_track = mod.Color.fromRgb8(56, 56, 56),
-            .control_face = mod.Color.fromRgb8(56, 56, 56),
-            .control_highlight = mod.Color.fromRgb8(110, 110, 110),
-            .control_light = mod.Color.fromRgb8(82, 82, 82),
-            .control_shadow = mod.Color.fromRgb8(30, 30, 30),
-            .control_dark_shadow = mod.Color.fromRgb8(8, 8, 8),
-            .on_control = mod.Color.fromRgb8(235, 235, 235),
+            .accent = renderer.Color.fromRgb8(70, 110, 215),
+            .label = renderer.Color.fromRgb8(235, 235, 235),
+            .secondary_label = renderer.Color.fromRgb8(190, 190, 190),
+            .tertiary_label = renderer.Color.fromRgb8(130, 130, 130),
+            .on_accent = renderer.Color.white,
+            .window_background = renderer.Color.fromRgb8(56, 56, 56),
+            .secondary_background = renderer.Color.fromRgb8(56, 56, 56),
+            .control_background = renderer.Color.fromRgb8(28, 28, 28),
+            .separator = renderer.Color.fromRgb8(24, 24, 24),
+            .selection = renderer.Color.fromRgb8(70, 110, 215),
+            .destructive = renderer.Color.fromRgb8(230, 80, 80),
+            .hover = renderer.Color.fromRgb8(70, 110, 215).withAlpha(0.25),
+            .control_border = renderer.Color.fromRgb8(24, 24, 24),
+            .glass = renderer.Color.fromRgb8(56, 56, 56).withAlpha(0.95),
+            .control_track = renderer.Color.fromRgb8(56, 56, 56),
+            .control_face = renderer.Color.fromRgb8(56, 56, 56),
+            .control_highlight = renderer.Color.fromRgb8(110, 110, 110),
+            .control_light = renderer.Color.fromRgb8(82, 82, 82),
+            .control_shadow = renderer.Color.fromRgb8(30, 30, 30),
+            .control_dark_shadow = renderer.Color.fromRgb8(8, 8, 8),
+            .on_control = renderer.Color.fromRgb8(235, 235, 235),
         },
     };
 
@@ -135,7 +136,7 @@ pub const Win2000Theme = struct {
     /// - `rect`: the bevel's outer frame.
     /// - `raised`: raised (a button at rest), or sunken (pressed, an input well).
     /// - Returns: nothing; propagates allocation failure.
-    fn bevel(surface: mod.Surface, rect: mod.Rect, raised: bool) std.mem.Allocator.Error!void {
+    fn bevel(surface: mod.Surface, rect: renderer.Rect, raised: bool) std.mem.Allocator.Error!void {
         try surface.bevel(rect, raised);
     }
 
@@ -150,14 +151,14 @@ pub const Win2000Theme = struct {
     /// - `role`: the button's role.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the label is drawn in; propagates allocation failure.
-    fn button(surface: mod.Surface, rect: mod.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+    fn button(surface: mod.Surface, rect: renderer.Rect, role: mod.ButtonRole, state: mod.ControlState) std.mem.Allocator.Error!renderer.Color {
         if (role == .plain) return surface.palette.accent;
         var body = rect;
         // A disabled button keeps its raised face, but never the default ring;
         // its label greys over it.
         if (role == .prominent and !state.disabled) {
             // The classic default-button treatment: a black ring around the bevel.
-            try surface.fill(body, 0, mod.Color.black);
+            try surface.fill(body, 0, renderer.Color.black);
             body = body.insetBy(1, 1);
         }
         try surface.fill(body, 0, surface.palette.control_face);
@@ -172,7 +173,7 @@ pub const Win2000Theme = struct {
     /// - `radius`: the corner radius, in points.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn field(surface: mod.Surface, rect: mod.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn field(surface: mod.Surface, rect: renderer.Rect, radius: f32, state: mod.ControlState) std.mem.Allocator.Error!void {
         _ = radius; // always square
         // An input is a sunken well: white, or the button face while disabled.
         const well = if (state.disabled) surface.palette.control_face else surface.palette.control_background;
@@ -186,7 +187,7 @@ pub const Win2000Theme = struct {
     /// - `rect`: the whole control's frame.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn segmentedTrack(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn segmentedTrack(surface: mod.Surface, rect: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         // Classic Windows keeps a disabled control's bevels: its labels grey.
         _ = state;
         try surface.fill(rect, 0, surface.palette.control_face);
@@ -199,7 +200,7 @@ pub const Win2000Theme = struct {
     /// - `segment`: the selected segment's frame.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: the color the selected segment's label is drawn in; propagates allocation failure.
-    fn segmentedSelection(surface: mod.Surface, segment: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!mod.Color {
+    fn segmentedSelection(surface: mod.Surface, segment: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!renderer.Color {
         // The selected tab/segment reads as a depressed button, its label grey
         // while disabled.
         try surface.fill(segment, 0, surface.palette.control_face);
@@ -214,19 +215,19 @@ pub const Win2000Theme = struct {
     /// - `on`: whether the switch is on.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchTrack(surface: mod.Surface, rect: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn switchTrack(surface: mod.Surface, rect: renderer.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         // Classic Windows has no switches — a boolean control is a *checkbox*: a
         // 13px sunken white well on the trailing edge with a black check when on;
         // disabled, the well takes the button face and the check greys.
         const box: f32 = 13;
-        const check_box = mod.Rect{ .x = rect.maxX() - box, .y = rect.midY() - box / 2, .width = box, .height = box };
+        const check_box = renderer.Rect{ .x = rect.maxX() - box, .y = rect.midY() - box / 2, .width = box, .height = box };
         const well = if (state.disabled) surface.palette.control_face else surface.palette.control_background;
         try surface.fill(check_box, 0, well);
         try Self.bevel(surface, check_box, false);
         if (on) {
             // The check: a short down-stroke meeting a longer up-stroke.
             const check_color = if (state.disabled) surface.palette.control_shadow else surface.palette.on_control;
-            const middle = mod.Point{ .x = check_box.x + 5.5, .y = check_box.y + 9 };
+            const middle = renderer.Point{ .x = check_box.x + 5.5, .y = check_box.y + 9 };
             try surface.lineSegment(.{ .x = check_box.x + 3, .y = check_box.y + 6.5 }, middle, 1.8, check_color);
             try surface.lineSegment(middle, .{ .x = check_box.x + 10, .y = check_box.y + 3.5 }, 1.8, check_color);
         }
@@ -239,7 +240,7 @@ pub const Win2000Theme = struct {
     /// - `on`: whether the switch is on.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn switchKnob(surface: mod.Surface, knob: mod.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn switchKnob(surface: mod.Surface, knob: renderer.Rect, on: bool, state: mod.ControlState) std.mem.Allocator.Error!void {
         // The checkbox is drawn entirely by `switchTrack`; there is no thumb.
         _ = surface;
         _ = knob;
@@ -255,12 +256,12 @@ pub const Win2000Theme = struct {
     /// - `knob`: the square bounding the knob.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn slider(surface: mod.Surface, track: mod.Rect, fraction: f32, knob: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn slider(surface: mod.Surface, track: renderer.Rect, fraction: f32, knob: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         // A sunken groove with a navy fill (grey while disabled), and a raised
         // square handle.
         try surface.fill(track, 0, surface.palette.control_background);
         try Self.bevel(surface, track, false);
-        const filled = mod.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
+        const filled = renderer.Rect{ .x = track.x, .y = track.y, .width = track.width * fraction, .height = track.height };
         const fill_color = if (state.disabled) surface.palette.disabledLabel() else surface.palette.accent;
         try surface.fill(filled, 0, fill_color);
         try surface.fill(knob, 0, surface.palette.control_face);
@@ -273,7 +274,7 @@ pub const Win2000Theme = struct {
     /// - `rect`: the box's frame.
     /// - `state`: its state: hovered, pressed, focused, disabled.
     /// - Returns: nothing; propagates allocation failure.
-    fn stepperBox(surface: mod.Surface, rect: mod.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
+    fn stepperBox(surface: mod.Surface, rect: renderer.Rect, state: mod.ControlState) std.mem.Allocator.Error!void {
         // Classic Windows keeps a disabled stepper's raised box: its arrows grey.
         _ = state;
         try surface.fill(rect, 0, surface.palette.control_face);
@@ -286,10 +287,10 @@ pub const Win2000Theme = struct {
     /// - `rect`: the bar's frame.
     /// - `fraction`: how much is filled, 0 to 1.
     /// - Returns: nothing; propagates allocation failure.
-    fn progress(surface: mod.Surface, rect: mod.Rect, fraction: f32) std.mem.Allocator.Error!void {
+    fn progress(surface: mod.Surface, rect: renderer.Rect, fraction: f32) std.mem.Allocator.Error!void {
         try surface.fill(rect, 0, surface.palette.control_background);
         try Self.bevel(surface, rect, false); // a sunken trough
-        const filled = mod.Rect{ .x = rect.x, .y = rect.y, .width = rect.width * std.math.clamp(fraction, 0, 1), .height = rect.height };
+        const filled = renderer.Rect{ .x = rect.x, .y = rect.y, .width = rect.width * std.math.clamp(fraction, 0, 1), .height = rect.height };
         try surface.fill(filled, 0, surface.palette.accent);
     }
 
@@ -300,7 +301,7 @@ pub const Win2000Theme = struct {
     /// - `radius`: the corner radius, in points.
     /// - `kind`: a modal (sheet, alert), or a popover or menu.
     /// - Returns: nothing; propagates allocation failure.
-    fn panel(surface: mod.Surface, rect: mod.Rect, radius: f32, kind: mod.PanelKind) std.mem.Allocator.Error!void {
+    fn panel(surface: mod.Surface, rect: renderer.Rect, radius: f32, kind: mod.PanelKind) std.mem.Allocator.Error!void {
         _ = kind; // one panel style fits all in this family
         _ = radius; // always square
         try surface.fill(rect, 0, surface.palette.control_face);
@@ -312,15 +313,15 @@ pub const Win2000Theme = struct {
     /// - `surface`: where to draw, with the theme's palette and scheme.
     /// - `rect`: the title bar's frame.
     /// - Returns: nothing; propagates allocation failure.
-    fn titleBar(surface: mod.Surface, rect: mod.Rect) std.mem.Allocator.Error!void {
-        try surface.horizontalGradient(rect, 0, mod.Color.fromRgb8(10, 36, 106), mod.Color.fromRgb8(166, 202, 240));
+    fn titleBar(surface: mod.Surface, rect: renderer.Rect) std.mem.Allocator.Error!void {
+        try surface.horizontalGradient(rect, 0, renderer.Color.fromRgb8(10, 36, 106), renderer.Color.fromRgb8(166, 202, 240));
     }
 
     /// White on the blue caption.
     ///
     /// - Returns: the color.
-    fn titleBarForeground(_: *const mod.Palette) mod.Color {
-        return mod.Color.white;
+    fn titleBarForeground(_: *const mod.Palette) renderer.Color {
+        return renderer.Color.white;
     }
 };
 
@@ -335,7 +336,7 @@ test {
 
 test "win2000: square corners and silver face" {
     try std.testing.expectEqual(@as(f32, 0), Win2000Theme.light.metrics.control_corner_radius);
-    try std.testing.expect(Win2000Theme.light.colors.window_background.approxEql(mod.Color.fromRgb8(212, 208, 200), 0.01));
+    try std.testing.expect(Win2000Theme.light.colors.window_background.approxEql(renderer.Color.fromRgb8(212, 208, 200), 0.01));
 }
 
 test "win2000: selection is navy" {

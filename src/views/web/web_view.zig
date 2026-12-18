@@ -1,11 +1,12 @@
 //! A web page's view in the view tree (SwiftUI's `WebView(page)`).
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_web_view);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Shows `page` where layout puts it: the platform web view, placed as a
@@ -17,8 +18,8 @@ const renderer = @import("renderer");
 ///
 /// - `page`: the page; it must stay put while views show it.
 /// - Returns: the view.
-pub fn WebView(page: *mod.WebPage) mod.View {
-    var view = mod.NativeView(page.nativeView());
+pub fn WebView(page: *mod.WebPage) views.View {
+    var view = views.NativeView(page.nativeView());
     view.kind.nativeView.placeholder = .globe;
     return view;
 }

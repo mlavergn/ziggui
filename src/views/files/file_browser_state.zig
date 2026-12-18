@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_file_browser_state);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const events = @import("events");
 const renderer = @import("renderer");
 
@@ -62,7 +62,7 @@ const FolderListing = struct {
     failure: ?anyerror = null,
     /// Set, last, when the listing has finished: the UI thread reads the
     /// fields above only after it sees this.
-    done: std.atomic.Value(bool) = .init(false),
+    done: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
 
     /// Makes a listing of `path`, selecting `selected_name` once listed.
     ///
@@ -216,8 +216,10 @@ pub const FilePick = struct {
 pub const FileBrowserState = struct {
     const Self = @This();
 
-    /// The height of a browser row, in points: a `SelectableRow`'s.
-    pub const row_height: f32 = 28;
+    /// The height of a browser row, in points: a `SelectableRow`'s
+    /// (`SelectableRowStyle.height`), which `FileBrowser` sets as it builds,
+    /// so the keys step and scroll by the rows drawn.
+    row_height: f32 = renderer.MacosTheme.light.metrics.row_height,
 
     /// Where the path and the state live.
     allocator: std.mem.Allocator,
@@ -247,9 +249,9 @@ pub const FileBrowserState = struct {
     /// What a double click or Return on a shown file calls (a document
     /// picker's open); the app reads the file with `pickAlloc`. Null leaves
     /// Return on a file to the app's own key handler, as `keyDown` says.
-    on_pick: ?mod.Callback = null,
+    on_pick: ?views.Callback = null,
     /// The list's scroll offset.
-    scroll: mod.ScrollState = .{},
+    scroll: views.ScrollState = .{},
     /// The listing under way, if any; adopted by `poll` when it lands.
     listing: ?*FolderListing = null,
     /// The listing's task while it runs concurrently; null when it ran in place.
@@ -258,7 +260,7 @@ pub const FileBrowserState = struct {
     /// that one lands.
     queued: ?*FolderListing = null,
     /// The path bar's field, while a path is typed into it.
-    path_field: mod.TextFieldState,
+    path_field: views.TextFieldState,
     /// Whether the path bar is a field a path is typed into (`beginPathEntry`).
     editing_path: bool = false,
     /// The folder a typed path's leading `~` stands for (the user's home,
@@ -277,7 +279,7 @@ pub const FileBrowserState = struct {
             .io = io,
             .arena = std.heap.ArenaAllocator.init(allocator),
             .show_hidden = renderer.State(bool).init(allocator, false),
-            .path_field = mod.TextFieldState.init(allocator),
+            .path_field = views.TextFieldState.init(allocator),
         };
         return self;
     }
@@ -316,7 +318,7 @@ pub const FileBrowserState = struct {
         try self.path_field.setText(self.path.items);
         self.path_field.selectAll();
         self.editing_path = true;
-        mod.Focus.shared().set(&self.path_field);
+        views.Focus.shared().set(&self.path_field);
     }
 
     /// Goes to the path typed into the path bar (Enter): absolute, relative
@@ -344,7 +346,7 @@ pub const FileBrowserState = struct {
     /// - `self`: the state.
     pub fn endPathEntry(self: *Self) void {
         self.editing_path = false;
-        if (mod.Focus.shared().focused() == &self.path_field) mod.Focus.shared().clear();
+        if (views.Focus.shared().focused() == &self.path_field) views.Focus.shared().clear();
     }
 
     /// Notes, as the browser builds, that the path bar's field lost the
@@ -353,7 +355,7 @@ pub const FileBrowserState = struct {
     ///
     /// - `self`: the state.
     pub fn syncPathEntry(self: *Self) void {
-        if (self.editing_path and mod.Focus.shared().focused() != &self.path_field) self.editing_path = false;
+        if (self.editing_path and views.Focus.shared().focused() != &self.path_field) self.editing_path = false;
     }
 
     /// Lists the folder on show again, keeping the selection on the same name
@@ -484,7 +486,7 @@ pub const FileBrowserState = struct {
         }
         const row = landed orelse return;
         if (row < 0) self.selectParent() else self.select(@intCast(row));
-        if (self.selectedRow()) |position| self.scroll.reveal(position, row_height);
+        if (self.selectedRow()) |position| self.scroll.reveal(position, self.row_height);
     }
 
     /// Handles a key pressed while the browser has the keyboard: ↑/↓ move,
@@ -506,17 +508,17 @@ pub const FileBrowserState = struct {
     ///   `on_pick`, or without one is left to the app, which may take it as
     ///   the pick); propagates allocation failure.
     pub fn keyDown(self: *Self, keycode: u32, modifiers: u16, mac: bool) std.mem.Allocator.Error!bool {
-        const command_mask = if (mac) mod.SdlKey.gui_mask else mod.SdlKey.ctrl_mask;
-        const other_mask = mod.SdlKey.alt_mask | (if (mac) mod.SdlKey.ctrl_mask else mod.SdlKey.gui_mask);
+        const command_mask = if (mac) views.SdlKey.gui_mask else views.SdlKey.ctrl_mask;
+        const other_mask = views.SdlKey.alt_mask | (if (mac) views.SdlKey.ctrl_mask else views.SdlKey.gui_mask);
         if (modifiers & other_mask != 0) return false;
         const command = modifiers & command_mask != 0;
-        const shift = modifiers & mod.SdlKey.shift_mask != 0;
+        const shift = modifiers & views.SdlKey.shift_mask != 0;
         if (command and shift and keycode < 0x80 and std.ascii.toLower(@intCast(keycode)) == 'g') {
             try self.beginPathEntry();
             return true;
         }
         // The field starts empty: the slash's own typed text then lands in it.
-        if (!command and keycode == mod.SdlKey.slash) {
+        if (!command and keycode == views.SdlKey.slash) {
             try self.beginPathEntry();
             try self.path_field.setText("");
             return true;
@@ -524,15 +526,15 @@ pub const FileBrowserState = struct {
         // More rows than there are, so Home and End reach the ends.
         const every_row: isize = @intCast(self.nodes.len + 1);
         switch (keycode) {
-            mod.SdlKey.up_arrow => if (command) return self.leave() else self.move(-1),
-            mod.SdlKey.down_arrow => if (command) return self.enter() else self.move(1),
-            mod.SdlKey.page_up => self.move(-self.pageRows()),
-            mod.SdlKey.page_down => self.move(self.pageRows()),
-            mod.SdlKey.home => self.move(-every_row),
-            mod.SdlKey.end => self.move(every_row),
-            mod.SdlKey.enter, mod.SdlKey.keypad_enter => return try self.enter() or self.pick(),
-            mod.SdlKey.right_arrow => return self.enter(),
-            mod.SdlKey.backspace, mod.SdlKey.left_arrow => return self.leave(),
+            views.SdlKey.up_arrow => if (command) return self.leave() else self.move(-1),
+            views.SdlKey.down_arrow => if (command) return self.enter() else self.move(1),
+            views.SdlKey.page_up => self.move(-self.pageRows()),
+            views.SdlKey.page_down => self.move(self.pageRows()),
+            views.SdlKey.home => self.move(-every_row),
+            views.SdlKey.end => self.move(every_row),
+            views.SdlKey.enter, views.SdlKey.keypad_enter => return try self.enter() or self.pick(),
+            views.SdlKey.right_arrow => return self.enter(),
+            views.SdlKey.backspace, views.SdlKey.left_arrow => return self.leave(),
             else => {
                 if (command or keycode > 0x7e or !std.ascii.isAlphanumeric(@intCast(keycode))) return false;
                 return self.typeSelect(@intCast(keycode));
@@ -556,7 +558,7 @@ pub const FileBrowserState = struct {
             if (!self.shows(node) or node.name.len == 0) continue;
             if (std.ascii.toLower(node.name[0]) != std.ascii.toLower(character)) continue;
             self.select(index);
-            if (self.selectedRow()) |row| self.scroll.reveal(row, row_height);
+            if (self.selectedRow()) |row| self.scroll.reveal(row, self.row_height);
             return true;
         }
         return false;
@@ -653,7 +655,7 @@ pub const FileBrowserState = struct {
     /// - `self`: the state.
     /// - Returns: at least 1, and never more than the entries.
     fn pageRows(self: *const Self) isize {
-        const screenful = self.scroll.viewport_height / row_height;
+        const screenful = self.scroll.viewport_height / self.row_height;
         // A height not yet laid out, or not finite, pages by one row.
         if (!std.math.isFinite(screenful) or screenful < 2) return 1;
         const limit: f32 = @floatFromInt(self.nodes.len + 1);
@@ -755,7 +757,7 @@ pub const FileBrowserState = struct {
         self.failure = null;
         self.scroll.offset = 0;
         // The folder left, selected after going up, may lie below the first screenful.
-        if (self.selectedRow()) |row| self.scroll.reveal(row, row_height);
+        if (self.selectedRow()) |row| self.scroll.reveal(row, self.row_height);
         listing.release();
     }
 };
@@ -874,11 +876,11 @@ test "a file browser state takes the arrows, Return, Backspace, Home and End, an
     defer state.deinit();
     try state.open(root);
 
-    try std.testing.expect(try state.keyDown(mod.SdlKey.down_arrow, 0, false));
+    try std.testing.expect(try state.keyDown(views.SdlKey.down_arrow, 0, false));
     try std.testing.expect(state.parent_selected);
-    try std.testing.expect(try state.keyDown(mod.SdlKey.end, 0, false));
+    try std.testing.expect(try state.keyDown(views.SdlKey.end, 0, false));
     try std.testing.expectEqualStrings("zulu.txt", state.selected().?.name);
-    try std.testing.expect(try state.keyDown(mod.SdlKey.home, 0, false));
+    try std.testing.expect(try state.keyDown(views.SdlKey.home, 0, false));
     try std.testing.expect(state.parent_selected);
 
     // A letter jumps to the next entry starting with it, wrapping; one none
@@ -890,30 +892,30 @@ test "a file browser state takes the arrows, Return, Backspace, Home and End, an
     try std.testing.expect(try state.keyDown('b', 0, false));
     try std.testing.expectEqualStrings("beta", state.selected().?.name);
     try std.testing.expect(!try state.keyDown('q', 0, false));
-    try std.testing.expect(!try state.keyDown('a', mod.SdlKey.left_gui_mask, true));
+    try std.testing.expect(!try state.keyDown('a', views.SdlKey.left_gui_mask, true));
 
     // Return opens a folder; Backspace comes back, selecting it; Return on a
     // file is the app's.
-    try std.testing.expect(try state.keyDown(mod.SdlKey.enter, 0, false));
+    try std.testing.expect(try state.keyDown(views.SdlKey.enter, 0, false));
     try std.testing.expect(std.mem.endsWith(u8, state.path.items, "beta"));
-    try std.testing.expect(try state.keyDown(mod.SdlKey.backspace, 0, false));
+    try std.testing.expect(try state.keyDown(views.SdlKey.backspace, 0, false));
     try std.testing.expectEqualStrings(root, state.path.items);
     try std.testing.expectEqualStrings("beta", state.selected().?.name);
     try std.testing.expect(try state.keyDown('a', 0, false));
-    try std.testing.expect(!try state.keyDown(mod.SdlKey.enter, 0, false));
+    try std.testing.expect(!try state.keyDown(views.SdlKey.enter, 0, false));
 
     // Ctrl+↑ goes up off macOS; on macOS ⌃↑ is the system's, and ⌘↓
     // opens ".." as Return does.
-    try std.testing.expect(!try state.keyDown(mod.SdlKey.up_arrow, mod.SdlKey.left_ctrl_mask, true));
-    try std.testing.expect(!try state.keyDown(mod.SdlKey.up_arrow, mod.SdlKey.left_gui_mask, false));
-    try std.testing.expect(try state.keyDown(mod.SdlKey.up_arrow, mod.SdlKey.left_ctrl_mask, false));
+    try std.testing.expect(!try state.keyDown(views.SdlKey.up_arrow, views.SdlKey.left_ctrl_mask, true));
+    try std.testing.expect(!try state.keyDown(views.SdlKey.up_arrow, views.SdlKey.left_gui_mask, false));
+    try std.testing.expect(try state.keyDown(views.SdlKey.up_arrow, views.SdlKey.left_ctrl_mask, false));
     try std.testing.expectEqualStrings("root", state.selected().?.name);
-    try std.testing.expect(try state.keyDown(mod.SdlKey.down_arrow, mod.SdlKey.left_gui_mask, true));
+    try std.testing.expect(try state.keyDown(views.SdlKey.down_arrow, views.SdlKey.left_gui_mask, true));
     try std.testing.expectEqualStrings(root, state.path.items);
 
     // A refresh keeps ".." selected; going up out of a hidden folder, with
     // Show hidden now off, selects nothing rather than a row nothing draws.
-    try std.testing.expect(try state.keyDown(mod.SdlKey.home, 0, false));
+    try std.testing.expect(try state.keyDown(views.SdlKey.home, 0, false));
     try std.testing.expect(state.parent_selected);
     try state.refresh();
     try std.testing.expect(state.parent_selected);
@@ -923,15 +925,15 @@ test "a file browser state takes the arrows, Return, Backspace, Home and End, an
     try std.testing.expect(state.typeSelect('.'));
     try std.testing.expect(try state.enter());
     state.show_hidden.set(false);
-    try std.testing.expect(try state.keyDown(mod.SdlKey.left_arrow, 0, false));
+    try std.testing.expect(try state.keyDown(views.SdlKey.left_arrow, 0, false));
     try std.testing.expectEqualStrings(root, state.path.items);
     try std.testing.expect(state.selection == null);
 
     // Page Down never traps, laid out or not.
     state.scroll.viewport_height = std.math.inf(f32);
-    try std.testing.expect(try state.keyDown(mod.SdlKey.page_down, 0, false));
+    try std.testing.expect(try state.keyDown(views.SdlKey.page_down, 0, false));
     state.scroll.viewport_height = 0;
-    try std.testing.expect(try state.keyDown(mod.SdlKey.page_up, 0, false));
+    try std.testing.expect(try state.keyDown(views.SdlKey.page_up, 0, false));
 }
 
 test "a folder asked for while another lists replaces it, and in-place listing needs no wait" {
@@ -1059,12 +1061,12 @@ test "a file browser state picks a file on Return through on_pick, and leaves it
     // Without `on_pick`, Return on a file is the app's.
     state.select(1);
     try std.testing.expectEqualStrings("report.db", state.selected().?.name);
-    try std.testing.expect(!try state.keyDown(mod.SdlKey.enter, 0, true));
-    state.on_pick = mod.Callback.init(Probe, &probe, Probe.picked);
-    try std.testing.expect(try state.keyDown(mod.SdlKey.enter, 0, true));
+    try std.testing.expect(!try state.keyDown(views.SdlKey.enter, 0, true));
+    state.on_pick = views.Callback.init(Probe, &probe, Probe.picked);
+    try std.testing.expect(try state.keyDown(views.SdlKey.enter, 0, true));
     try std.testing.expectEqual(@as(usize, 1), probe.picks);
     // The right arrow enters folders only.
-    try std.testing.expect(!try state.keyDown(mod.SdlKey.right_arrow, 0, true));
+    try std.testing.expect(!try state.keyDown(views.SdlKey.right_arrow, 0, true));
     try std.testing.expectEqual(@as(usize, 1), probe.picks);
     // A folder is entered, never picked.
     state.select(0);
@@ -1087,7 +1089,7 @@ test "a typed path opens a folder, relative to the one on show or under ~; a fil
 
     var state = FileBrowserState.init(allocator, io);
     defer state.deinit();
-    defer mod.Focus.shared().clear();
+    defer views.Focus.shared().clear();
     state.home = home;
     try state.open(home);
     state.wait();
@@ -1096,7 +1098,7 @@ test "a typed path opens a folder, relative to the one on show or under ~; a fil
     try state.beginPathEntry();
     try std.testing.expect(state.editing_path);
     try std.testing.expectEqualStrings(home, state.path_field.text());
-    try std.testing.expectEqual(@as(?*mod.TextFieldState, &state.path_field), mod.Focus.shared().focused());
+    try std.testing.expectEqual(@as(?*views.TextFieldState, &state.path_field), views.Focus.shared().focused());
 
     // Relative to the folder on show, `..` resolved.
     try state.path_field.setText("docs/old/..");
@@ -1104,7 +1106,7 @@ test "a typed path opens a folder, relative to the one on show or under ~; a fil
     state.wait();
     try std.testing.expectEqualStrings(docs, state.path.items);
     try std.testing.expect(!state.editing_path);
-    try std.testing.expectEqual(null, mod.Focus.shared().focused());
+    try std.testing.expectEqual(null, views.Focus.shared().focused());
 
     // Under ~.
     try state.beginPathEntry();
@@ -1134,26 +1136,26 @@ test "⌘⇧G or a slash starts typing a path; losing the keyboard drops it" {
     const allocator = std.testing.allocator;
     var state = FileBrowserState.init(allocator, std.Io.Threaded.global_single_threaded.io());
     defer state.deinit();
-    defer mod.Focus.shared().clear();
+    defer views.Focus.shared().clear();
     try state.path.appendSlice(allocator, "/somewhere");
 
-    try std.testing.expect(try state.keyDown('g', mod.SdlKey.left_gui_mask | mod.SdlKey.left_shift_mask, true));
+    try std.testing.expect(try state.keyDown('g', views.SdlKey.left_gui_mask | views.SdlKey.left_shift_mask, true));
     try std.testing.expect(state.editing_path);
     try std.testing.expectEqualStrings("/somewhere", state.path_field.text());
     // Esc, or a press elsewhere, takes the keyboard: the path is dropped.
-    mod.Focus.shared().clear();
+    views.Focus.shared().clear();
     state.syncPathEntry();
     try std.testing.expect(!state.editing_path);
 
     // A slash starts it empty, so the slash the key types lands as its first
     // character (from the root, as Finder's Go to Folder does), not after a second one.
-    try std.testing.expect(try state.keyDown(mod.SdlKey.slash, 0, true));
+    try std.testing.expect(try state.keyDown(views.SdlKey.slash, 0, true));
     try std.testing.expect(state.editing_path);
     try std.testing.expectEqualStrings("", state.path_field.text());
     try state.path_field.insert("/");
     try std.testing.expectEqualStrings("/", state.path_field.text());
     // Off macOS the command key is Ctrl.
     state.endPathEntry();
-    try std.testing.expect(try state.keyDown('G', mod.SdlKey.left_ctrl_mask | mod.SdlKey.left_shift_mask, false));
+    try std.testing.expect(try state.keyDown('G', views.SdlKey.left_ctrl_mask | views.SdlKey.left_shift_mask, false));
     try std.testing.expect(state.editing_path);
 }

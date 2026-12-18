@@ -3,7 +3,7 @@
 //! devices), and `SystemInfoView`, both in one form, an app's "System Info"
 //! sheet's body.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");

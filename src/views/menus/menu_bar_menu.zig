@@ -3,6 +3,8 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_menu_bar_menu);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
+const renderer = @import("renderer");
 
 /// One entry of a `MenuBarMenu`: a title, its key on the right, and what
 /// choosing it does. An empty title is a separator.
@@ -24,7 +26,7 @@ pub const MenuBarItem = struct {
     enabled_when: ?mod.EnabledCallback = null,
 
     /// What choosing it does, after the menu closes; null does nothing.
-    action: ?mod.Callback = null,
+    action: ?views.Callback = null,
 
     /// A heading over the entries after it (a folded bar's menu titles):
     /// drawn as a label, never chosen.
@@ -63,7 +65,7 @@ pub const MenuBarMenu = struct {
 
     /// An icon drawn in the bar instead of the title (a folded bar's `☰`);
     /// the title still names it for accessibility.
-    icon: ?mod.IconName = null,
+    icon: ?renderer.IconName = null,
 
     /// Every menu folded into one, as a narrow window shows them: a `☰`
     /// menu that lists each menu's entries under its title as a heading.
@@ -130,11 +132,11 @@ test "folding lists every menu's entries under its title, keeping their actions"
         .{ .title = "File", .items = &.{.{ .title = "Open", .action = .{ .function = Probe.pick } }} },
         .{ .title = "Help", .items = &.{.{ .title = "Search" }}, .width = 300 },
     };
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const folded = try MenuBarMenu.fold(arena.allocator(), &menus);
     try std.testing.expectEqual(1, folded.len);
-    try std.testing.expectEqual(mod.IconName.menu, folded[0].icon.?);
+    try std.testing.expectEqual(renderer.IconName.menu, folded[0].icon.?);
     try std.testing.expectEqual(@as(f32, 300), folded[0].width);
     const items = folded[0].items;
     // File (heading), Open, a separator, Help (heading), Search.

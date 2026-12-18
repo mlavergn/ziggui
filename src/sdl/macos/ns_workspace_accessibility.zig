@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_ns_workspace_accessibility);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 
 /// NSWorkspace's Reduce Motion, published into `App.accessibilityReduceMotion`
 /// and kept current: an observer on the workspace's notification center
@@ -51,7 +52,7 @@ pub const NsWorkspaceAccessibility = struct {
     /// - `workspace`: the shared workspace.
     fn publish(workspace: mod.Id) void {
         const reduce = mod.ObjectiveC.send(u8, workspace, "accessibilityDisplayShouldReduceMotion", .{}) != 0;
-        mod.App.setAccessibilityReduceMotion(reduce);
+        sdl.App.setAccessibilityReduceMotion(reduce);
     }
 
     /// `-[ZigguiAccessibilityObserver displayOptionsChanged:]`: a display
@@ -76,11 +77,11 @@ test {
 }
 
 test "workspace accessibility publishes what AppKit reads" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const workspace = NsWorkspaceAccessibility.sharedWorkspace();
     try std.testing.expect(workspace != null);
     const reduce = mod.ObjectiveC.send(u8, workspace, "accessibilityDisplayShouldReduceMotion", .{}) != 0;
-    defer mod.App.setAccessibilityReduceMotion(false);
+    defer sdl.App.setAccessibilityReduceMotion(false);
     NsWorkspaceAccessibility.publish(workspace);
-    try std.testing.expectEqual(reduce, mod.App.accessibilityReduceMotion());
+    try std.testing.expectEqual(reduce, sdl.App.accessibilityReduceMotion());
 }

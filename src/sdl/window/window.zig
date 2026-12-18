@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_window);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -114,11 +115,11 @@ pub const Window = struct {
     ///
     /// - `self`: the window.
     pub fn performClose(self: *const Self) void {
-        const app = mod.App.shared();
+        const app = sdl.App.shared();
         if (self.id == .main) {
             // While windows `openWindow` opened are open, closing the main one hides it: the app runs on.
             if (app.hide_on_close or app.openWindowCount() > 0) return self.orderOut();
-            if (mod.App.isRunning()) app.hooks.requestQuit(&app.running);
+            if (sdl.App.isRunning()) app.hooks.requestQuit(&app.running);
             return;
         }
         const opened = app.windowOf(self.id) orelse return;
@@ -137,7 +138,7 @@ pub const Window = struct {
     /// - `self`: the window.
     pub fn close(self: *const Self) void {
         if (self.id == .main) return self.orderOut();
-        const opened = mod.App.shared().windowOf(self.id) orelse return;
+        const opened = sdl.App.shared().windowOf(self.id) orelse return;
         if (opened.closing) return;
         // A press under way there (a drag) ends now, its `end` told while the
         // window's state still lives: its release would come after `closed`.
@@ -155,10 +156,10 @@ pub const Window = struct {
     /// - `title`: the title (copied; cut at 1023 bytes for the main window).
     pub fn setTitle(self: *const Self, title: []const u8) void {
         if (self.id != .main) {
-            const opened = mod.App.shared().windowOf(self.id) orelse return;
+            const opened = sdl.App.shared().windowOf(self.id) orelse return;
             return opened.setTitle(title);
         }
-        const sdl_window = mod.App.shared().window orelse return;
+        const sdl_window = sdl.App.shared().window orelse return;
         var buffer: [1024]u8 = undefined;
         const length = @min(title.len, buffer.len - 1);
         @memcpy(buffer[0..length], title[0..length]);
@@ -179,7 +180,7 @@ pub const Window = struct {
             const place_now = self.place() orelse return null;
             return .{ .x = place_now.x, .y = place_now.y, .width = place_now.width, .height = place_now.height };
         }
-        const app = mod.App.shared();
+        const app = sdl.App.shared();
         const sdl_window = app.window orelse return null;
         const flags = sdl_c.SDL_GetWindowFlags(sdl_window);
         if ((flags & (sdl_c.SDL_WINDOW_MAXIMIZED | sdl_c.SDL_WINDOW_MINIMIZED | sdl_c.SDL_WINDOW_FULLSCREEN)) != 0) {
@@ -216,7 +217,7 @@ pub const Window = struct {
             const frame_now = self.frame() orelse return null;
             return .{ .x = frame_now.x, .y = frame_now.y, .width = frame_now.width, .height = frame_now.height, .maximized = self.isZoomed() };
         }
-        const opened = mod.App.shared().windowOf(self.id) orelse return null;
+        const opened = sdl.App.shared().windowOf(self.id) orelse return null;
         return opened.place();
     }
 
@@ -228,10 +229,10 @@ pub const Window = struct {
     /// - Returns: true when it is.
     pub fn isVisible(self: *const Self) bool {
         if (self.id == .main) {
-            const main = mod.App.shared().window orelse return false;
+            const main = sdl.App.shared().window orelse return false;
             return (sdl_c.SDL_GetWindowFlags(main) & sdl_c.SDL_WINDOW_HIDDEN) == 0;
         }
-        const opened = mod.App.shared().windowOf(self.id) orelse return false;
+        const opened = sdl.App.shared().windowOf(self.id) orelse return false;
         return opened.isVisible();
     }
 
@@ -240,7 +241,7 @@ pub const Window = struct {
     /// - `self`: the window.
     /// - Returns: the SDL window, or null for an unknown or closed one.
     fn sdlWindow(self: *const Self) ?*sdl_c.SDL_Window {
-        const app = mod.App.shared();
+        const app = sdl.App.shared();
         if (self.id == .main) return app.window;
         const opened = app.windowOf(self.id) orelse return null;
         if (opened.closing) return null;

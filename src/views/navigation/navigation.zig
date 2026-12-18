@@ -2,12 +2,13 @@
 //! flow. All pure composition over the view primitives: "navigation" is just
 //! mutating an app-owned `NavigationPath` that the per-frame body switches on.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_navigation);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// What a `NavigationLink` tap pushes: a (NavigationPath, route) pair bound at build
@@ -39,16 +40,16 @@ const NavigationPush = struct {
     /// - `route`: the route pushed.
     /// - `navigation`: the route stack; app-owned.
     /// - Returns: the row.
-    fn row(icon: ?renderer.IconName, label: []const u8, route: i64, navigation: *mod.NavigationPath) mod.View {
-        const scope = mod.BuildScope.shared();
+    fn row(icon: ?renderer.IconName, label: []const u8, route: i64, navigation: *mod.NavigationPath) views.View {
+        const scope = views.BuildScope.shared();
         const tokens = scope.tokens();
         const push = scope.allocator().create(Self) catch @panic("oom");
         push.* = .{ .navigation = navigation, .route = route };
-        return mod.HStack(.{
-            if (icon) |symbol| mod.Icon(symbol, 16, tokens.accent) else mod.Empty(),
-            mod.Text(label).foregroundStyle(tokens.label),
-            mod.Spacer(),
-            mod.Icon(.chevronRight, 14, tokens.tertiary_label),
+        return views.HStack(.{
+            if (icon) |symbol| views.Icon(symbol, 16, tokens.accent) else views.Empty(),
+            views.Text(label).foregroundStyle(tokens.label),
+            views.Spacer(),
+            views.Icon(.chevronRight, 14, tokens.tertiary_label),
         }).spacing(10)
             .padding(8)
             .frameMaxWidth()
@@ -68,7 +69,7 @@ const Always = struct {
     /// A binding that reads true and ignores writes.
     ///
     /// - Returns: the binding.
-    fn binding() mod.Binding(bool) {
+    fn binding() renderer.Binding(bool) {
         return .{ .context = &anchor, .get_fn = Self.read, .set_fn = Self.write };
     }
 
@@ -106,20 +107,20 @@ const Always = struct {
 /// - `sidebar`: the sidebar pane.
 /// - `detail`: the detail pane.
 /// - Returns: the split view.
-pub fn NavigationSplitView(options: mod.NavigationSplitViewOptions, sidebar: mod.View, detail: mod.View) mod.View {
-    const scope = mod.BuildScope.shared();
-    const shown: mod.Binding(bool) = if (options.column_visibility) |visibility|
+pub fn NavigationSplitView(options: mod.NavigationSplitViewOptions, sidebar: views.View, detail: views.View) views.View {
+    const scope = views.BuildScope.shared();
+    const shown: renderer.Binding(bool) = if (options.column_visibility) |visibility|
         mod.NavigationSplitViewVisibility.shown(visibility)
     else
         Always.binding();
-    const asked = if (sidebar.modifiers.column_width) |width| width.* else mod.ColumnWidth.sidebar;
+    const asked = if (sidebar.modifiers.column_width) |width| width.* else views.ColumnWidth.sidebar;
     const colors = scope.theme().colors;
     return mod.DrawerLayout.view(.{
         .content = detail,
         .drawer = sidebar,
         .edge = .leading,
         .shown = shown,
-        .widths = asked.filled(mod.ColumnWidth.sidebar),
+        .widths = asked.filled(views.ColumnWidth.sidebar),
         .content_min_width = options.detail_min_width,
         .inset = options.style == .inset,
         .fill = if (options.style == .inset) null else options.sidebar_fill orelse colors.sidebar_background orelse colors.secondary_background,
@@ -137,7 +138,7 @@ pub fn NavigationSplitView(options: mod.NavigationSplitViewOptions, sidebar: mod
 /// - `route`: the route pushed.
 /// - `navigation`: the route stack; app-owned.
 /// - Returns: the row.
-pub fn NavigationLink(label: []const u8, route: i64, navigation: *mod.NavigationPath) mod.View {
+pub fn NavigationLink(label: []const u8, route: i64, navigation: *mod.NavigationPath) views.View {
     return NavigationPush.row(null, label, route, navigation);
 }
 
@@ -149,7 +150,7 @@ pub fn NavigationLink(label: []const u8, route: i64, navigation: *mod.Navigation
 /// - `route`: the route pushed.
 /// - `navigation`: the route stack; app-owned.
 /// - Returns: the row.
-pub fn NavigationLinkIcon(label: []const u8, icon: renderer.IconName, route: i64, navigation: *mod.NavigationPath) mod.View {
+pub fn NavigationLinkIcon(label: []const u8, icon: renderer.IconName, route: i64, navigation: *mod.NavigationPath) views.View {
     return NavigationPush.row(icon, label, route, navigation);
 }
 
@@ -159,8 +160,8 @@ pub fn NavigationLinkIcon(label: []const u8, icon: renderer.IconName, route: i64
 /// - `label`: the button's title.
 /// - `navigation`: the route stack; app-owned.
 /// - Returns: the button.
-pub fn NavigationBackButton(label: []const u8, navigation: *mod.NavigationPath) mod.View {
-    return mod.ButtonRoled(label, .plain, mod.Callback.init(mod.NavigationPath, navigation, mod.NavigationPath.pop));
+pub fn NavigationBackButton(label: []const u8, navigation: *mod.NavigationPath) views.View {
+    return views.ButtonRoled(label, .plain, views.Callback.init(mod.NavigationPath, navigation, mod.NavigationPath.pop));
 }
 
 // -----------------------------------------------------------------------------
@@ -173,12 +174,12 @@ test {
 }
 
 test "a NavigationLink row pushes from anywhere along it, its chevron included" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var navigation = mod.NavigationPath.init(std.testing.allocator);
     defer navigation.deinit();
     window.begin(renderer.MacosTheme.light);
-    const view = mod.VStack(.{
+    const view = views.VStack(.{
         NavigationLink("Inbox", 1, &navigation),
         NavigationLinkIcon("Archive", .archive, 2, &navigation),
     }).spacing(0);

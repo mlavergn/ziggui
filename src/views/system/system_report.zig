@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_system_report);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// How the window's frames are drawn.
 pub const GraphicsRenderer = enum {
@@ -53,7 +53,7 @@ pub const SystemReport = struct {
     /// That player's version, where it reports one (GStreamer's); empty otherwise.
     player_version: []const u8 = "",
     /// The audio outputs (`AudioOutputs.list`); none where the platform lists none.
-    audio_outputs: []const mod.AudioOutput = &.{},
+    audio_outputs: []const views.AudioOutput = &.{},
 
     /// Frees the strings of a report `SystemInfo.report` made.
     ///
@@ -66,7 +66,7 @@ pub const SystemReport = struct {
         allocator.free(self.gpu_driver_version);
         allocator.free(self.player);
         allocator.free(self.player_version);
-        mod.AudioOutputs.free(allocator, self.audio_outputs);
+        views.AudioOutputs.free(allocator, self.audio_outputs);
         self.* = .{};
     }
 
@@ -77,7 +77,7 @@ pub const SystemReport = struct {
     /// - `audio_output`: the output a player plays through (its id), or null for the system default.
     /// - Returns: the text; propagates allocation failure.
     pub fn text(self: *const Self, allocator: std.mem.Allocator, audio_output: ?[]const u8) std.mem.Allocator.Error![]u8 {
-        var out: std.Io.Writer.Allocating = .init(allocator);
+        var out = std.Io.Writer.Allocating.init(allocator);
         errdefer out.deinit();
         self.write(&out.writer, audio_output) catch return error.OutOfMemory;
         return out.toOwnedSlice();
@@ -92,7 +92,7 @@ pub const SystemReport = struct {
     ///   which a report names by its id and `not_connected`.
     pub fn outputName(self: *const Self, audio_output: ?[]const u8) ?[]const u8 {
         const id = audio_output orelse return "System default";
-        const index = mod.AudioOutputs.indexOf(self.audio_outputs, id) orelse return null;
+        const index = views.AudioOutputs.indexOf(self.audio_outputs, id) orelse return null;
         return self.audio_outputs[index].name;
     }
 
@@ -146,7 +146,7 @@ test {
 }
 
 test "a system report reads as plain lines, the output in use by name" {
-    const outputs = [_]mod.AudioOutput{ .{ .id = "spk", .name = "Speakers", .is_default = true }, .{ .id = "hp", .name = "Headphones" } };
+    const outputs = [_]views.AudioOutput{ .{ .id = "spk", .name = "Speakers", .is_default = true }, .{ .id = "hp", .name = "Headphones" } };
     const report: SystemReport = .{ .renderer = .gpu, .graphics_driver = "direct3d12", .gpu = "Radeon", .player = "Media Foundation", .audio_outputs = &outputs };
     const text = try report.text(std.testing.allocator, "hp");
     defer std.testing.allocator.free(text);

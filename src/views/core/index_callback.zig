@@ -65,7 +65,7 @@ pub const IndexCallback = struct {
 
     /// A `mod.Callback` that calls this one with `index`, bound in the build
     /// arena, so a row's `onTapGesture` can say which row it was.
-    /// `mod.PointerInput.shared().isDoubleClick()` inside the handler tells a
+    /// `views.PointerInput.shared().isDoubleClick()` inside the handler tells a
     /// double click from a single one.
     ///
     /// - `self`: the callback.
@@ -88,7 +88,7 @@ test {
 }
 
 test "a bound index callback calls its handler with the bound index" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const Probe = struct {
         const Self = @This();

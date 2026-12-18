@@ -1,11 +1,11 @@
 //! A 3D scene in the view tree (SwiftUI's SceneKit `SceneView`).
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_view);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const scenes = @import("scenes");
 
 /// Shows an app-owned 3D scene seen from its point of view, drawn on the GPU
@@ -20,8 +20,8 @@ const scenes = @import("scenes");
 /// - `scene`: the scene; it must outlive the frames that show it.
 /// - `options`: camera control, animation and its accessibility label.
 /// - Returns: the view.
-pub fn SceneView(scene: *scenes.Scene, options: mod.SceneViewOptions) mod.View {
-    const view = mod.View{ .kind = .{ .sceneView = .{ .scene = scene, .options = options } } };
+pub fn SceneView(scene: *scenes.Scene, options: views.SceneViewOptions) views.View {
+    const view = views.View{ .kind = .{ .sceneView = .{ .scene = scene, .options = options } } };
     if (!options.allows_camera_control) return view;
     // The scene is the drag's context: it outlives the frame, as an armed drag does.
     return view.onDrag(.{ .context = scene, .function = SceneDrag.orbit }).pointerStyle(.grabIdle);

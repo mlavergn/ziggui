@@ -33,10 +33,10 @@ pub const ImageDecoder = struct {
     /// The backend decoding goes to, installed by the SDL runtime as its
     /// loop starts; null headless and in tests, unless a test installs one.
     /// Atomic: tasks read it on their threads while the runtime installs it.
-    var installed_backend: std.atomic.Value(?*const mod.ImageDecoderBackend) = .init(null);
+    var installed_backend = std.atomic.Value(?*const mod.ImageDecoderBackend).init(null);
     /// How many threads are inside the backend now, so `setBackend` can
     /// wait them out before the runtime tears down what it decodes with.
-    var decoding: std.atomic.Value(u32) = .init(0);
+    var decoding = std.atomic.Value(u32).init(0);
 
     /// Installs the backend decoding goes to; the SDL runtime calls this as
     /// its loop starts and ends. Returns once no thread is still decoding
@@ -87,72 +87,6 @@ pub const ImageDecoder = struct {
             log.warn("image not scaled: {s}", .{@errorName(err)});
             return null;
         };
-    }
-
-    /// Decodes through the installed backend, counted in before the backend
-    /// is read and out once it returns, so `setBackend` waits for it.
-    ///
-    /// - `allocator`: owns the returned pixels.
-    /// - `bytes`: the encoded image, checked already.
-    /// - Returns: the image, or null when it does not decode or no backend is installed.
-    fn decodeThroughBackend(allocator: std.mem.Allocator, bytes: []const u8) ?renderer.Image {
-        _ = decoding.fetchAdd(1, .seq_cst);
-        defer _ = decoding.fetchSub(1, .release);
-        const backend = installed_backend.load(.seq_cst) orelse return null;
-        return backend.decode(allocator, bytes);
-    }
-
-    /// Whether `bytes` start as a PNG.
-    ///
-    /// - `bytes`: the encoded image.
-    /// - Returns: true for a PNG signature.
-    fn isPng(bytes: []const u8) bool {
-        return std.mem.startsWith(u8, bytes, "\x89PNG\r\n\x1a\n");
-    }
-
-    /// Whether a PNG's image data inflates to no more than its declared size
-    /// can need: every row's filter byte and eight bytes a pixel (16-bit
-    /// RGBA, the widest), plus Adam7 interlacing's extra filter bytes. The
-    /// IDAT chunks are joined and inflated with the output discarded, so the
-    /// check holds no more than the encoded bytes and a window. A stream
-    /// that does not inflate is refused too, as the decoder would fail it.
-    ///
-    /// - `allocator`: holds the joined data and the window while checking.
-    /// - `bytes`: the PNG.
-    /// - `size`: its declared size (IHDR).
-    /// - Returns: true when it inflates within the bound.
-    fn pngInflatesWithin(allocator: std.mem.Allocator, bytes: []const u8, size: ImageDecoderSize) bool {
-        const width: u64 = size.width;
-        const height: u64 = size.height;
-        const bound = height * (1 + width * 8) + 8 * height + 64;
-        var data: std.ArrayList(u8) = .empty;
-        defer data.deinit(allocator);
-        // Chunks follow the 8-byte signature: length, type, data, CRC.
-        var at: usize = 8;
-        while (at + 8 <= bytes.len) {
-            const length = std.mem.readInt(u32, bytes[at..][0..4], .big);
-            const kind = bytes[at + 4 .. at + 8];
-            const data_start = at + 8;
-            if (length > bytes.len - data_start) return false;
-            if (std.mem.eql(u8, kind, "IDAT")) data.appendSlice(allocator, bytes[data_start .. data_start + length]) catch |err| {
-                log.warn("image not checked: {s}", .{@errorName(err)});
-                return false;
-            };
-            if (std.mem.eql(u8, kind, "IEND")) break;
-            at = data_start + length + 4;
-        }
-        const window = allocator.alloc(u8, std.compress.flate.max_window_len) catch |err| {
-            log.warn("image not checked: {s}", .{@errorName(err)});
-            return false;
-        };
-        defer allocator.free(window);
-        var input: std.Io.Reader = .fixed(data.items);
-        var inflate = std.compress.flate.Decompress.init(&input, .zlib, window);
-        const inflated = inflate.reader.discard(.limited64(bound + 1)) catch |err| {
-            log.debug("image refused, its data does not inflate: {s}", .{@errorName(err)});
-            return false;
-        };
-        return inflated <= bound;
     }
 
     /// An image's size from its header, before decoding: PNG's IHDR, BMP's
@@ -217,6 +151,72 @@ pub const ImageDecoder = struct {
             }
         }
         return .{ .width = width, .height = height, .pixels = pixels };
+    }
+
+    /// Decodes through the installed backend, counted in before the backend
+    /// is read and out once it returns, so `setBackend` waits for it.
+    ///
+    /// - `allocator`: owns the returned pixels.
+    /// - `bytes`: the encoded image, checked already.
+    /// - Returns: the image, or null when it does not decode or no backend is installed.
+    fn decodeThroughBackend(allocator: std.mem.Allocator, bytes: []const u8) ?renderer.Image {
+        _ = decoding.fetchAdd(1, .seq_cst);
+        defer _ = decoding.fetchSub(1, .release);
+        const backend = installed_backend.load(.seq_cst) orelse return null;
+        return backend.decode(allocator, bytes);
+    }
+
+    /// Whether `bytes` start as a PNG.
+    ///
+    /// - `bytes`: the encoded image.
+    /// - Returns: true for a PNG signature.
+    fn isPng(bytes: []const u8) bool {
+        return std.mem.startsWith(u8, bytes, "\x89PNG\r\n\x1a\n");
+    }
+
+    /// Whether a PNG's image data inflates to no more than its declared size
+    /// can need: every row's filter byte and eight bytes a pixel (16-bit
+    /// RGBA, the widest), plus Adam7 interlacing's extra filter bytes. The
+    /// IDAT chunks are joined and inflated with the output discarded, so the
+    /// check holds no more than the encoded bytes and a window. A stream
+    /// that does not inflate is refused too, as the decoder would fail it.
+    ///
+    /// - `allocator`: holds the joined data and the window while checking.
+    /// - `bytes`: the PNG.
+    /// - `size`: its declared size (IHDR).
+    /// - Returns: true when it inflates within the bound.
+    fn pngInflatesWithin(allocator: std.mem.Allocator, bytes: []const u8, size: ImageDecoderSize) bool {
+        const width: u64 = size.width;
+        const height: u64 = size.height;
+        const bound = height * (1 + width * 8) + 8 * height + 64;
+        var data: std.ArrayList(u8) = .empty;
+        defer data.deinit(allocator);
+        // Chunks follow the 8-byte signature: length, type, data, CRC.
+        var at: usize = 8;
+        while (at + 8 <= bytes.len) {
+            const length = std.mem.readInt(u32, bytes[at..][0..4], .big);
+            const kind = bytes[at + 4 .. at + 8];
+            const data_start = at + 8;
+            if (length > bytes.len - data_start) return false;
+            if (std.mem.eql(u8, kind, "IDAT")) data.appendSlice(allocator, bytes[data_start .. data_start + length]) catch |err| {
+                log.warn("image not checked: {s}", .{@errorName(err)});
+                return false;
+            };
+            if (std.mem.eql(u8, kind, "IEND")) break;
+            at = data_start + length + 4;
+        }
+        const window = allocator.alloc(u8, std.compress.flate.max_window_len) catch |err| {
+            log.warn("image not checked: {s}", .{@errorName(err)});
+            return false;
+        };
+        defer allocator.free(window);
+        var input = std.Io.Reader.fixed(data.items);
+        var inflate = std.compress.flate.Decompress.init(&input, .zlib, window);
+        const inflated = inflate.reader.discard(std.Io.Limit.limited64(bound + 1)) catch |err| {
+            log.debug("image refused, its data does not inflate: {s}", .{@errorName(err)});
+            return false;
+        };
+        return inflated <= bound;
     }
 };
 
@@ -286,7 +286,7 @@ const TestPng = struct {
     /// - Returns: the PNG, the testing allocator's; propagates failures.
     fn make(width: u32, height: u32, raw: []const u8) ![]u8 {
         const allocator = std.testing.allocator;
-        var compressed: std.Io.Writer.Allocating = try .initCapacity(allocator, 64);
+        var compressed = try std.Io.Writer.Allocating.initCapacity(allocator, 64);
         defer compressed.deinit();
         const window = try allocator.alloc(u8, std.compress.flate.max_window_len);
         defer allocator.free(window);
@@ -375,9 +375,9 @@ const SlowDecoder = struct {
     const backend: mod.ImageDecoderBackend = .{ .decode = Self.decodeOf };
 
     /// Whether a decode is inside the backend.
-    var inside: std.atomic.Value(bool) = .init(false);
+    var inside = std.atomic.Value(bool).init(false);
     /// Whether one was inside it once `setBackend(null)` returned.
-    var overlapped: std.atomic.Value(bool) = .init(false);
+    var overlapped = std.atomic.Value(bool).init(false);
 
     /// Marks itself inside for a moment, then decodes nothing.
     ///
@@ -395,7 +395,7 @@ const SlowDecoder = struct {
     }
 
     /// How many decodes reached the backend.
-    var reached: std.atomic.Value(u32) = .init(0);
+    var reached = std.atomic.Value(u32).init(0);
 
     /// Decodes over and over, as an app's task would while the loop ends:
     /// bytes in no format the checks read, so each reaches the backend.

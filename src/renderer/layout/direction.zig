@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_direction);
-const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// The direction a stack lays its children out in.
 pub const Direction = enum {
@@ -29,7 +29,7 @@ pub const Direction = enum {
     /// - `self`: the direction.
     /// - Returns: across for `horizontal` and `gridRow`, down for `vertical`
     ///   and `grid`; null for `depth` and `flow`, which run along neither.
-    pub fn mainAxis(self: *const Self) ?mod.Axis {
+    pub fn mainAxis(self: *const Self) ?renderer.Axis {
         return switch (self.*) {
             .horizontal, .gridRow => .horizontal,
             .vertical, .grid => .vertical,
@@ -48,8 +48,8 @@ test {
 }
 
 test "a grid runs down and its rows across; a depth or flow stack along neither" {
-    try std.testing.expectEqual(@as(?mod.Axis, .vertical), Direction.grid.mainAxis());
-    try std.testing.expectEqual(@as(?mod.Axis, .horizontal), Direction.gridRow.mainAxis());
-    try std.testing.expectEqual(@as(?mod.Axis, .horizontal), Direction.horizontal.mainAxis());
-    try std.testing.expectEqual(@as(?mod.Axis, null), Direction.flow.mainAxis());
+    try std.testing.expectEqual(@as(?renderer.Axis, .vertical), Direction.grid.mainAxis());
+    try std.testing.expectEqual(@as(?renderer.Axis, .horizontal), Direction.gridRow.mainAxis());
+    try std.testing.expectEqual(@as(?renderer.Axis, .horizontal), Direction.horizontal.mainAxis());
+    try std.testing.expectEqual(@as(?renderer.Axis, null), Direction.flow.mainAxis());
 }

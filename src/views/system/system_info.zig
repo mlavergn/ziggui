@@ -7,6 +7,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_system_info);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// The system facts the runtime notes, kept in fixed buffers (the strings
 /// SDL hands over live only as long as its device).
@@ -84,9 +85,9 @@ pub const SystemInfo = struct {
         result.graphics_driver = try allocator.dupe(u8, self.driver[0..self.driver_length]);
         result.gpu = try allocator.dupe(u8, self.gpu[0..self.gpu_length]);
         result.gpu_driver_version = try allocator.dupe(u8, self.driver_version[0..self.driver_version_length]);
-        result.player = try allocator.dupe(u8, mod.Player.backendName());
-        result.player_version = (try mod.Player.backendVersion(allocator)) orelse "";
-        result.audio_outputs = try mod.AudioOutputs.list(allocator);
+        result.player = try allocator.dupe(u8, views.Player.backendName());
+        result.player_version = (try views.Player.backendVersion(allocator)) orelse "";
+        result.audio_outputs = try views.AudioOutputs.list(allocator);
         return result;
     }
 
@@ -96,7 +97,7 @@ pub const SystemInfo = struct {
     /// - `text`: what.
     /// - Returns: how many bytes were kept.
     fn keep(buffer: *[capacity]u8, text: []const u8) usize {
-        const length = mod.DisplayText.fitLength(text, capacity);
+        const length = views.DisplayText.fitLength(text, capacity);
         @memcpy(buffer[0..length], text[0..length]);
         return length;
     }
@@ -129,7 +130,7 @@ test "system info reports what was noted, and nothing before a window opens" {
     var info: SystemInfo = .{};
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    mod.Player.setBackend(null);
+    views.Player.setBackend(null);
     const empty = try info.report(arena.allocator());
     try std.testing.expectEqual(mod.GraphicsRenderer.none, empty.renderer);
     try std.testing.expectEqualStrings("", empty.player);

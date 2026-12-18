@@ -13,6 +13,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_metal_interop);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const sdl_c = @import("sdl_c");
 
 /// An SDL_GPU device on the Metal driver, whose Metal objects it hands out.
@@ -34,7 +35,7 @@ pub const MetalInterop = struct {
     /// - `device`: an SDL_GPU device.
     /// - Returns: the interop, or null.
     pub fn init(device: *sdl_c.SDL_GPUDevice) ?Self {
-        if (comptime !mod.has_metal_interop) return null;
+        if (comptime !sdl.has_metal_interop) return null;
         const driver = sdl_c.SDL_GetGPUDeviceDriver(device) orelse return null;
         if (!std.mem.eql(u8, std.mem.span(driver), "metal")) return null;
         const self = Self{ .device = device };
@@ -46,7 +47,7 @@ pub const MetalInterop = struct {
     /// - `self`: the interop.
     /// - Returns: the Metal device, SDL's.
     pub fn metalDevice(self: *const Self) mod.Id {
-        if (comptime !mod.has_metal_interop) return null;
+        if (comptime !sdl.has_metal_interop) return null;
         return ziggui_metal_device(self.device);
     }
 
@@ -59,7 +60,7 @@ pub const MetalInterop = struct {
     /// - Returns: the Metal texture, SDL's.
     pub fn texture(self: *const Self, sdl_texture: *sdl_c.SDL_GPUTexture) mod.Id {
         _ = self;
-        if (comptime !mod.has_metal_interop) return null;
+        if (comptime !sdl.has_metal_interop) return null;
         return ziggui_metal_texture(sdl_texture);
     }
 
@@ -72,7 +73,7 @@ pub const MetalInterop = struct {
     /// - Returns: the Metal buffer, SDL's.
     pub fn buffer(self: *const Self, sdl_buffer: *sdl_c.SDL_GPUBuffer) mod.Id {
         _ = self;
-        if (comptime !mod.has_metal_interop) return null;
+        if (comptime !sdl.has_metal_interop) return null;
         return ziggui_metal_buffer(sdl_buffer);
     }
 
@@ -87,7 +88,7 @@ pub const MetalInterop = struct {
     /// - Returns: the render encoder, SDL's; nil when no render pass is open.
     pub fn renderEncoder(self: *const Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer) mod.Id {
         _ = self;
-        if (comptime !mod.has_metal_interop) return null;
+        if (comptime !sdl.has_metal_interop) return null;
         return ziggui_metal_render_encoder(command_buffer);
     }
 
@@ -100,7 +101,7 @@ pub const MetalInterop = struct {
     /// - Returns: the Metal command buffer, SDL's; nil while one of SDL's passes is open on it.
     pub fn commandBuffer(self: *const Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer) mod.Id {
         _ = self;
-        if (comptime !mod.has_metal_interop) return null;
+        if (comptime !sdl.has_metal_interop) return null;
         return ziggui_metal_command_buffer(command_buffer);
     }
 };
@@ -162,7 +163,7 @@ test "a Metal pass encoded on SDL's command buffer between SDL's passes is order
         }
     };
 
-    if (!mod.has_metal_interop) return error.SkipZigTest;
+    if (!sdl.has_metal_interop) return error.SkipZigTest;
     if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
     defer sdl_c.SDL_Quit();
     const device = sdl_c.SDL_CreateGPUDevice(sdl_c.SDL_GPU_SHADERFORMAT_MSL, false, null) orelse return error.SkipZigTest;

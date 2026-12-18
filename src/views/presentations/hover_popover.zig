@@ -3,12 +3,13 @@
 //! `.onHover` and `.popover`; the delay and which row is under the pointer
 //! are the app's `HoverState`.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_hover_popover);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// One row's hold on a `HoverState`, in the build arena: the hover callback's
@@ -28,7 +29,7 @@ const HoverRow = struct {
     /// - `inside`: it entered.
     fn hovered(context: ?*anyopaque, inside: bool) void {
         const self: *Self = @ptrCast(@alignCast(context.?));
-        if (inside) self.state.enter(self.id, mod.FrameClock.shared().time()) else self.state.leave(self.id);
+        if (inside) self.state.enter(self.id, views.FrameClock.shared().time()) else self.state.leave(self.id);
     }
 
     /// The popover's binding: shown while the state says so.
@@ -37,7 +38,7 @@ const HoverRow = struct {
     /// - Returns: true while the popover is open.
     fn presented(context: *anyopaque) bool {
         const self: *Self = @ptrCast(@alignCast(context));
-        return self.state.shows(self.id, mod.FrameClock.shared().time());
+        return self.state.shows(self.id, views.FrameClock.shared().time());
     }
 
     /// The popover was dismissed (a tap outside it).
@@ -63,19 +64,19 @@ const HoverRow = struct {
 /// - `state`: the list's hover state, app-owned.
 /// - `id`: the row's id in the list.
 /// - `details`: what the popover shows; built only while it is open, so
-///   pass `mod.Empty()` and rebuild when `HoverState.shows` is false.
+///   pass `views.Empty()` and rebuild when `HoverState.shows` is false.
 /// - Returns: the row.
-pub fn HoverPopover(content: mod.View, state: *mod.HoverState, id: usize, details: mod.View) mod.View {
+pub fn HoverPopover(content: views.View, state: *mod.HoverState, id: usize, details: views.View) views.View {
     // A row entered since the last frame starts its delay now, not at the
     // event's (possibly stale) clock.
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     state.stamp(clock.time());
     // The frame that opens it, at the delay's end.
     if (state.over == id and state.waiting(clock.time())) clock.requestFrameAt(state.since_ms + mod.HoverState.delay_ms);
-    const row = mod.BuildScope.shared().allocator().create(HoverRow) catch @panic("oom");
+    const row = views.BuildScope.shared().allocator().create(HoverRow) catch @panic("oom");
     row.* = .{ .state = state, .id = id };
     const hovering = content.onHover(.{ .context = row, .function = HoverRow.hovered });
-    if (!state.shows(id, mod.FrameClock.shared().time())) return hovering;
+    if (!state.shows(id, views.FrameClock.shared().time())) return hovering;
     return hovering.popover(.{ .context = row, .get_fn = HoverRow.presented, .set_fn = HoverRow.setPresented }, details);
 }
 
@@ -89,16 +90,16 @@ test {
 }
 
 test "a hover popover opens on its row after the delay and a dismissal closes it" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const saved = mod.FrameClock.shared().time();
-    defer mod.FrameClock.shared().setTime(saved);
+    const saved = views.FrameClock.shared().time();
+    defer views.FrameClock.shared().setTime(saved);
     var state: mod.HoverState = .{};
 
     // Not yet hovered: a plain row with a hover handler and no popover.
-    mod.FrameClock.shared().setTime(1000);
+    views.FrameClock.shared().setTime(1000);
     window.begin(renderer.MacosTheme.light);
-    var view = HoverPopover(mod.Text("row").frame(100, 20), &state, 4, mod.Text("details"));
+    var view = HoverPopover(views.Text("row").frame(100, 20), &state, 4, views.Text("details"));
     window.end();
     try std.testing.expect(view.modifiers.on_hover != null);
     try std.testing.expectEqual(@as(usize, 0), view.modifiers.overlay.len);
@@ -108,20 +109,20 @@ test "a hover popover opens on its row after the delay and a dismissal closes it
     // delay; the popover opens only once the delay has passed since.
     view.modifiers.on_hover.?.call(true);
     try std.testing.expectEqual(@as(?usize, 4), state.over);
-    mod.FrameClock.shared().setTime(5000);
+    views.FrameClock.shared().setTime(5000);
     window.begin(renderer.MacosTheme.light);
-    view = HoverPopover(mod.Text("row").frame(100, 20), &state, 4, mod.Text("details"));
+    view = HoverPopover(views.Text("row").frame(100, 20), &state, 4, views.Text("details"));
     window.end();
     try std.testing.expectEqual(@as(usize, 0), view.modifiers.overlay.len);
     try std.testing.expect(state.waiting(5000));
-    mod.FrameClock.shared().setTime(5000 + mod.HoverState.delay_ms);
+    views.FrameClock.shared().setTime(5000 + mod.HoverState.delay_ms);
     window.begin(renderer.MacosTheme.light);
-    view = HoverPopover(mod.Text("row").frame(100, 20), &state, 4, mod.Text("details"));
+    view = HoverPopover(views.Text("row").frame(100, 20), &state, 4, views.Text("details"));
     window.end();
     try std.testing.expectEqual(@as(usize, 1), view.modifiers.overlay.len);
     try std.testing.expect(view.modifiers.overlay[0].presented.get());
 
     // A tap outside dismisses it.
     view.modifiers.overlay[0].presented.set(false);
-    try std.testing.expect(!state.shows(4, mod.FrameClock.shared().time()));
+    try std.testing.expect(!state.shows(4, views.FrameClock.shared().time()));
 }

@@ -1,11 +1,12 @@
 //! A macOS-style source-list sidebar of selectable rows.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_sidebar);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The keys a `Sidebar` takes while it has the focus, in the build arena:
@@ -14,7 +15,7 @@ const SidebarKeys = struct {
     const Self = @This();
 
     /// The selected row's index.
-    selection: mod.Binding(i64),
+    selection: renderer.Binding(i64),
     /// How many rows.
     count: usize,
 
@@ -23,10 +24,10 @@ const SidebarKeys = struct {
     /// - `self`: the keys.
     /// - `key`: the key.
     /// - Returns: handled when it moved the selection.
-    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
+    fn press(self: *Self, key: views.Key) views.KeyPressResult {
         const value = self.selection.get();
         const current: ?usize = if (value >= 0 and value < self.count) @intCast(value) else null;
-        const next = mod.RowMotion.target(key, current, self.count, self.count) orelse return .ignored;
+        const next = views.RowMotion.target(key, current, self.count, self.count) orelse return .ignored;
         self.selection.set(@intCast(next));
         return .handled;
     }
@@ -43,7 +44,7 @@ const SidebarKeys = struct {
 /// - `items`: the rows.
 /// - `selection`: the selected row's index.
 /// - Returns: the sidebar.
-pub fn Sidebar(items: []const mod.SidebarItem, selection: mod.Binding(i64)) mod.View {
+pub fn Sidebar(items: []const mod.SidebarItem, selection: renderer.Binding(i64)) views.View {
     return SidebarStyled(items, selection, .neutral);
 }
 
@@ -54,40 +55,40 @@ pub fn Sidebar(items: []const mod.SidebarItem, selection: mod.Binding(i64)) mod.
 /// - `selection`: the selected row's index.
 /// - `style`: how the selection is highlighted.
 /// - Returns: the sidebar.
-pub fn SidebarStyled(items: []const mod.SidebarItem, selection: mod.Binding(i64), style: mod.SidebarStyle) mod.View {
-    const tokens = mod.BuildScope.shared().tokens();
-    const rows = mod.BuildScope.shared().allocator().alloc(mod.View, items.len) catch @panic("oom");
+pub fn SidebarStyled(items: []const mod.SidebarItem, selection: renderer.Binding(i64), style: mod.SidebarStyle) views.View {
+    const tokens = views.BuildScope.shared().tokens();
+    const rows = views.BuildScope.shared().allocator().alloc(views.View, items.len) catch @panic("oom");
     for (items, 0..) |item, index| {
         const is_selected = selection.get() == @as(i64, @intCast(index));
         const prominent_selected = is_selected and style == .prominent;
         // Allocate the row's children in the build arena — `StackBuilder.fromSlice`
         // keeps the slice, so a stack-local array would dangle after we return.
-        const contents = mod.BuildScope.shared().allocator().alloc(mod.View, 3) catch @panic("oom");
+        const contents = views.BuildScope.shared().allocator().alloc(views.View, 3) catch @panic("oom");
         var count: usize = 0;
         if (item.icon) |icon| {
-            contents[count] = mod.Icon(icon, 16, if (prominent_selected) tokens.on_accent else null);
+            contents[count] = views.Icon(icon, 16, if (prominent_selected) tokens.on_accent else null);
             count += 1;
         }
         // Truncated, so a label too long for the sidebar never pushes its icon out.
-        var title = mod.Text(item.label).truncated();
+        var title = views.Text(item.label).truncated();
         if (prominent_selected) title = title.foregroundStyle(tokens.on_accent);
         if (item.detail) |detail| {
-            var subtitle = mod.Text(detail).font(.subheadline).truncated();
+            var subtitle = views.Text(detail).font(.subheadline).truncated();
             subtitle = subtitle.foregroundStyle(if (prominent_selected) tokens.on_accent.withAlpha(0.75) else tokens.secondary_label);
-            contents[count] = mod.StackBuilder.make(.vertical, 2, .leading, .{ title, subtitle });
+            contents[count] = views.StackBuilder.make(.vertical, 2, .leading, .{ title, subtitle });
         } else {
             contents[count] = title;
         }
         count += 1;
-        contents[count] = mod.Spacer();
+        contents[count] = views.Spacer();
         count += 1;
         // Native sidebar rows are 32pt tall (16pt line + 8pt above/below).
         const vertical_padding: f32 = if (item.detail != null) 7 else 8;
-        var row = mod.StackBuilder.fromSlice(.horizontal, 8, .center, contents[0..count])
+        var row = views.StackBuilder.fromSlice(.horizontal, 8, .center, contents[0..count])
             .paddingInsets(.{ .top = vertical_padding, .leading = 10, .bottom = vertical_padding, .trailing = 8 })
             .frameMaxWidth()
             .cornerRadius(if (style == .prominent) 10 else 6)
-            .onTapGesture(mod.Callback.select(selection, @intCast(index)));
+            .onTapGesture(views.Callback.select(selection, @intCast(index)));
         if (is_selected) {
             // Neutral grey wash (settings source lists) or vivid accent
             // (content lists), per the style.
@@ -97,13 +98,13 @@ pub fn SidebarStyled(items: []const mod.SidebarItem, selection: mod.Binding(i64)
         }
         rows[index] = row;
     }
-    const keys = mod.BuildScope.shared().allocator().create(SidebarKeys) catch @panic("oom");
+    const keys = views.BuildScope.shared().allocator().create(SidebarKeys) catch @panic("oom");
     keys.* = .{ .selection = selection, .count = items.len };
-    return mod.StackBuilder.fromSlice(.vertical, 2, .leading, rows).frameMaxWidth()
+    return views.StackBuilder.fromSlice(.vertical, 2, .leading, rows).frameMaxWidth()
         .focusable(true)
         .focusEffectDisabled(true)
         .id(@intFromPtr(selection.context))
-        .onKeyPress(mod.KeyPressCallback.init(SidebarKeys, keys, SidebarKeys.press));
+        .onKeyPress(views.KeyPressCallback.init(SidebarKeys, keys, SidebarKeys.press));
 }
 
 // -----------------------------------------------------------------------------
@@ -116,9 +117,9 @@ test {
 }
 
 test "a sidebar takes the keys on a press, and the arrows move its selection" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const focus = mod.Focus.shared();
+    const focus = views.Focus.shared();
     defer focus.clear();
     var selection = renderer.State(i64).init(std.testing.allocator, 0);
     defer selection.deinit();

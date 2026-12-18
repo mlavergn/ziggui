@@ -1,11 +1,11 @@
 //! A linear gradient that fills its frame.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_linear_gradient);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A gradient that fills its frame, interpolating between two colors along the
@@ -16,7 +16,7 @@ const renderer = @import("renderer");
 /// - `start`: where the gradient starts, in unit points.
 /// - `end`: where it ends, in unit points.
 /// - Returns: the view.
-pub fn LinearGradient(start_color: renderer.Color, end_color: renderer.Color, start: renderer.Point, end: renderer.Point) mod.View {
+pub fn LinearGradient(start_color: renderer.Color, end_color: renderer.Color, start: renderer.Point, end: renderer.Point) views.View {
     return .{ .kind = .{ .shape = .{
         .shape = .rect,
         .fill = .{ .linearGradient = .{ .start_color = start_color, .end_color = end_color, .start = start, .end = end } },

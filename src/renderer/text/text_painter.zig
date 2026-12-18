@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_painter);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// Emits glyph commands for strings and icons.
 pub const TextPainter = struct {
@@ -56,12 +57,12 @@ pub const TextPainter = struct {
     /// - Returns: nothing; propagates allocation failure.
     pub fn drawText(
         self: *const Self,
-        display_list: *mod.DisplayList,
+        display_list: *renderer.DisplayList,
         cache: *mod.GlyphCache,
         text: []const u8,
         pixel_size: f32,
-        color: mod.Color,
-        origin: mod.Point,
+        color: renderer.Color,
+        origin: renderer.Point,
     ) !void {
         const face = cache.face;
         const shaper = mod.TextShaper.init(face);
@@ -71,7 +72,7 @@ pub const TextPainter = struct {
         for (glyphs) |placed| {
             const raster = try cache.getFace(placed.face, placed.glyph, pixel_size);
             if (raster.width == 0 or raster.height == 0) continue; // whitespace
-            const rect = mod.Rect{
+            const rect = renderer.Rect{
                 .x = placed.x + @as(f32, @floatFromInt(raster.left)),
                 .y = baseline - @as(f32, @floatFromInt(raster.top)),
                 .width = @floatFromInt(raster.width),
@@ -102,13 +103,13 @@ pub const TextPainter = struct {
     /// - Returns: nothing; propagates allocation failure.
     pub fn drawTextScaled(
         self: *const Self,
-        display_list: *mod.DisplayList,
+        display_list: *renderer.DisplayList,
         cache: *mod.GlyphCache,
         text: []const u8,
         pixel_size: f32,
         scale: f32,
-        color: mod.Color,
-        origin: mod.Point,
+        color: renderer.Color,
+        origin: renderer.Point,
     ) !void {
         const face = cache.face;
         const device_pixel_size = pixel_size * scale;
@@ -119,7 +120,7 @@ pub const TextPainter = struct {
         for (glyphs) |placed| {
             const raster = try cache.getFace(placed.face, placed.glyph, device_pixel_size);
             if (raster.width == 0 or raster.height == 0) continue; // whitespace
-            const rect = mod.Rect{
+            const rect = renderer.Rect{
                 .x = placed.x + @as(f32, @floatFromInt(raster.left)) / scale,
                 .y = baseline - @as(f32, @floatFromInt(raster.top)) / scale,
                 .width = @as(f32, @floatFromInt(raster.width)) / scale,
@@ -150,12 +151,12 @@ pub const TextPainter = struct {
     /// - Returns: nothing; propagates allocation failure.
     pub fn drawIcon(
         self: *const Self,
-        display_list: *mod.DisplayList,
+        display_list: *renderer.DisplayList,
         cache: *mod.GlyphCache,
         codepoint: u21,
-        box: mod.Rect,
+        box: renderer.Rect,
         scale: f32,
-        color: mod.Color,
+        color: renderer.Color,
     ) !void {
         const face = cache.face;
         const side = @min(box.width, box.height);
@@ -167,7 +168,7 @@ pub const TextPainter = struct {
         if (raster.width == 0 or raster.height == 0) return; // blank / missing glyph
         const width = @as(f32, @floatFromInt(raster.width)) / scale;
         const height = @as(f32, @floatFromInt(raster.height)) / scale;
-        const rect = mod.Rect{
+        const rect = renderer.Rect{
             .x = box.x + (box.width - width) / 2,
             .y = box.y + (box.height - height) / 2,
             .width = width,
@@ -194,14 +195,14 @@ test "drawIcon: inks pixels for a real icon and is a no-op for a blank slot" {
     const font = mod.FontFile.icons();
     var cache = mod.GlyphCache.init(std.testing.allocator, &font.face);
     defer cache.deinit();
-    var display_list = mod.DisplayList.init(std.testing.allocator);
+    var display_list = renderer.DisplayList.init(std.testing.allocator);
     defer display_list.deinit();
-    const box = mod.Rect{ .x = 0, .y = 0, .width = 24, .height = 24 };
-    try TextPainter.shared().drawIcon(&display_list, &cache, 0xE0F2, box, 1, mod.Color.black); // heart
+    const box = renderer.Rect{ .x = 0, .y = 0, .width = 24, .height = 24 };
+    try TextPainter.shared().drawIcon(&display_list, &cache, 0xE0F2, box, 1, renderer.Color.black); // heart
     try std.testing.expect(display_list.count() == 1);
     display_list.clearCommands();
     // A codepoint not in the subset maps to .notdef/blank → no command.
-    try TextPainter.shared().drawIcon(&display_list, &cache, 0x0041, box, 1, mod.Color.black); // 'A'
+    try TextPainter.shared().drawIcon(&display_list, &cache, 0x0041, box, 1, renderer.Color.black); // 'A'
     try std.testing.expect(display_list.count() == 0);
 }
 
@@ -209,9 +210,9 @@ test "drawText: emits one glyph command per visible character" {
     const font = mod.FontFile.default();
     var cache = mod.GlyphCache.init(std.testing.allocator, &font.face);
     defer cache.deinit();
-    var display_list = mod.DisplayList.init(std.testing.allocator);
+    var display_list = renderer.DisplayList.init(std.testing.allocator);
     defer display_list.deinit();
-    try TextPainter.shared().drawText(&display_list, &cache, "AB", 32, mod.Color.black, .{ .x = 0, .y = 0 });
+    try TextPainter.shared().drawText(&display_list, &cache, "AB", 32, renderer.Color.black, .{ .x = 0, .y = 0 });
     // two visible glyphs -> two glyph commands
     try std.testing.expectEqual(@as(usize, 2), display_list.count());
     try std.testing.expect(display_list.commands.items[0] == .glyph);
@@ -221,14 +222,14 @@ test "drawText: actually inks pixels when rasterized" {
     const font = mod.FontFile.default();
     var cache = mod.GlyphCache.init(std.testing.allocator, &font.face);
     defer cache.deinit();
-    var display_list = mod.DisplayList.init(std.testing.allocator);
+    var display_list = renderer.DisplayList.init(std.testing.allocator);
     defer display_list.deinit();
-    try TextPainter.shared().drawText(&display_list, &cache, "A", 48, mod.Color.black, .{ .x = 2, .y = 2 });
+    try TextPainter.shared().drawText(&display_list, &cache, "A", 48, renderer.Color.black, .{ .x = 2, .y = 2 });
 
-    var framebuffer = try mod.Framebuffer.init(std.testing.allocator, 64, 64);
+    var framebuffer = try renderer.Framebuffer.init(std.testing.allocator, 64, 64);
     defer framebuffer.deinit();
-    framebuffer.clear(mod.Color.white);
-    try mod.Rasterizer.init(std.testing.allocator, &framebuffer).render(display_list.commands.items);
+    framebuffer.clear(renderer.Color.white);
+    try renderer.Rasterizer.init(std.testing.allocator, &framebuffer).render(display_list.commands.items);
 
     // count dark pixels — the letter 'A' should ink a meaningful number
     var dark: u32 = 0;
@@ -244,16 +245,16 @@ test "drawText: renders an emoji through the fallback face" {
     font.face.fallback = &emoji_font.face;
     var cache = mod.GlyphCache.init(std.testing.allocator, &font.face);
     defer cache.deinit();
-    var display_list = mod.DisplayList.init(std.testing.allocator);
+    var display_list = renderer.DisplayList.init(std.testing.allocator);
     defer display_list.deinit();
     // "A😀" — one Latin glyph from Inter, one emoji from the fallback face.
-    try TextPainter.shared().drawText(&display_list, &cache, "A\u{1F600}", 48, mod.Color.black, .{ .x = 0, .y = 0 });
+    try TextPainter.shared().drawText(&display_list, &cache, "A\u{1F600}", 48, renderer.Color.black, .{ .x = 0, .y = 0 });
     try std.testing.expectEqual(@as(usize, 2), display_list.count());
 
-    var framebuffer = try mod.Framebuffer.init(std.testing.allocator, 128, 64);
+    var framebuffer = try renderer.Framebuffer.init(std.testing.allocator, 128, 64);
     defer framebuffer.deinit();
-    framebuffer.clear(mod.Color.white);
-    try mod.Rasterizer.init(std.testing.allocator, &framebuffer).render(display_list.commands.items);
+    framebuffer.clear(renderer.Color.white);
+    try renderer.Rasterizer.init(std.testing.allocator, &framebuffer).render(display_list.commands.items);
     // The emoji must ink real pixels (right half of the image, past 'A').
     var dark: u32 = 0;
     for (0..framebuffer.height) |row| {
@@ -268,9 +269,9 @@ test "drawText: whitespace produces no glyph commands" {
     const font = mod.FontFile.default();
     var cache = mod.GlyphCache.init(std.testing.allocator, &font.face);
     defer cache.deinit();
-    var display_list = mod.DisplayList.init(std.testing.allocator);
+    var display_list = renderer.DisplayList.init(std.testing.allocator);
     defer display_list.deinit();
-    try TextPainter.shared().drawText(&display_list, &cache, "   ", 32, mod.Color.black, .{ .x = 0, .y = 0 });
+    try TextPainter.shared().drawText(&display_list, &cache, "   ", 32, renderer.Color.black, .{ .x = 0, .y = 0 });
     try std.testing.expectEqual(@as(usize, 0), display_list.count());
 }
 
@@ -278,16 +279,16 @@ test "drawIcon and drawText: a negative, zero or NaN size draws nothing and does
     const font = mod.FontFile.icons();
     var cache = mod.GlyphCache.init(std.testing.allocator, &font.face);
     defer cache.deinit();
-    var display_list = mod.DisplayList.init(std.testing.allocator);
+    var display_list = renderer.DisplayList.init(std.testing.allocator);
     defer display_list.deinit();
     const painter = TextPainter.shared();
-    try painter.drawIcon(&display_list, &cache, 0xE0F2, .{ .x = 0, .y = 0, .width = -4, .height = 10 }, 1, mod.Color.black);
-    try painter.drawIcon(&display_list, &cache, 0xE0F2, .{ .x = 0, .y = 0, .width = 24, .height = 24 }, std.math.nan(f32), mod.Color.black);
-    try painter.drawIcon(&display_list, &cache, 0xE0F2, .{ .x = 0, .y = 0, .width = 24, .height = 24 }, 0, mod.Color.black);
+    try painter.drawIcon(&display_list, &cache, 0xE0F2, .{ .x = 0, .y = 0, .width = -4, .height = 10 }, 1, renderer.Color.black);
+    try painter.drawIcon(&display_list, &cache, 0xE0F2, .{ .x = 0, .y = 0, .width = 24, .height = 24 }, std.math.nan(f32), renderer.Color.black);
+    try painter.drawIcon(&display_list, &cache, 0xE0F2, .{ .x = 0, .y = 0, .width = 24, .height = 24 }, 0, renderer.Color.black);
     const text_font = mod.FontFile.default();
     var text_cache = mod.GlyphCache.init(std.testing.allocator, &text_font.face);
     defer text_cache.deinit();
-    try painter.drawText(&display_list, &text_cache, "Hi", -12, mod.Color.black, .{ .x = 0, .y = 0 });
-    try painter.drawTextScaled(&display_list, &text_cache, "Hi", 12, std.math.nan(f32), mod.Color.black, .{ .x = 0, .y = 0 });
+    try painter.drawText(&display_list, &text_cache, "Hi", -12, renderer.Color.black, .{ .x = 0, .y = 0 });
+    try painter.drawTextScaled(&display_list, &text_cache, "Hi", 12, std.math.nan(f32), renderer.Color.black, .{ .x = 0, .y = 0 });
     try std.testing.expectEqual(@as(usize, 0), display_list.count());
 }

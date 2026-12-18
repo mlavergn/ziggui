@@ -3,12 +3,12 @@
 //! checkmark in a leading column on the chosen row. The rows say what each
 //! option is; the app keeps which is chosen and moves the mark on a tap.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_check_list);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The keys a `CheckList` takes while it has the focus, in the build arena:
@@ -18,19 +18,19 @@ const CheckListKeys = struct {
     const Self = @This();
 
     /// The rows (`CheckRow`s), in order.
-    rows: []const mod.View,
+    rows: []const views.View,
 
     /// Chooses another option for a motion key.
     ///
     /// - `self`: the keys.
     /// - `key`: the key.
     /// - Returns: handled for a motion key.
-    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
+    fn press(self: *Self, key: views.Key) views.KeyPressResult {
         var current: ?usize = null;
         for (self.rows, 0..) |row, index| {
             if (row.modifiers.a11y_traits.is_selected) current = index;
         }
-        const next = mod.RowMotion.target(key, current, self.rows.len, self.rows.len) orelse return .ignored;
+        const next = views.RowMotion.target(key, current, self.rows.len, self.rows.len) orelse return .ignored;
         if (current == null or next != current.?) if (self.rows[next].modifiers.on_tap) |tap| tap.call();
         return .handled;
     }
@@ -58,10 +58,10 @@ const row_inset: f32 = 9;
 /// - `checked`: it is the chosen one.
 /// - `on_tap`: what choosing it does (the app moves the mark).
 /// - Returns: the row.
-pub fn CheckRow(content: mod.View, checked: bool, on_tap: mod.Callback) mod.View {
-    const tokens = mod.BuildScope.shared().tokens();
-    const mark = if (checked) mod.Icon(.check, check_size, tokens.label) else mod.Empty();
-    const row = mod.HStack(.{ mark.frameWidth(check_column).frameAlign(.leading), content, mod.Spacer() })
+pub fn CheckRow(content: views.View, checked: bool, on_tap: views.Callback) views.View {
+    const tokens = views.BuildScope.shared().tokens();
+    const mark = if (checked) views.Icon(.check, check_size, tokens.label) else views.Empty();
+    const row = views.HStack(.{ mark.frameWidth(check_column).frameAlign(.leading), content, views.Spacer() })
         .spacing(0)
         .paddingInsets(.{ .top = row_inset, .leading = side_inset, .bottom = row_inset, .trailing = side_inset })
         .frameMaxWidth()
@@ -77,24 +77,24 @@ pub fn CheckRow(content: mod.View, checked: bool, on_tap: mod.Callback) mod.View
 ///
 /// - `rows`: the options (`CheckRow`s), in order.
 /// - Returns: the group, as wide as it is given.
-pub fn CheckList(rows: []const mod.View) mod.View {
-    const tokens = mod.BuildScope.shared().tokens();
-    const allocator = mod.BuildScope.shared().allocator();
-    const views = allocator.alloc(mod.View, if (rows.len == 0) 0 else rows.len * 2 - 1) catch @panic("oom");
+pub fn CheckList(rows: []const views.View) views.View {
+    const tokens = views.BuildScope.shared().tokens();
+    const allocator = views.BuildScope.shared().allocator();
+    const row_views = allocator.alloc(views.View, if (rows.len == 0) 0 else rows.len * 2 - 1) catch @panic("oom");
     for (rows, 0..) |row, index| {
-        if (index > 0) views[index * 2 - 1] = mod.Divider().paddingInsets(.{ .leading = side_inset + check_column });
-        views[index * 2] = row;
+        if (index > 0) row_views[index * 2 - 1] = views.Divider().paddingInsets(.{ .leading = side_inset + check_column });
+        row_views[index * 2] = row;
     }
     const keys = allocator.create(CheckListKeys) catch @panic("oom");
-    keys.* = .{ .rows = allocator.dupe(mod.View, rows) catch @panic("oom") };
-    return mod.StackBuilder.fromSlice(.vertical, 0, .leading, views)
+    keys.* = .{ .rows = allocator.dupe(views.View, rows) catch @panic("oom") };
+    return views.StackBuilder.fromSlice(.vertical, 0, .leading, row_views)
         .frameMaxWidth()
         .background(tokens.hover)
         .cornerRadius(8)
         .clipped()
         .focusable(true)
         .focusEffectDisabled(true)
-        .onKeyPress(mod.KeyPressCallback.init(CheckListKeys, keys, CheckListKeys.press));
+        .onKeyPress(views.KeyPressCallback.init(CheckListKeys, keys, CheckListKeys.press));
 }
 
 // -----------------------------------------------------------------------------
@@ -107,7 +107,7 @@ test {
 }
 
 test "a check list marks the chosen row and takes a tap anywhere across a row" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     const Probe = struct {
         const Self = @This();
@@ -123,9 +123,9 @@ test "a check list marks the chosen row and takes a tap anywhere across a row" {
     var probe: Probe = .{};
     for (0..2) |_| {
         window.begin(renderer.MacosTheme.light);
-        const rows = [_]mod.View{
-            CheckRow(mod.Text("SSH"), probe.chosen == 0, mod.Callback.tagged(Probe, &probe, Probe.choose, 0)),
-            CheckRow(mod.Text("HTTPS"), probe.chosen == 1, mod.Callback.tagged(Probe, &probe, Probe.choose, 1)),
+        const rows = [_]views.View{
+            CheckRow(views.Text("SSH"), probe.chosen == 0, views.Callback.tagged(Probe, &probe, Probe.choose, 0)),
+            CheckRow(views.Text("HTTPS"), probe.chosen == 1, views.Callback.tagged(Probe, &probe, Probe.choose, 1)),
         };
         const view = CheckList(&rows);
         window.end();
@@ -149,7 +149,7 @@ test "a check list marks the chosen row and takes a tap anywhere across a row" {
     }
     try std.testing.expectEqual(0, probe.chosen);
     // A press gives it the keys: ↓ chooses the next option, Home the first.
-    const focus = mod.Focus.shared();
+    const focus = views.Focus.shared();
     defer focus.clear();
     _ = window.press(.{ .x = 100, .y = 10 });
     try std.testing.expect(window.key(.{ .name = .down }));

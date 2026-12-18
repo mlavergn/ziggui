@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_video_backend);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -17,10 +18,10 @@ pub const VideoBackend = struct {
     /// The platform player: AVFoundation on macOS and tvOS (its picture behind
     /// the surface), Media Foundation on Windows (its frames drawn under the
     /// surface, `VideoUnderlay`), GStreamer on Linux (its frames drawn in it).
-    const Platform = switch (mod.os_tag) {
-        .macos, .tvos => mod.macos.AvFoundationPlayer,
-        .windows => mod.windows.MediaFoundationPlayer,
-        else => mod.linux.GstreamerPlayer,
+    const Platform = switch (sdl.os_tag) {
+        .macos, .tvos => sdl.macos.AvFoundationPlayer,
+        .windows => sdl.windows.MediaFoundationPlayer,
+        else => sdl.linux.GstreamerPlayer,
     };
 
     /// Whether this OS shows pictures behind the window's surface: the loop

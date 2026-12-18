@@ -7,6 +7,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_field_state);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// Character class for word-wise selection (double-click). Runs of the same
 /// class are selected together; UTF-8 multi-byte sequences count as `word` so
@@ -133,7 +134,7 @@ pub const TextFieldState = struct {
     /// The `.onSubmit` callback for this field, refreshed during paint while the
     /// field is focused so `Focus.submit` (called from the event loop on Enter)
     /// can fire it without the view tree.
-    on_submit: ?mod.Callback = null,
+    on_submit: ?views.Callback = null,
 
     /// Where `buffer` grows.
     allocator: std.mem.Allocator,
@@ -153,9 +154,9 @@ pub const TextFieldState = struct {
     ///
     /// - `self`: the field.
     pub fn deinit(self: *Self) void {
-        mod.PointerInput.shared().forget(self);
-        mod.TextContextMenu.shared().forget(self);
-        mod.Focus.shared().forget(self);
+        views.PointerInput.shared().forget(self);
+        views.TextContextMenu.shared().forget(self);
+        views.Focus.shared().forget(self);
         std.crypto.secureZero(u8, self.buffer.allocatedSlice());
         self.buffer.deinit(self.allocator);
         self.history.deinit();
@@ -784,7 +785,7 @@ pub const TextFieldState = struct {
         const needed = self.buffer.items.len + extra;
         if (needed <= self.buffer.capacity) return;
         if (!self.secure) return self.buffer.ensureTotalCapacity(self.allocator, needed);
-        var grown: std.ArrayList(u8) = try .initCapacity(self.allocator, @max(needed, self.buffer.capacity * 2));
+        var grown = try std.ArrayList(u8).initCapacity(self.allocator, @max(needed, self.buffer.capacity * 2));
         grown.appendSliceAssumeCapacity(self.buffer.items);
         std.crypto.secureZero(u8, self.buffer.allocatedSlice());
         self.buffer.deinit(self.allocator);
@@ -977,7 +978,7 @@ pub const TextFieldState = struct {
             .caret_before = self.caret,
             .anchor_before = self.selection_anchor,
             .revision_before = self.revision,
-        }, mod.FrameClock.shared().time()) catch |err| {
+        }, views.FrameClock.shared().time()) catch |err| {
             log.warn("undo history dropped: {s}", .{@errorName(err)});
             self.history.clear();
             return false;
@@ -1179,20 +1180,20 @@ test "TextFieldState: deinit drops the focus, the context menu and a text drag o
     defer std.testing.allocator.destroy(field);
     field.* = TextFieldState.init(std.testing.allocator);
     try field.setText("going away");
-    mod.TextContextMenu.shared().open(field, .{ .x = 0, .y = 0 }); // focuses it too
-    mod.PointerInput.shared().text_drag = field;
+    views.TextContextMenu.shared().open(field, .{ .x = 0, .y = 0 }); // focuses it too
+    views.PointerInput.shared().text_drag = field;
     field.deinit();
-    try std.testing.expect(mod.Focus.shared().focused() == null);
-    try std.testing.expect(!mod.TextContextMenu.shared().isOpen());
-    try std.testing.expect(mod.PointerInput.shared().text_drag == null);
+    try std.testing.expect(views.Focus.shared().focused() == null);
+    try std.testing.expect(!views.TextContextMenu.shared().isOpen());
+    try std.testing.expect(views.PointerInput.shared().text_drag == null);
 
     // Focusing another field writes to no freed one, and freeing a field that
     // is not focused leaves the focus alone.
-    mod.Focus.shared().set(&other);
-    defer mod.Focus.shared().clear();
+    views.Focus.shared().set(&other);
+    defer views.Focus.shared().clear();
     var unfocused = TextFieldState.init(std.testing.allocator);
     unfocused.deinit();
-    try std.testing.expect(mod.Focus.shared().focused() == &other);
+    try std.testing.expect(views.Focus.shared().focused() == &other);
     try std.testing.expect(other.focused);
 }
 

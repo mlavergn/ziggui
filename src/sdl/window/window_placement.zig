@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_window_placement);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const sdl_c = @import("sdl_c");
 
 /// The steps every window takes as it opens, in their order.
@@ -28,7 +29,7 @@ pub const WindowPlacement = struct {
     /// - `unified_titlebar`: whether it takes the macOS unified title bar.
     /// - `remembered`: where it was and how big, in points; null for none.
     pub fn place(window: *sdl_c.SDL_Window, unified_titlebar: bool, remembered: ?mod.WindowFrame) void {
-        if (unified_titlebar and mod.os_tag == .macos) mod.macos.Cocoa.unifyTitlebar(window);
+        if (unified_titlebar and sdl.os_tag == .macos) sdl.macos.Cocoa.unifyTitlebar(window);
         const frame = remembered orelse return;
         if (!Self.onSomeDisplay(frame)) return;
         _ = sdl_c.SDL_SetWindowPosition(window, frame.x, frame.y);
@@ -41,7 +42,7 @@ pub const WindowPlacement = struct {
     /// - Returns: true when a display shows it.
     pub fn onSomeDisplay(frame: mod.WindowFrame) bool {
         var buffer: [max_displays]mod.WindowFrame = undefined;
-        for (mod.App.shared().displayUsableBounds(&buffer)) |usable| {
+        for (sdl.App.shared().displayUsableBounds(&buffer)) |usable| {
             if (frame.overlaps(usable, 100)) return true;
         }
         return false;
@@ -53,7 +54,7 @@ pub const WindowPlacement = struct {
     ///
     /// - `window`: the window.
     /// - `config`: the app's configuration.
-    pub fn setIcon(window: *sdl_c.SDL_Window, config: mod.AppConfig) void {
+    pub fn setIcon(window: *sdl_c.SDL_Window, config: sdl.AppConfig) void {
         if (config.icon) |icon| {
             if (icon.surface()) |surface| {
                 _ = sdl_c.SDL_SetWindowIcon(window, surface);
@@ -62,7 +63,7 @@ pub const WindowPlacement = struct {
             return;
         }
         const bytes = config.icon_png orelse return;
-        if (mod.windows.Win32.hasIconResource()) return;
+        if (sdl.windows.Win32.hasIconResource()) return;
         const io = sdl_c.SDL_IOFromConstMem(bytes.ptr, bytes.len);
         if (sdl_c.SDL_LoadPNG_IO(io, true)) |surface| {
             _ = sdl_c.SDL_SetWindowIcon(window, surface);

@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_control_metrics);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// What a checkbox `Toggle` measures in one `CheckboxStyle`
@@ -138,8 +138,6 @@ pub const ControlMetrics = struct {
     pub const button_icon_size: f32 = 14;
     /// The gap between an icon-label button's glyph and its label.
     pub const button_icon_gap: f32 = 5;
-    /// The text size of a key cap (`KeyCap`, a `ButtonKeyed`'s shortcut).
-    pub const key_cap_text_size: f32 = 11;
     /// A key cap's padding on each side of its text.
     pub const key_cap_horizontal_padding: f32 = 5;
     /// A key cap's padding above and below its text.
@@ -164,7 +162,7 @@ pub const ControlMetrics = struct {
     /// - `style`: the checkbox's style.
     /// - `typography`: the theme's type sizes.
     /// - Returns: its box side, the gap after the box and its label's size.
-    pub fn checkbox(style: mod.CheckboxStyle, typography: *const renderer.Typography) CheckboxMeasures {
+    pub fn checkbox(style: views.CheckboxStyle, typography: *const renderer.Typography) CheckboxMeasures {
         if (style == .compact) return .{ .side = Self.compact_checkbox_size, .gap = Self.compact_checkbox_gap, .label_size = typography.footnote.size };
         return .{ .side = Self.checkbox_size, .gap = Self.checkbox_gap, .label_size = typography.body.size };
     }
@@ -185,7 +183,7 @@ test "a compact checkbox measures smaller, its label in the footnote font; the o
     try std.testing.expectEqual(ControlMetrics.compact_checkbox_size, compact.side);
     try std.testing.expectEqual(ControlMetrics.compact_checkbox_gap, compact.gap);
     try std.testing.expectEqual(typography.footnote.size, compact.label_size);
-    for ([_]mod.CheckboxStyle{ .automatic, .rounded, .square, .circular }) |style| {
+    for ([_]views.CheckboxStyle{ .automatic, .rounded, .square, .circular }) |style| {
         const measures = ControlMetrics.checkbox(style, typography);
         try std.testing.expectEqual(ControlMetrics.checkbox_size, measures.side);
         try std.testing.expectEqual(ControlMetrics.checkbox_gap, measures.gap);

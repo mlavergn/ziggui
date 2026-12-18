@@ -3,12 +3,13 @@
 //! scrubber with the title and the time left, and the volume, on the media
 //! controls' translucent pill. It drives a `Player` with no picture.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_audio_player_controls);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Builds the bar's parts.
@@ -25,14 +26,14 @@ const AudioControls = struct {
     /// - `seconds`: the skip's length, drawn inside.
     /// - `action`: what a tap does.
     /// - Returns: the button.
-    fn skip(icon: renderer.IconName, seconds: f64, action: mod.Callback) mod.View {
-        const allocator = mod.BuildScope.shared().allocator();
+    fn skip(icon: renderer.IconName, seconds: f64, action: views.Callback) views.View {
+        const allocator = views.BuildScope.shared().allocator();
         // Clamped, and 0 for a non-finite length, which would trap the cast.
         const whole: u32 = if (std.math.isFinite(seconds)) @intFromFloat(std.math.clamp(seconds, 0, 999)) else 0;
         const number = allocator.print("{d}", .{whole}) catch @panic("oom");
-        return mod.MediaControlStyle.button(mod.ZStack(.{
-            mod.Icon(icon, 24, mod.MediaControlStyle.ink),
-            mod.Text(number).font(.system(8)).fontWeight(.bold).foregroundStyle(mod.MediaControlStyle.ink),
+        return mod.MediaControlStyle.button(views.ZStack(.{
+            views.Icon(icon, mod.MediaControlStyle.skip_symbol_size, mod.MediaControlStyle.ink),
+            views.Text(number).font(views.Font.system(mod.MediaControlStyle.skip_number_size)).fontWeight(.bold).foregroundStyle(mod.MediaControlStyle.ink),
         }), action);
     }
 
@@ -43,8 +44,8 @@ const AudioControls = struct {
     /// - `observation`: the player's state.
     /// - `title`: what plays, or empty.
     /// - Returns: the column.
-    fn timeline(state: *mod.AudioPlayerControlsState, observation: mod.PlayerObservation, title: []const u8) mod.View {
-        const allocator = mod.BuildScope.shared().allocator();
+    fn timeline(state: *mod.AudioPlayerControlsState, observation: mod.PlayerObservation, title: []const u8) views.View {
+        const allocator = views.BuildScope.shared().allocator();
         const live = observation.isLive();
         const trailing = if (live)
             "Live"
@@ -52,17 +53,17 @@ const AudioControls = struct {
             allocator.print("−{s}", .{mod.MediaControlStyle.clock(@max(0, duration - observation.current_seconds))}) catch @panic("oom")
         else
             mod.MediaControlStyle.clock(0);
-        const times = mod.HStack(.{
-            mod.Text(mod.MediaControlStyle.clock(observation.current_seconds)).font(.footnote).monospaced().foregroundStyle(mod.MediaControlStyle.ink),
-            mod.Spacer(),
-            mod.Text(mod.DisplayText.clean(allocator, title)).font(.footnote).foregroundStyle(mod.MediaControlStyle.ink.withAlpha(0.7)).truncated(),
-            mod.Spacer(),
-            mod.Text(trailing).font(.footnote).monospaced().foregroundStyle(mod.MediaControlStyle.ink),
+        const times = views.HStack(.{
+            views.Text(mod.MediaControlStyle.clock(observation.current_seconds)).font(.footnote).monospaced().foregroundStyle(mod.MediaControlStyle.ink),
+            views.Spacer(),
+            views.Text(views.DisplayText.clean(allocator, title)).font(.footnote).foregroundStyle(mod.MediaControlStyle.ink.withAlpha(0.7)).truncated(),
+            views.Spacer(),
+            views.Text(trailing).font(.footnote).monospaced().foregroundStyle(mod.MediaControlStyle.ink),
         }).spacing(12).frameMaxWidth();
         if (live) return times;
-        return mod.VStack(.{
+        return views.VStack(.{
             times,
-            mod.Slider(state.transport.progressBinding(), 0, 1).foregroundStyle(mod.MediaControlStyle.ink).disabled(observation.duration_seconds == null).frameMaxWidth(),
+            views.Slider(state.transport.progressBinding(), 0, 1).foregroundStyle(mod.MediaControlStyle.ink).disabled(observation.duration_seconds == null).frameMaxWidth(),
         }).spacing(2).frameMaxWidth();
     }
 
@@ -71,13 +72,13 @@ const AudioControls = struct {
     /// - `state`: the controls' state.
     /// - `player`: the player.
     /// - Returns: the button.
-    fn volume(state: *mod.AudioPlayerControlsState, player: *mod.Player) mod.View {
+    fn volume(state: *mod.AudioPlayerControlsState, player: *mod.Player) views.View {
         const icon = mod.MediaControlStyle.volumeIcon(player);
-        const panel = mod.HStack(.{
-            mod.MediaControlStyle.symbol(icon, 16, mod.Callback.init(mod.VideoPlayerControlsState, &state.transport, mod.VideoPlayerControlsState.toggleMute)),
-            mod.Slider(player.volumeBinding(), 0, 1).frameWidth(volume_width),
+        const panel = views.HStack(.{
+            mod.MediaControlStyle.symbol(icon, 16, views.Callback.init(mod.VideoPlayerControlsState, &state.transport, mod.VideoPlayerControlsState.toggleMute)),
+            views.Slider(player.volumeBinding(), 0, 1).frameWidth(volume_width),
         }).spacing(6).padding(8);
-        return mod.MediaControlStyle.symbol(icon, 18, mod.Callback.init(mod.AudioPlayerControlsState, state, mod.AudioPlayerControlsState.toggleVolume))
+        return mod.MediaControlStyle.symbol(icon, 18, views.Callback.init(mod.AudioPlayerControlsState, state, mod.AudioPlayerControlsState.toggleVolume))
             .popover(state.volumeShownBinding(), panel);
     }
 };
@@ -94,27 +95,27 @@ const AudioControls = struct {
 /// - `state`: what the controls keep across frames; app-owned.
 /// - `title`: what plays (an episode, a station), or empty.
 /// - Returns: the bar.
-pub fn AudioPlayerControls(player: *mod.Player, state: *mod.AudioPlayerControlsState, title: []const u8) mod.View {
-    const allocator = mod.BuildScope.shared().allocator();
+pub fn AudioPlayerControls(player: *mod.Player, state: *mod.AudioPlayerControlsState, title: []const u8) views.View {
+    const allocator = views.BuildScope.shared().allocator();
     state.transport.player = player;
     const observation = player.observe();
     const live = observation.isLive();
     const playing = player.rate > 0;
-    var parts: std.ArrayList(mod.View) = .empty;
+    var parts: std.ArrayList(views.View) = .empty;
     if (!live) {
         const speed = allocator.print("{d}×", .{state.transport.rate()}) catch @panic("oom");
-        parts.append(allocator, mod.MediaControlStyle.label(speed, mod.Callback.init(mod.VideoPlayerControlsState, &state.transport, mod.VideoPlayerControlsState.nextRate))) catch @panic("oom");
-        parts.append(allocator, AudioControls.skip(.rotateCcw, state.skip_back_seconds, mod.Callback.init(mod.AudioPlayerControlsState, state, mod.AudioPlayerControlsState.skipBack))) catch @panic("oom");
+        parts.append(allocator, mod.MediaControlStyle.label(speed, views.Callback.init(mod.VideoPlayerControlsState, &state.transport, mod.VideoPlayerControlsState.nextRate))) catch @panic("oom");
+        parts.append(allocator, AudioControls.skip(.rotateCcw, state.skip_back_seconds, views.Callback.init(mod.AudioPlayerControlsState, state, mod.AudioPlayerControlsState.skipBack))) catch @panic("oom");
     }
-    parts.append(allocator, mod.MediaControlStyle.symbol(if (playing) .pause else .play, 24, mod.Callback.init(mod.VideoPlayerControlsState, &state.transport, mod.VideoPlayerControlsState.togglePlay))) catch @panic("oom");
-    if (!live) parts.append(allocator, AudioControls.skip(.rotateCw, state.skip_forward_seconds, mod.Callback.init(mod.AudioPlayerControlsState, state, mod.AudioPlayerControlsState.skipForward))) catch @panic("oom");
+    parts.append(allocator, mod.MediaControlStyle.symbol(if (playing) .pause else .play, 24, views.Callback.init(mod.VideoPlayerControlsState, &state.transport, mod.VideoPlayerControlsState.togglePlay))) catch @panic("oom");
+    if (!live) parts.append(allocator, AudioControls.skip(.rotateCw, state.skip_forward_seconds, views.Callback.init(mod.AudioPlayerControlsState, state, mod.AudioPlayerControlsState.skipForward))) catch @panic("oom");
     parts.append(allocator, AudioControls.timeline(state, observation, title).paddingInsets(.{ .leading = 8, .trailing = 8 })) catch @panic("oom");
     parts.append(allocator, AudioControls.volume(state, player)) catch @panic("oom");
     // While it plays or seeks (as a `VideoPlayer` does), a frame now and then
     // keeps the times moving; loading and its end signal the loop
     // (`RunLoop`, `.player`) from the player.
-    if (observation.has_item and (playing or observation.seeking)) mod.FrameClock.shared().requestFrameAt(mod.FrameClock.shared().time() + mod.Player.refresh_interval_ms);
-    return mod.MediaControlStyle.group(mod.StackBuilder.fromSlice(.horizontal, 8, .center, parts.items).frameMaxWidth()).frameMaxWidth();
+    if (observation.has_item and (playing or observation.seeking)) views.FrameClock.shared().requestFrameAt(views.FrameClock.shared().time() + mod.Player.refresh_interval_ms);
+    return mod.MediaControlStyle.group(views.StackBuilder.fromSlice(.horizontal, 8, .center, parts.items).frameMaxWidth()).frameMaxWidth();
 }
 
 // -----------------------------------------------------------------------------
@@ -131,7 +132,7 @@ test "the audio controls play, and a live item has no speed, skips or scrubber" 
     var player = mod.Player.init(std.testing.allocator);
     defer player.deinit();
     var state: mod.AudioPlayerControlsState = .{};
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
 
     window.begin(renderer.MacosTheme.light);

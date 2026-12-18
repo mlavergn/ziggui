@@ -1,12 +1,12 @@
 //! The look of a composed field: what a `TokenField`, a `SearchField` and a
 //! `FileBrowser` draw around themselves, so they read as one text field.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_field_chrome);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A composed field's corner radius, in points.
@@ -20,8 +20,8 @@ const field_radius: f32 = 6;
 ///
 /// - `content`: the field's content, padded and framed.
 /// - Returns: the field.
-pub fn FieldChrome(content: mod.View) mod.View {
-    const tokens = mod.BuildScope.shared().tokens();
+pub fn FieldChrome(content: views.View) views.View {
+    const tokens = views.BuildScope.shared().tokens();
     return content
         .background(tokens.raised)
         .border(tokens.line_strong, 1)
@@ -38,11 +38,11 @@ test {
 }
 
 test "field chrome adds the raised ground, the strong border and the corner, keeping the padding" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
-    const tokens = mod.BuildScope.shared().tokens();
-    const field = FieldChrome(mod.Text("x").padding(4));
+    const tokens = views.BuildScope.shared().tokens();
+    const field = FieldChrome(views.Text("x").padding(4));
     window.end();
     try std.testing.expectEqual(tokens.raised, field.modifiers.background.?.color);
     try std.testing.expectEqual(tokens.line_strong, field.modifiers.border_color.?);

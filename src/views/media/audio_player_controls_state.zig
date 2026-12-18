@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_audio_player_controls_state);
 const mod = @import("module.zig");
+const renderer = @import("renderer");
 
 /// What an `AudioPlayerControls` keeps across frames, owned by the app: the
 /// buttons' actions are its methods, so their callbacks point at memory that
@@ -53,7 +54,7 @@ pub const AudioPlayerControlsState = struct {
     ///
     /// - `self`: the state; must outlive the view.
     /// - Returns: the binding.
-    pub fn volumeShownBinding(self: *Self) mod.Binding(bool) {
+    pub fn volumeShownBinding(self: *Self) renderer.Binding(bool) {
         return .{ .context = self, .get_fn = Self.boundVolumeShown, .set_fn = Self.bindVolumeShown };
     }
 

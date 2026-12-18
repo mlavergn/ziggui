@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_status_item);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -38,13 +39,13 @@ pub const StatusItem = struct {
     /// - Returns: false on other platforms and when the OS has no tray to
     ///   reach; callers fall back to `MenuBarExtra`.
     pub fn create(self: *Self, rgba: []const u8, width: c_int, height: c_int, tooltip: [:0]const u8, on_click: views.Callback) bool {
-        mod.App.shared().beforeSdlInit();
+        sdl.App.shared().beforeSdlInit();
         _ = sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO);
-        switch (mod.os_tag) {
-            .macos => return mod.macos.Cocoa.shared().createStatusItem(rgba, width, height, tooltip, on_click),
-            .windows => return mod.windows.Win32.shared().createStatusItem(rgba, width, height, tooltip, on_click),
+        switch (sdl.os_tag) {
+            .macos => return sdl.macos.Cocoa.shared().createStatusItem(rgba, width, height, tooltip, on_click),
+            .windows => return sdl.windows.Win32.shared().createStatusItem(rgba, width, height, tooltip, on_click),
             .linux => {
-                if (!mod.linux.StatusNotifier.shared().create(std.heap.c_allocator, rgba, width, height, tooltip)) return false;
+                if (!sdl.linux.StatusNotifier.shared().create(std.heap.c_allocator, rgba, width, height, tooltip)) return false;
                 self.linux_callback = on_click;
                 return true;
             },
@@ -57,9 +58,9 @@ pub const StatusItem = struct {
     /// - `self`: the status item.
     pub fn destroy(self: *const Self) void {
         _ = self;
-        switch (mod.os_tag) {
-            .macos => mod.macos.Cocoa.shared().destroyStatusItem(),
-            .windows => mod.windows.Win32.shared().destroyStatusItem(),
+        switch (sdl.os_tag) {
+            .macos => sdl.macos.Cocoa.shared().destroyStatusItem(),
+            .windows => sdl.windows.Win32.shared().destroyStatusItem(),
             else => {},
         }
     }
@@ -70,8 +71,8 @@ pub const StatusItem = struct {
     ///
     /// - `self`: the status item.
     pub fn takeLinuxClick(self: *const Self) void {
-        if (mod.os_tag != .linux) return;
-        const at = mod.linux.StatusNotifier.shared().takeClick() orelse return;
+        if (sdl.os_tag != .linux) return;
+        const at = sdl.linux.StatusNotifier.shared().takeClick() orelse return;
         const callback = self.linux_callback orelse return;
         const popover_window = mod.PopoverWindow.shared();
         if (!popover_window.statusClickCounts()) return;

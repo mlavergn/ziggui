@@ -41,7 +41,7 @@ pub const App = struct {
     /// Whether the loop runs: set as `run`'s loop starts, cleared by a quit
     /// (`quit`, a quit request the quit handler accepts) and as the loop ends.
     /// Atomic, so a quit from any thread is safe; apps read it with `isRunning`.
-    running: std.atomic.Value(bool) = .init(false),
+    running: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
 
     /// Whether a window-close request hides to the tray (true) or quits (false).
     hide_on_close: bool = false,
@@ -155,16 +155,16 @@ pub const App = struct {
     /// signal `AppInstance.activate` sends, on Windows from the thread
     /// waiting on the activation event (`ActivationEvent`); the loop shows
     /// the main window on its next wake (`takeActivationRequest`).
-    activation_requested: std.atomic.Value(bool) = .init(false),
+    activation_requested: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
 
     /// Set from a signal handler when SIGINT or SIGTERM came, with
     /// `quitOnSignals` on; the loop quits on its next wake (`takeQuitSignal`).
-    quit_signalled: std.atomic.Value(bool) = .init(false),
+    quit_signalled: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
 
     /// The SDL event type `postWakeEvent` pushes (`SDL_RegisterEvents`), so
     /// a wake is never taken for an app's own `SDL_EVENT_USER`; 0 before the
     /// loop registers it, when a wake pushes nothing.
-    wake_event_type: std.atomic.Value(u32) = .init(0),
+    wake_event_type: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
 
     /// The windows `openWindow` opened that are still open (or closing until
     /// the loop's next pass), oldest first; empty outside `run`.
@@ -869,16 +869,6 @@ pub const App = struct {
         return if (self.systemTheme() == .dark) .dark else .light;
     }
 
-    /// The SIGINT and SIGTERM handler (`quitOnSignals`): sets the flag and
-    /// wakes the loop through the `SignalPipe`, both safe in a handler.
-    ///
-    /// - `signal`: the signal caught.
-    fn onQuitSignal(signal: std.posix.SIG) callconv(.c) void {
-        _ = signal;
-        Self.shared().quit_signalled.store(true, .release);
-        mod.SignalPipe.notify();
-    }
-
     /// Prepares what every `SDL_Init` here needs first, since SDL reads it only
     /// when it starts (a tray or status item may start it before `run`): with a
     /// quit handler, SDL's signal handlers stay off, as a handler may refuse a
@@ -1046,6 +1036,16 @@ pub const App = struct {
         }
         _ = std.c.setlocale(.CTYPE, "C.UTF-8");
     }
+
+    /// The SIGINT and SIGTERM handler (`quitOnSignals`): sets the flag and
+    /// wakes the loop through the `SignalPipe`, both safe in a handler.
+    ///
+    /// - `signal`: the signal caught.
+    fn onQuitSignal(signal: std.posix.SIG) callconv(.c) void {
+        _ = signal;
+        Self.shared().quit_signalled.store(true, .release);
+        mod.SignalPipe.notify();
+    }
 };
 
 // -----------------------------------------------------------------------------
@@ -1088,7 +1088,7 @@ test "quit on signals: SIGTERM becomes a quit the loop takes, woken at once" {
     var tries: usize = 0;
     while (!events.RunLoop.main.isPending()) : (tries += 1) {
         if (tries > 2000) return error.Timeout;
-        try std.testing.io.sleep(.fromMilliseconds(1), .awake);
+        try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
     }
     try std.testing.expect(events.RunLoop.main.take().contains(.window));
 }

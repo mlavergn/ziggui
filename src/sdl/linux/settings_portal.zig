@@ -15,6 +15,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_settings_portal);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 
 /// The settings portal's `enable-animations`, published into
 /// `App.accessibilityReduceMotion`. A desktop without the portal, or whose
@@ -128,7 +129,7 @@ pub const SettingsPortal = struct {
         const animates = Self.booleanIn(&results) orelse return false;
         // The portal answers from its unique name: the one its signals carry.
         if (api.dbus_message_get_sender(reply)) |owner| service_owner.remember(std.mem.span(owner));
-        mod.App.setAccessibilityReduceMotion(!animates);
+        sdl.App.setAccessibilityReduceMotion(!animates);
         return true;
     }
 
@@ -154,7 +155,7 @@ pub const SettingsPortal = struct {
         if (!Self.stringIs(&arguments, setting_namespace) or api.dbus_message_iter_next(&arguments) == 0) return .handled;
         if (!Self.stringIs(&arguments, setting_key) or api.dbus_message_iter_next(&arguments) == 0) return .handled;
         const animates = Self.booleanIn(&arguments) orelse return .handled;
-        mod.App.setAccessibilityReduceMotion(!animates);
+        sdl.App.setAccessibilityReduceMotion(!animates);
         return .handled;
     }
 
@@ -226,9 +227,9 @@ test {
 
 test "settings portal answers enable-animations on a desktop session" {
     // Only where a session bus runs a settings portal (a desktop session, not CI).
-    if (comptime mod.os_tag != .linux) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .linux) return error.SkipZigTest;
     if (std.c.getenv("DBUS_SESSION_BUS_ADDRESS") == null) return error.SkipZigTest;
-    defer mod.App.setAccessibilityReduceMotion(false);
+    defer sdl.App.setAccessibilityReduceMotion(false);
     SettingsPortal.start();
     const connection = SettingsPortal.source.connection orelse return error.SkipZigTest;
     // The loop's watcher dispatches the connection; here, by hand until the reply came.

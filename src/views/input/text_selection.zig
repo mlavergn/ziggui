@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_selection);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A byte range in the concatenated span text of the selectable view whose
@@ -55,7 +56,7 @@ pub const TextSelection = struct {
     ///
     /// - `spans`: the view's spans.
     /// - Returns: the hash.
-    pub fn contentHash(spans: []const mod.Span) u64 {
+    pub fn contentHash(spans: []const views.Span) u64 {
         var hasher = std.hash.Wyhash.init(0x5e1);
         for (spans) |span| hasher.update(span.text);
         return hasher.final();
@@ -69,7 +70,7 @@ pub const TextSelection = struct {
     /// - `pixel_size`: its base size.
     /// - `modifiers`: its modifiers (the ordinal and any explicit id).
     /// - Returns: the hash.
-    pub fn keyFor(spans: []const mod.Span, pixel_size: f32, modifiers: *const mod.Modifiers) u64 {
+    pub fn keyFor(spans: []const views.Span, pixel_size: f32, modifiers: *const views.Modifiers) u64 {
         if (modifiers.selection_id) |id| {
             var hasher = std.hash.Wyhash.init(0x1d5e1);
             hasher.update(std.mem.asBytes(&id));
@@ -124,7 +125,7 @@ pub const TextSelection = struct {
     /// - `span`: the selection.
     /// - `display_list`: where it draws.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn paint(self: *Self, context: *const mod.Context, hit: *const mod.SelectHit, span: SelectionSpan, display_list: *renderer.DisplayList) !void {
+    pub fn paint(self: *Self, context: *const views.Context, hit: *const mod.SelectHit, span: SelectionSpan, display_list: *renderer.DisplayList) !void {
         const low = @min(span.anchor, span.head);
         const high = @max(span.anchor, span.head);
         if (low == high) return;

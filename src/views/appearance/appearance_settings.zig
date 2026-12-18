@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_appearance_settings);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The look an app's Settings sheet chooses: light, dark or as the system
@@ -155,7 +156,7 @@ const TestSupport = struct {
     /// - `settings`: what to write.
     /// - Returns: the text, owned by the caller, NUL-terminated as the parser takes it.
     fn stringify(settings: AppearanceSettings) ![:0]u8 {
-        var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
+        var out = std.Io.Writer.Allocating.init(std.testing.allocator);
         defer out.deinit();
         try std.zon.stringify.serialize(settings, .{}, &out.writer);
         return out.toOwnedSliceSentinel(0);
@@ -264,16 +265,16 @@ test "high contrast draws the grounds black or white and all text the other, the
 }
 
 test "in high contrast an editor's placeholder stays grey, wrapped or not" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
-    var scroll: mod.ScrollState = .{};
+    var scroll: views.ScrollState = .{};
     const contrasted = AppearanceSettings.withHighContrast(renderer.MacosTheme.dark);
     for ([_]bool{ false, true }) |wrapped| {
         window.begin(contrasted);
         // No gutter: its line number is text, drawn in ink.
-        const plain = mod.TextEditor(&field, &scroll, false).placeholder("Subject, a blank line, then the body");
+        const plain = views.TextEditor(&field, &scroll, false).placeholder("Subject, a blank line, then the body");
         const editor = if (wrapped) plain.softWrap() else plain;
         window.end();
         var frame = try window.render(editor, 320, 80);

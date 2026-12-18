@@ -1,3 +1,6 @@
+//! The gallery executable: its flags, saved settings, one running copy, the `Platform`
+//! hooks filled with `App` calls, and `--screenshot`'s headless frames.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_main);
 const gallery = @import("gallery");
@@ -491,7 +494,7 @@ const Frame = struct {
         const screenshot = try ziggui.ScreenshotFrame.create(allocator, options);
         errdefer screenshot.destroy();
         const self = try allocator.create(Self);
-        self.* = .{ .allocator = allocator, .screenshot = screenshot, .scene_arena = .init(allocator) };
+        self.* = .{ .allocator = allocator, .screenshot = screenshot, .scene_arena = std.heap.ArenaAllocator.init(allocator) };
         return self;
     }
 
@@ -752,7 +755,7 @@ const WindowSettings = struct {
             return;
         };
         defer allocator.free(path);
-        const source = std.Io.Dir.cwd().readFileAllocOptions(io, path, allocator, .limited(most_bytes), .of(u8), 0) catch |err| {
+        const source = std.Io.Dir.cwd().readFileAllocOptions(io, path, allocator, std.Io.Limit.limited(most_bytes), std.mem.Alignment.of(u8), 0) catch |err| {
             if (err != error.FileNotFound) log.warn("window place not read from {s}: {s}", .{ path, @errorName(err) });
             return;
         };
@@ -808,7 +811,7 @@ const WindowSettings = struct {
     fn writeZon(name: []const u8, value: anytype, comptime what: []const u8) bool {
         const folder_path = Self.folder orelse return false;
         var buffer: [4096]u8 = undefined;
-        var writer: std.Io.Writer = .fixed(&buffer);
+        var writer = std.Io.Writer.fixed(&buffer);
         var serializer: std.zon.Serializer = .{ .writer = &writer };
         serializer.value(value, .{}) catch |err| {
             log.warn(what ++ " not saved: {s}", .{@errorName(err)});
@@ -923,7 +926,7 @@ const EditorSettings = struct {
             return;
         };
         defer allocator.free(path);
-        const source = std.Io.Dir.cwd().readFileAllocOptions(WindowSettings.settings_io, path, allocator, .limited(most_bytes), .of(u8), 0) catch |err| {
+        const source = std.Io.Dir.cwd().readFileAllocOptions(WindowSettings.settings_io, path, allocator, std.Io.Limit.limited(most_bytes), std.mem.Alignment.of(u8), 0) catch |err| {
             if (err != error.FileNotFound) log.warn("editor settings not read from {s}: {s}", .{ path, @errorName(err) });
             return;
         };
@@ -980,9 +983,6 @@ const EditorSettings = struct {
 const Fonts = struct {
     const Self = @This();
 
-    /// The family's name, as the font menus list it.
-    const family_name = "Noto Serif";
-
     /// The most bytes a face may hold.
     const most_bytes = 8 * 1024 * 1024;
 
@@ -996,8 +996,8 @@ const Fonts = struct {
         defer allocator.free(regular);
         const bold = Self.read(allocator, io, "NotoSerif-Bold.ttf");
         defer if (bold) |bytes| allocator.free(bytes);
-        ziggui.FontRegistry.shared().register(allocator, .{ .name = family_name, .regular = regular, .bold = bold }) catch |err| {
-            log.warn("{s} not registered: {s}", .{ family_name, @errorName(err) });
+        ziggui.FontRegistry.shared().register(allocator, .{ .name = gallery.fixture_font_family, .regular = regular, .bold = bold }) catch |err| {
+            log.warn("{s} not registered: {s}", .{ gallery.fixture_font_family, @errorName(err) });
         };
     }
 
@@ -1013,7 +1013,7 @@ const Fonts = struct {
             return null;
         };
         defer allocator.free(path);
-        return std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(most_bytes)) catch |err| {
+        return std.Io.Dir.cwd().readFileAlloc(io, path, allocator, std.Io.Limit.limited(most_bytes)) catch |err| {
             log.warn("{s} not read: {s}", .{ path, @errorName(err) });
             return null;
         };

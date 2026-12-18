@@ -3,12 +3,13 @@
 //! pane is laid out at the size the split gives it in the same frame. Where
 //! the divider sits is the app's `SplitState`.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_split_view);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// How far either side of the divider a press grabs it.
@@ -23,10 +24,10 @@ const Split = struct {
     state: *mod.SplitState,
 
     /// The leading or top pane.
-    first: mod.View,
+    first: views.View,
 
     /// The trailing or bottom pane.
-    second: mod.View,
+    second: views.View,
 
     /// A split along `axis`.
     ///
@@ -35,9 +36,9 @@ const Split = struct {
     /// - `first`: the leading or top pane.
     /// - `second`: the trailing or bottom pane.
     /// - Returns: the split view.
-    fn view(axis: renderer.Axis, state: *mod.SplitState, first: mod.View, second: mod.View) mod.View {
+    fn view(axis: renderer.Axis, state: *mod.SplitState, first: views.View, second: views.View) views.View {
         state.axis = axis;
-        const self = mod.BuildScope.shared().allocator().create(Self) catch @panic("oom");
+        const self = views.BuildScope.shared().allocator().create(Self) catch @panic("oom");
         self.* = .{ .state = state, .first = first, .second = second };
         return mod.GeometryReader(Self, self, Self.body);
     }
@@ -47,20 +48,20 @@ const Split = struct {
     /// - `self`: the split.
     /// - `size`: the size the split is laid out at.
     /// - Returns: the split's content.
-    fn body(self: *const Self, size: renderer.Size) mod.View {
+    fn body(self: *const Self, size: renderer.Size) views.View {
         const state = self.state;
         const horizontal = state.axis == .horizontal;
         state.total = if (horizontal) size.width else size.height;
         // Clamped for this layout only: `state.size` keeps what the user chose.
         const first = state.resolved(state.total);
         const rest = @max(0, state.total - first - 1);
-        const line = mod.BuildScope.shared().tokens().separator;
+        const line = views.BuildScope.shared().tokens().separator;
         const handle = mod.Empty().onTapGesture(state.pressCallback()).pointerStyle(if (horizontal) .columnResize else .rowResize);
         const lead = @max(0, first - grab);
         if (horizontal) {
             const panes = mod.HStack(.{
                 self.first.frame(first, size.height).clipped(),
-                mod.Rectangle(line).frame(1, size.height),
+                views.Rectangle(line).frame(1, size.height),
                 self.second.frame(rest, size.height).clipped(),
             }).spacing(0);
             // The grab strip goes last, so it wins over the panes' edges.
@@ -73,7 +74,7 @@ const Split = struct {
         }
         const panes = mod.VStack(.{
             self.first.frame(size.width, first).clipped(),
-            mod.Rectangle(line).frame(size.width, 1),
+            views.Rectangle(line).frame(size.width, 1),
             self.second.frame(size.width, rest).clipped(),
         }).spacing(0);
         const strip = mod.VStack(.{
@@ -93,7 +94,7 @@ const Split = struct {
 /// - `first`: the leading pane.
 /// - `second`: the trailing pane.
 /// - Returns: the split view.
-pub fn HSplitView(state: *mod.SplitState, first: mod.View, second: mod.View) mod.View {
+pub fn HSplitView(state: *mod.SplitState, first: views.View, second: views.View) views.View {
     return Split.view(.horizontal, state, first, second);
 }
 
@@ -105,7 +106,7 @@ pub fn HSplitView(state: *mod.SplitState, first: mod.View, second: mod.View) mod
 /// - `first`: the top pane.
 /// - `second`: the bottom pane.
 /// - Returns: the split view.
-pub fn VSplitView(state: *mod.SplitState, first: mod.View, second: mod.View) mod.View {
+pub fn VSplitView(state: *mod.SplitState, first: views.View, second: views.View) views.View {
     return Split.view(.vertical, state, first, second);
 }
 
@@ -119,13 +120,13 @@ test {
 }
 
 test "an HSplitView paints both panes and drags its divider" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     // A failed expect must not leave a drag armed on this stack's `split`.
-    defer mod.PointerInput.shared().endDrag();
+    defer views.PointerInput.shared().endDrag();
     var split: mod.SplitState = .{ .initial_ratio = 0.4, .min_first = 20, .min_second = 20 };
     window.begin(renderer.MacosTheme.light);
-    const view = HSplitView(&split, mod.Rectangle(renderer.Color.red), mod.Rectangle(renderer.Color.blue));
+    const view = HSplitView(&split, views.Rectangle(renderer.Color.red), views.Rectangle(renderer.Color.blue));
     window.end();
     var frame = try window.render(view, 100, 40);
     defer frame.deinit();
@@ -134,24 +135,24 @@ test "an HSplitView paints both panes and drags its divider" {
     try std.testing.expect(frame.at(80, 20).b > frame.at(80, 20).r);
     // A press on the divider arms a drag that moves it, clamped to the minimums.
     try std.testing.expect(window.tap(.{ .x = 40, .y = 20 }));
-    mod.PointerInput.shared().drag(window.hits.items, .{ .x = 65, .y = 20 });
+    views.PointerInput.shared().drag(window.hits.items, .{ .x = 65, .y = 20 });
     try std.testing.expectEqual(@as(f32, 65), split.size);
-    mod.PointerInput.shared().drag(window.hits.items, .{ .x = 540, .y = 20 });
+    views.PointerInput.shared().drag(window.hits.items, .{ .x = 540, .y = 20 });
     try std.testing.expectEqual(@as(f32, 80), split.size);
     // Coming back, the divider waits until the pointer reaches it.
-    mod.PointerInput.shared().drag(window.hits.items, .{ .x = 530, .y = 20 });
+    views.PointerInput.shared().drag(window.hits.items, .{ .x = 530, .y = 20 });
     try std.testing.expectEqual(@as(f32, 80), split.size);
-    mod.PointerInput.shared().drag(window.hits.items, .{ .x = 50, .y = 20 });
+    views.PointerInput.shared().drag(window.hits.items, .{ .x = 50, .y = 20 });
     try std.testing.expectEqual(@as(f32, 50), split.size);
 }
 
 test "a VSplitView stacks its panes, and a pane's content stays inside it" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var split: mod.SplitState = .{ .initial_size = 30, .min_first = 10, .min_second = 10 };
     window.begin(renderer.MacosTheme.light);
     // The top pane's red is taller than its pane: it must not spill below.
-    const view = VSplitView(&split, mod.Rectangle(renderer.Color.red).frame(100, 90), mod.Empty());
+    const view = VSplitView(&split, views.Rectangle(renderer.Color.red).frame(100, 90), mod.Empty());
     window.end();
     var frame = try window.render(view, 100, 100);
     defer frame.deinit();

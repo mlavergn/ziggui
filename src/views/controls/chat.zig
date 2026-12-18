@@ -5,12 +5,13 @@
 //! are `CodeBlock` and `Quote`; the chat component's `ChatTranscript`
 //! assembles them all.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_chat);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The orange a waiting mark is drawn in: it asks for attention whatever the theme.
@@ -22,14 +23,14 @@ const waiting_orange = renderer.Color.fromRgb8(255, 149, 0);
 /// - `mark`: the state to show.
 /// - `size`: the mark's diameter, in points.
 /// - Returns: the mark.
-pub fn StatusMark(mark: mod.StatusMarkState, size: f32) mod.View {
-    const tokens = mod.BuildScope.shared().tokens();
+pub fn StatusMark(mark: mod.StatusMarkState, size: f32) views.View {
+    const tokens = views.BuildScope.shared().tokens();
     return switch (mark) {
-        .idle => mod.Circle(tokens.added).frame(size, size),
-        .busy => mod.Circle(tokens.accent).frame(size, size),
-        .waiting => mod.Circle(waiting_orange).frame(size, size),
-        .starting => mod.Circle(tokens.secondary_label.withAlpha(0.45)).frame(size, size),
-        .stopped => mod.Circle(renderer.Color.transparent).frame(size, size).border(tokens.secondary_label, 1.25).cornerRadius(size / 2),
+        .idle => views.Circle(tokens.added).frame(size, size),
+        .busy => views.Circle(tokens.accent).frame(size, size),
+        .waiting => views.Circle(waiting_orange).frame(size, size),
+        .starting => views.Circle(tokens.secondary_label.withAlpha(0.45)).frame(size, size),
+        .stopped => views.Circle(renderer.Color.transparent).frame(size, size).border(tokens.secondary_label, 1.25).cornerRadius(size / 2),
     };
 }
 
@@ -40,10 +41,10 @@ pub fn StatusMark(mark: mod.StatusMarkState, size: f32) mod.View {
 /// - `icon`: the leading icon, if any.
 /// - `on_tap`: called when the chip is tapped; null makes it static.
 /// - Returns: the chip.
-pub fn Chip(label: []const u8, icon: ?renderer.IconName, on_tap: ?mod.Callback) mod.View {
-    const tokens = mod.BuildScope.shared().tokens();
+pub fn Chip(label: []const u8, icon: ?renderer.IconName, on_tap: ?views.Callback) views.View {
+    const tokens = views.BuildScope.shared().tokens();
     const text = mod.Text(label).font(.footnote).foregroundStyle(tokens.label).truncated();
-    const inner = if (icon) |glyph| mod.HStack(.{ mod.Icon(glyph, 12, tokens.secondary_label), text }).spacing(5) else text;
+    const inner = if (icon) |glyph| views.HStack(.{ views.Icon(glyph, 12, tokens.secondary_label), text }).spacing(5) else text;
     const chip = inner
         .paddingInsets(.{ .top = 4, .leading = 10, .bottom = 4, .trailing = 10 })
         .background(tokens.quaternary_fill)
@@ -57,7 +58,7 @@ pub fn Chip(label: []const u8, icon: ?renderer.IconName, on_tap: ?mod.Callback) 
 /// - `content`: the message.
 /// - `fill`: the bubble's color.
 /// - Returns: the bubble.
-pub fn Bubble(content: mod.View, fill: renderer.Color) mod.View {
+pub fn Bubble(content: views.View, fill: renderer.Color) views.View {
     return content
         .paddingInsets(.{ .top = 8, .leading = 12, .bottom = 8, .trailing = 12 })
         .background(fill)
@@ -74,7 +75,7 @@ test {
 }
 
 test "a status mark paints its state's color, and a stopped one only a ring" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
 
     window.begin(renderer.MacosTheme.light);
@@ -95,7 +96,7 @@ test "a status mark paints its state's color, and a stopped one only a ring" {
 }
 
 test "a chip is tappable only with a callback" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     const Probe = struct {
         const Self = @This();

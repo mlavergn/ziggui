@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_control_keys);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A button's keys: Space presses it.
@@ -13,14 +14,14 @@ const ButtonKeys = struct {
     const Self = @This();
 
     /// What a press calls.
-    action: mod.Callback,
+    action: views.Callback,
 
     /// Presses the button on Space.
     ///
     /// - `self`: the keys.
     /// - `key`: the key.
     /// - Returns: handled for Space.
-    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
+    fn press(self: *Self, key: views.Key) views.KeyPressResult {
         if (!ControlKeys.isSpace(key)) return .ignored;
         self.action.call();
         return .handled;
@@ -32,14 +33,14 @@ const ToggleKeys = struct {
     const Self = @This();
 
     /// What it shows and flips.
-    value: mod.Binding(bool),
+    value: renderer.Binding(bool),
 
     /// Flips the toggle on Space.
     ///
     /// - `self`: the keys.
     /// - `key`: the key.
     /// - Returns: handled for Space.
-    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
+    fn press(self: *Self, key: views.Key) views.KeyPressResult {
         if (!ControlKeys.isSpace(key)) return .ignored;
         self.value.set(!self.value.get());
         return .handled;
@@ -52,7 +53,7 @@ const SliderKeys = struct {
     const Self = @This();
 
     /// What it shows and sets.
-    value: mod.Binding(f32),
+    value: renderer.Binding(f32),
     /// The leading end's value.
     min: f32,
     /// The trailing end's value.
@@ -66,7 +67,7 @@ const SliderKeys = struct {
     /// - `self`: the keys.
     /// - `key`: the key.
     /// - Returns: handled for those keys.
-    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
+    fn press(self: *Self, key: views.Key) views.KeyPressResult {
         if (key.command or key.alt or key.control) return .ignored;
         const step = (self.max - self.min) / steps;
         const now = self.value.get();
@@ -87,7 +88,7 @@ const StepperKeys = struct {
     const Self = @This();
 
     /// What it steps.
-    value: mod.Binding(i64),
+    value: renderer.Binding(i64),
     /// The least value.
     min: i64,
     /// The greatest value.
@@ -100,8 +101,8 @@ const StepperKeys = struct {
     /// - `self`: the keys.
     /// - `key`: the key.
     /// - Returns: handled for an arrow.
-    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
-        const direction = mod.MoveCommandDirection.fromKey(key) orelse return .ignored;
+    fn press(self: *Self, key: views.Key) views.KeyPressResult {
+        const direction = views.MoveCommandDirection.fromKey(key) orelse return .ignored;
         const delta: i64 = switch (direction) {
             .down, .left => -self.step,
             .up, .right => self.step,
@@ -118,7 +119,7 @@ const PickerKeys = struct {
     const Self = @This();
 
     /// The chosen option's index.
-    selection: mod.Binding(i64),
+    selection: renderer.Binding(i64),
     /// How many options.
     count: usize,
 
@@ -127,11 +128,11 @@ const PickerKeys = struct {
     /// - `self`: the keys.
     /// - `key`: the key.
     /// - Returns: handled for those keys.
-    fn press(self: *Self, key: mod.Key) mod.KeyPressResult {
-        if (mod.PickerMenu.shared().paintedAsMenu(self.selection)) {
-            const opens = ControlKeys.isSpace(key) or (mod.MoveCommandDirection.fromKey(key) != null and (key.name == .down or key.name == .up));
+    fn press(self: *Self, key: views.Key) views.KeyPressResult {
+        if (views.PickerMenu.shared().paintedAsMenu(self.selection)) {
+            const opens = ControlKeys.isSpace(key) or (views.MoveCommandDirection.fromKey(key) != null and (key.name == .down or key.name == .up));
             if (!opens) return .ignored;
-            mod.PickerMenu.shared().open(self.selection);
+            views.PickerMenu.shared().open(self.selection);
             return .handled;
         }
         if (self.count == 0 or key.command or key.alt or key.control) return .ignored;
@@ -162,9 +163,9 @@ pub const ControlKeys = struct {
     /// - `view`: the button.
     /// - `action`: what a press calls.
     /// - Returns: the focusable button.
-    pub fn button(view: mod.View, action: mod.Callback) mod.View {
+    pub fn button(view: views.View, action: views.Callback) views.View {
         const keys = Self.make(ButtonKeys, .{ .action = action });
-        return Self.focusable(view, mod.KeyPressCallback.init(ButtonKeys, keys, ButtonKeys.press));
+        return Self.focusable(view, views.KeyPressCallback.init(ButtonKeys, keys, ButtonKeys.press));
     }
 
     /// A toggle or a checkbox, its keys flipping it.
@@ -172,9 +173,9 @@ pub const ControlKeys = struct {
     /// - `view`: the toggle.
     /// - `value`: what it flips.
     /// - Returns: the focusable toggle.
-    pub fn toggle(view: mod.View, value: mod.Binding(bool)) mod.View {
+    pub fn toggle(view: views.View, value: renderer.Binding(bool)) views.View {
         const keys = Self.make(ToggleKeys, .{ .value = value });
-        return Self.focusable(view, mod.KeyPressCallback.init(ToggleKeys, keys, ToggleKeys.press));
+        return Self.focusable(view, views.KeyPressCallback.init(ToggleKeys, keys, ToggleKeys.press));
     }
 
     /// A slider, its keys stepping it.
@@ -184,9 +185,9 @@ pub const ControlKeys = struct {
     /// - `min`: the leading end's value.
     /// - `max`: the trailing end's value.
     /// - Returns: the focusable slider.
-    pub fn slider(view: mod.View, value: mod.Binding(f32), min: f32, max: f32) mod.View {
+    pub fn slider(view: views.View, value: renderer.Binding(f32), min: f32, max: f32) views.View {
         const keys = Self.make(SliderKeys, .{ .value = value, .min = min, .max = max });
-        return Self.focusable(view, mod.KeyPressCallback.init(SliderKeys, keys, SliderKeys.press));
+        return Self.focusable(view, views.KeyPressCallback.init(SliderKeys, keys, SliderKeys.press));
     }
 
     /// A stepper, its keys stepping it.
@@ -197,9 +198,9 @@ pub const ControlKeys = struct {
     /// - `max`: the greatest value.
     /// - `step`: how far a step moves it.
     /// - Returns: the focusable stepper.
-    pub fn stepper(view: mod.View, value: mod.Binding(i64), min: i64, max: i64, step: i64) mod.View {
+    pub fn stepper(view: views.View, value: renderer.Binding(i64), min: i64, max: i64, step: i64) views.View {
         const keys = Self.make(StepperKeys, .{ .value = value, .min = min, .max = max, .step = step });
-        return Self.focusable(view, mod.KeyPressCallback.init(StepperKeys, keys, StepperKeys.press));
+        return Self.focusable(view, views.KeyPressCallback.init(StepperKeys, keys, StepperKeys.press));
     }
 
     /// A picker (a menu, segments or radio buttons), its keys opening it or stepping its choice.
@@ -208,16 +209,16 @@ pub const ControlKeys = struct {
     /// - `selection`: the chosen option's index.
     /// - `count`: how many options.
     /// - Returns: the focusable picker.
-    pub fn picker(view: mod.View, selection: mod.Binding(i64), count: usize) mod.View {
+    pub fn picker(view: views.View, selection: renderer.Binding(i64), count: usize) views.View {
         const keys = Self.make(PickerKeys, .{ .selection = selection, .count = count });
-        return Self.focusable(view, mod.KeyPressCallback.init(PickerKeys, keys, PickerKeys.press));
+        return Self.focusable(view, views.KeyPressCallback.init(PickerKeys, keys, PickerKeys.press));
     }
 
     /// Whether a key is Space alone.
     ///
     /// - `key`: the key.
     /// - Returns: true for Space with no ⌘, ⌥ or ⌃.
-    fn isSpace(key: mod.Key) bool {
+    fn isSpace(key: views.Key) bool {
         return key.name == .space and !key.command and !key.alt and !key.control;
     }
 
@@ -227,7 +228,7 @@ pub const ControlKeys = struct {
     /// - `keys`: what they hold.
     /// - Returns: the kept keys.
     fn make(comptime T: type, keys: T) *T {
-        const kept = mod.BuildScope.shared().allocator().create(T) catch @panic("oom");
+        const kept = views.BuildScope.shared().allocator().create(T) catch @panic("oom");
         kept.* = keys;
         return kept;
     }
@@ -239,10 +240,10 @@ pub const ControlKeys = struct {
     /// - `view`: the control.
     /// - `callback`: its keys.
     /// - Returns: the focusable control.
-    fn focusable(view: mod.View, callback: mod.KeyPressCallback) mod.View {
+    fn focusable(view: views.View, callback: views.KeyPressCallback) views.View {
         var control = view;
         // One bundle for all three, in place of a copy per modifier.
-        const focus = mod.BuildScope.shared().allocator().create(mod.FocusModifiers) catch @panic("oom");
+        const focus = views.BuildScope.shared().allocator().create(views.FocusModifiers) catch @panic("oom");
         focus.* = if (view.modifiers.focus) |existing| existing.* else .{};
         focus.focusable = true;
         focus.interactions = .activate;
@@ -262,9 +263,9 @@ test {
 }
 
 test "a focused control's keys press, flip and step it" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const focus = mod.Focus.shared();
+    const focus = views.Focus.shared();
     defer focus.clear();
     const Probe = struct {
         const Self = @This();
@@ -289,8 +290,8 @@ test "a focused control's keys press, flip and step it" {
     var choice = renderer.State(i64).init(std.testing.allocator, 0);
     defer choice.deinit();
     window.begin(renderer.MacosTheme.light);
-    const view = mod.StackBuilder.make(.vertical, 8, .leading, .{
-        mod.Button("Go", mod.Callback.init(Probe, &probe, Probe.press)),
+    const view = views.StackBuilder.make(.vertical, 8, .leading, .{
+        mod.Button("Go", views.Callback.init(Probe, &probe, Probe.press)),
         mod.Toggle("On", on.binding()),
         mod.Slider(level.binding(), 0, 1).frameWidth(200),
         mod.Stepper("Count", count.binding(), 0, 5, 1),
@@ -328,9 +329,9 @@ test "a focused control's keys press, flip and step it" {
 }
 
 test "an app's .onKeyPress on a control hears a key first and leaves it the control's own" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
-    const focus = mod.Focus.shared();
+    const focus = views.Focus.shared();
     defer focus.clear();
     const Probe = struct {
         const Self = @This();
@@ -352,7 +353,7 @@ test "an app's .onKeyPress on a control hears a key first and leaves it the cont
         /// - `self`: the probe.
         /// - `typed`: the key.
         /// - Returns: handled for `x`.
-        fn hear(self: *Self, typed: mod.Key) mod.KeyPressResult {
+        fn hear(self: *Self, typed: views.Key) views.KeyPressResult {
             if (typed.char != 'x') return .ignored;
             self.taken += 1;
             return .handled;
@@ -360,8 +361,8 @@ test "an app's .onKeyPress on a control hears a key first and leaves it the cont
     };
     var probe: Probe = .{};
     window.begin(renderer.MacosTheme.light);
-    const view = mod.StackBuilder.make(.vertical, 8, .leading, .{
-        mod.Button("Go", mod.Callback.init(Probe, &probe, Probe.press)).onKeyPress(mod.KeyPressCallback.init(Probe, &probe, Probe.hear)),
+    const view = views.StackBuilder.make(.vertical, 8, .leading, .{
+        mod.Button("Go", views.Callback.init(Probe, &probe, Probe.press)).onKeyPress(views.KeyPressCallback.init(Probe, &probe, Probe.hear)),
     });
     window.end();
     var frame = try window.render(view, 300, 100);

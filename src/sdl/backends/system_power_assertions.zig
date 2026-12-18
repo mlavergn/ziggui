@@ -9,7 +9,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_system_power_assertions);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -37,16 +37,16 @@ pub const SystemPowerAssertions = struct {
     fn apply(settings: views.PowerSettings) void {
         // Windows' execution state is one value a thread sets whole, so both go
         // in one call; SDL's own sets it too and would drop the sleep flag.
-        if (comptime mod.os_tag == .windows) return Self.setExecutionState(settings);
+        if (comptime sdl.os_tag == .windows) return Self.setExecutionState(settings);
         // tvOS has one idle timer for the screensaver and sleep alike
         // (`UIApplication.idleTimerDisabled`), so either kept away holds it.
-        if (comptime mod.os_tag == .tvos) return Self.holdScreensaver(!settings.allow_screensaver or !settings.allow_sleep);
+        if (comptime sdl.os_tag == .tvos) return Self.holdScreensaver(!settings.allow_screensaver or !settings.allow_sleep);
         Self.holdScreensaver(!settings.allow_screensaver);
-        switch (comptime mod.os_tag) {
-            .macos => mod.macos.NsProcessInfoActivity.holdSleep(!settings.allow_sleep),
+        switch (comptime sdl.os_tag) {
+            .macos => sdl.macos.NsProcessInfoActivity.holdSleep(!settings.allow_sleep),
             .linux => {
-                mod.linux.X11ScreensaverPump.follow(!settings.allow_screensaver);
-                mod.linux.SleepInhibitor.holdSleep(!settings.allow_sleep);
+                sdl.linux.X11ScreensaverPump.follow(!settings.allow_screensaver);
+                sdl.linux.SleepInhibitor.holdSleep(!settings.allow_sleep);
             },
             else => if (!settings.allow_sleep) log.info("sleep is not held off on this OS", .{}),
         }
@@ -65,10 +65,10 @@ pub const SystemPowerAssertions = struct {
     ///
     /// - `settings`: what to allow.
     fn setExecutionState(settings: views.PowerSettings) void {
-        var flags: u32 = mod.windows.Win32.ES_CONTINUOUS;
-        if (!settings.allow_screensaver) flags |= mod.windows.Win32.ES_DISPLAY_REQUIRED;
-        if (!settings.allow_sleep) flags |= mod.windows.Win32.ES_SYSTEM_REQUIRED;
-        if (mod.windows.Win32.SetThreadExecutionState(flags) == 0) log.warn("the execution state was not set: error {d}", .{mod.windows.Win32.GetLastError()});
+        var flags: u32 = sdl.windows.Win32.ES_CONTINUOUS;
+        if (!settings.allow_screensaver) flags |= sdl.windows.Win32.ES_DISPLAY_REQUIRED;
+        if (!settings.allow_sleep) flags |= sdl.windows.Win32.ES_SYSTEM_REQUIRED;
+        if (sdl.windows.Win32.SetThreadExecutionState(flags) == 0) log.warn("the execution state was not set: error {d}", .{sdl.windows.Win32.GetLastError()});
     }
 };
 
@@ -86,7 +86,7 @@ test "system power assertions hold what is asked as they are installed, and let 
     views.PowerAssertions.apply(.{ .allow_screensaver = false });
     SystemPowerAssertions.install();
     try std.testing.expect(views.PowerAssertions.isAvailable());
-    try std.testing.expect(!sdl_c.SDL_ScreenSaverEnabled() or mod.os_tag == .windows);
+    try std.testing.expect(!sdl_c.SDL_ScreenSaverEnabled() or sdl.os_tag == .windows);
     SystemPowerAssertions.uninstall();
     try std.testing.expect(sdl_c.SDL_ScreenSaverEnabled());
 }

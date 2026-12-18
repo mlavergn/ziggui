@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_font);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A family by name at a size, as `Font.custom` names it.
@@ -111,7 +112,7 @@ test "every font token is a view font of its own name" {
 }
 
 test "a custom font draws its view in the registered family's cache at its size" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
     const font_set = try renderer.FontSet.create(std.testing.allocator);
@@ -120,10 +121,10 @@ test "a custom font draws its view in the registered family's cache at its size"
     try renderer.FontRegistry.shared().register(std.testing.allocator, .{ .name = "Copy", .regular = renderer.TtfFont.inter_ttf });
     var context = environment.context();
     context.fonts = font_set;
-    context.applyFontModifiers(mod.Text("a").font(.custom("Copy", 20)));
+    context.applyFontModifiers(views.Text("a").font(mod.Font.custom("Copy", 20)));
     try std.testing.expect(context.cache == font_set.familyCache("Copy", .{}));
     try std.testing.expectEqual(@as(f32, 20), context.font_size);
     // A child changing only its weight stays in the family.
-    context.applyFontModifiers(mod.Text("b").fontWeight(.bold));
+    context.applyFontModifiers(views.Text("b").fontWeight(.bold));
     try std.testing.expect(context.cache == font_set.familyCache("Copy", .{ .weight = .bold }));
 }

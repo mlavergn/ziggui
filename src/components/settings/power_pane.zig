@@ -33,7 +33,7 @@ pub const PowerPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn screensaverBinding(self: *Self) views.Binding(bool) {
+    pub fn screensaverBinding(self: *Self) renderer.Binding(bool) {
         return .{ .context = self, .get_fn = Self.boundScreensaver, .set_fn = Self.bindScreensaver };
     }
 
@@ -42,7 +42,7 @@ pub const PowerPane = struct {
     ///
     /// - `self`: the pane.
     /// - Returns: the binding.
-    pub fn sleepBinding(self: *Self) views.Binding(bool) {
+    pub fn sleepBinding(self: *Self) renderer.Binding(bool) {
         return .{ .context = self, .get_fn = Self.boundSleep, .set_fn = Self.bindSleep };
     }
 

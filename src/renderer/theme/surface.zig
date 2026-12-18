@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_surface);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// Everything a painter needs to draw chrome: the target `display_list`, the active
 /// `palette`/`metrics`, the `scheme` (light/dark), and the inherited `opacity`.
@@ -11,7 +12,7 @@ pub const Surface = struct {
     const Self = @This();
 
     /// The display list drawn into.
-    display_list: *mod.DisplayList,
+    display_list: *renderer.DisplayList,
     /// The active palette.
     palette: *const mod.Palette,
     /// The active metrics.
@@ -28,7 +29,7 @@ pub const Surface = struct {
     /// - `rect`: the bevel's outer rect.
     /// - `raised`: raised, or sunken when false.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn bevel(self: *const Self, rect: mod.Rect, raised: bool) std.mem.Allocator.Error!void {
+    pub fn bevel(self: *const Self, rect: renderer.Rect, raised: bool) std.mem.Allocator.Error!void {
         const palette = self.palette;
         const outer = if (raised) .{ palette.control_highlight, palette.control_dark_shadow } else .{ palette.control_shadow, palette.control_highlight };
         const inner = if (raised) .{ palette.control_light, palette.control_shadow } else .{ palette.control_dark_shadow, palette.control_light };
@@ -43,7 +44,7 @@ pub const Surface = struct {
     /// - `radius`: the corner radius.
     /// - `color`: the fill.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn fill(self: *const Self, rect: mod.Rect, radius: f32, color: mod.Color) std.mem.Allocator.Error!void {
+    pub fn fill(self: *const Self, rect: renderer.Rect, radius: f32, color: renderer.Color) std.mem.Allocator.Error!void {
         try self.display_list.fillRoundedRect(rect, radius, color.multiplyAlpha(self.opacity));
     }
 
@@ -55,7 +56,7 @@ pub const Surface = struct {
     /// - `width`: the stroke's width.
     /// - `color`: the stroke color.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn stroke(self: *const Self, rect: mod.Rect, radius: f32, width: f32, color: mod.Color) std.mem.Allocator.Error!void {
+    pub fn stroke(self: *const Self, rect: renderer.Rect, radius: f32, width: f32, color: renderer.Color) std.mem.Allocator.Error!void {
         try self.display_list.strokeRoundedRect(rect, radius, width, color.multiplyAlpha(self.opacity));
     }
 
@@ -67,7 +68,7 @@ pub const Surface = struct {
     /// - `left`: the color at the left edge.
     /// - `right`: the color at the right edge.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn horizontalGradient(self: *const Self, rect: mod.Rect, radius: f32, left: mod.Color, right: mod.Color) std.mem.Allocator.Error!void {
+    pub fn horizontalGradient(self: *const Self, rect: renderer.Rect, radius: f32, left: renderer.Color, right: renderer.Color) std.mem.Allocator.Error!void {
         try self.display_list.push(.{ .linearGradient = .{
             .rect = rect,
             .radius = radius,
@@ -83,7 +84,7 @@ pub const Surface = struct {
     /// - `self`: the surface.
     /// - `rect`: the rect.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn bottomHairline(self: *const Self, rect: mod.Rect) std.mem.Allocator.Error!void {
+    pub fn bottomHairline(self: *const Self, rect: renderer.Rect) std.mem.Allocator.Error!void {
         const hairline = self.metrics.hairline;
         try self.fill(.{ .x = rect.x, .y = rect.maxY() - hairline, .width = rect.width, .height = hairline }, 0, self.palette.separator);
     }
@@ -96,7 +97,7 @@ pub const Surface = struct {
     /// - `top`: the color at the top edge.
     /// - `bottom`: the color at the bottom edge.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn verticalGradient(self: *const Self, rect: mod.Rect, radius: f32, top: mod.Color, bottom: mod.Color) std.mem.Allocator.Error!void {
+    pub fn verticalGradient(self: *const Self, rect: renderer.Rect, radius: f32, top: renderer.Color, bottom: renderer.Color) std.mem.Allocator.Error!void {
         try self.display_list.push(.{ .linearGradient = .{
             .rect = rect,
             .radius = radius,
@@ -115,7 +116,7 @@ pub const Surface = struct {
     /// - `width`: the line's width.
     /// - `color`: the line's color.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn lineSegment(self: *const Self, start: mod.Point, end: mod.Point, width: f32, color: mod.Color) std.mem.Allocator.Error!void {
+    pub fn lineSegment(self: *const Self, start: renderer.Point, end: renderer.Point, width: f32, color: renderer.Color) std.mem.Allocator.Error!void {
         try self.display_list.line(start, end, width, color.multiplyAlpha(self.opacity));
     }
 
@@ -126,7 +127,7 @@ pub const Surface = struct {
     /// - `radius`: the circle's radius.
     /// - `color`: the fill.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn fillCircle(self: *const Self, center: mod.Point, radius: f32, color: mod.Color) std.mem.Allocator.Error!void {
+    pub fn fillCircle(self: *const Self, center: renderer.Point, radius: f32, color: renderer.Color) std.mem.Allocator.Error!void {
         try self.display_list.fillCircle(center, radius, color.multiplyAlpha(self.opacity));
     }
 
@@ -140,7 +141,7 @@ pub const Surface = struct {
     /// - `sigma`: the blur's extent.
     /// - `tint`: the color laid over the blur.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn backdropBlur(self: *const Self, rect: mod.Rect, radius: f32, sigma: f32, tint: mod.Color) std.mem.Allocator.Error!void {
+    pub fn backdropBlur(self: *const Self, rect: renderer.Rect, radius: f32, sigma: f32, tint: renderer.Color) std.mem.Allocator.Error!void {
         try self.display_list.blurRect(rect, radius, sigma, tint.multiplyAlpha(self.opacity));
     }
 
@@ -152,7 +153,7 @@ pub const Surface = struct {
     /// - `top_left`: the top and left edges' color.
     /// - `bottom_right`: the bottom and right edges' color.
     /// - Returns: nothing; propagates allocation failure.
-    fn ring(self: *const Self, rect: mod.Rect, top_left: mod.Color, bottom_right: mod.Color) std.mem.Allocator.Error!void {
+    fn ring(self: *const Self, rect: renderer.Rect, top_left: renderer.Color, bottom_right: renderer.Color) std.mem.Allocator.Error!void {
         try self.fill(.{ .x = rect.x, .y = rect.y, .width = rect.width, .height = 1 }, 0, top_left);
         try self.fill(.{ .x = rect.x, .y = rect.y, .width = 1, .height = rect.height }, 0, top_left);
         try self.fill(.{ .x = rect.x, .y = rect.maxY() - 1, .width = rect.width, .height = 1 }, 0, bottom_right);

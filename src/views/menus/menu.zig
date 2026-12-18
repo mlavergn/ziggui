@@ -2,12 +2,12 @@
 //! views. Built from a `.popover` over an app-owned `State(bool)`: no dedicated
 //! overlay style or hit action.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_menu);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// What a menu's trigger does: flip whether the menu is shown.
@@ -30,9 +30,9 @@ const MenuToggle = struct {
 /// - `open`: whether the menu is shown; app-owned.
 /// - `items`: the menu's entries.
 /// - Returns: the button.
-pub fn Menu(label: []const u8, open: *renderer.State(bool), items: anytype) mod.View {
-    const content = mod.VStack(items).padding(6);
-    return mod.Button(label, mod.Callback.init(renderer.State(bool), open, MenuToggle.flip))
+pub fn Menu(label: []const u8, open: *renderer.State(bool), items: anytype) views.View {
+    const content = views.VStack(items).padding(6);
+    return views.Button(label, views.Callback.init(renderer.State(bool), open, MenuToggle.flip))
         .popover(open.binding(), content);
 }
 
@@ -43,10 +43,10 @@ pub fn Menu(label: []const u8, open: *renderer.State(bool), items: anytype) mod.
 /// - `open`: whether the menu is shown; app-owned.
 /// - `items`: the menu's entries.
 /// - Returns: the trigger, with the menu.
-pub fn ContextMenu(trigger: mod.View, open: *renderer.State(bool), items: anytype) mod.View {
-    const content = mod.VStack(items).padding(6);
+pub fn ContextMenu(trigger: views.View, open: *renderer.State(bool), items: anytype) views.View {
+    const content = views.VStack(items).padding(6);
     return trigger
-        .onTapGesture(mod.Callback.init(renderer.State(bool), open, MenuToggle.flip))
+        .onTapGesture(views.Callback.init(renderer.State(bool), open, MenuToggle.flip))
         .popover(open.binding(), content);
 }
 
@@ -58,10 +58,10 @@ pub fn ContextMenu(trigger: mod.View, open: *renderer.State(bool), items: anytyp
 /// - `title`: the entry's title; cleaned for drawing.
 /// - `on_tap`: what choosing it does.
 /// - Returns: the entry.
-pub fn MenuItem(title: []const u8, on_tap: mod.Callback) mod.View {
-    const tokens = mod.BuildScope.shared().tokens();
-    const allocator = mod.BuildScope.shared().allocator();
-    return mod.HStack(.{ mod.Text(mod.DisplayText.clean(allocator, title)).font(.callout), mod.Spacer() })
+pub fn MenuItem(title: []const u8, on_tap: views.Callback) views.View {
+    const tokens = views.BuildScope.shared().tokens();
+    const allocator = views.BuildScope.shared().allocator();
+    return views.HStack(.{ views.Text(views.DisplayText.clean(allocator, title)).font(.callout), views.Spacer() })
         .paddingInsets(.{ .top = 4, .leading = 10, .bottom = 4, .trailing = 10 }).frameMaxWidth()
         .hoverFill(tokens.hover).onTapGesture(on_tap);
 }
@@ -72,8 +72,8 @@ pub fn MenuItem(title: []const u8, on_tap: mod.Callback) mod.View {
 /// - `items`: the entries, in order.
 /// - `width`: the panel's width, in points.
 /// - Returns: the panel.
-pub fn MenuList(items: []const mod.View, width: f32) mod.View {
-    return mod.StackBuilder.fromSlice(.vertical, 2, .leading, items).padding(4).frameWidth(width);
+pub fn MenuList(items: []const views.View, width: f32) views.View {
+    return views.StackBuilder.fromSlice(.vertical, 2, .leading, items).padding(4).frameWidth(width);
 }
 
 // -----------------------------------------------------------------------------
@@ -86,7 +86,7 @@ test {
 }
 
 test "menu list stacks its entries at its width" {
-    const items = [_]mod.View{ mod.Text("Open"), mod.Text("Remove…") };
+    const items = [_]views.View{ views.Text("Open"), views.Text("Remove…") };
     const panel = MenuList(&items, 170);
     try std.testing.expect(panel.modifiers.frame != null);
 }

@@ -1,11 +1,11 @@
 //! A title behind a small color swatch.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_label);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A title with a small leading symbol swatch (placeholder for an icon set).
@@ -13,7 +13,7 @@ const renderer = @import("renderer");
 /// - `title`: the title.
 /// - `symbol_color`: the swatch's color.
 /// - Returns: the view.
-pub fn Label(title: []const u8, symbol_color: renderer.Color) mod.View {
+pub fn Label(title: []const u8, symbol_color: renderer.Color) views.View {
     return .{ .kind = .{ .label = .{ .title = title, .symbol_color = symbol_color } } };
 }
 

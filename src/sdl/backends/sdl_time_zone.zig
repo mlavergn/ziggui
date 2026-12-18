@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_sdl_time_zone);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -63,7 +63,7 @@ pub const SdlTimeZone = struct {
     ///
     /// - Returns: true for 24-hour (and when it cannot be read), false for am and pm.
     fn uses24HourClock() bool {
-        if (comptime mod.os_tag == .macos) return Self.foundationUses24HourClock();
+        if (comptime sdl.os_tag == .macos) return Self.foundationUses24HourClock();
         var time_format: sdl_c.SDL_TimeFormat = sdl_c.SDL_TIME_FORMAT_24HR;
         if (!sdl_c.SDL_GetDateTimeLocalePreferences(null, &time_format)) {
             log.warn("clock style not read: {s}", .{sdl_c.SDL_GetError()});
@@ -80,11 +80,11 @@ pub const SdlTimeZone = struct {
     fn foundationUses24HourClock() bool {
         const now = sdl_c.SDL_GetTicks();
         if (Self.clock_style_read_ms) |read_ms| if (now -| read_ms < clock_style_keep_ms) return Self.clock_style_24_hour;
-        const objective_c = mod.macos.ObjectiveC;
+        const objective_c = sdl.macos.ObjectiveC;
         const pool = objective_c.pushPool();
         defer objective_c.popPool(pool);
-        const locale = objective_c.send(mod.macos.Id, objective_c.class("NSLocale"), "currentLocale", .{});
-        const format = objective_c.send(mod.macos.Id, objective_c.class("NSDateFormatter"), "dateFormatFromTemplate:options:locale:", .{ objective_c.string("j"), @as(usize, 0), locale });
+        const locale = objective_c.send(sdl.macos.Id, objective_c.class("NSLocale"), "currentLocale", .{});
+        const format = objective_c.send(sdl.macos.Id, objective_c.class("NSDateFormatter"), "dateFormatFromTemplate:options:locale:", .{ objective_c.string("j"), @as(usize, 0), locale });
         Self.clock_style_24_hour = format == null or std.mem.findScalar(u8, objective_c.utf8(format), 'a') == null;
         Self.clock_style_read_ms = now;
         return Self.clock_style_24_hour;
@@ -110,5 +110,5 @@ test "sdl time zone: the clock style is read once and kept a while" {
     const first = SdlTimeZone.uses24HourClock();
     // Asked again at once: the same answer, from what was kept on macOS.
     try std.testing.expectEqual(first, SdlTimeZone.uses24HourClock());
-    if (comptime mod.os_tag == .macos) try std.testing.expect(SdlTimeZone.clock_style_read_ms != null);
+    if (comptime sdl.os_tag == .macos) try std.testing.expect(SdlTimeZone.clock_style_read_ms != null);
 }

@@ -185,6 +185,11 @@ pub const BuildTokens = struct {
     /// theme's sidebar background, else its window background.
     bar_background: renderer.Color = renderer.MacosTheme.light.colors.sidebar_background orelse renderer.MacosTheme.light.colors.window_background,
 
+    /// The veil over a view being dragged, under its drag preview: the
+    /// window's background, part see-through, so a picture fades too
+    /// (`View.draggable`, `ReorderableRow`).
+    drag_veil: renderer.Color = renderer.MacosTheme.light.colors.window_background.withAlpha(drag_veil_alpha),
+
     /// SwiftUI's standard colors (`Color.red`, `.orange`, …, AppKit's `system*Color`), for the scheme: a port
     /// that draws `.orange.opacity(0.12)` or `.green` matches it exactly with these.
     system: SystemColors = SystemColors.light,
@@ -222,6 +227,9 @@ pub const BuildTokens = struct {
 
     /// A soft ground's alpha over its strong hue on a dark background.
     const dark_soft_alpha: f32 = 0.22;
+
+    /// How much of the window's background veils a view being dragged.
+    const drag_veil_alpha: f32 = 0.6;
 
     /// An accent badge's soft ground's alpha over the accent, in either scheme.
     const accent_soft_alpha: f32 = 0.15;
@@ -265,6 +273,7 @@ pub const BuildTokens = struct {
             .line_strong = theme.colors.control_border,
             .focus_ring = theme.colors.accent,
             .bar_background = theme.colors.sidebar_background orelse theme.colors.window_background,
+            .drag_veil = theme.colors.window_background.withAlpha(drag_veil_alpha),
             .disabled_label = theme.colors.disabled_label,
             .system = if (dark) SystemColors.dark else SystemColors.light,
         };
@@ -299,7 +308,7 @@ test "tokens follow the published theme's scheme" {
 test "the design roles follow the scheme, and the defaults are the macOS light theme's" {
     const defaults = BuildTokens{};
     const light = BuildTokens.fromTheme(renderer.MacosTheme.light);
-    const roles = .{ "warning", "info", "success_soft", "danger_soft", "warning_soft", "info_soft", "neutral_soft", "accent_text", "accent_mark", "accent_soft", "sunken", "raised", "tertiary_label", "line_strong", "focus_ring", "bar_background" };
+    const roles = .{ "warning", "info", "success_soft", "danger_soft", "warning_soft", "info_soft", "neutral_soft", "accent_text", "accent_mark", "accent_soft", "sunken", "raised", "tertiary_label", "line_strong", "focus_ring", "bar_background", "drag_veil" };
     inline for (roles) |role| {
         try std.testing.expect(@field(defaults, role).approxEql(@field(light, role), 0.002));
     }

@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_cocoa);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const events = @import("events");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -247,7 +248,7 @@ pub const Cocoa = struct {
     ///   AppKit refused any step.
     pub fn createStatusItem(self: *Self, rgba: []const u8, width: c_int, height: c_int, tooltip: [:0]const u8, on_click: views.Callback) bool {
         // The bitmap below is filled from `rgba` with one exact-length copy.
-        if (!mod.window.WindowIcon.pixelsMatch(rgba, width, height)) return false;
+        if (!sdl.window.WindowIcon.pixelsMatch(rgba, width, height)) return false;
         const pixels_wide: i64 = width;
         const pixels_high: i64 = height;
         // Alpha last, straight (non-premultiplied): our RGBA buffer's layout
@@ -772,7 +773,7 @@ test {
 }
 
 test "a menu title that is not UTF-8 still makes a string, its bad bytes replaced" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     try std.testing.expectEqualStrings("Recent", mod.ObjectiveC.utf8(Cocoa.menuString("Recent")));
@@ -780,7 +781,7 @@ test "a menu title that is not UTF-8 still makes a string, its bad bytes replace
 }
 
 test "a replaceable submenu inside another stays plain, so swaps keep one record" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     var cocoa: Cocoa = .{};
@@ -873,7 +874,7 @@ const SharedActions = struct {
 };
 
 test "the menus enable their items as AppKit does, the app's entries by their answer" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     var taken = SharedActions.take();
@@ -927,7 +928,7 @@ test "the menus enable their items as AppKit does, the app's entries by their an
 }
 
 test "a swapped submenu's entries are enabled as each says" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     var taken = SharedActions.take();
@@ -955,7 +956,7 @@ test "a swapped submenu's entries are enabled as each says" {
 }
 
 test "setting the menu bar again keeps one Settings entry and no stale actions" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     var taken = SharedActions.take();
@@ -993,7 +994,7 @@ test "setting the menu bar again keeps one Settings entry and no stale actions" 
 }
 
 test "a menu that shows only at times is hidden as built, its items refused, and followed as its answer changes" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     var taken = SharedActions.take();

@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_proposal);
-const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// A proposed size. A null dimension means "unspecified" — the child should
 /// report its ideal size on that axis (SwiftUI's `nil` proposal).
@@ -21,7 +21,7 @@ pub const Proposal = struct {
     ///
     /// - `size`: the proposed size.
     /// - Returns: the proposal.
-    pub fn fixed(size: mod.Size) Self {
+    pub fn fixed(size: renderer.Size) Self {
         return .{ .width = size.width, .height = size.height };
     }
 };

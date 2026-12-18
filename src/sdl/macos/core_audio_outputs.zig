@@ -9,6 +9,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_core_audio_outputs);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const events = @import("events");
 const views = @import("views");
 
@@ -284,7 +285,7 @@ test {
 test "the macOS audio outputs list each device once, each one found by its id" {
     // The devices are whatever this Mac has (none on a headless runner), so
     // only their shape is checked.
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     try std.testing.expectEqual(@as(u32, 0x64657623), CoreAudioOutputs.devices_property);
     const outputs = try CoreAudioOutputs.list(std.testing.allocator);
     defer views.AudioOutputs.free(std.testing.allocator, outputs);

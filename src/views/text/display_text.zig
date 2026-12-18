@@ -72,7 +72,7 @@ pub const DisplayText = struct {
         const valid = try Self.cleanAlloc(allocator, text);
         if (!Self.hidesAny(valid)) return valid;
         defer if (valid.ptr != text.ptr) allocator.free(valid);
-        var out: std.Io.Writer.Allocating = .init(allocator);
+        var out = std.Io.Writer.Allocating.init(allocator);
         errdefer out.deinit();
         const lines = mod.TextLines.init(valid);
         var start: usize = 0;
@@ -91,43 +91,6 @@ pub const DisplayText = struct {
             written catch return error.OutOfMemory;
         }
         return out.toOwnedSlice();
-    }
-
-    /// The character one UTF-8 sequence of valid text encodes.
-    ///
-    /// - `character`: one sequence, as `TextLines.nextCodepointEnd` steps
-    ///   over it in text `cleanAlloc` made valid.
-    /// - Returns: its codepoint.
-    fn decode(character: []const u8) u21 {
-        // `cleanAlloc` replaced every byte that does not decode, so this never fails.
-        return renderer.TextShaper.decodeSequence(character) catch @panic("a cleaned sequence does not decode");
-    }
-
-    /// Whether a character would hide or disguise a name shown as text.
-    ///
-    /// - `codepoint`: the character.
-    /// - Returns: true for a control character or an invisible format one.
-    fn hides(codepoint: u21) bool {
-        return switch (codepoint) {
-            0x00...0x1F, 0x7F...0x9F => true,
-            0x061C, 0x180E, 0x200B...0x200F, 0x202A...0x202E, 0x2060...0x2064, 0x2066...0x2069, 0xFEFF => true,
-            else => false,
-        };
-    }
-
-    /// Whether any character of valid UTF-8 text would hide or disguise it.
-    ///
-    /// - `text`: valid UTF-8.
-    /// - Returns: true when one would.
-    fn hidesAny(text: []const u8) bool {
-        const lines = mod.TextLines.init(text);
-        var start: usize = 0;
-        while (start < text.len) {
-            const end = lines.nextCodepointEnd(start);
-            if (Self.hides(Self.decode(text[start..end]))) return true;
-            start = end;
-        }
-        return false;
     }
 
     /// How much of `text` fits in `capacity` bytes, cut on a character,
@@ -196,6 +159,43 @@ pub const DisplayText = struct {
         }
         return out.toOwnedSlice(allocator);
     }
+
+    /// The character one UTF-8 sequence of valid text encodes.
+    ///
+    /// - `character`: one sequence, as `TextLines.nextCodepointEnd` steps
+    ///   over it in text `cleanAlloc` made valid.
+    /// - Returns: its codepoint.
+    fn decode(character: []const u8) u21 {
+        // `cleanAlloc` replaced every byte that does not decode, so this never fails.
+        return renderer.TextShaper.decodeSequence(character) catch @panic("a cleaned sequence does not decode");
+    }
+
+    /// Whether a character would hide or disguise a name shown as text.
+    ///
+    /// - `codepoint`: the character.
+    /// - Returns: true for a control character or an invisible format one.
+    fn hides(codepoint: u21) bool {
+        return switch (codepoint) {
+            0x00...0x1F, 0x7F...0x9F => true,
+            0x061C, 0x180E, 0x200B...0x200F, 0x202A...0x202E, 0x2060...0x2064, 0x2066...0x2069, 0xFEFF => true,
+            else => false,
+        };
+    }
+
+    /// Whether any character of valid UTF-8 text would hide or disguise it.
+    ///
+    /// - `text`: valid UTF-8.
+    /// - Returns: true when one would.
+    fn hidesAny(text: []const u8) bool {
+        const lines = mod.TextLines.init(text);
+        var start: usize = 0;
+        while (start < text.len) {
+            const end = lines.nextCodepointEnd(start);
+            if (Self.hides(Self.decode(text[start..end]))) return true;
+            start = end;
+        }
+        return false;
+    }
 };
 
 // -----------------------------------------------------------------------------
@@ -215,7 +215,7 @@ test "display text's copy is exactly as long as it says, for an allocator that f
 }
 
 test "display text keeps valid text and replaces each bad byte" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
     const fine = "src/é.zig";
@@ -245,7 +245,7 @@ test "display text cleans into a fixed buffer, cut on a character" {
 }
 
 test "a name shows its hidden characters as escapes, and a plain one comes back as it is" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
     const plain = "main é.zig";

@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_settings_font_row_options);
 const views = @import("views");
+const renderer = @import("renderer");
 
 /// A font row's label, its family's pop-up and size's stepper with their
 /// bindings and hints, and the face its preview line draws in.
@@ -13,7 +14,7 @@ pub const SettingsFontRowOptions = struct {
     label: []const u8,
 
     /// The family's index among `names`, as the pop-up binds it.
-    family: views.Binding(i64),
+    family: renderer.Binding(i64),
 
     /// The families the pop-up offers, in the build arena.
     names: []const []const u8,
@@ -22,7 +23,7 @@ pub const SettingsFontRowOptions = struct {
     family_help: []const u8,
 
     /// The size in whole points, as the stepper binds it.
-    size: views.Binding(i64),
+    size: renderer.Binding(i64),
 
     /// The smallest size the stepper offers, in points.
     min_size: f32,

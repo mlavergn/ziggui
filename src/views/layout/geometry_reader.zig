@@ -1,11 +1,11 @@
 //! A view whose content is built from the size it is laid out at.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_geometry_reader);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A view whose content depends on its own size, like SwiftUI's
@@ -21,7 +21,7 @@ const renderer = @import("renderer");
 /// - `context`: what `build` gets back.
 /// - `build`: makes the content for a size.
 /// - Returns: the view.
-pub fn GeometryReader(comptime T: type, context: *const T, comptime build: fn (*const T, renderer.Size) mod.View) mod.View {
+pub fn GeometryReader(comptime T: type, context: *const T, comptime build: fn (*const T, renderer.Size) views.View) views.View {
     return .{ .kind = .{ .geometry = .{ .context = context, .build = struct {
         const Self = @This();
 
@@ -30,7 +30,7 @@ pub fn GeometryReader(comptime T: type, context: *const T, comptime build: fn (*
         /// - `pointer`: the context.
         /// - `size`: the size proposed.
         /// - Returns: the content.
-        fn call(pointer: *const anyopaque, size: renderer.Size) mod.View {
+        fn call(pointer: *const anyopaque, size: renderer.Size) views.View {
             return build(@ptrCast(@alignCast(pointer)), size);
         }
     }.call } } };

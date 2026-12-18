@@ -1,12 +1,13 @@
 //! Media playback: a `Player` modeled on AVFoundation's `AVPlayer`, the
 //! `PlayerBackend` the SDL runtime plugs a platform player into, and the
 //! `VideoPlayer` view that shows a player's picture, with
-//! `VideoPlayerControls` for the standard controls over it. Web pages are in
-//! `web/`, and `NativeView` in `window/`.
+//! `VideoPlayerControls` for the standard controls over it; and live capture:
+//! a `CaptureSession` on a `CaptureSource` (a camera, or an iPhone's screen),
+//! shown by a `CapturePreview`, through the `CaptureBackend` the runtime
+//! installs. Web pages are in `web/`, and `NativeView` in `window/`.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_media_module);
-const mod = @import("../module.zig");
 
 /// Whether a player's item can play.
 pub const PlayerStatus = @import("player_observation.zig").PlayerStatus;
@@ -44,42 +45,24 @@ pub const AudioPlayerControls = @import("audio_player_controls.zig").AudioPlayer
 pub const AudioPlayerControlsState = @import("audio_player_controls_state.zig").AudioPlayerControlsState;
 /// The look the media controls share: symbols, labels and pills, times.
 pub const MediaControlStyle = @import("media_control_style.zig").MediaControlStyle;
-
-// -----------------------------------------------------------------------------
-// From the views module
-
-/// A read/write handle on a `State` (from the views module).
-pub const Binding = mod.Binding;
-/// The build arena (from the views module).
-pub const BuildScope = mod.BuildScope;
-/// A type-erased tap handler (from the views module).
-pub const Callback = mod.Callback;
-/// Text made safe to draw: each invalid UTF-8 byte becomes U+FFFD (from the views module).
-pub const DisplayText = mod.DisplayText;
-/// Nothing, taking no room (from the views module).
-pub const Empty = mod.Empty;
-/// The app's millisecond clock and scrollbar fade timing (`FrameClock.shared()`) (from the views module).
-pub const FrameClock = mod.FrameClock;
-/// Children side by side (from the views module).
-pub const HStack = mod.HStack;
-/// An icon from the icon font (from the views module).
-pub const Icon = mod.Icon;
-/// A value picked along a track (from the views module).
-pub const Slider = mod.Slider;
-/// Flexible space in a stack (from the views module).
-pub const Spacer = mod.Spacer;
-/// Builds stack views (from the views module).
-pub const StackBuilder = mod.StackBuilder;
-/// A headless window for the unit tests (from the views module).
-pub const TestWindow = mod.TestWindow;
-/// One line of text (from the views module).
-pub const Text = mod.Text;
-/// A node of the view tree (from the views module).
-pub const View = mod.View;
-/// Children stacked vertically (from the views module).
-pub const VStack = mod.VStack;
-/// Children layered front to back (from the views module).
-pub const ZStack = mod.ZStack;
+/// What a capture session is doing.
+pub const CaptureState = @import("capture_backend.zig").CaptureState;
+/// One sample of a capture session (`CaptureSession.observe`).
+pub const CaptureObservation = @import("capture_backend.zig").CaptureObservation;
+/// A platform's capture operations, installed by the SDL runtime.
+pub const CaptureBackend = @import("capture_backend.zig").CaptureBackend;
+/// What a capture source captures: a camera or a device's screen.
+pub const CaptureSourceKind = @import("capture_source.zig").CaptureSourceKind;
+/// What `CaptureSource.list` includes.
+pub const CaptureSourceOptions = @import("capture_source.zig").CaptureSourceOptions;
+/// One camera or screen to capture (`list`, `named`).
+pub const CaptureSource = @import("capture_source.zig").CaptureSource;
+/// How `CaptureSession.start` starts.
+pub const CaptureStartOptions = @import("capture_session.zig").CaptureStartOptions;
+/// A live capture of one source, modeled on `AVCaptureSession` (`start`, `observe`, `setMuted`).
+pub const CaptureSession = @import("capture_session.zig").CaptureSession;
+/// A capture session's live picture in the view tree.
+pub const CapturePreview = @import("capture_preview.zig").CapturePreview;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_libdbus);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 
 /// The libdbus entry points the D-Bus clients use, each named for its C function.
 pub const LibdbusApi = struct {
@@ -131,7 +132,7 @@ pub const Libdbus = struct {
 test {
     std.testing.refAllDecls(@This());
     // `load` reaches `dlopen`, which Windows has not.
-    if (comptime mod.os_tag == .linux) std.testing.refAllDecls(Libdbus);
+    if (comptime sdl.os_tag == .linux) std.testing.refAllDecls(Libdbus);
     // Nothing here does I/O to trace.
     _ = log;
 }

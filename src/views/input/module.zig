@@ -3,7 +3,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_input_module);
-const mod = @import("../module.zig");
 
 /// Routes pointer events to a frame's regions (`PointerInput.shared()`).
 pub const PointerInput = @import("pointer_input.zig").PointerInput;
@@ -65,52 +64,6 @@ pub const KeyName = @import("key.zig").KeyName;
 pub const SdlKeyEvent = @import("key.zig").SdlKeyEvent;
 /// The SDL3 keycodes and modifier bits ziggui's key handlers pass, mirrored so key handling stays headless.
 pub const SdlKey = @import("sdl_key.zig").SdlKey;
-
-// -----------------------------------------------------------------------------
-// From the views module
-
-/// A read/write handle on a `State` (from the views module).
-pub const Binding = mod.Binding;
-/// How a focusable view takes the keyboard focus (from the views module).
-pub const FocusInteractions = mod.FocusInteractions;
-/// What `View.onKeyPress` calls (from the views module).
-pub const KeyPressCallback = mod.KeyPressCallback;
-/// What `View.onMoveCommand` calls (from the views module).
-pub const MoveCommandCallback = mod.MoveCommandCallback;
-/// The build arena, published theme and tokens, viewport, wrap cache and link handler (`BuildScope.shared()`) (from the views module).
-pub const BuildScope = mod.BuildScope;
-/// A tap handler (`init` wraps a method, `action` a function, `select` a selection) (from the views module).
-pub const Callback = mod.Callback;
-/// What a frame is painted with (from the views module).
-pub const Context = mod.Context;
-/// What `View.onDrag` calls (from the views module).
-pub const DragCallback = mod.DragCallback;
-/// Tab-aware widths of edited text (caret, selection, click) (from the views module).
-pub const EditorMetrics = mod.EditorMetrics;
-/// The app's millisecond clock and scrollbar fade timing (`FrameClock.shared()`) (from the views module).
-pub const FrameClock = mod.FrameClock;
-/// Which window's frame drew a view (`BuildScope.stamp`, `isLatest`) (from the views module).
-pub const FrameStamp = mod.FrameStamp;
-/// What `View.onHover` calls: true on entering a view, false on leaving it (from the views module).
-pub const HoverCallback = mod.HoverCallback;
-/// The modifiers applied around a view's content (from the views module).
-pub const Modifiers = mod.Modifiers;
-/// What the pointer looks like over a view (`.pointerStyle()`) (from the views module).
-pub const PointerStyle = mod.PointerStyle;
-/// The faces a rich paragraph's spans are measured and drawn in (from the views module).
-pub const RichFaces = mod.RichFaces;
-/// A laid-out rich paragraph (`RichLayout.layOut` makes one) (from the views module).
-pub const RichLayout = mod.RichLayout;
-/// A laid-out piece of one span on one line of a rich paragraph (from the views module).
-pub const RichRun = mod.RichRun;
-/// One styled run of a `RichText` (from the views module).
-pub const Span = mod.Span;
-/// A headless frame for the view engine's unit tests (from the views module).
-pub const TestEnvironment = mod.TestEnvironment;
-/// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = mod.TextFieldState;
-/// Line and column geometry over a UTF-8 buffer (from the views module).
-pub const TextLines = mod.TextLines;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

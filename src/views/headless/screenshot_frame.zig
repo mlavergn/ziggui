@@ -7,6 +7,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_screenshot_frame);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 const task = @import("task");
 
@@ -60,7 +61,7 @@ pub const ScreenshotFrame = struct {
         self.* = .{
             .allocator = allocator,
             .options = options,
-            .arena = .init(allocator),
+            .arena = std.heap.ArenaAllocator.init(allocator),
             .font = renderer.FontFile.default(),
             .emoji_font = renderer.FontFile.emoji(),
             .icon_font = renderer.FontFile.icons(),
@@ -97,7 +98,7 @@ pub const ScreenshotFrame = struct {
     /// - `body`: builds the root view from `state`.
     /// - Returns: the last frame's commands, valid until the next `build` or
     ///   `destroy`; propagates allocation and painting failures.
-    pub fn build(self: *Self, state: anytype, body: *const fn (@TypeOf(state)) mod.View) ![]const renderer.DrawCommand {
+    pub fn build(self: *Self, state: anytype, body: *const fn (@TypeOf(state)) views.View) ![]const renderer.DrawCommand {
         const theme = self.options.theme;
         const width: f32 = @floatFromInt(self.options.width);
         const height: f32 = @floatFromInt(self.options.height);
@@ -106,17 +107,17 @@ pub const ScreenshotFrame = struct {
             task.Task.drain();
             _ = self.arena.reset(.retain_capacity);
             const arena = self.arena.allocator();
-            mod.BuildScope.shared().setTheme(theme);
+            views.BuildScope.shared().setTheme(theme);
             // The window's size, as the runtime publishes it (a title bar folds its menus by it).
-            mod.BuildScope.shared().setViewport(width, height);
-            mod.BuildScope.shared().begin(arena);
+            views.BuildScope.shared().setViewport(width, height);
+            views.BuildScope.shared().begin(arena);
             const root = body(state);
-            mod.BuildScope.shared().end();
+            views.BuildScope.shared().end();
 
-            var hits: std.ArrayList(mod.HitRegion) = .empty;
-            var overlays: std.ArrayList(mod.OverlayRequest) = .empty;
-            var scrolls: std.ArrayList(mod.ScrollRegion) = .empty;
-            var context = mod.Context.init(theme, &self.cache, arena, &hits);
+            var hits: std.ArrayList(views.HitRegion) = .empty;
+            var overlays: std.ArrayList(views.OverlayRequest) = .empty;
+            var scrolls: std.ArrayList(views.ScrollRegion) = .empty;
+            var context = views.Context.init(theme, &self.cache, arena, &hits);
             context.icon_cache = &self.icon_cache;
             context.overlays = &overlays;
             context.scroll_regions = &scrolls;
@@ -124,7 +125,7 @@ pub const ScreenshotFrame = struct {
 
             var display_list = renderer.DisplayList.init(arena);
             try display_list.fillRect(full, theme.colors.window_background);
-            try mod.ViewRenderer.render(&context, root, full, &display_list);
+            try views.ViewRenderer.render(&context, root, full, &display_list);
             self.commands = display_list.commands.items;
         }
         return self.commands;
@@ -172,9 +173,9 @@ const Probe = struct {
     ///
     /// - `self`: the probe.
     /// - Returns: a small red rectangle.
-    fn body(self: *Self) mod.View {
+    fn body(self: *Self) views.View {
         self.builds += 1;
-        return mod.Rectangle(renderer.Color.red).frame(4, 2);
+        return views.Rectangle(renderer.Color.red).frame(4, 2);
     }
 };
 

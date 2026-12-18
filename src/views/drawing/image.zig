@@ -1,18 +1,18 @@
 //! An image of RGBA pixels.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_image);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// An image, drawn at its native pixel size (`.scaledToFit()` to fit a frame).
 ///
 /// - `image`: the pixels.
 /// - Returns: the view.
-pub fn Image(image: renderer.Image) mod.View {
+pub fn Image(image: renderer.Image) views.View {
     return .{ .kind = .{ .image = .{ .image = image } } };
 }
 

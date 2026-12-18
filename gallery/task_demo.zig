@@ -105,7 +105,7 @@ pub const TaskDemo = struct {
     /// How many reminders came.
     reminders: u32 = 0,
     /// The Observable card's count, set by its task, read as the card builds.
-    counted: ziggui.Observable(TaskDemoCount) = .init(.{}),
+    counted: ziggui.Observable(TaskDemoCount) = ziggui.Observable(TaskDemoCount).init(.{}),
     /// The task counting into `counted`.
     counter: ziggui.Task = .{},
 
@@ -223,7 +223,7 @@ pub const TaskDemo = struct {
     /// - Returns: nothing; `error.Canceled` once canceled.
     fn countInto(io: std.Io, counted: *ziggui.Observable(TaskDemoCount), run: u32) !void {
         for (1..Self.count_to + 1) |value| {
-            try io.sleep(.fromMilliseconds(Self.count_ms), .awake);
+            try io.sleep(std.Io.Duration.fromMilliseconds(Self.count_ms), .awake);
             counted.update(TaskDemoCount{ .run = run, .value = @intCast(value) }, TaskDemoCount.advance);
         }
     }
@@ -278,7 +278,7 @@ pub const TaskDemo = struct {
     /// - Returns: nothing; `error.Canceled` once canceled.
     fn count(io: std.Io, run: u32) !void {
         for (1..Self.steps + 1) |step| {
-            try io.sleep(.fromMilliseconds(Self.step_ms), .awake);
+            try io.sleep(std.Io.Duration.fromMilliseconds(Self.step_ms), .awake);
             try io.checkCancel();
             const payload = try TaskDemoStep.allocator.create(TaskDemoStep);
             payload.* = .{ .run = run, .step = @intCast(step) };
@@ -319,7 +319,7 @@ test "task demo: a run's steps reach the card through the UI thread, and cancel 
     demo.startDetached();
     while (demo.step == 0) {
         ziggui.Task.drain();
-        try std.testing.io.sleep(.fromMilliseconds(5), .awake);
+        try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(5), .awake);
     }
     demo.cancel();
     const stopped_at = demo.step;

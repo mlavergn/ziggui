@@ -140,7 +140,7 @@ pub const TestFileDialog = struct {
         };
         self.last_location = null;
         if (incoming.hasLocation()) {
-            var written: std.Io.Writer.Allocating = .init(allocator);
+            var written = std.Io.Writer.Allocating.init(allocator);
             incoming.writeLocation(&written.writer) catch return error.OutOfMemory;
             self.last_location = written.written();
         }

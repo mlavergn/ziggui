@@ -43,14 +43,17 @@ pub const TerminalDemo = struct {
     /// - Returns: the demo; propagates allocation failure.
     pub fn init(allocator: std.mem.Allocator) !Self {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
-        if (comptime !ziggui.has_terminal) return .{ .allocator = allocator, .screen = {}, .state = {} };
+        if (comptime !ziggui.has_terminal) {
+            const self = Self{ .allocator = allocator, .screen = {}, .state = {} };
+            return self;
+        }
         var screen = try ziggui.VtScreen.initWithOptions(allocator, 72, 14, .{ .mode = .terminal, .scrollback_limit = 500 });
         errdefer screen.deinit();
         try screen.write(welcome);
         try Self.writeColors(&screen);
         try screen.write(prompt);
         var self = Self{ .allocator = allocator, .screen = screen, .state = ziggui.TerminalState.init(allocator) };
-        self.state.font_size = 12;
+        self.state.font_size = ziggui.FontSettings.default_mono_size;
         return self;
     }
 

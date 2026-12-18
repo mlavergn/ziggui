@@ -1,3 +1,6 @@
+//! The component gallery (`Gallery`): its sections (`Section`), the state every card binds
+//! to, and the window's top bar, sidebar and section panels.
+
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery);
 const gallery = @import("module.zig");
@@ -34,8 +37,8 @@ pub const Section = enum {
     /// indicators.
     layout,
 
-    /// Rows: headers, selectable rows, rows dragged to reorder, a folding outline, names renamed in
-    /// place, a check list, and table rows over a virtual list.
+    /// Rows: headers, selectable rows, rows dragged to reorder, tiles dragged to swap, a folding
+    /// outline, names renamed in place, a check list, and table rows over a virtual list.
     lists,
 
     /// A table whose columns resize, filling the pane.
@@ -227,7 +230,7 @@ pub const Section = enum {
             .pickers => &.{ gallery.Pickers.picker_names, "ziggui.ColorPicker", appearance_picker_names },
             .images => &.{ "ziggui.Image · .scaledToFit()", "ziggui.Canvas · GraphicsContext.verticalGradient · .line · .fill · .text", "CanvasMarkers.crosshair · .ring · .halo · .reticle · .pill · .chip · .callout · .nearest", "ziggui.ZoomableImage · ZoomState (invert_scroll_y, invert_scroll_x) · AnnotationState · CanvasMarkers", "ziggui.Rectangle · ziggui.RoundedRectangle · ziggui.Circle · ziggui.Capsule · ziggui.Ellipse", "ziggui.LinearGradient", "ziggui.TimelineView · ziggui.TimelineSchedule · ziggui.TimelineContext", "ziggui.ImageLoader · ImageLoader.image · ziggui.ImageLoaderFetch · ziggui.ImageDecoder", "ziggui.Icon · ziggui.LazyVGrid" },
             .layout => &.{ "ziggui.HStack · ziggui.VStack · ziggui.ZStack · ziggui.Spacer · ziggui.MinSpacer · ziggui.ForEach · ziggui.Empty", "ziggui.FlowStack", gallery.Showcase.grid_names, "ziggui.LazyVGrid", "ziggui.LazyHGrid", "ziggui.Divider · ziggui.VDivider", ".frameMinWidth · .frameCap · .fixedSize", "ziggui.GeometryReader", "ziggui.ScrollView · ziggui.ScrollViewState · ziggui.ScrollViewStateBoth · ziggui.ScrollViewOffset", ".scrollIndicators · ziggui.ScrollIndicatorVisibility" },
-            .lists => &.{ "ziggui.PaneHeader", "ziggui.SelectableRow · ziggui.SelectableCompactRow", "ziggui.SelectableLabeledRow", "ziggui.ReorderableRow", "ziggui.OutlineState · ziggui.OutlineRow", "ziggui.DisclosureGroup · ziggui.DisclosureGroupAccessory", "ziggui.EditableText · ziggui.EditableTextState", "ziggui.CheckList · ziggui.CheckRow", "ziggui.List · ziggui.ListSelection", "ziggui.PaneTitle · ziggui.EmptyState", "ziggui.ContentUnavailableView · .multilineTextAlignment", "ziggui.VirtualListBoth", gallery.GuideDemo.names, "ziggui.TimeZone · TimeZone.secondsFromGmt · .components · .shortTime · .formatClock · .startOfDay · .uses24HourClock · ziggui.DateComponents", "ziggui.VirtualList", ".hoverFill · .hoverScope · .revealOnHover · .concealOnHover · .onSecondaryTap", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId" },
+            .lists => &.{ "ziggui.PaneHeader", "ziggui.SelectableRow · ziggui.SelectableCompactRow", "ziggui.SelectableLabeledRow", "ziggui.ReorderableRow · ziggui.ReorderState · ziggui.DragTracker", ".draggable · .dropDestination · ziggui.Transferable · ziggui.SwapState · .offset", "ziggui.OutlineState · ziggui.OutlineRow", "ziggui.DisclosureGroup · ziggui.DisclosureGroupAccessory", "ziggui.EditableText · ziggui.EditableTextState", "ziggui.CheckList · ziggui.CheckRow", "ziggui.List · ziggui.ListSelection", "ziggui.PaneTitle · ziggui.EmptyState", "ziggui.ContentUnavailableView · .multilineTextAlignment", "ziggui.VirtualListBoth", gallery.GuideDemo.names, "ziggui.TimeZone · TimeZone.secondsFromGmt · .components · .shortTime · .formatClock · .startOfDay · .uses24HourClock · ziggui.DateComponents", "ziggui.VirtualList", ".hoverFill · .hoverScope · .revealOnHover · .concealOnHover · .onSecondaryTap", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId" },
             .table => &.{ "ziggui.Table · ziggui.TableColumn", "ziggui.TableState · ziggui.TableOptions · ziggui.SortColumn", "TableOptions.header_accessory · .empty", "TableOptions.highlighted · .row_height", "ziggui.TableRows · ziggui.TableLayout", "ziggui.Visibility · TableOptions.column_headers", "ziggui.TableSelectionMode · ziggui.TableCell" },
             .navigation => &.{ "ziggui.TabView", "ziggui.TabBar · ziggui.TabBarItem · ziggui.TabBarState", "ziggui.HSplitView · ziggui.VSplitView", "ziggui.NavigationLinkIcon · ziggui.NavigationPath", "ziggui.NavigationLink · ziggui.NavigationBackButton", "ziggui.NavigationSplitView · ziggui.Sidebar", gallery.Showcase.drawers_names, "ziggui.NavigationSplitViewStyle · ziggui.SidebarStyled" },
             .presentations => &.{ ".sheet · .alert · .presentationPlacement", "ziggui.ConfirmAlert · ziggui.Confirm", ".popover", ".popover · .popoverPassthrough", ".onHover", "ziggui.HoverPopover" },
@@ -237,7 +240,7 @@ pub const Section = enum {
             .forms => &.{ "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor · ziggui.KeyValueState · ziggui.KeyValueRow", "ziggui.TokenField", "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType" },
             .files => &.{ "ziggui.FileBrowser · FileBrowserState.shows_file", "ziggui.FileDialog.open · .saveFile · .takeResult" },
             .mediaAudio => &.{ "ziggui.AudioPlayerControls · ziggui.AudioPlayerControlsState · ziggui.Player", "ziggui.AudioRecorder · ziggui.AudioClipPlayer · ziggui.AudioClip · ziggui.AudioDevices", "ziggui.AudioInfoView · ziggui.AudioOutputs" },
-            .mediaVideo => &.{ "ziggui.VideoPlayer · ziggui.VideoPlayerControls · ziggui.Player", "ziggui.VideoPlayerControlsWith · ziggui.VideoPlayerControlButton · ziggui.VideoPlayerControlMenu", "ziggui.VideoInfoView · ziggui.SystemInfo", "ziggui.SystemInfoView · ziggui.SystemReport" },
+            .mediaVideo => &.{ "ziggui.VideoPlayer · ziggui.VideoPlayerControls · ziggui.Player", "ziggui.VideoPlayerControlsWith · ziggui.VideoPlayerControlButton · ziggui.VideoPlayerControlMenu", gallery.CaptureDemo.names, "ziggui.VideoInfoView · ziggui.SystemInfo", "ziggui.SystemInfoView · ziggui.SystemReport" },
             .mediaWeb => &.{"ziggui.WebView · ziggui.WebPage · ziggui.WebPageMessageCallback"},
             .mediaNative => &.{"ziggui.NativeView"},
             .chat => &.{ "ziggui.StatusMark", "ziggui.Chip", "ziggui.Bubble · ziggui.CodeBlock · ziggui.Quote", chat_transcript_names },
@@ -372,7 +375,7 @@ const file_columns = [_]ziggui.TableColumn{
 /// How many rows the Lists section's virtual list and large table each hold.
 const file_count: usize = 10_000;
 
-/// The height of one of the Lists section's table rows, in points.
+/// The height of one of the Lists section's virtual list rows at the default interface size (`SelectableRowStyle.scaled`).
 const file_row_height: f32 = 24;
 
 /// How many of the sample diff's rows show at once; the rest scroll.
@@ -1235,7 +1238,7 @@ pub const Gallery = struct {
             .pickers => Self.cards(.{ self.pickers.panel(active_theme), self.pickers.colorCard(active_theme), self.appearancePickerCard(active_theme) }),
             .images => Self.cards(.{ self.showcase.canvasPanel(active_theme), self.showcase.shapesCard(active_theme), self.showcase.gradientCard(active_theme), self.showcase.timelineCard(active_theme), self.image_loader_demo.card(active_theme), self.showcase.iconGalleryCard(active_theme) }),
             .layout => Self.cards(.{ self.showcase.stacksCard(active_theme), self.showcase.flowStackCard(active_theme), self.showcase.gridCard(active_theme), self.showcase.verticalGridCard(active_theme), self.showcase.horizontalGridCard(active_theme), self.showcase.dividersCard(active_theme), self.modifiers_demo.framesCard(active_theme), self.showcase.geometryPanel(active_theme), self.showcase.scrollViewsCard(active_theme), self.showcase.scrollIndicatorsCard(active_theme) }),
-            .lists => Self.cards(.{ self.lists_demo.rowsPanel(active_theme), self.lists_demo.reorderPanel(active_theme), self.lists_demo.outlinePanel(active_theme), self.lists_demo.disclosureCard(active_theme), self.lists_demo.editablePanel(active_theme), self.lists_demo.checkListCard(active_theme), self.lists_demo.listCard(active_theme), self.lists_demo.paneCard(active_theme), self.lists_demo.unavailableCard(active_theme), self.wideListCard(active_theme), self.guide_demo.card(active_theme), self.time_zone_demo.card(active_theme), self.virtualListCard(active_theme), self.modifiers_demo.hoverRowsCard(active_theme), self.modifiers_demo.logCard(active_theme) }),
+            .lists => Self.cards(.{ self.lists_demo.rowsPanel(active_theme), self.lists_demo.reorderPanel(active_theme), self.lists_demo.swapPanel(active_theme), self.lists_demo.outlinePanel(active_theme), self.lists_demo.disclosureCard(active_theme), self.lists_demo.editablePanel(active_theme), self.lists_demo.checkListCard(active_theme), self.lists_demo.listCard(active_theme), self.lists_demo.paneCard(active_theme), self.lists_demo.unavailableCard(active_theme), self.wideListCard(active_theme), self.guide_demo.card(active_theme), self.time_zone_demo.card(active_theme), self.virtualListCard(active_theme), self.modifiers_demo.hoverRowsCard(active_theme), self.modifiers_demo.logCard(active_theme) }),
             .table => Self.cards(.{ self.showcase.tableCard(active_theme), self.manyRowsTableCard(active_theme), self.showcase.filterTableCard(active_theme), self.showcase.highlightTableCard(active_theme), self.showcase.fittedTableCard(active_theme), self.showcase.headerlessTableCard(active_theme), self.showcase.cellTableCard(active_theme) }),
             .navigation => self.showcase.navigationPanel(active_theme, section.label(), Self.cards(.{ self.showcase.tabViewCard(active_theme), self.showcase.tabBarCard(active_theme), self.splitPanel(active_theme) })),
             .presentations => Self.cards(.{ self.showcase.modalCard(active_theme), self.showcase.confirmAlertCard(active_theme), self.showcase.popoverCard(active_theme), self.showcase.passthroughCard(active_theme), self.showcase.onHoverCard(active_theme), self.hoverPanel(active_theme) }),
@@ -1360,7 +1363,7 @@ pub const Gallery = struct {
     /// - `active_theme`: the theme this frame draws with.
     /// - Returns: the card.
     fn virtualListCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(active_theme, "A virtual list: 10,000 rows, only those in view built; a tap selects, then ↑↓ PgUp PgDn Home End move", "ziggui.VirtualList", ziggui.VirtualList(Self, self, file_count, file_row_height, &self.rows_scroll, Self.fileRow, .{ .selection = self.rowSelection() }).frameHeight(150));
+        return gallery.Card.view(active_theme, "A virtual list: 10,000 rows, only those in view built; a tap selects, then ↑↓ PgUp PgDn Home End move", "ziggui.VirtualList", ziggui.VirtualList(Self, self, file_count, ziggui.SelectableRowStyle.scaled(file_row_height), &self.rows_scroll, Self.fileRow, .{ .selection = self.rowSelection() }).frameHeight(150));
     }
 
     /// The wide list card: 1,000 long lines, built only while in view, that
@@ -1370,7 +1373,7 @@ pub const Gallery = struct {
     /// - `active_theme`: the theme this frame draws with.
     /// - Returns: the card.
     fn wideListCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
-        return gallery.Card.view(active_theme, "A virtual list that scrolls sideways too (1,000 long lines); a tap selects, ⇧ extends, ⌘ toggles, then ↑↓ move", "ziggui.VirtualListBoth", ziggui.VirtualListBoth(Self, self, 1000, file_row_height, &self.wide_scroll, Self.wideRow, 0, .{ .selections = &self.wide_selection })
+        return gallery.Card.view(active_theme, "A virtual list that scrolls sideways too (1,000 long lines); a tap selects, ⇧ extends, ⌘ toggles, then ↑↓ move", "ziggui.VirtualListBoth", ziggui.VirtualListBoth(Self, self, 1000, ziggui.SelectableRowStyle.scaled(file_row_height), &self.wide_scroll, Self.wideRow, 0, .{ .selections = &self.wide_selection })
             .frameMaxWidth().frameHeight(130).background(active_theme.colors.secondary_background).cornerRadius(6));
     }
 

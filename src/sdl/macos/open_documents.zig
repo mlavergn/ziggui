@@ -10,6 +10,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_open_documents);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const events = @import("events");
 
 /// The `aevt/odoc` handler and the paths it took, waiting for the loop.
@@ -165,7 +166,7 @@ const Heard = struct {
 };
 
 test "an open-document event's files reach the drop handler, oldest first, once" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     defer Heard.clear();
@@ -193,7 +194,7 @@ test "an open-document event's files reach the drop handler, oldest first, once"
 }
 
 test "documents with no drop handler are dropped, not kept" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     const url = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("NSURL"), "fileURLWithPath:", .{mod.ObjectiveC.string("/tmp")});

@@ -1,18 +1,18 @@
 //! Filled shapes: rectangles, rounded rectangles, circles, capsules, ellipses.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_shapes);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A rectangle filled with `color`; fills the space it is offered.
 ///
 /// - `color`: the fill.
 /// - Returns: the view.
-pub fn Rectangle(color: renderer.Color) mod.View {
+pub fn Rectangle(color: renderer.Color) views.View {
     return .{ .kind = .{ .shape = .{ .shape = .rect, .fill = .{ .color = color } } } };
 }
 
@@ -21,7 +21,7 @@ pub fn Rectangle(color: renderer.Color) mod.View {
 /// - `color`: the fill.
 /// - `radius`: the corner radius.
 /// - Returns: the view.
-pub fn RoundedRectangle(color: renderer.Color, radius: f32) mod.View {
+pub fn RoundedRectangle(color: renderer.Color, radius: f32) views.View {
     return .{ .kind = .{ .shape = .{ .shape = .roundedRect, .corner_radius = radius, .fill = .{ .color = color } } } };
 }
 
@@ -29,7 +29,7 @@ pub fn RoundedRectangle(color: renderer.Color, radius: f32) mod.View {
 ///
 /// - `color`: the fill.
 /// - Returns: the view.
-pub fn Circle(color: renderer.Color) mod.View {
+pub fn Circle(color: renderer.Color) views.View {
     return .{ .kind = .{ .shape = .{ .shape = .circle, .fill = .{ .color = color } } } };
 }
 
@@ -37,7 +37,7 @@ pub fn Circle(color: renderer.Color) mod.View {
 ///
 /// - `color`: the fill.
 /// - Returns: the view.
-pub fn Capsule(color: renderer.Color) mod.View {
+pub fn Capsule(color: renderer.Color) views.View {
     return .{ .kind = .{ .shape = .{ .shape = .capsule, .fill = .{ .color = color } } } };
 }
 
@@ -45,7 +45,7 @@ pub fn Capsule(color: renderer.Color) mod.View {
 ///
 /// - `color`: the fill.
 /// - Returns: the view.
-pub fn Ellipse(color: renderer.Color) mod.View {
+pub fn Ellipse(color: renderer.Color) views.View {
     return .{ .kind = .{ .shape = .{ .shape = .ellipse, .fill = .{ .color = color } } } };
 }
 

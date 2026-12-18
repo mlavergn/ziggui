@@ -2,12 +2,12 @@
 //! draws it on macOS: each row's label right-aligned in one column, its
 //! controls in the next, and a divider between sections.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_form);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A form of `sections` (a tuple or slice of `Section`s), a divider between
@@ -18,15 +18,15 @@ const renderer = @import("renderer");
 ///
 /// - `sections`: the sections.
 /// - Returns: the form.
-pub fn Form(sections: anytype) mod.View {
+pub fn Form(sections: anytype) views.View {
     // Flat first, so the sections a `ForEach` makes get dividers too.
-    const views = mod.StackBuilder.flattenGroups(mod.StackBuilder.toViews(sections));
-    const rows = mod.BuildScope.shared().allocator().alloc(mod.View, if (views.len == 0) 0 else views.len * 2 - 1) catch @panic("oom");
-    for (views, 0..) |section, index| {
-        if (index > 0) rows[index * 2 - 1] = mod.Divider();
+    const section_views = views.StackBuilder.flattenGroups(views.StackBuilder.toViews(sections));
+    const rows = views.BuildScope.shared().allocator().alloc(views.View, if (section_views.len == 0) 0 else section_views.len * 2 - 1) catch @panic("oom");
+    for (section_views, 0..) |section, index| {
+        if (index > 0) rows[index * 2 - 1] = views.Divider();
         rows[index * 2] = section;
     }
-    var form = mod.StackBuilder.fromSlice(.vertical, 12, .leading, rows).frameMaxWidth();
+    var form = views.StackBuilder.fromSlice(.vertical, 12, .leading, rows).frameMaxWidth();
     form.modifiers.form_columns = true;
     return form;
 }
@@ -35,8 +35,8 @@ pub fn Form(sections: anytype) mod.View {
 ///
 /// - `rows`: the rows (a tuple or slice), most of them `LabeledContent`.
 /// - Returns: the section.
-pub fn Section(rows: anytype) mod.View {
-    return mod.StackBuilder.make(.vertical, 10, .leading, rows).frameMaxWidth();
+pub fn Section(rows: anytype) views.View {
+    return views.StackBuilder.make(.vertical, 10, .leading, rows).frameMaxWidth();
 }
 
 /// A form row: `label` right-aligned in its `Form`'s label column, `content`
@@ -50,14 +50,14 @@ pub fn Section(rows: anytype) mod.View {
 /// - `label`: the row's label, its colon included ("Startup:").
 /// - `content`: the row's controls.
 /// - Returns: the row.
-pub fn LabeledContent(label: []const u8, content: mod.View) mod.View {
-    var title = mod.Text(label);
+pub fn LabeledContent(label: []const u8, content: views.View) views.View {
+    var title = views.Text(label);
     title.modifiers.form_label = true;
     // A column of its own that fills what the label leaves, the content at its
     // leading edge: a `Spacer` beside the content would take half the room
     // from content that fills.
-    const column = mod.StackBuilder.make(.vertical, 0, .leading, .{content}).frameMaxWidth().frameAlign(.leading);
-    return mod.HStack(.{ title, column }).spacing(8).alignment(.top).frameMaxWidth();
+    const column = views.StackBuilder.make(.vertical, 0, .leading, .{content}).frameMaxWidth().frameAlign(.leading);
+    return views.HStack(.{ title, column }).spacing(8).alignment(.top).frameMaxWidth();
 }
 
 // -----------------------------------------------------------------------------
@@ -80,10 +80,10 @@ const FormProbe = struct {
     ///
     /// - `self`: the probe.
     /// - Returns: the form.
-    fn form(self: *Self) mod.View {
+    fn form(self: *Self) views.View {
         return Form(.{
-            Section(.{LabeledContent("A:", mod.Toggle("First", self.on.binding()))}),
-            Section(.{LabeledContent("A longer label:", mod.Toggle("Second", self.on.binding()))}),
+            Section(.{LabeledContent("A:", views.Toggle("First", self.on.binding()))}),
+            Section(.{LabeledContent("A longer label:", views.Toggle("Second", self.on.binding()))}),
         });
     }
 };
@@ -99,16 +99,16 @@ const ForEachProbe = struct {
     ///
     /// - `label`: the row's label.
     /// - Returns: the section.
-    fn section(label: []const u8) mod.View {
-        return Section(.{LabeledContent(label, mod.Text("value"))});
+    fn section(label: []const u8) views.View {
+        return Section(.{LabeledContent(label, views.Text("value"))});
     }
 };
 
 test "a form divides the sections a ForEach makes" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
-    const view = Form(.{mod.ForEach(&for_each_labels, ForEachProbe.section)});
+    const view = Form(.{views.ForEach(&for_each_labels, ForEachProbe.section)});
     window.end();
     // Three sections, two dividers between them.
     try std.testing.expectEqual(@as(usize, 5), view.kind.stack.children.len);
@@ -117,14 +117,14 @@ test "a form divides the sections a ForEach makes" {
 }
 
 test "a form's label column holds inside a scroll view" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var on = renderer.State(bool).init(std.testing.allocator, false);
     defer on.deinit();
     window.begin(renderer.MacosTheme.light);
     const view = Form(.{
-        Section(.{LabeledContent("A longer label:", mod.Toggle("Outside", on.binding()))}),
-        mod.ScrollView(Section(.{LabeledContent("A:", mod.Toggle("Inside", on.binding()))})).frameHeight(40),
+        Section(.{LabeledContent("A longer label:", views.Toggle("Outside", on.binding()))}),
+        views.ScrollView(Section(.{LabeledContent("A:", views.Toggle("Inside", on.binding()))})).frameHeight(40),
     });
     window.end();
     var frame = try window.render(view, 400, 160);
@@ -143,7 +143,7 @@ test "a form's label column holds inside a scroll view" {
 }
 
 test "a form's labels share the widest one's column, and its toggles are checkboxes" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var probe: FormProbe = .{ .on = renderer.State(bool).init(std.testing.allocator, false) };
     defer probe.on.deinit();

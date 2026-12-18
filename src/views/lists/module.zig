@@ -1,10 +1,10 @@
 //! Lists: `List` and `VirtualList` with their keys, options and selection,
 //! the rows a list is built from (selectable, outline, reorderable, check),
+//! the drag state of `.draggable` cells,
 //! `EditableText` (a row's name renamed in place) and `DisclosureGroup`.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_lists_module);
-const mod = @import("../module.zig");
 
 /// A scrolling list of divider-separated rows.
 pub const List = @import("list.zig").List;
@@ -20,12 +20,20 @@ pub const SelectableRow = @import("selectable_row.zig").SelectableRow;
 pub const SelectableCompactRow = @import("selectable_row.zig").SelectableCompactRow;
 /// A `SelectableRow` of an icon, a title and a trailing value (`LabeledContent`).
 pub const SelectableLabeledRow = @import("selectable_row.zig").SelectableLabeledRow;
+/// The press-then-drag `ReorderState` and `SwapState` share: an item pressed, dragged past a threshold, let go.
+pub const DragTracker = @import("drag_tracker.zig").DragTracker;
 /// A finished reorder: `from`, `to` (`apply` makes it on a slice).
 pub const ReorderMove = @import("reorder_state.zig").ReorderMove;
 /// What a list of `ReorderableRow`s drags (`dropIndex`, `isDragging`, `takeMove`, `cancel`).
 pub const ReorderState = @import("reorder_state.zig").ReorderState;
 /// A list row dragged up or down to reorder its list.
 pub const ReorderableRow = @import("reorderable_row.zig").ReorderableRow;
+/// What a `.draggable` view carries and a `.dropDestination` takes, after SwiftUI's `Transferable`: its `index`, its `kind`, and whether it `takes_any` kind.
+pub const Transferable = @import("transferable.zig").Transferable;
+/// A finished swap: the cell dragged (`from`) and the cell it was dropped on (`to`).
+pub const SwapMove = @import("swap_state.zig").SwapMove;
+/// What a set of `.draggable` views drags (`isActive`, `isDragging`, `isTarget`, `offset`, `takeMove`, `cancel`).
+pub const SwapState = @import("swap_state.zig").SwapState;
 /// One node of an outline: its key, depth and whether it can expand.
 pub const OutlineNode = @import("outline_state.zig").OutlineNode;
 /// What a list of `OutlineRow`s folds (`isExpanded`, `toggle`, `expandAll`, `collapseAll`, `visible`, `shownNode`).
@@ -56,76 +64,6 @@ pub const DisclosureGroupAccessory = @import("disclosure_group.zig").DisclosureG
 pub const EditableTextState = @import("editable_text_state.zig").EditableTextState;
 /// A label renamed in place: a click while it is selected makes it a field.
 pub const EditableText = @import("editable_text.zig").EditableText;
-
-// -----------------------------------------------------------------------------
-// From the views module
-
-/// A read/write handle on a `State` (from the views module).
-pub const Binding = mod.Binding;
-/// The build arena (from the views module).
-pub const BuildScope = mod.BuildScope;
-/// A type-erased tap handler (from the views module).
-pub const Callback = mod.Callback;
-/// A full-width rule (from the views module).
-pub const Divider = mod.Divider;
-/// What `View.onDrag` calls (from the views module).
-pub const DragCallback = mod.DragCallback;
-/// Nothing, taking no room (from the views module).
-pub const Empty = mod.Empty;
-/// The keyboard focus (from the views module).
-pub const Focus = mod.Focus;
-/// Children side by side (from the views module).
-pub const HStack = mod.HStack;
-/// An icon from the icon font (from the views module).
-pub const Icon = mod.Icon;
-/// The icon font's glyph names (from the views module).
-pub const IconName = mod.IconName;
-/// A callback that takes a row's position (from the views module).
-pub const IndexCallback = mod.IndexCallback;
-/// A key typed, for an outline's arrow keys (from the views module).
-pub const Key = mod.Key;
-/// What `View.onKeyPress` calls (from the views module).
-pub const KeyPressCallback = mod.KeyPressCallback;
-/// What a key press handler did with the key (from the views module).
-pub const KeyPressResult = mod.KeyPressResult;
-/// Routes pointer events to a frame's regions (from the views module).
-pub const PointerInput = mod.PointerInput;
-/// A filled rectangle (from the views module).
-pub const Rectangle = mod.Rectangle;
-/// Where a list's selection goes for a motion key (from the views module).
-pub const RowMotion = mod.RowMotion;
-/// A scroll view's app-owned offsets (from the views module).
-pub const ScrollState = mod.ScrollState;
-/// The row a list's keys moved to, waiting to be scrolled into sight (from the views module).
-pub const ScrollTarget = mod.ScrollTarget;
-/// A scrolling viewport at the top (from the views module).
-pub const ScrollView = mod.ScrollView;
-/// A scrolling viewport whose offset lives in a `ScrollState` (from the views module).
-pub const ScrollViewState = mod.ScrollViewState;
-/// A viewport that scrolls both ways, its offsets in a `ScrollState` (from the views module).
-pub const ScrollViewStateBoth = mod.ScrollViewStateBoth;
-/// Flexible space in a stack (from the views module).
-pub const Spacer = mod.Spacer;
-/// Builds stack views (from the views module).
-pub const StackBuilder = mod.StackBuilder;
-/// A headless window for the unit tests (from the views module).
-pub const TestWindow = mod.TestWindow;
-/// One line of text (from the views module).
-pub const Text = mod.Text;
-/// A node of the view tree (from the views module).
-pub const View = mod.View;
-/// Children stacked vertically (from the views module).
-pub const VStack = mod.VStack;
-/// The built-in controls' geometry (from the views module).
-pub const ControlMetrics = mod.ControlMetrics;
-/// The frame clock the recorder and the clip player ask frames of (from the views module).
-pub const FrameClock = mod.FrameClock;
-/// SDL3 keycodes and modifier bits as named constants (from the views module).
-pub const SdlKey = mod.SdlKey;
-/// A one-line text field (from the views module).
-pub const TextField = mod.TextField;
-/// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = mod.TextFieldState;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

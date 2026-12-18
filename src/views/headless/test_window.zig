@@ -4,6 +4,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_test_window);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 const task = @import("task");
 
@@ -36,16 +37,16 @@ pub const TestWindow = struct {
     theme: renderer.Theme = renderer.MacosTheme.light,
 
     /// The tap regions the last `render` registered.
-    hits: std.ArrayList(mod.HitRegion) = .empty,
+    hits: std.ArrayList(views.HitRegion) = .empty,
 
     /// The `onHover` regions the last `render` registered.
-    hovers: std.ArrayList(mod.HoverRegion) = .empty,
+    hovers: std.ArrayList(views.HoverRegion) = .empty,
 
     /// The scroll regions the last `render` registered.
-    scrolls: std.ArrayList(mod.ScrollRegion) = .empty,
+    scrolls: std.ArrayList(views.ScrollRegion) = .empty,
 
     /// The focus regions the last `render` registered.
-    focuses: std.ArrayList(mod.FocusRegion) = .empty,
+    focuses: std.ArrayList(views.FocusRegion) = .empty,
 
     /// Where the pointer rests for the next `render`, or null (outside the window).
     hover_point: ?renderer.Point = null,
@@ -54,7 +55,7 @@ pub const TestWindow = struct {
     press_point: ?renderer.Point = null,
 
     /// The overlays (popovers, sheets, alerts) the last `render` drew.
-    overlays: std.ArrayList(mod.OverlayRequest) = .empty,
+    overlays: std.ArrayList(views.OverlayRequest) = .empty,
 
     /// How far past an edge `hitOutside` still counts a region inside: layout's float rounding.
     const hit_slack: f32 = 0.01;
@@ -66,12 +67,12 @@ pub const TestWindow = struct {
     pub fn create(allocator: std.mem.Allocator) !*Self {
         // Stateless scroll views start at the top, whatever an earlier test scrolled;
         // and `.focused` bindings start unread, whatever an earlier test's views read.
-        mod.ScrollMemory.shared().reset();
-        mod.Focus.shared().forgetWindow(0);
+        views.ScrollMemory.shared().reset();
+        views.Focus.shared().forgetWindow(0);
         const self = try allocator.create(Self);
         self.* = .{
             .allocator = allocator,
-            .arena = .init(allocator),
+            .arena = std.heap.ArenaAllocator.init(allocator),
             .font = renderer.FontFile.default(),
             .icon_font = renderer.FontFile.icons(),
             .cache = undefined,
@@ -107,8 +108,8 @@ pub const TestWindow = struct {
         self.focuses = .empty;
         self.overlays = .empty;
         self.theme = theme;
-        mod.BuildScope.shared().setTheme(theme);
-        mod.BuildScope.shared().begin(self.arena.allocator());
+        views.BuildScope.shared().setTheme(theme);
+        views.BuildScope.shared().begin(self.arena.allocator());
     }
 
     /// Closes the build arena, as the app does before it draws.
@@ -116,7 +117,7 @@ pub const TestWindow = struct {
     /// - `self`: the window.
     pub fn end(self: *const Self) void {
         _ = self;
-        mod.BuildScope.shared().end();
+        views.BuildScope.shared().end();
     }
 
     /// Draws `view` at `width` × `height` points on a white background.
@@ -126,9 +127,9 @@ pub const TestWindow = struct {
     /// - `width`: the frame's width.
     /// - `height`: the frame's height.
     /// - Returns: the pixels, owned by the caller (`deinit`); propagates allocation failure.
-    pub fn render(self: *Self, view: mod.View, width: u32, height: u32) !renderer.Framebuffer {
+    pub fn render(self: *Self, view: views.View, width: u32, height: u32) !renderer.Framebuffer {
         const arena = self.arena.allocator();
-        var context = mod.Context.init(self.theme, &self.cache, arena, &self.hits);
+        var context = views.Context.init(self.theme, &self.cache, arena, &self.hits);
         context.icon_cache = &self.icon_cache;
         context.hover_regions = &self.hovers;
         context.scroll_regions = &self.scrolls;
@@ -138,7 +139,7 @@ pub const TestWindow = struct {
         context.overlays = &self.overlays;
         var display_list = renderer.DisplayList.init(arena);
         const full: renderer.Rect = .{ .x = 0, .y = 0, .width = @floatFromInt(width), .height = @floatFromInt(height) };
-        try mod.ViewRenderer.render(&context, view, full, &display_list);
+        try views.ViewRenderer.render(&context, view, full, &display_list);
         var framebuffer = try renderer.Framebuffer.init(self.allocator, width, height);
         errdefer framebuffer.deinit();
         framebuffer.clear(renderer.Color.white);
@@ -152,7 +153,7 @@ pub const TestWindow = struct {
     /// - `point`: where to tap, in points.
     /// - Returns: whether a region took the tap.
     pub fn tap(self: *const Self, point: renderer.Point) bool {
-        return mod.PointerInput.shared().tap(self.hits.items, point);
+        return views.PointerInput.shared().tap(self.hits.items, point);
     }
 
     /// Presses the last frame at `point`, as a left click does in the event
@@ -164,7 +165,7 @@ pub const TestWindow = struct {
     /// - `point`: where to press, in points.
     /// - Returns: whether a region took the tap.
     pub fn press(self: *const Self, point: renderer.Point) bool {
-        mod.Focus.shared().press(self.hits.items, self.focuses.items, point);
+        views.Focus.shared().press(self.hits.items, self.focuses.items, point);
         return self.tap(point);
     }
 
@@ -176,8 +177,8 @@ pub const TestWindow = struct {
     /// - `self`: the window.
     /// - `typed`: the key.
     /// - Returns: whether a view took it, or Tab moved the focus.
-    pub fn key(self: *const Self, typed: mod.Key) bool {
-        const focus = mod.Focus.shared();
+    pub fn key(self: *const Self, typed: views.Key) bool {
+        const focus = views.Focus.shared();
         if (focus.dispatchKey(self.hits.items, self.focuses.items, typed)) return true;
         if (typed.name == .tab and !typed.command and !typed.alt) return focus.advance(self.hits.items, self.focuses.items, typed.shift);
         return false;
@@ -192,7 +193,7 @@ pub const TestWindow = struct {
     /// - `delta_y`: the vertical delta, positive away from the user.
     /// - Returns: whether a region took the event.
     pub fn scroll(self: *const Self, point: renderer.Point, delta_x: f32, delta_y: f32) bool {
-        return mod.PointerInput.shared().scrollBoth(self.scrolls.items, point, delta_x, delta_y);
+        return views.PointerInput.shared().scrollBoth(self.scrolls.items, point, delta_x, delta_y);
     }
 
     /// Moves the pointer over the last frame from `from` to `to`, as a mouse
@@ -203,7 +204,7 @@ pub const TestWindow = struct {
     /// - `to`: where it is now, or null outside the window.
     /// - Returns: whether any `onHover` callback fired.
     pub fn hover(self: *const Self, from: ?renderer.Point, to: ?renderer.Point) bool {
-        return mod.PointerInput.shared().hover(self.hovers.items, from, to);
+        return views.PointerInput.shared().hover(self.hovers.items, from, to);
     }
 
     /// The first tap region the last `render` registered that reaches past
@@ -213,7 +214,7 @@ pub const TestWindow = struct {
     /// - `self`: the window.
     /// - `bounds`: the rect every region should lie in, in points.
     /// - Returns: the first region past it, or null when every region lies within.
-    pub fn hitOutside(self: *const Self, bounds: renderer.Rect) ?mod.HitRegion {
+    pub fn hitOutside(self: *const Self, bounds: renderer.Rect) ?views.HitRegion {
         for (self.hits.items) |hit| {
             if (!bounds.containsRect(hit.rect, hit_slack)) return hit;
         }
@@ -279,7 +280,7 @@ test "a test window draws a view and replays a tap on it" {
     };
     var probe: Probe = .{};
     window.begin(renderer.MacosTheme.light);
-    const view = mod.Rectangle(renderer.Color.red).onTapGesture(mod.Callback.init(Probe, &probe, Probe.onTap));
+    const view = views.Rectangle(renderer.Color.red).onTapGesture(views.Callback.init(Probe, &probe, Probe.onTap));
     window.end();
     var frame = try window.render(view, 20, 20);
     defer frame.deinit();
@@ -296,11 +297,11 @@ const TestSupport = struct {
     ///
     /// - `window`: the window, between `begin` and `end`.
     /// - Returns: the tree.
-    fn tappableBox(window: *TestWindow) mod.View {
+    fn tappableBox(window: *TestWindow) views.View {
         _ = window;
-        return mod.VStack(.{
-            mod.HStack(.{ mod.Rectangle(renderer.Color.red).frame(20, 10).onTapGesture(mod.Callback.action(Self.ignore)), mod.Spacer() }),
-            mod.Spacer(),
+        return views.VStack(.{
+            views.HStack(.{ views.Rectangle(renderer.Color.red).frame(20, 10).onTapGesture(views.Callback.action(Self.ignore)), views.Spacer() }),
+            views.Spacer(),
         }).spacing(0);
     }
 
@@ -317,13 +318,13 @@ test "a test window names a tap region past the bounds given" {
     var frame = try window.render(view, 40, 20);
     defer frame.deinit();
     // Within the window: nothing to name.
-    try std.testing.expectEqual(@as(?mod.HitRegion, null), window.hitOutside(.{ .x = 0, .y = 0, .width = 40, .height = 20 }));
+    try std.testing.expectEqual(@as(?views.HitRegion, null), window.hitOutside(.{ .x = 0, .y = 0, .width = 40, .height = 20 }));
     try window.expectHitsWithin(.{ .x = 0, .y = 0, .width = 40, .height = 20 });
     // A bound narrower than the box: the box is named.
     const outside = window.hitOutside(.{ .x = 0, .y = 0, .width = 15, .height = 20 }) orelse return error.TestExpectedRegion;
     try std.testing.expectEqual(@as(f32, 20), outside.rect.width);
     // Rounding past an edge still counts as inside.
-    try std.testing.expectEqual(@as(?mod.HitRegion, null), window.hitOutside(.{ .x = 0.005, .y = 0, .width = 19.99, .height = 10 }));
+    try std.testing.expectEqual(@as(?views.HitRegion, null), window.hitOutside(.{ .x = 0.005, .y = 0, .width = 19.99, .height = 10 }));
 }
 
 test "a test window saves a frame as a BMP" {
@@ -345,7 +346,7 @@ test "a test window saves a frame as a BMP" {
     defer frame.deinit();
     try window.saveBmp(io, &frame, path);
 
-    const image = try temporary.dir.readFileAlloc(io, "frame.bmp", allocator, .limited(1 << 20));
+    const image = try temporary.dir.readFileAlloc(io, "frame.bmp", allocator, std.Io.Limit.limited(1 << 20));
     defer allocator.free(image);
     // A 40×20 24-bit BMP: 120-byte rows, bottom-up, BGR.
     try std.testing.expectEqualStrings("BM", image[0..2]);

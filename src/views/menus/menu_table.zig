@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_menu_table);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// Which systems a menu entry shows on.
 pub const MenuOnly = enum {
@@ -27,7 +28,7 @@ pub const ListedMenuItem = struct {
     /// The entry's title, or empty for a separator.
     title: []const u8 = "",
     /// What choosing it does; null draws it disabled.
-    action: ?mod.Callback = null,
+    action: ?views.Callback = null,
 };
 
 /// How a drawn menu bar spells a menu entry's key, off macOS.
@@ -309,7 +310,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
         /// - `key`: the key, with `command` held.
         /// - `mac`: this is macOS.
         /// - Returns: true when an entry took it.
-        pub fn chooseKey(self: *const Self, context: *Context, key: mod.Key, mac: bool) bool {
+        pub fn chooseKey(self: *const Self, context: *Context, key: views.Key, mac: bool) bool {
             if (!key.command or key.alt_graph) return false;
             const typed = key.char orelse return false;
             if (typed > 0x7f) return false;
@@ -370,7 +371,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                         .title = entry.title,
                         .key_text = try entry.keyText(allocator),
                         .enabled_when = choice.enabledWhen(),
-                        .action = mod.Callback.init(Choice, choice, Choice.fire),
+                        .action = views.Callback.init(Choice, choice, Choice.fire),
                     });
                 }
                 menu.* = .{ .title = title, .items = try items.toOwnedSlice(allocator), .width = self.width };
@@ -412,7 +413,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                         .control = entry.control,
                         .option = entry.option,
                         .enabled_when = choice.enabledWhen(),
-                        .action = mod.Callback.init(Choice, choice, Choice.fire),
+                        .action = views.Callback.init(Choice, choice, Choice.fire),
                     });
                 }
                 const shown_when: ?mod.EnabledCallback = if (self.menu_shown == null) null else shown: {
@@ -440,7 +441,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
             const listed = try listing(context, allocator);
             const items = try allocator.alloc(mod.CommandItem, listed.len);
             for (items, listed) |*item, listed_item| {
-                const cleaned = try mod.DisplayText.cleanAlloc(allocator, listed_item.title);
+                const cleaned = try views.DisplayText.cleanAlloc(allocator, listed_item.title);
                 defer if (cleaned.ptr != listed_item.title.ptr) allocator.free(cleaned);
                 item.* = .{ .title = try allocator.dupeSentinel(u8, cleaned, 0), .enabled = listed_item.action != null, .action = listed_item.action };
             }
@@ -538,7 +539,7 @@ const TestMenus = struct {
         for (items, app.recents, 0..) |*item, title, index| {
             const choice = try allocator.create(Recent);
             choice.* = .{ .app = app, .index = index };
-            item.* = .{ .title = title, .action = mod.Callback.init(Recent, choice, Recent.fire) };
+            item.* = .{ .title = title, .action = views.Callback.init(Recent, choice, Recent.fire) };
         }
         return items;
     }
@@ -866,7 +867,7 @@ test "a listed entry with no action is disabled in what a swap hands macOS, and 
 }
 
 test "a drawn menu spells ⌘ as ctrl+, and a bare shortcut as ctrl+<key>" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
     try std.testing.expectEqualStrings("ctrl+R", try MenuKeyText.plain(allocator, "⌘R", ""));

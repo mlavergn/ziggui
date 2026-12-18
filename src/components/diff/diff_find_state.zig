@@ -70,7 +70,7 @@ pub const DiffFindState = struct {
     options: views.TextSearchOptions = .{},
 
     /// Whether the bar shows, as the last frame attached it.
-    is_presented: ?views.Binding(bool) = null,
+    is_presented: ?renderer.Binding(bool) = null,
 
     /// The rows the last frame drew; borrowed until the next frame, and read
     /// only while that frame is its window's latest (`attached`).
@@ -132,7 +132,7 @@ pub const DiffFindState = struct {
     /// - `digits`: the widest line number's digits.
     /// - `scroll`: the diff's scroll.
     /// - `is_presented`: whether the bar shows.
-    pub fn attach(self: *Self, lines: []const mod.DiffLine, diff_key: u64, digits: usize, scroll: *views.ScrollState, is_presented: views.Binding(bool)) void {
+    pub fn attach(self: *Self, lines: []const mod.DiffLine, diff_key: u64, digits: usize, scroll: *views.ScrollState, is_presented: renderer.Binding(bool)) void {
         self.lines = lines;
         self.diff_key = diff_key;
         self.digits = digits;

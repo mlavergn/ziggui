@@ -1,12 +1,13 @@
 //! A settings page's appearance choice, drawn as macOS draws it: a small
 //! window for each of Auto, Light and Dark, the chosen one ringed.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_appearance_picker);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// The colors a thumbnail's little window is drawn in: fixed, so Light and
@@ -71,12 +72,12 @@ const AppearanceThumbnail = struct {
     /// - `chosen`: whether it is the one selected.
     /// - `selection`: the selected appearance's index, set by a tap.
     /// - Returns: the choice's view.
-    fn choice(appearance: mod.Appearance, chosen: bool, selection: mod.Binding(i64)) mod.View {
-        const scope = mod.BuildScope.shared();
+    fn choice(appearance: mod.Appearance, chosen: bool, selection: renderer.Binding(i64)) views.View {
+        const scope = views.BuildScope.shared();
         const tokens = scope.tokens();
         const thumbnail = scope.allocator().create(Self) catch @panic("oom");
         thumbnail.* = .{ .appearance = appearance, .accent = tokens.accent, .outline = tokens.separator };
-        const picture = mod.Canvas(Self, thumbnail, Self.draw).frame(size.width, size.height);
+        const picture = views.Canvas(Self, thumbnail, Self.draw).frame(size.width, size.height);
         return mod.ThumbnailChoice.view(picture, radius, appearance.title(), .subheadline, 5, chosen, selection, @backingInt(appearance));
     }
 
@@ -87,7 +88,7 @@ const AppearanceThumbnail = struct {
     /// - `graphics`: what it draws with.
     /// - `frame`: its frame.
     /// - Returns: nothing; propagates allocation failure.
-    fn draw(self: *const Self, graphics: *mod.GraphicsContext, frame: renderer.Rect) std.mem.Allocator.Error!void {
+    fn draw(self: *const Self, graphics: *views.GraphicsContext, frame: renderer.Rect) std.mem.Allocator.Error!void {
         switch (self.appearance) {
             .light => try self.scene(graphics, frame, ThumbnailPalette.light),
             .dark => try self.scene(graphics, frame, ThumbnailPalette.dark),
@@ -113,7 +114,7 @@ const AppearanceThumbnail = struct {
     /// - `frame`: the thumbnail's frame.
     /// - `palette`: the colors.
     /// - Returns: nothing; propagates allocation failure.
-    fn scene(self: *const Self, graphics: *mod.GraphicsContext, frame: renderer.Rect, palette: ThumbnailPalette) std.mem.Allocator.Error!void {
+    fn scene(self: *const Self, graphics: *views.GraphicsContext, frame: renderer.Rect, palette: ThumbnailPalette) std.mem.Allocator.Error!void {
         // The menu bar, its top corners the thumbnail's, then the desktop below it.
         const menu_bar_height: f32 = 4;
         try graphics.fill(.{ .x = frame.x, .y = frame.y, .width = frame.width, .height = menu_bar_height + radius }, radius, palette.menu_bar);
@@ -159,12 +160,12 @@ const AppearanceThumbnail = struct {
 ///
 /// - `selection`: the chosen `Appearance`'s index (`@backingInt`); app-owned.
 /// - Returns: the picker, as wide as its three choices.
-pub fn AppearancePicker(selection: mod.Binding(i64)) mod.View {
-    const scope = mod.BuildScope.shared();
+pub fn AppearancePicker(selection: renderer.Binding(i64)) views.View {
+    const scope = views.BuildScope.shared();
     const chosen = mod.Appearance.at(selection.get());
-    const choices = scope.allocator().alloc(mod.View, mod.Appearance.all.len) catch @panic("oom");
+    const choices = scope.allocator().alloc(views.View, mod.Appearance.all.len) catch @panic("oom");
     for (mod.Appearance.all, choices) |appearance, *choice| choice.* = AppearanceThumbnail.choice(appearance, appearance == chosen, selection);
-    return mod.StackBuilder.fromSlice(.horizontal, 12, .top, choices);
+    return views.StackBuilder.fromSlice(.horizontal, 12, .top, choices);
 }
 
 // -----------------------------------------------------------------------------
@@ -177,7 +178,7 @@ test {
 }
 
 test "an appearance picker rings the chosen one, and a tap chooses another" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     var selection = renderer.State(i64).init(std.testing.allocator, 0);
     defer selection.deinit();
@@ -188,7 +189,7 @@ test "an appearance picker rings the chosen one, and a tap chooses another" {
     defer frame.deinit();
 
     // Auto is chosen: its ring is the accent; Light's place is the window's.
-    const accent = mod.BuildScope.shared().tokens().accent;
+    const accent = views.BuildScope.shared().tokens().accent;
     try std.testing.expect(frame.at(1, 30).approxEql(accent, 0.05));
     const light_x = 2 * mod.ThumbnailChoice.ring + AppearanceThumbnail.size.width + 12;
     try std.testing.expect(frame.at(@intFromFloat(light_x + 1), 30).approxEql(renderer.Color.white, 0.02));

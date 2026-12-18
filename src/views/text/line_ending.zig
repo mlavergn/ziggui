@@ -66,7 +66,7 @@ pub const LineEnding = enum {
     /// - `text`: the text as read.
     /// - Returns: the copy, owned; propagates allocation failure.
     pub fn normalizeAlloc(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]u8 {
-        var normalized: std.ArrayList(u8) = try .initCapacity(allocator, text.len);
+        var normalized = try std.ArrayList(u8).initCapacity(allocator, text.len);
         var index: usize = 0;
         while (index < text.len) : (index += 1) {
             if (text[index] != '\r') {

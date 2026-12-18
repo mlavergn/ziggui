@@ -5,6 +5,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_app_window);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const renderer = @import("renderer");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -88,7 +89,7 @@ pub fn AppWindowBinding(comptime AppState: type) type {
         /// - `self`: the binding.
         /// - `config`: the app's configuration.
         /// - Returns: the shape.
-        pub fn shape(self: *const Self, config: mod.AppConfig) AppWindowShape {
+        pub fn shape(self: *const Self, config: sdl.AppConfig) AppWindowShape {
             const specification = self.specification;
             return .{
                 .title = specification.title,
@@ -207,7 +208,7 @@ pub const AppWindow = struct {
     /// The SDL window.
     window: *sdl_c.SDL_Window,
     /// The window's GPU backend, or null for the software path.
-    gpu_backend: ?mod.gpu.Gpu = null,
+    gpu_backend: ?sdl.gpu.Gpu = null,
     /// The software path's renderer, or null on the GPU path.
     sdl_renderer: ?*sdl_c.SDL_Renderer = null,
     /// The app-typed side (`AppWindowBinding`).
@@ -278,12 +279,12 @@ pub const AppWindow = struct {
         const self = try allocator.create(Self);
         errdefer allocator.destroy(self);
 
-        const custom = shape.custom_titlebar and mod.os_tag != .macos;
+        const custom = shape.custom_titlebar and sdl.os_tag != .macos;
         const size = Self.openingSize(shape);
         const flags = sdl_c.SDL_WINDOW_HIGH_PIXEL_DENSITY | (if (shape.resizable) sdl_c.SDL_WINDOW_RESIZABLE else 0) | (if (custom) sdl_c.SDL_WINDOW_BORDERLESS else 0);
         const window = sdl_c.SDL_CreateWindow(title.ptr, @intCast(size[0]), @intCast(size[1]), flags) orelse {
             std.log.err("SDL_CreateWindow failed: {s}", .{sdl_c.SDL_GetError()});
-            return mod.AppError.SdlInit;
+            return sdl.AppError.SdlInit;
         };
         errdefer sdl_c.SDL_DestroyWindow(window);
         self.* = .{
@@ -301,17 +302,17 @@ pub const AppWindow = struct {
         errdefer self.resize_arena.deinit();
         errdefer self.frame_arena.deinit();
 
-        self.gpu_backend = if (resources.gpu) mod.gpu.Gpu.init(allocator, window) else null;
+        self.gpu_backend = if (resources.gpu) sdl.gpu.Gpu.init(allocator, window) else null;
         errdefer if (self.gpu_backend) |*gpu| gpu.deinit();
         if (self.gpu_backend == null) {
             self.sdl_renderer = sdl_c.SDL_CreateRenderer(window, null) orelse {
                 std.log.err("SDL_CreateRenderer failed: {s}", .{sdl_c.SDL_GetError()});
-                return mod.AppError.SdlInit;
+                return sdl.AppError.SdlInit;
             };
         }
         // Nothing below fails.
         self.decorate(shape, resources.config);
-        if (!mod.ScreenKeyboard.follows_focus) _ = sdl_c.SDL_StartTextInput(window);
+        if (!sdl.ScreenKeyboard.follows_focus) _ = sdl_c.SDL_StartTextInput(window);
         self.painter = .{
             .allocator = allocator,
             .window = window,
@@ -456,8 +457,8 @@ pub const AppWindow = struct {
         const wanted_width = if (shape.place) |saved| saved.width else shape.width;
         const wanted_height = if (shape.place) |saved| saved.height else shape.height;
         return .{
-            std.math.clamp(wanted_width, std.math.clamp(shape.min_width, 1, mod.AppConfig.max_restored_size), mod.AppConfig.max_restored_size),
-            std.math.clamp(wanted_height, std.math.clamp(shape.min_height, 1, mod.AppConfig.max_restored_size), mod.AppConfig.max_restored_size),
+            std.math.clamp(wanted_width, std.math.clamp(shape.min_width, 1, sdl.AppConfig.max_restored_size), sdl.AppConfig.max_restored_size),
+            std.math.clamp(wanted_height, std.math.clamp(shape.min_height, 1, sdl.AppConfig.max_restored_size), sdl.AppConfig.max_restored_size),
         };
     }
 
@@ -468,7 +469,7 @@ pub const AppWindow = struct {
     /// - `self`: the window.
     /// - `shape`: its chrome.
     /// - `config`: the app's configuration, for the icon.
-    fn decorate(self: *Self, shape: AppWindowShape, config: mod.AppConfig) void {
+    fn decorate(self: *Self, shape: AppWindowShape, config: sdl.AppConfig) void {
         const window = self.window;
         if (shape.min_width > 0 and shape.min_height > 0) _ = sdl_c.SDL_SetWindowMinimumSize(window, @intCast(@min(shape.min_width, std.math.maxInt(c_int))), @intCast(@min(shape.min_height, std.math.maxInt(c_int))));
         const remembered: ?mod.WindowFrame = if (shape.place) |saved| frame: {
@@ -540,7 +541,7 @@ test "a window opens at its place's size, never below its minimums or past the c
     placed.place = .{ .x = 10, .y = 20, .width = 600, .height = 9000 };
     try std.testing.expectEqual([2]u32{ 900, 9000 }, AppWindow.openingSize(placed));
     placed.place = .{ .x = 0, .y = 0, .width = std.math.maxInt(u32), .height = 0 };
-    try std.testing.expectEqual([2]u32{ mod.AppConfig.max_restored_size, 560 }, AppWindow.openingSize(placed));
+    try std.testing.expectEqual([2]u32{ sdl.AppConfig.max_restored_size, 560 }, AppWindow.openingSize(placed));
 }
 
 test "a binding calls its specification's handlers, and closes without one" {

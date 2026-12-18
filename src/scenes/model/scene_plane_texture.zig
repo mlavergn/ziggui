@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_scene_plane_texture);
 const mod = @import("module.zig");
+const scenes = @import("../module.zig");
 
 /// A texture laid on a plane in the scene's space, repeating across it:
 /// `origin` is where its texture coordinates are (0, 0), and `u_axis` and
@@ -22,11 +23,11 @@ pub const ScenePlaneTexture = struct {
     /// The texture; it repeats.
     texture: mod.SceneTexture,
     /// Where on the plane its texture coordinates are (0, 0), in the scene's space.
-    origin: mod.Vec3,
+    origin: scenes.Vec3,
     /// One repeat of the texture along its u, in the scene's space.
-    u_axis: mod.Vec3,
+    u_axis: scenes.Vec3,
     /// One repeat along its v.
-    v_axis: mod.Vec3,
+    v_axis: scenes.Vec3,
 
     /// A texture on a level plane through `origin`, repeating every `tile`
     /// along +X (its u) and +Z (its v).
@@ -35,8 +36,8 @@ pub const ScenePlaneTexture = struct {
     /// - `origin`: where its texture coordinates are (0, 0); its height is the plane's.
     /// - `tile`: the texture's size on the plane, each way.
     /// - Returns: the plane texture.
-    pub fn level(texture: mod.SceneTexture, origin: mod.Vec3, tile: f32) Self {
-        return .{ .texture = texture, .origin = origin, .u_axis = mod.Vec3.init(tile, 0, 0), .v_axis = mod.Vec3.init(0, 0, tile) };
+    pub fn level(texture: mod.SceneTexture, origin: scenes.Vec3, tile: f32) Self {
+        return .{ .texture = texture, .origin = origin, .u_axis = scenes.Vec3.init(tile, 0, 0), .v_axis = scenes.Vec3.init(0, 0, tile) };
     }
 
     /// Whether it can be drawn: its numbers finite and its axes spanning a plane.
@@ -91,7 +92,7 @@ const PlaneProbe = struct {
     /// - `row`: the u, v or plane row.
     /// - `point`: the point, in the scene's space.
     /// - Returns: the row's value there.
-    fn evaluate(row: [4]f32, point: mod.Vec3) f32 {
+    fn evaluate(row: [4]f32, point: scenes.Vec3) f32 {
         return row[0] * point.x + row[1] * point.y + row[2] * point.z + row[3];
     }
 };
@@ -99,19 +100,19 @@ const PlaneProbe = struct {
 test "a plane texture's equations map one repeat to one, square axes or not" {
     const pixels = [_]u8{ 255, 255, 255, 255 };
     const texture = mod.SceneTexture{ .image = .{ .width = 1, .height = 1, .pixels = &pixels } };
-    const level = ScenePlaneTexture.level(texture, mod.Vec3.init(1, 10, 0), 4);
+    const level = ScenePlaneTexture.level(texture, scenes.Vec3.init(1, 10, 0), 4);
     try std.testing.expect(level.isUsable());
     const flat = level.equations();
     // 2 m past the origin along +X is half a repeat along u; the plane is at height 10.
-    try std.testing.expectApproxEqAbs(@as(f32, 0.5), PlaneProbe.evaluate(flat[0], mod.Vec3.init(3, 10, 7)), 1e-6);
-    try std.testing.expectApproxEqAbs(@as(f32, 1.75), PlaneProbe.evaluate(flat[1], mod.Vec3.init(3, 10, 7)), 1e-6);
-    try std.testing.expectApproxEqAbs(@as(f32, 0), PlaneProbe.evaluate(flat[2], mod.Vec3.init(-5, 10, 2)), 1e-6);
-    const slanted = ScenePlaneTexture{ .texture = texture, .origin = mod.Vec3.init(1, 1, 1), .u_axis = mod.Vec3.init(2, 0, 0), .v_axis = mod.Vec3.init(1, 3, 0) };
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), PlaneProbe.evaluate(flat[0], scenes.Vec3.init(3, 10, 7)), 1e-6);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.75), PlaneProbe.evaluate(flat[1], scenes.Vec3.init(3, 10, 7)), 1e-6);
+    try std.testing.expectApproxEqAbs(@as(f32, 0), PlaneProbe.evaluate(flat[2], scenes.Vec3.init(-5, 10, 2)), 1e-6);
+    const slanted = ScenePlaneTexture{ .texture = texture, .origin = scenes.Vec3.init(1, 1, 1), .u_axis = scenes.Vec3.init(2, 0, 0), .v_axis = scenes.Vec3.init(1, 3, 0) };
     const rows = slanted.equations();
     const corner = slanted.origin.add(slanted.u_axis).add(slanted.v_axis.scale(0.5));
     try std.testing.expectApproxEqAbs(@as(f32, 1), PlaneProbe.evaluate(rows[0], corner), 1e-5);
     try std.testing.expectApproxEqAbs(@as(f32, 0.5), PlaneProbe.evaluate(rows[1], corner), 1e-5);
     try std.testing.expectApproxEqAbs(@as(f32, 0), PlaneProbe.evaluate(rows[2], corner), 1e-5);
-    const line = ScenePlaneTexture{ .texture = texture, .origin = mod.Vec3.zero, .u_axis = mod.Vec3.init(1, 0, 0), .v_axis = mod.Vec3.init(2, 0, 0) };
+    const line = ScenePlaneTexture{ .texture = texture, .origin = scenes.Vec3.zero, .u_axis = scenes.Vec3.init(1, 0, 0), .v_axis = scenes.Vec3.init(2, 0, 0) };
     try std.testing.expect(!line.isUsable());
 }

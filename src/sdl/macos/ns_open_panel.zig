@@ -19,6 +19,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_ns_open_panel);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -197,7 +198,7 @@ test {
 }
 
 test "the open panel's content types are the UTTypes the identifiers name" {
-    if (comptime mod.os_tag != .macos) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .macos) return error.SkipZigTest;
     const pool = mod.ObjectiveC.pushPool();
     defer mod.ObjectiveC.popPool(pool);
     // No panel is made: only the types it would accept.

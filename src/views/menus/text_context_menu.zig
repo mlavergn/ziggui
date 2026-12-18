@@ -8,7 +8,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_context_menu);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// Clipboard operations the app injects so the context menu can copy/paste.
@@ -16,10 +16,10 @@ pub const ClipboardOperations = struct {
     const Self = @This();
 
     /// Put the field's current selection on the system clipboard.
-    copy: *const fn (*mod.TextFieldState) void,
+    copy: *const fn (*views.TextFieldState) void,
 
     /// Insert the clipboard's text at the field's caret (replacing any selection).
-    paste: *const fn (*mod.TextFieldState) void,
+    paste: *const fn (*views.TextFieldState) void,
 };
 
 /// What a menu row does.
@@ -54,7 +54,7 @@ const MenuItem = struct {
     const Self = @This();
 
     /// The field the menu edits.
-    field: *mod.TextFieldState,
+    field: *views.TextFieldState,
 
     /// What the row does.
     action: MenuAction,
@@ -85,7 +85,7 @@ const OpenMenu = struct {
     const Self = @This();
 
     /// The field the menu edits.
-    field: *mod.TextFieldState,
+    field: *views.TextFieldState,
 
     /// Where it opened, in layout points.
     position: renderer.Point,
@@ -160,7 +160,7 @@ pub const TextContextMenu = struct {
     ///
     /// - `self`: the menu.
     /// - `field`: the field going away.
-    pub fn forget(self: *Self, field: *const mod.TextFieldState) void {
+    pub fn forget(self: *Self, field: *const views.TextFieldState) void {
         if (self.open_menu) |menu| if (menu.field == field) self.close();
     }
 
@@ -180,7 +180,7 @@ pub const TextContextMenu = struct {
     /// - `regions`: the frame's hit regions.
     /// - `point`: the click.
     /// - Returns: the field, or null.
-    pub fn fieldAt(self: *const Self, regions: []const mod.HitRegion, point: renderer.Point) ?*mod.TextFieldState {
+    pub fn fieldAt(self: *const Self, regions: []const views.HitRegion, point: renderer.Point) ?*views.TextFieldState {
         _ = self;
         var index = regions.len;
         while (index > 0) {
@@ -202,7 +202,7 @@ pub const TextContextMenu = struct {
     /// - `self`: the menu.
     /// - `field`: the field.
     /// - `point`: where it opens.
-    pub fn open(self: *Self, field: *mod.TextFieldState, point: renderer.Point) void {
+    pub fn open(self: *Self, field: *views.TextFieldState, point: renderer.Point) void {
         self.openInWindow(field, point, 0);
     }
 
@@ -213,8 +213,8 @@ pub const TextContextMenu = struct {
     /// - `field`: the field.
     /// - `point`: where it opens, in that window's points.
     /// - `window`: the window's number (`BuildScope.beginWindow`), 0 for the main window.
-    pub fn openInWindow(self: *Self, field: *mod.TextFieldState, point: renderer.Point, window: u32) void {
-        mod.Focus.shared().set(field);
+    pub fn openInWindow(self: *Self, field: *views.TextFieldState, point: renderer.Point, window: u32) void {
+        views.Focus.shared().set(field);
         self.open_menu = .{ .field = field, .position = point, .window = window };
     }
 
@@ -235,7 +235,7 @@ pub const TextContextMenu = struct {
     /// - `self`: the menu.
     /// - `regions`: the frame's hit regions.
     /// - `point`: the pointer.
-    pub fn hover(self: *Self, regions: []const mod.HitRegion, point: renderer.Point) void {
+    pub fn hover(self: *Self, regions: []const views.HitRegion, point: renderer.Point) void {
         if (self.open_menu == null) return;
         var found: ?MenuAction = null;
         var index = regions.len;
@@ -266,10 +266,10 @@ pub const TextContextMenu = struct {
     /// - `root`: the frame.
     /// - `display_list`: where it draws.
     /// - Returns: nothing; propagates allocation failure.
-    pub fn draw(self: *const Self, context: *const mod.Context, root: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
+    pub fn draw(self: *const Self, context: *const views.Context, root: renderer.Rect, display_list: *renderer.DisplayList) std.mem.Allocator.Error!void {
         const menu = self.open_menu orelse return;
         // Another window's menu: that window draws it.
-        if (menu.window != mod.BuildScope.shared().window) return;
+        if (menu.window != views.BuildScope.shared().window) return;
         // Dismiss region beneath the menu: a tap anywhere not on an item closes it.
         // Appended before the items (added by renderInto below), so back-to-front
         // dispatch gives the items priority.
@@ -278,13 +278,13 @@ pub const TextContextMenu = struct {
         // The framework calls `render` after the build ends, so the build arena is
         // closed. Re-open it (saving/restoring) just long enough to construct the
         // menu's views.
-        const scope = mod.BuildScope.shared();
+        const scope = views.BuildScope.shared();
         const saved_arena = scope.swapAllocator(context.arena);
         defer _ = scope.swapAllocator(saved_arena);
 
         const content = self.build(context, menu.field);
         const menu_width: f32 = 210;
-        const size = mod.ViewRenderer.measure(context, content, .{ .width = menu_width, .height = null }) catch |err| {
+        const size = views.ViewRenderer.measure(context, content, .{ .width = menu_width, .height = null }) catch |err| {
             log.err("text context menu not drawn: {t}", .{err});
             return;
         };
@@ -298,7 +298,7 @@ pub const TextContextMenu = struct {
 
         const radius = context.theme.metrics.corner_radius;
         try context.theme.painter.panel(context.surface(display_list), target, radius, .popover);
-        try mod.ViewRenderer.renderInto(context, content, target, display_list);
+        try views.ViewRenderer.renderInto(context, content, target, display_list);
     }
 
     /// One menu row: a label and its shortcut, highlighted while hovered.
@@ -312,16 +312,16 @@ pub const TextContextMenu = struct {
     /// - `enabled`: whether it takes taps.
     /// - `hovered`: whether the pointer is over it.
     /// - Returns: the row.
-    fn row(self: *const Self, context: *const mod.Context, field: *mod.TextFieldState, label: []const u8, shortcut: []const u8, action: MenuAction, enabled: bool, hovered: bool) mod.View {
+    fn row(self: *const Self, context: *const views.Context, field: *views.TextFieldState, label: []const u8, shortcut: []const u8, action: MenuAction, enabled: bool, hovered: bool) views.View {
         _ = self;
         // A hovered (always enabled) row paints an accent highlight with inverted text;
         // disabled rows stay dimmed and un-highlighted.
         const label_color = if (hovered) context.theme.colors.on_accent else if (enabled) context.theme.colors.label else context.theme.colors.disabledLabel();
         const shortcut_color = if (hovered) context.theme.colors.on_accent else context.theme.colors.tertiary_label;
-        var view = mod.HStack(.{
-            mod.Text(label).foregroundStyle(label_color),
-            mod.Spacer(),
-            mod.Text(shortcut).font(.caption).foregroundStyle(shortcut_color),
+        var view = views.HStack(.{
+            views.Text(label).foregroundStyle(label_color),
+            views.Spacer(),
+            views.Text(shortcut).font(.caption).foregroundStyle(shortcut_color),
         }).spacing(20).paddingInsets(.{ .top = 5, .leading = 10, .bottom = 5, .trailing = 10 }).frameMaxWidth();
         if (hovered) view = view.background(context.theme.colors.accent).cornerRadius(5);
         if (enabled) {
@@ -338,20 +338,20 @@ pub const TextContextMenu = struct {
     /// - `context`: the paint context.
     /// - `field`: the field the menu edits.
     /// - Returns: the menu's content.
-    fn build(self: *const Self, context: *const mod.Context, field: *mod.TextFieldState) mod.View {
+    fn build(self: *const Self, context: *const views.Context, field: *views.TextFieldState) views.View {
         // A secure field offers no Cut or Copy.
         const has_selection = field.hasSelection() and !field.secure;
         const hovered: ?MenuAction = if (self.open_menu) |menu| menu.hover else null;
-        const rows = context.arena.alloc(mod.View, 8) catch @panic("oom");
+        const rows = context.arena.alloc(views.View, 8) catch @panic("oom");
         rows[0] = self.row(context, field, "Undo", "⌘Z", .undo, field.canUndo(), MenuAction.undo.isHovered(hovered));
         rows[1] = self.row(context, field, "Redo", "⇧⌘Z", .redo, field.canRedo(), MenuAction.redo.isHovered(hovered));
-        rows[2] = mod.Divider();
+        rows[2] = views.Divider();
         rows[3] = self.row(context, field, "Cut", "⌘X", .cut, has_selection, MenuAction.cut.isHovered(hovered));
         rows[4] = self.row(context, field, "Copy", "⌘C", .copy, has_selection, MenuAction.copy.isHovered(hovered));
         rows[5] = self.row(context, field, "Paste", "⌘V", .paste, true, MenuAction.paste.isHovered(hovered));
-        rows[6] = mod.Divider();
+        rows[6] = views.Divider();
         rows[7] = self.row(context, field, "Select All", "⌘A", .selectAll, field.text().len > 0, MenuAction.selectAll.isHovered(hovered));
-        return mod.VStack(rows).spacing(2).paddingInsets(.{ .top = 5, .leading = 6, .bottom = 5, .trailing = 6 }).frameMaxWidth();
+        return views.VStack(rows).spacing(2).paddingInsets(.{ .top = 5, .leading = 6, .bottom = 5, .trailing = 6 }).frameMaxWidth();
     }
 
     /// The dismiss region's tap: closes the menu.
@@ -363,7 +363,7 @@ pub const TextContextMenu = struct {
     ///
     /// - Returns: the operations.
     fn clipboard() ClipboardOperations {
-        return clipboard_operations orelse .{ .copy = mod.Clipboard.copySelection, .paste = mod.Clipboard.paste };
+        return clipboard_operations orelse .{ .copy = views.Clipboard.copySelection, .paste = views.Clipboard.paste };
     }
 };
 
@@ -377,14 +377,14 @@ test {
 }
 
 test "view: text context menu — fieldAt, render, actions, clipboard hook" {
-    var environment = mod.TestEnvironment.init();
+    var environment = views.TestEnvironment.init();
     environment.setup();
     defer environment.deinit();
     var context = environment.context();
 
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
-    defer mod.Focus.shared().clear(); // opening the menu focuses the field
+    defer views.Focus.shared().clear(); // opening the menu focuses the field
     try field.setText("hello world");
 
     // Record clipboard calls routed through the injected ops.
@@ -395,14 +395,14 @@ test "view: text context menu — fieldAt, render, actions, clipboard hook" {
         /// Notes a copy.
         ///
         /// - `target`: the field copied from.
-        fn copy(target: *mod.TextFieldState) void {
+        fn copy(target: *views.TextFieldState) void {
             _ = target;
             copied = true;
         }
         /// Notes a paste.
         ///
         /// - `target`: the field pasted into.
-        fn paste(target: *mod.TextFieldState) void {
+        fn paste(target: *views.TextFieldState) void {
             _ = target;
             pasted = true;
         }
@@ -418,7 +418,7 @@ test "view: text context menu — fieldAt, render, actions, clipboard hook" {
     // `textClick` region).
     var display_list = renderer.DisplayList.init(std.testing.allocator);
     defer display_list.deinit();
-    try mod.ViewRenderer.render(&context, mod.TextField("ph", &field), .{ .x = 0, .y = 0, .width = 400, .height = 300 }, &display_list);
+    try views.ViewRenderer.render(&context, views.TextField("ph", &field), .{ .x = 0, .y = 0, .width = 400, .height = 300 }, &display_list);
     try std.testing.expect(menu.fieldAt(environment.hits.items, .{ .x = 20, .y = 15 }) == &field);
 
     // Open the menu and re-render. Crucially, build the arg view, then end the
@@ -428,10 +428,10 @@ test "view: text context menu — fieldAt, render, actions, clipboard hook" {
     field.selectAll(); // a selection enables Cut/Copy so they register hit regions
     menu.open(&field, .{ .x = 10, .y = 10 });
     try std.testing.expect(menu.isOpen());
-    const menu_argument = mod.TextField("ph", &field);
-    mod.BuildScope.shared().end();
-    defer mod.BuildScope.shared().begin(environment.arena_state.allocator()); // restore for environment.deinit()'s end()
-    try mod.ViewRenderer.render(&context, menu_argument, .{ .x = 0, .y = 0, .width = 400, .height = 300 }, &display_list);
+    const menu_argument = views.TextField("ph", &field);
+    views.BuildScope.shared().end();
+    defer views.BuildScope.shared().begin(environment.arena_state.allocator()); // restore for environment.deinit()'s end()
+    try views.ViewRenderer.render(&context, menu_argument, .{ .x = 0, .y = 0, .width = 400, .height = 300 }, &display_list);
     try std.testing.expect(environment.hits.items.len >= 4); // field + dismiss + enabled items
 
     // Hover: pointing at the Copy item's region sets the menu's hovered action.
@@ -472,18 +472,18 @@ test "text context menu: a secure field's Cut and Copy do nothing" {
 
         var copied: bool = false;
         /// Notes a copy.
-        fn copy(_: *mod.TextFieldState) void {
+        fn copy(_: *views.TextFieldState) void {
             copied = true;
         }
         /// Ignores a paste.
-        fn paste(_: *mod.TextFieldState) void {}
+        fn paste(_: *views.TextFieldState) void {}
     };
     Recorder.copied = false;
     const menu = TextContextMenu.shared();
     menu.setClipboardOperations(.{ .copy = Recorder.copy, .paste = Recorder.paste });
     defer TextContextMenu.clipboard_operations = null;
     defer menu.close();
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
     field.secure = true;
     try field.setText("hunter2");
@@ -498,11 +498,11 @@ test "text context menu: a secure field's Cut and Copy do nothing" {
 
 test "text context menu: with no operations registered, Copy and Paste use the core clipboard" {
     TextContextMenu.clipboard_operations = null;
-    const fake = mod.TestClipboard.install();
+    const fake = views.TestClipboard.install();
     defer fake.uninstall();
     const menu = TextContextMenu.shared();
     defer menu.close();
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
     try field.setText("hello");
     field.selectAll();
@@ -520,7 +520,7 @@ test "text context menu: with no operations registered, Copy and Paste use the c
 test "text context menu: a menu is open in its own window only, and closes with that window" {
     const menu = TextContextMenu.shared();
     defer menu.close();
-    var field = mod.TextFieldState.init(std.testing.allocator);
+    var field = views.TextFieldState.init(std.testing.allocator);
     defer field.deinit();
     menu.openInWindow(&field, .{ .x = 4, .y = 4 }, 7);
     try std.testing.expect(menu.isOpenIn(7));

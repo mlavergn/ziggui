@@ -7,6 +7,8 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_player);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
+const renderer = @import("renderer");
 
 /// A media player the app owns, like a `ScrollState`: its address must stay
 /// put while views show it. Call it from the UI thread.
@@ -225,7 +227,7 @@ pub const Player = struct {
         if (!std.math.isFinite(seconds)) return;
         const target = @max(seconds, 0);
         self.seek_origin = self.observe().current_seconds;
-        self.seek_started_ms = mod.FrameClock.shared().time();
+        self.seek_started_ms = views.FrameClock.shared().time();
         self.seek_target = target;
         self.sample = null;
         if (self.handleForChange()) |handle| self.backend.?.seek(handle, target);
@@ -256,7 +258,7 @@ pub const Player = struct {
     ///
     /// - `self`: the player.
     /// - Returns: the binding.
-    pub fn volumeBinding(self: *Self) mod.Binding(f32) {
+    pub fn volumeBinding(self: *Self) renderer.Binding(f32) {
         return .{ .context = self, .get_fn = Self.boundVolume, .set_fn = Self.bindVolume };
     }
 
@@ -275,7 +277,7 @@ pub const Player = struct {
         }
         const handle = self.nativeHandle() orelse return .{ .has_item = self.item_url != null };
         // Time 0 is no clock (headless, tests): every call samples.
-        const now = mod.FrameClock.shared().time();
+        const now = views.FrameClock.shared().time();
         if (self.sample) |sample| if (now != 0 and now == self.sample_time_ms) return sample;
         var observation = self.backend.?.observe(handle);
         observation.has_item = self.item_url != null;
@@ -327,7 +329,7 @@ pub const Player = struct {
         const handle = self.nativeHandle() orelse return null;
         const frame = self.backend.?.frame orelse return null;
         // Time 0 is no clock (headless, tests): every call takes a picture.
-        const now = mod.FrameClock.shared().time();
+        const now = views.FrameClock.shared().time();
         if (now != 0 and now == self.picture_time_ms) return self.picture;
         self.picture = frame(handle);
         self.picture_time_ms = now;
@@ -875,7 +877,7 @@ test "player: a seek that lands nowhere it can see stops reporting seeking after
     FakeBackend.reset();
     Player.setBackend(&FakeBackend.backend);
     defer Player.setBackend(null);
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     const saved = clock.time();
     defer clock.setTime(saved);
     var player = Player.init(std.testing.allocator);
@@ -925,7 +927,7 @@ test "player: one sample a frame, retaken after a call that changes the player" 
     FakeBackend.reset();
     Player.setBackend(&FakeBackend.backend);
     defer Player.setBackend(null);
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     const saved = clock.time();
     defer clock.setTime(saved);
     var player = Player.init(std.testing.allocator);
@@ -948,7 +950,7 @@ test "player: one picture a frame, however many views take it" {
     FakeBackend.reset();
     Player.setBackend(&FakeBackend.backend);
     defer Player.setBackend(null);
-    const clock = mod.FrameClock.shared();
+    const clock = views.FrameClock.shared();
     const saved = clock.time();
     defer clock.setTime(saved);
     var player = Player.init(std.testing.allocator);

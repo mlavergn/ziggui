@@ -48,47 +48,6 @@ pub const ShellNotificationBackend = struct {
     /// The notification showing, NUL-terminated (empty for none).
     var current: [views.UserNotifications.max_identifier + 1]u8 = @splat(0);
 
-    /// `UserNotificationBackend.status`: the shell asks nobody's permission.
-    ///
-    /// - Returns: `authorized`.
-    fn status() views.UserNotificationAuthorization {
-        return .authorized;
-    }
-
-    /// `UserNotificationBackend.request_authorization`: nothing to ask.
-    fn requestAuthorization() void {}
-
-    /// `UserNotificationBackend.post`: a new icon, then its balloon; the
-    /// icon of the one showing goes first.
-    ///
-    /// - `notification`: the notification.
-    /// - Returns: false when Win32 refused.
-    fn post(notification: *const views.UserNotification) bool {
-        if (!Self.ensureWindow()) return false;
-        Self.withdraw();
-        icon.uID = Self.nextIcon(icon.uID);
-        icon.uFlags = mod.Win32.NIF_MESSAGE | mod.Win32.NIF_ICON | mod.Win32.NIF_TIP | NIF_INFO;
-        icon.dwInfoFlags = NIIF_INFO;
-        Self.widen(&icon.szInfoTitle, notification.title);
-        Self.widen(&icon.szInfo, if (notification.body.len > 0) notification.body else " ");
-        if (mod.Win32.Shell_NotifyIconW(mod.Win32.NIM_ADD, &icon) == 0) return false;
-        icon.uVersion = mod.Win32.NOTIFYICON_VERSION_4;
-        _ = mod.Win32.Shell_NotifyIconW(mod.Win32.NIM_SETVERSION, &icon);
-        added = true;
-        const length = @min(notification.identifier.len, current.len - 1);
-        @memcpy(current[0..length], notification.identifier[0..length]);
-        current[length] = 0;
-        return true;
-    }
-
-    /// `UserNotificationBackend.remove`: the showing one goes, with the icon.
-    ///
-    /// - `identifier`: the notification's id.
-    fn remove(identifier: []const u8) void {
-        if (!added or !std.mem.eql(u8, std.mem.sliceTo(&current, 0), identifier)) return;
-        Self.withdraw();
-    }
-
     /// Takes the icon, and the balloon showing with it, out of the
     /// notification area: what the event loop does as it ends, so no icon
     /// outlives the app. Nothing when none shows.
@@ -181,6 +140,47 @@ pub const ShellNotificationBackend = struct {
             used += units;
         }
         field[used] = 0;
+    }
+
+    /// `UserNotificationBackend.status`: the shell asks nobody's permission.
+    ///
+    /// - Returns: `authorized`.
+    fn status() views.UserNotificationAuthorization {
+        return .authorized;
+    }
+
+    /// `UserNotificationBackend.request_authorization`: nothing to ask.
+    fn requestAuthorization() void {}
+
+    /// `UserNotificationBackend.post`: a new icon, then its balloon; the
+    /// icon of the one showing goes first.
+    ///
+    /// - `notification`: the notification.
+    /// - Returns: false when Win32 refused.
+    fn post(notification: *const views.UserNotification) bool {
+        if (!Self.ensureWindow()) return false;
+        Self.withdraw();
+        icon.uID = Self.nextIcon(icon.uID);
+        icon.uFlags = mod.Win32.NIF_MESSAGE | mod.Win32.NIF_ICON | mod.Win32.NIF_TIP | NIF_INFO;
+        icon.dwInfoFlags = NIIF_INFO;
+        Self.widen(&icon.szInfoTitle, notification.title);
+        Self.widen(&icon.szInfo, if (notification.body.len > 0) notification.body else " ");
+        if (mod.Win32.Shell_NotifyIconW(mod.Win32.NIM_ADD, &icon) == 0) return false;
+        icon.uVersion = mod.Win32.NOTIFYICON_VERSION_4;
+        _ = mod.Win32.Shell_NotifyIconW(mod.Win32.NIM_SETVERSION, &icon);
+        added = true;
+        const length = @min(notification.identifier.len, current.len - 1);
+        @memcpy(current[0..length], notification.identifier[0..length]);
+        current[length] = 0;
+        return true;
+    }
+
+    /// `UserNotificationBackend.remove`: the showing one goes, with the icon.
+    ///
+    /// - `identifier`: the notification's id.
+    fn remove(identifier: []const u8) void {
+        if (!added or !std.mem.eql(u8, std.mem.sliceTo(&current, 0), identifier)) return;
+        Self.withdraw();
     }
 };
 

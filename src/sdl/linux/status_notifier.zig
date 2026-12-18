@@ -13,6 +13,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_status_notifier);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const events = @import("events");
 
 /// libdbus's `DBusObjectPathVTable`.
@@ -68,13 +69,13 @@ pub const StatusNotifier = struct {
     icon_height: i32 = 0,
 
     /// A click is waiting for the UI loop.
-    click_pending: std.atomic.Value(bool) = .init(false),
+    click_pending: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
 
     /// The waiting click's x, in screen coordinates.
-    click_x: std.atomic.Value(i32) = .init(0),
+    click_x: std.atomic.Value(i32) = std.atomic.Value(i32).init(0),
 
     /// The waiting click's y, in screen coordinates.
-    click_y: std.atomic.Value(i32) = .init(0),
+    click_y: std.atomic.Value(i32) = std.atomic.Value(i32).init(0),
 
     /// The process's status notifier.
     var shared_notifier: Self = .{};
@@ -103,7 +104,7 @@ pub const StatusNotifier = struct {
     pub fn create(self: *Self, allocator: std.mem.Allocator, rgba: []const u8, width: c_int, height: c_int, tooltip: []const u8) bool {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         // The pixmap is sent as `width` x `height`; other bytes would misdraw.
-        if (!mod.window.WindowIcon.pixelsMatch(rgba, width, height)) return false;
+        if (!sdl.window.WindowIcon.pixelsMatch(rgba, width, height)) return false;
         self.api = mod.Libdbus.load() orelse return false;
         const connection = self.source.connect(self.api) orelse return false;
         // A connection given up before it is watched is let go.

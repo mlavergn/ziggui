@@ -28,9 +28,9 @@ pub const TopBarOptions = struct {
     /// The sidebar's binding: a `DrawerToggle(.leading, …)` leads the bar
     /// (`NavigationSplitViewVisibility.shown`, a `DrawerState`'s `binding`);
     /// null for none.
-    sidebar: ?views.Binding(bool) = null,
+    sidebar: ?renderer.Binding(bool) = null,
     /// The inspector's binding: a `DrawerToggle(.trailing, …)` ends the bar; null for none.
-    inspector: ?views.Binding(bool) = null,
+    inspector: ?renderer.Binding(bool) = null,
     /// The style of the window buttons `titleBarWith` is given, which decides
     /// their side (`WindowButtonStyle.arrange`): macOS's lead the bar, the
     /// others end it; null for the trailing side.
@@ -172,7 +172,7 @@ pub const WindowChrome = struct {
     /// - `view_width`: how wide `view` draws.
     /// - `toggle_side`: the toggle's side, in points.
     /// - Returns: the side's view, its width, and whether it holds anything.
-    fn side(edge: views.HorizontalEdge, drawer: ?views.Binding(bool), view: ?views.View, view_width: f32, toggle_side: f32) struct { view: views.View, width: f32, present: bool } {
+    fn side(edge: views.HorizontalEdge, drawer: ?renderer.Binding(bool), view: ?views.View, view_width: f32, toggle_side: f32) struct { view: views.View, width: f32, present: bool } {
         var toggle: ?views.View = if (drawer) |shown| views.DrawerToggle(edge, shown) else null;
         if (toggle) |*button| button.kind.iconButton.round_side = toggle_side;
         const toggle_width: f32 = if (drawer != null) toggle_side else 0;

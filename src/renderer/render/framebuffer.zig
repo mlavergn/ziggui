@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_framebuffer);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// A CPU pixel buffer in straight-alpha `Color` (f32) for accurate compositing.
 pub const Framebuffer = struct {
@@ -67,7 +68,7 @@ pub const Framebuffer = struct {
     /// - `self`: the framebuffer.
     /// - `color`: the color.
     pub fn clear(self: *Self, color: mod.Color) void {
-        self.clearRows(color, .all(self.height));
+        self.clearRows(color, renderer.RowBand.all(self.height));
     }
 
     /// Set every pixel of `rows` to `color`; rows past the bottom are ignored.
@@ -75,7 +76,7 @@ pub const Framebuffer = struct {
     /// - `self`: the framebuffer.
     /// - `color`: the color.
     /// - `rows`: the rows to set.
-    pub fn clearRows(self: *Self, color: mod.Color, rows: mod.RowBand) void {
+    pub fn clearRows(self: *Self, color: mod.Color, rows: renderer.RowBand) void {
         @memset(self.clampedRows(rows).slice(mod.Color, self.pixels, self.width), color);
     }
 
@@ -124,7 +125,7 @@ pub const Framebuffer = struct {
     /// - `self`: the framebuffer.
     /// - `bytes`: receives the pixels.
     pub fn toRgba8(self: *const Self, bytes: []u8) void {
-        self.toRgba8Rows(bytes, .all(self.height));
+        self.toRgba8Rows(bytes, renderer.RowBand.all(self.height));
     }
 
     /// Convert only `rows` into the whole image's tightly-packed RGBA8 buffer,
@@ -135,7 +136,7 @@ pub const Framebuffer = struct {
     /// - `self`: the framebuffer.
     /// - `bytes`: the whole image's pixels; receives the band's.
     /// - `rows`: the rows to convert.
-    pub fn toRgba8Rows(self: *const Self, bytes: []u8, rows: mod.RowBand) void {
+    pub fn toRgba8Rows(self: *const Self, bytes: []u8, rows: renderer.RowBand) void {
         if (bytes.len != @as(usize, self.width) * self.height * 4) @panic("Framebuffer.toRgba8Rows: the buffer is not width * height * 4 bytes");
         const band = self.clampedRows(rows);
         const colors = band.slice(mod.Color, self.pixels, self.width);
@@ -165,7 +166,7 @@ pub const Framebuffer = struct {
     /// - `self`: the framebuffer.
     /// - `rows`: the rows asked for.
     /// - Returns: the rows that exist, empty when none do.
-    fn clampedRows(self: *const Self, rows: mod.RowBand) mod.RowBand {
+    fn clampedRows(self: *const Self, rows: renderer.RowBand) renderer.RowBand {
         const top = @min(rows.top, self.height);
         return .{ .top = top, .bottom = std.math.clamp(rows.bottom, top, self.height) };
     }

@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_focus_region);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A view carrying focus modifiers (`FocusModifiers.registers`), registered
@@ -29,7 +30,7 @@ pub const FocusRegion = struct {
     focusable: bool = false,
 
     /// How it takes the focus.
-    interactions: mod.FocusInteractions = .automatic,
+    interactions: views.FocusInteractions = .automatic,
 
     /// Whether it is disabled: it takes no focus and hears no keys.
     disabled: bool = false,
@@ -39,19 +40,19 @@ pub const FocusRegion = struct {
     hit_mark: usize = 0,
 
     /// Kept level with whether it has the focus (`.focused`).
-    binding: ?mod.Binding(bool) = null,
+    binding: ?renderer.Binding(bool) = null,
 
     /// Hears a key first (`.onKeyPress`).
-    on_key_press: ?mod.KeyPressCallback = null,
+    on_key_press: ?views.KeyPressCallback = null,
 
     /// A control's own keys, heard after `on_key_press`.
-    control_key_press: ?mod.KeyPressCallback = null,
+    control_key_press: ?views.KeyPressCallback = null,
 
     /// Hears an arrow pressed alone.
-    on_move_command: ?mod.MoveCommandCallback = null,
+    on_move_command: ?views.MoveCommandCallback = null,
 
     /// Hears Esc.
-    on_exit_command: ?mod.Callback = null,
+    on_exit_command: ?views.Callback = null,
 
     /// Gives a key to this region's handlers: `on_key_press`, then the
     /// control's own keys (`control_key_press`), then an arrow alone to
@@ -146,9 +147,9 @@ test "a region's handlers hear a key in turn: key press, then an arrow, then Esc
     const region: FocusRegion = .{
         .rect = .{},
         .id = 1,
-        .on_key_press = mod.KeyPressCallback.init(Probe, &probe, Probe.press),
-        .on_move_command = mod.MoveCommandCallback.init(Probe, &probe, Probe.move),
-        .on_exit_command = mod.Callback.init(Probe, &probe, Probe.exit),
+        .on_key_press = views.KeyPressCallback.init(Probe, &probe, Probe.press),
+        .on_move_command = views.MoveCommandCallback.init(Probe, &probe, Probe.move),
+        .on_exit_command = views.Callback.init(Probe, &probe, Probe.exit),
     };
     try std.testing.expect(region.hear(.{ .char = 'j' }));
     try std.testing.expect(region.hear(.{ .name = .down }));

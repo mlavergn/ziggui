@@ -1,6 +1,6 @@
 //! `MarkdownInlineText`: Markdown inline runs drawn as one paragraph.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");

@@ -88,7 +88,7 @@ const Scene = struct {
     /// - `shown`: whether the inner view is drawn.
     /// - `flag`: the inner view's `.focused` binding, if any.
     /// - Returns: the tree.
-    fn tree(probe: *Probe, shown: bool, flag: ?mod.Binding(bool)) mod.View {
+    fn tree(probe: *Probe, shown: bool, flag: ?renderer.Binding(bool)) mod.View {
         var inner = mod.Text("inner").frame(100, 40)
             .focusable(true)
             .onKeyPress(mod.KeyPressCallback.init(Probe, probe, Probe.innerKey))
@@ -109,7 +109,7 @@ const Scene = struct {
     /// - `shown`: whether the inner view is drawn.
     /// - `flag`: the inner view's `.focused` binding, if any.
     /// - Returns: nothing; propagates allocation failure.
-    fn draw(window: *mod.TestWindow, probe: *Probe, shown: bool, flag: ?mod.Binding(bool)) !void {
+    fn draw(window: *mod.TestWindow, probe: *Probe, shown: bool, flag: ?renderer.Binding(bool)) !void {
         window.begin(renderer.MacosTheme.light);
         const view = Self.tree(probe, shown, flag);
         window.end();
@@ -364,7 +364,7 @@ const Rows = struct {
     /// - `self`: the rows.
     /// - `index`: the row.
     /// - Returns: the binding.
-    fn binding(self: *Self, index: usize) mod.Binding(bool) {
+    fn binding(self: *Self, index: usize) renderer.Binding(bool) {
         return .{ .context = &self.focused[index], .get_fn = Self.read, .set_fn = Self.write };
     }
 

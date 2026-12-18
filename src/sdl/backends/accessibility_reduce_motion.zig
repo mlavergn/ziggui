@@ -5,7 +5,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_accessibility_reduce_motion);
-const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 
 /// This OS's Reduce Motion, as the event loop follows it: read once as the
 /// loop starts, then kept current by the system's own change notice
@@ -17,10 +17,10 @@ pub const AccessibilityReduceMotion = struct {
 
     /// Reads this OS's setting and follows it; on the UI thread, after `SDL_Init`.
     pub fn start() void {
-        switch (mod.os_tag) {
-            .macos => mod.macos.NsWorkspaceAccessibility.start(),
-            .windows => mod.windows.ClientAreaAnimation.start(),
-            .linux => mod.linux.SettingsPortal.start(),
+        switch (sdl.os_tag) {
+            .macos => sdl.macos.NsWorkspaceAccessibility.start(),
+            .windows => sdl.windows.ClientAreaAnimation.start(),
+            .linux => sdl.linux.SettingsPortal.start(),
             else => {},
         }
     }
@@ -29,7 +29,7 @@ pub const AccessibilityReduceMotion = struct {
     /// that needs the loop (Windows' hidden window); macOS's observer and
     /// Linux's bus connection stay for the process, as the notifications' do.
     pub fn stop() void {
-        if (mod.os_tag == .windows) mod.windows.ClientAreaAnimation.stop();
+        if (sdl.os_tag == .windows) sdl.windows.ClientAreaAnimation.stop();
     }
 };
 

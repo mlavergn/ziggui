@@ -10,6 +10,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_gstreamer_audio_outputs);
 const mod = @import("module.zig");
+const sdl = @import("../module.zig");
 const views = @import("views");
 
 /// What one monitored device says about itself, held while it is read.
@@ -253,7 +254,7 @@ test "the Linux audio outputs list each sink once, and make a sink for each" {
     // Only where GStreamer runs (a Linux with it installed: its loader needs
     // `dlopen`, which Windows lacks); the outputs are whatever the machine
     // has, so only their shape is checked.
-    if (comptime mod.os_tag != .linux) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .linux) return error.SkipZigTest;
     const api = mod.Gstreamer.start() orelse return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -282,7 +283,7 @@ const ListProbe = struct {
 };
 
 test "the Linux audio outputs leave nothing allocated when an allocation fails" {
-    if (comptime mod.os_tag != .linux) return error.SkipZigTest;
+    if (comptime sdl.os_tag != .linux) return error.SkipZigTest;
     _ = mod.Gstreamer.start() orelse return error.SkipZigTest;
     try std.testing.checkAllAllocationFailures(std.testing.allocator, ListProbe.listAndFree, .{});
 }

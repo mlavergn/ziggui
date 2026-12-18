@@ -1,12 +1,12 @@
 //! What a pane shows when it has nothing to show: a quiet title, and a line
 //! saying what would fill it, centered in the space.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_empty_state);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// An empty pane's message: `title`, and below it a wrapped `detail`, centered
@@ -15,14 +15,14 @@ const renderer = @import("renderer");
 /// - `title`: what is missing ("No changes.").
 /// - `detail`: what would fill it, or empty for none.
 /// - Returns: the view, filling the space it is given.
-pub fn EmptyState(title: []const u8, detail: []const u8) mod.View {
-    const tokens = mod.BuildScope.shared().tokens();
-    const allocator = mod.BuildScope.shared().allocator();
-    return mod.VStack(.{
-        mod.Spacer(),
-        mod.Text(mod.DisplayText.clean(allocator, title)).foregroundStyle(tokens.secondary_label),
-        if (detail.len > 0) mod.WrappedText(mod.DisplayText.clean(allocator, detail)).font(.footnote).foregroundStyle(tokens.secondary_label).frameCap(420) else mod.Empty(),
-        mod.Spacer(),
+pub fn EmptyState(title: []const u8, detail: []const u8) views.View {
+    const tokens = views.BuildScope.shared().tokens();
+    const allocator = views.BuildScope.shared().allocator();
+    return views.VStack(.{
+        views.Spacer(),
+        views.Text(views.DisplayText.clean(allocator, title)).foregroundStyle(tokens.secondary_label),
+        if (detail.len > 0) views.WrappedText(views.DisplayText.clean(allocator, detail)).font(.footnote).foregroundStyle(tokens.secondary_label).frameCap(420) else views.Empty(),
+        views.Spacer(),
     }).spacing(6).padding(16).frameMaxWidth().frameMaxHeight();
 }
 
@@ -36,7 +36,7 @@ test {
 }
 
 test "empty state centers its title over its detail, and drops an empty detail" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
     const full = EmptyState("Nothing here.", "Drop files to add some.");

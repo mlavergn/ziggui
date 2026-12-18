@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_menu_bar_state);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// A key an open `MenuBar` reads.
 pub const MenuBarKey = enum {
@@ -32,14 +33,14 @@ pub const MenuBarKey = enum {
     /// - `modifiers`: its `SDL_Keymod` mask.
     /// - Returns: the key, or null for any other key or with a modifier.
     pub fn fromKeycode(keycode: u32, modifiers: u16) ?Self {
-        if (modifiers & mod.SdlKey.modifier_mask != 0) return null;
+        if (modifiers & views.SdlKey.modifier_mask != 0) return null;
         return switch (keycode) {
-            mod.SdlKey.left_arrow => .left,
-            mod.SdlKey.right_arrow => .right,
-            mod.SdlKey.up_arrow => .up,
-            mod.SdlKey.down_arrow => .down,
-            mod.SdlKey.enter, mod.SdlKey.keypad_enter => .enter,
-            mod.SdlKey.escape => .escape,
+            views.SdlKey.left_arrow => .left,
+            views.SdlKey.right_arrow => .right,
+            views.SdlKey.up_arrow => .up,
+            views.SdlKey.down_arrow => .down,
+            views.SdlKey.enter, views.SdlKey.keypad_enter => .enter,
+            views.SdlKey.escape => .escape,
             else => null,
         };
     }
@@ -51,12 +52,12 @@ pub const MenuBarKey = enum {
     /// - Returns: its `SDL_Keycode` (Return, for `enter`).
     pub fn toKeycode(self: *const Self) u32 {
         return switch (self.*) {
-            .left => mod.SdlKey.left_arrow,
-            .right => mod.SdlKey.right_arrow,
-            .up => mod.SdlKey.up_arrow,
-            .down => mod.SdlKey.down_arrow,
-            .enter => mod.SdlKey.enter,
-            .escape => mod.SdlKey.escape,
+            .left => views.SdlKey.left_arrow,
+            .right => views.SdlKey.right_arrow,
+            .up => views.SdlKey.up_arrow,
+            .down => views.SdlKey.down_arrow,
+            .enter => views.SdlKey.enter,
+            .escape => views.SdlKey.escape,
         };
     }
 };
@@ -100,7 +101,7 @@ pub const MenuBarState = struct {
     ///
     /// - `self`: the state.
     /// - `menus`: the bar's menus, both forms.
-    /// - `width`: the window's width now (`mod.BuildScope.shared().viewport().width`).
+    /// - `width`: the window's width now (`views.BuildScope.shared().viewport().width`).
     /// - Returns: the menus, in `menus`.
     pub fn shown(self: *Self, menus: *const mod.MenuBarMenus, width: f32) []const mod.MenuBarMenu {
         const folded = menus.foldsAt(width);
@@ -123,15 +124,15 @@ pub const MenuBarState = struct {
     /// - `modifiers`: its `SDL_Keymod` mask.
     /// - Returns: true when the menu used the key.
     pub fn keyDown(self: *Self, menus: []const mod.MenuBarMenu, keycode: u32, modifiers: u16) bool {
-        if (mod.SdlKey.isAlt(keycode)) {
+        if (views.SdlKey.isAlt(keycode)) {
             self.altDown();
-            if (modifiers & (mod.SdlKey.shift_mask | mod.SdlKey.ctrl_mask | mod.SdlKey.gui_mask) != 0) self.otherKey();
+            if (modifiers & (views.SdlKey.shift_mask | views.SdlKey.ctrl_mask | views.SdlKey.gui_mask) != 0) self.otherKey();
             return false;
         }
         self.otherKey();
         if (!self.isOpen()) return false;
         if (MenuBarKey.fromKeycode(keycode, modifiers)) |pressed| return self.key(menus, pressed);
-        if (!mod.SdlKey.isModifier(keycode)) self.close();
+        if (!views.SdlKey.isModifier(keycode)) self.close();
         return false;
     }
 
@@ -178,7 +179,7 @@ pub const MenuBarState = struct {
     /// - `keycode`: the event's `SDL_Keycode`.
     /// - Returns: true when it was an Alt tap.
     pub fn keyUp(self: *Self, menus: []const mod.MenuBarMenu, keycode: u32) bool {
-        if (!mod.SdlKey.isAlt(keycode)) return false;
+        if (!views.SdlKey.isAlt(keycode)) return false;
         return self.altUp(menus);
     }
 
@@ -381,16 +382,16 @@ test "raw key events: an Alt tap opens the first menu, the menu's keys move and 
     var bar: MenuBarState = .{};
     const down = MenuBarKey.down.toKeycode();
     // Alt with a key between (Alt+Tab), or a click between, opens nothing.
-    try std.testing.expect(!bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.left_alt, 0));
-    try std.testing.expect(!bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.tab, mod.SdlKey.alt_mask));
-    try std.testing.expect(!bar.keyUp(&mod.TestMenus.menus, mod.SdlKey.left_alt));
-    _ = bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.right_alt, 0);
+    try std.testing.expect(!bar.keyDown(&mod.TestMenus.menus, views.SdlKey.left_alt, 0));
+    try std.testing.expect(!bar.keyDown(&mod.TestMenus.menus, views.SdlKey.tab, views.SdlKey.alt_mask));
+    try std.testing.expect(!bar.keyUp(&mod.TestMenus.menus, views.SdlKey.left_alt));
+    _ = bar.keyDown(&mod.TestMenus.menus, views.SdlKey.right_alt, 0);
     bar.pointerDown();
-    try std.testing.expect(!bar.keyUp(&mod.TestMenus.menus, mod.SdlKey.right_alt));
+    try std.testing.expect(!bar.keyUp(&mod.TestMenus.menus, views.SdlKey.right_alt));
     try std.testing.expect(!bar.isOpen());
     // A tap opens File on Open; down moves past the separator and the disabled Save to Quit; enter chooses it.
-    _ = bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.left_alt, 0);
-    try std.testing.expect(bar.keyUp(&mod.TestMenus.menus, mod.SdlKey.left_alt));
+    _ = bar.keyDown(&mod.TestMenus.menus, views.SdlKey.left_alt, 0);
+    try std.testing.expect(bar.keyUp(&mod.TestMenus.menus, views.SdlKey.left_alt));
     try std.testing.expectEqual(@as(?usize, 0), bar.item);
     try std.testing.expect(bar.keyDown(&mod.TestMenus.menus, down, 0));
     try std.testing.expectEqual(@as(?usize, 3), bar.item);
@@ -400,10 +401,10 @@ test "raw key events: an Alt tap opens the first menu, the menu's keys move and 
     // A modifier on its own leaves it open; a menu key with one held, or
     // any other key, closes it and the key goes on.
     bar.open(0);
-    try std.testing.expect(!bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.left_ctrl, 0));
-    try std.testing.expect(!bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.right_gui, 0));
+    try std.testing.expect(!bar.keyDown(&mod.TestMenus.menus, views.SdlKey.left_ctrl, 0));
+    try std.testing.expect(!bar.keyDown(&mod.TestMenus.menus, views.SdlKey.right_gui, 0));
     try std.testing.expect(bar.isOpen());
-    try std.testing.expect(!bar.keyDown(&mod.TestMenus.menus, down, mod.SdlKey.shift_mask));
+    try std.testing.expect(!bar.keyDown(&mod.TestMenus.menus, down, views.SdlKey.shift_mask));
     try std.testing.expect(!bar.isOpen());
     bar.open(0);
     try std.testing.expect(!bar.keyDown(&mod.TestMenus.menus, 's', 0));
@@ -413,7 +414,7 @@ test "raw key events: an Alt tap opens the first menu, the menu's keys move and 
 }
 
 test "shown folds the menus below the width, and a change of fold closes the open menu" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const menus = try mod.MenuBarMenus.init(arena.allocator(), &mod.TestMenus.menus, 640);
     var bar: MenuBarState = .{};
@@ -485,16 +486,16 @@ test "a disabled entry or a separator does nothing when chosen" {
 
 test "a held Alt's key repeats start no new tap, so a click while it is held still ends it" {
     var bar: MenuBarState = .{};
-    _ = bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.left_alt, mod.SdlKey.alt_mask);
+    _ = bar.keyDown(&mod.TestMenus.menus, views.SdlKey.left_alt, views.SdlKey.alt_mask);
     bar.pointerDown();
     // The repeats that follow the click, as Windows sends for a held key.
-    _ = bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.left_alt, mod.SdlKey.alt_mask);
-    _ = bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.left_alt, mod.SdlKey.alt_mask);
-    try std.testing.expect(!bar.keyUp(&mod.TestMenus.menus, mod.SdlKey.left_alt));
+    _ = bar.keyDown(&mod.TestMenus.menus, views.SdlKey.left_alt, views.SdlKey.alt_mask);
+    _ = bar.keyDown(&mod.TestMenus.menus, views.SdlKey.left_alt, views.SdlKey.alt_mask);
+    try std.testing.expect(!bar.keyUp(&mod.TestMenus.menus, views.SdlKey.left_alt));
     try std.testing.expect(!bar.isOpen());
     // Released, the next press is a new tap.
-    _ = bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.left_alt, mod.SdlKey.alt_mask);
-    try std.testing.expect(bar.keyUp(&mod.TestMenus.menus, mod.SdlKey.left_alt));
+    _ = bar.keyDown(&mod.TestMenus.menus, views.SdlKey.left_alt, views.SdlKey.alt_mask);
+    try std.testing.expect(bar.keyUp(&mod.TestMenus.menus, views.SdlKey.left_alt));
     try std.testing.expect(bar.isOpen());
 }
 
@@ -502,39 +503,39 @@ test "the menu keys' keycodes read back as the same keys" {
     for (std.enums.values(MenuBarKey)) |pressed| {
         try std.testing.expectEqual(@as(?MenuBarKey, pressed), MenuBarKey.fromKeycode(pressed.toKeycode(), 0));
     }
-    try std.testing.expectEqual(@as(?MenuBarKey, .enter), MenuBarKey.fromKeycode(mod.SdlKey.keypad_enter, 0));
+    try std.testing.expectEqual(@as(?MenuBarKey, .enter), MenuBarKey.fromKeycode(views.SdlKey.keypad_enter, 0));
 }
 
 test "with the bar not live an Alt tap opens nothing, and a held Alt's repeats after it goes live start no tap" {
     var bar: MenuBarState = .{};
-    _ = bar.appKeyDown(false, &mod.TestMenus.menus, mod.SdlKey.left_alt, mod.SdlKey.left_alt_mask);
-    try std.testing.expect(!bar.appKeyUp(false, &mod.TestMenus.menus, mod.SdlKey.left_alt));
+    _ = bar.appKeyDown(false, &mod.TestMenus.menus, views.SdlKey.left_alt, views.SdlKey.left_alt_mask);
+    try std.testing.expect(!bar.appKeyUp(false, &mod.TestMenus.menus, views.SdlKey.left_alt));
     try std.testing.expect(!bar.isOpen());
     // Down while not live, repeats and release once live: no tap.
-    _ = bar.appKeyDown(false, &mod.TestMenus.menus, mod.SdlKey.left_alt, mod.SdlKey.left_alt_mask);
-    _ = bar.appKeyDown(true, &mod.TestMenus.menus, mod.SdlKey.left_alt, mod.SdlKey.left_alt_mask);
-    try std.testing.expect(!bar.appKeyUp(true, &mod.TestMenus.menus, mod.SdlKey.left_alt));
+    _ = bar.appKeyDown(false, &mod.TestMenus.menus, views.SdlKey.left_alt, views.SdlKey.left_alt_mask);
+    _ = bar.appKeyDown(true, &mod.TestMenus.menus, views.SdlKey.left_alt, views.SdlKey.left_alt_mask);
+    try std.testing.expect(!bar.appKeyUp(true, &mod.TestMenus.menus, views.SdlKey.left_alt));
     try std.testing.expect(!bar.isOpen());
     // The next tap, live, opens the first menu.
-    _ = bar.appKeyDown(true, &mod.TestMenus.menus, mod.SdlKey.left_alt, mod.SdlKey.left_alt_mask);
-    try std.testing.expect(bar.appKeyUp(true, &mod.TestMenus.menus, mod.SdlKey.left_alt));
+    _ = bar.appKeyDown(true, &mod.TestMenus.menus, views.SdlKey.left_alt, views.SdlKey.left_alt_mask);
+    try std.testing.expect(bar.appKeyUp(true, &mod.TestMenus.menus, views.SdlKey.left_alt));
     try std.testing.expect(bar.isOpen());
 }
 
 test "Alt pressed with another modifier already down is no tap: AltGr, Shift+Alt" {
     var bar: MenuBarState = .{};
     // AltGr on Windows: Ctrl goes down first, then Right Alt with Ctrl in its mods.
-    _ = bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.left_ctrl, mod.SdlKey.left_ctrl_mask);
-    _ = bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.right_alt, mod.SdlKey.left_ctrl_mask | mod.SdlKey.right_alt_mask);
-    try std.testing.expect(!bar.keyUp(&mod.TestMenus.menus, mod.SdlKey.right_alt));
+    _ = bar.keyDown(&mod.TestMenus.menus, views.SdlKey.left_ctrl, views.SdlKey.left_ctrl_mask);
+    _ = bar.keyDown(&mod.TestMenus.menus, views.SdlKey.right_alt, views.SdlKey.left_ctrl_mask | views.SdlKey.right_alt_mask);
+    try std.testing.expect(!bar.keyUp(&mod.TestMenus.menus, views.SdlKey.right_alt));
     try std.testing.expect(!bar.isOpen());
-    _ = bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.left_shift, mod.SdlKey.left_shift_mask);
-    _ = bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.left_alt, mod.SdlKey.left_shift_mask | mod.SdlKey.left_alt_mask);
-    try std.testing.expect(!bar.keyUp(&mod.TestMenus.menus, mod.SdlKey.left_alt));
+    _ = bar.keyDown(&mod.TestMenus.menus, views.SdlKey.left_shift, views.SdlKey.left_shift_mask);
+    _ = bar.keyDown(&mod.TestMenus.menus, views.SdlKey.left_alt, views.SdlKey.left_shift_mask | views.SdlKey.left_alt_mask);
+    try std.testing.expect(!bar.keyUp(&mod.TestMenus.menus, views.SdlKey.left_alt));
     try std.testing.expect(!bar.isOpen());
     // Alt alone, with only its own bit in the mods, is still a tap.
-    _ = bar.keyDown(&mod.TestMenus.menus, mod.SdlKey.left_alt, mod.SdlKey.left_alt_mask);
-    try std.testing.expect(bar.keyUp(&mod.TestMenus.menus, mod.SdlKey.left_alt));
+    _ = bar.keyDown(&mod.TestMenus.menus, views.SdlKey.left_alt, views.SdlKey.left_alt_mask);
+    try std.testing.expect(bar.keyUp(&mod.TestMenus.menus, views.SdlKey.left_alt));
     try std.testing.expect(bar.isOpen());
 }
 

@@ -3,7 +3,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_style_module);
-const mod = @import("../module.zig");
 
 /// How a `Button` or `IconButton` draws its chrome (`.buttonStyle()`).
 pub const ButtonStyle = @import("button_style.zig").ButtonStyle;
@@ -61,24 +60,6 @@ pub const FrameSpecification = @import("frame_specification.zig").FrameSpecifica
 pub const SceneViewOptions = @import("scene_view_options.zig").SceneViewOptions;
 /// How a focusable view takes the keyboard focus (SwiftUI's `FocusInteractions`).
 pub const FocusInteractions = @import("focus_interactions.zig").FocusInteractions;
-
-// -----------------------------------------------------------------------------
-// From the views module
-
-/// Builds stack views from tuples or slices (`fromSlice` keeps its slice) (from the views module).
-pub const StackBuilder = mod.StackBuilder;
-/// A headless frame for the view engine's unit tests (from the views module).
-pub const TestEnvironment = mod.TestEnvironment;
-/// A headless window for the unit tests (from the views module).
-pub const TestWindow = mod.TestWindow;
-/// One line of text (from the views module).
-pub const Text = mod.Text;
-/// A one-line text field (from the views module).
-pub const TextField = mod.TextField;
-/// A text field's buffer, caret and selection (from the views module).
-pub const TextFieldState = mod.TextFieldState;
-/// A node of the view tree (from the views module).
-pub const View = mod.View;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

@@ -3,6 +3,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_measured_node);
 const mod = @import("module.zig");
+const renderer = @import("../module.zig");
 
 /// A leaf whose size depends on the proposed width (or height). `measure_fn`
 /// answers the measure protocol directly given the live proposal — the escape
@@ -17,7 +18,7 @@ pub const MeasuredNode = struct {
     /// The leaf's size for a proposal.
     ///
     /// - Returns: the size.
-    measure_fn: *const fn (*const anyopaque, mod.Proposal) mod.Size,
+    measure_fn: *const fn (*const anyopaque, mod.Proposal) renderer.Size,
 };
 
 // -----------------------------------------------------------------------------

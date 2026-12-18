@@ -4,7 +4,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_text_module);
-const mod = @import("../module.zig");
 
 /// One styled run of a `RichText`.
 pub const Span = @import("span.zig").Span;
@@ -54,17 +53,6 @@ pub const TextSearch = @import("text_search.zig").TextSearch;
 pub const TextSearchOptions = @import("text_search.zig").TextSearchOptions;
 /// Where a search's match must stand against the words around it.
 pub const TextMatch = @import("text_match.zig").TextMatch;
-
-/// A type-erased tap handler (from the views module).
-pub const Callback = mod.Callback;
-/// The keyboard focus (from the views module), which a freed field leaves.
-pub const Focus = mod.Focus;
-/// The text-field context menu (from the views module), which a freed field closes.
-pub const TextContextMenu = mod.TextContextMenu;
-/// The pointer's routing state (from the views module), whose text drag a freed field ends.
-pub const PointerInput = mod.PointerInput;
-/// The frame clock (from the views module), which times a typing run's undo step.
-pub const FrameClock = mod.FrameClock;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

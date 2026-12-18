@@ -1,11 +1,12 @@
 //! Push buttons: a title, a role, an optional leading glyph.
 
-// View constructors are PascalCase functions, as in SwiftUI (see CLAUDE.md).
+// View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_button);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A push button.
@@ -13,7 +14,7 @@ const renderer = @import("renderer");
 /// - `label`: its title.
 /// - `on_tap`: what a tap calls.
 /// - Returns: the view.
-pub fn Button(label: []const u8, on_tap: mod.Callback) mod.View {
+pub fn Button(label: []const u8, on_tap: views.Callback) views.View {
     return mod.ControlKeys.button(.{ .kind = .{ .button = .{ .label = label, .action = on_tap } } }, on_tap);
 }
 
@@ -23,7 +24,7 @@ pub fn Button(label: []const u8, on_tap: mod.Callback) mod.View {
 /// - `role`: its semantic appearance.
 /// - `on_tap`: what a tap calls.
 /// - Returns: the view.
-pub fn ButtonRoled(label: []const u8, role: mod.ButtonRole, on_tap: mod.Callback) mod.View {
+pub fn ButtonRoled(label: []const u8, role: renderer.ButtonRole, on_tap: views.Callback) views.View {
     return mod.ControlKeys.button(.{ .kind = .{ .button = .{ .label = label, .action = on_tap, .role = role } } }, on_tap);
 }
 
@@ -35,7 +36,7 @@ pub fn ButtonRoled(label: []const u8, role: mod.ButtonRole, on_tap: mod.Callback
 /// - `icon`: its glyph.
 /// - `on_tap`: what a tap calls.
 /// - Returns: the view.
-pub fn ButtonIcon(label: []const u8, icon: renderer.IconName, on_tap: mod.Callback) mod.View {
+pub fn ButtonIcon(label: []const u8, icon: renderer.IconName, on_tap: views.Callback) views.View {
     return mod.ControlKeys.button(.{ .kind = .{ .button = .{ .label = label, .action = on_tap, .icon = icon } } }, on_tap);
 }
 
@@ -46,7 +47,7 @@ pub fn ButtonIcon(label: []const u8, icon: renderer.IconName, on_tap: mod.Callba
 /// - `role`: its semantic appearance.
 /// - `on_tap`: what a tap calls.
 /// - Returns: the view.
-pub fn ButtonIconRoled(label: []const u8, icon: renderer.IconName, role: mod.ButtonRole, on_tap: mod.Callback) mod.View {
+pub fn ButtonIconRoled(label: []const u8, icon: renderer.IconName, role: renderer.ButtonRole, on_tap: views.Callback) views.View {
     return mod.ControlKeys.button(.{ .kind = .{ .button = .{ .label = label, .action = on_tap, .role = role, .icon = icon } } }, on_tap);
 }
 
@@ -60,7 +61,7 @@ pub fn ButtonIconRoled(label: []const u8, icon: renderer.IconName, role: mod.But
 /// - `role`: its semantic appearance.
 /// - `action`: what a tap calls.
 /// - Returns: the view.
-pub fn ButtonKeyed(label: []const u8, shortcut: []const u8, role: mod.ButtonRole, action: mod.Callback) mod.View {
+pub fn ButtonKeyed(label: []const u8, shortcut: []const u8, role: renderer.ButtonRole, action: views.Callback) views.View {
     return mod.ControlKeys.button(.{ .kind = .{ .button = .{ .label = label, .action = action, .role = role, .shortcut = shortcut } } }, action);
 }
 
@@ -74,7 +75,7 @@ test {
 }
 
 test "a keyed button is wider than its plain twin, and taps" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     const Probe = struct {
         const Self = @This();
@@ -87,10 +88,10 @@ test "a keyed button is wider than its plain twin, and taps" {
         }
     };
     var probe: Probe = .{};
-    const callback = mod.Callback.init(Probe, &probe, Probe.onTap);
+    const callback = views.Callback.init(Probe, &probe, Probe.onTap);
     window.begin(renderer.MacosTheme.light);
-    const plain = mod.HStack(.{ ButtonRoled("Save", .prominent, callback), mod.Spacer() });
-    const keyed = mod.HStack(.{ ButtonKeyed("Save", "↩", .prominent, callback), mod.Spacer() });
+    const plain = views.HStack(.{ ButtonRoled("Save", .prominent, callback), views.Spacer() });
+    const keyed = views.HStack(.{ ButtonKeyed("Save", "↩", .prominent, callback), views.Spacer() });
     window.end();
     var plain_frame = try window.render(plain, 200, 30);
     defer plain_frame.deinit();
@@ -110,7 +111,7 @@ test "a keyed button is wider than its plain twin, and taps" {
 }
 
 test "a plain button takes its own foreground, never an ancestor's" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     const Idle = struct {
         const Self = @This();
@@ -119,8 +120,8 @@ test "a plain button takes its own foreground, never an ancestor's" {
     };
     const red = renderer.Color.fromRgb8(255, 0, 0);
     window.begin(renderer.MacosTheme.light);
-    const own = mod.HStack(.{ ButtonRoled("Delete", .plain, mod.Callback.action(Idle.nothing)).foregroundStyle(red), mod.Spacer() });
-    const inherited = mod.HStack(.{ ButtonRoled("Delete", .plain, mod.Callback.action(Idle.nothing)), mod.Spacer() }).foregroundStyle(red);
+    const own = views.HStack(.{ ButtonRoled("Delete", .plain, views.Callback.action(Idle.nothing)).foregroundStyle(red), views.Spacer() });
+    const inherited = views.HStack(.{ ButtonRoled("Delete", .plain, views.Callback.action(Idle.nothing)), views.Spacer() }).foregroundStyle(red);
     window.end();
     var own_frame = try window.render(own, 200, 30);
     defer own_frame.deinit();
@@ -139,7 +140,7 @@ test "a plain button takes its own foreground, never an ancestor's" {
 }
 
 test "a held button draws pressed, and only while the pointer stays on it" {
-    const window = try mod.TestWindow.create(std.testing.allocator);
+    const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     const Idle = struct {
         const Self = @This();
@@ -153,7 +154,7 @@ test "a held button draws pressed, and only while the pointer stays on it" {
         window.begin(renderer.MacosTheme.light);
         window.hover_point = pointer[0];
         window.press_point = pointer[1];
-        const view = mod.ButtonRoled("", .prominent, mod.Callback.action(Idle.nothing)).frame(120, 40);
+        const view = mod.ButtonRoled("", .prominent, views.Callback.action(Idle.nothing)).frame(120, 40);
         window.end();
         var framebuffer = try window.render(view, 120, 40);
         defer framebuffer.deinit();

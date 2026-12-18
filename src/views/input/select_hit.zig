@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_select_hit);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// A selectable view's geometry this frame: enough to map a point to a text
@@ -18,13 +18,13 @@ pub const SelectHit = struct {
     origin: renderer.Point,
 
     /// The paragraph's laid-out lines.
-    layout: mod.RichLayout,
+    layout: views.RichLayout,
 
     /// The spans the lines index into.
-    spans: []const mod.Span,
+    spans: []const views.Span,
 
     /// The faces the spans are drawn in.
-    faces: mod.RichFaces,
+    faces: views.RichFaces,
 
     /// The paragraph's base size.
     pixel_size: f32,
@@ -49,7 +49,7 @@ pub const SelectHit = struct {
     /// - `run`: the run.
     /// - `end`: where to stop, in its span's text.
     /// - Returns: the width, in points.
-    pub fn runWidth(self: *const Self, run: mod.RichRun, end: usize) f32 {
+    pub fn runWidth(self: *const Self, run: views.RichRun, end: usize) f32 {
         const span = self.spans[run.span];
         return renderer.TextShaper.init(self.faces.forSpan(span)).measureLineWidth(span.text[run.start..end], self.pixel_size * span.size_scale);
     }
@@ -92,7 +92,7 @@ pub const SelectHit = struct {
                 var at: usize = run.start;
                 var index: usize = run.start;
                 while (index < run.end) {
-                    const next = @min(run.end, mod.TextLines.init(text).nextCodepointEnd(index));
+                    const next = @min(run.end, views.TextLines.init(text).nextCodepointEnd(index));
                     const middle = run.x + (self.runWidth(run, index) + self.runWidth(run, next)) / 2;
                     if (line_x < middle) break;
                     at = next;

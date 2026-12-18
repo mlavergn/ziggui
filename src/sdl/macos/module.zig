@@ -10,7 +10,6 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_macos_module);
-const mod = @import("../module.zig");
 
 /// The typed `objc_msgSend` bridge and the runtime calls around it.
 pub const ObjectiveC = @import("objective_c.zig").ObjectiveC;
@@ -36,6 +35,8 @@ pub const ObjectiveCBlockDescriptor = @import("objective_c_block.zig").Objective
 pub const Cocoa = @import("cocoa.zig").Cocoa;
 /// The macOS media player: AVFoundation, its pictures behind the Metal view.
 pub const AvFoundationPlayer = @import("av_foundation_player.zig").AvFoundationPlayer;
+/// The macOS capture: AVFoundation's cameras, and iPhone and iPad screens on USB through CoreMediaIO.
+pub const AvFoundationCapture = @import("av_foundation_capture.zig").AvFoundationCapture;
 /// The macOS audio outputs: Core Audio's output devices, by UID.
 pub const CoreAudioOutputs = @import("core_audio_outputs.zig").CoreAudioOutputs;
 /// The macOS native-view host: app `NSView`s above the Metal view.
@@ -64,26 +65,6 @@ pub const OpenDocuments = @import("open_documents.zig").OpenDocuments;
 pub const NsWorkspaceAccessibility = @import("ns_workspace_accessibility.zig").NsWorkspaceAccessibility;
 /// Sleep held off on macOS: an `NSProcessInfo` activity with `NSActivityIdleSystemSleepDisabled`.
 pub const NsProcessInfoActivity = @import("ns_process_info_activity.zig").NsProcessInfoActivity;
-
-// -----------------------------------------------------------------------------
-// From the sdl module
-
-/// The app and its window (`Cocoa` reaches the window), from the sdl module.
-pub const App = mod.App;
-/// The target CPU, from the sdl module.
-pub const cpu_arch = mod.cpu_arch;
-/// Whether SDL was built with `metal_interop.m` (`MetalInterop`), from the sdl module.
-pub const has_metal_interop = mod.has_metal_interop;
-/// Whether the app opted into WebKit's INTERNAL API (`AppOptions.webkit_private_api`): never for the Mac App Store.
-pub const has_webkit_private_api = mod.has_webkit_private_api;
-/// The target OS, from the sdl module.
-pub const os_tag = mod.os_tag;
-/// The platform backends (`VideoBackend`, `NativeBackend`, `WebOrigin`, …), from the sdl module.
-pub const backends = mod.backends;
-/// The GPU code (`Gpu`, `SceneRenderer`, the ray tracers' scene types, …), from the sdl module.
-pub const gpu = mod.gpu;
-/// The windows' code (`WindowPainter`, `PopoverWindow`, `WindowIcon`, …), from the sdl module.
-pub const window = mod.window;
 
 // -----------------------------------------------------------------------------
 // Unit Tests

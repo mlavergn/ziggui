@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_list_selection);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 
 /// The rows a `List` or `VirtualList` selects several of (`.selections`),
 /// app-owned at a stable address, as SwiftUI's `List(selection:)` over a
@@ -27,7 +27,7 @@ pub const ListSelection = struct {
     head: ?u64 = null,
 
     /// Called after every change of the selection; null for none.
-    on_change: ?mod.Callback = null,
+    on_change: ?views.Callback = null,
 
     /// Makes an empty selection.
     ///
@@ -179,7 +179,7 @@ test "a list selection selects alone, toggles, takes a run from its anchor, and 
     var probe: Probe = .{};
     var selection = ListSelection.init(std.testing.allocator);
     defer selection.deinit();
-    selection.on_change = mod.Callback.init(Probe, &probe, Probe.change);
+    selection.on_change = views.Callback.init(Probe, &probe, Probe.change);
     selection.select(4);
     selection.toggle(9);
     try std.testing.expect(selection.contains(4) and selection.contains(9) and selection.count() == 2);

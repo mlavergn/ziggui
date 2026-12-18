@@ -3,7 +3,7 @@
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_icon_segment);
-const mod = @import("module.zig");
+const views = @import("../module.zig");
 const renderer = @import("renderer");
 
 /// One segment of an `IconSegmentedControl`: its Lucide icon, and the title
@@ -24,7 +24,7 @@ pub const IconSegment = struct {
     pub fn controlWidth(count: usize) f32 {
         const segments: f32 = @floatFromInt(count);
         // Each segment, the gaps between them, and the track's inset on both sides.
-        return segments * mod.ControlMetrics.icon_segment_width + (segments + 1) * mod.ControlMetrics.segment_track_inset;
+        return segments * views.ControlMetrics.icon_segment_width + (segments + 1) * views.ControlMetrics.segment_track_inset;
     }
 };
 
@@ -38,5 +38,5 @@ test {
 }
 
 test "an icon segmented control's width is its segments, gaps and inset" {
-    try std.testing.expectEqual(@as(f32, 2 * mod.ControlMetrics.icon_segment_width + 3 * mod.ControlMetrics.segment_track_inset), IconSegment.controlWidth(2));
+    try std.testing.expectEqual(@as(f32, 2 * views.ControlMetrics.icon_segment_width + 3 * views.ControlMetrics.segment_track_inset), IconSegment.controlWidth(2));
 }
