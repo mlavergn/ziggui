@@ -684,21 +684,34 @@ pub const TextViewPainter = struct {
         context.drawText(display_list, digits, pixel_size, color, .{ .x = right - width, .y = y }) catch |err| log.debug("text not drawn [{t}]", .{err});
     }
 
-    /// A soft-wrap editor's visual rows: `wrapped`, plus the empty row after
-    /// a final newline (which word-wrapping leaves out, as a paragraph ends
-    /// there) so the caret can sit on it and a click reach it; at least one row.
+    /// A soft-wrap editor's visual rows: `wrapped`, reaching the text's end,
+    /// so the caret can sit there and a click reach it; at least one row.
+    /// Word-wrapping leaves out what ends a paragraph: the last line's
+    /// trailing spaces join its row (the caret moves over them as they are
+    /// typed), and the line after a final newline, empty or only spaces, is
+    /// a row of its own. A row's `width` stays the wrapped text's.
     ///
     /// - `arena`: the frame arena, for the extended rows.
     /// - `wrapped`: `text` word-wrapped.
     /// - `text`: the editor's text.
     /// - Returns: the rows; propagates allocation failure.
     fn editorRows(arena: std.mem.Allocator, wrapped: []const renderer.WrappedLine, text: []const u8) std.mem.Allocator.Error![]const renderer.WrappedLine {
-        const ends_open = text.len > 0 and text[text.len - 1] == '\n' and (wrapped.len == 0 or wrapped[wrapped.len - 1].start < text.len);
-        if (wrapped.len > 0 and !ends_open) return wrapped;
+        const covered = if (wrapped.len > 0) wrapped[wrapped.len - 1].end else 0;
+        if (wrapped.len > 0 and covered >= text.len) return wrapped;
+        // Past the last row there are only spaces and line breaks.
+        const rest = text[covered..];
         const rows = try arena.alloc(renderer.WrappedLine, wrapped.len + 1);
         @memcpy(rows[0..wrapped.len], wrapped);
-        rows[wrapped.len] = .{ .start = text.len, .end = text.len, .width = 0 };
-        return rows;
+        if (std.mem.findScalarLast(u8, rest, '\n')) |at| {
+            rows[wrapped.len] = .{ .start = covered + at + 1, .end = text.len, .width = 0 };
+            return rows;
+        }
+        if (wrapped.len == 0) {
+            rows[0] = .{ .start = 0, .end = text.len, .width = 0 };
+            return rows;
+        }
+        rows[wrapped.len - 1].end = text.len;
+        return rows[0..wrapped.len];
     }
 };
 
@@ -750,6 +763,30 @@ test "a soft-wrap editor's rows: an empty last line after a newline, never none"
     try std.testing.expectEqual(@as(usize, 2), (try TextViewPainter.editorRows(allocator, &closed, "abc\n")).len);
     // Nothing wrapped: one empty row, so the caret has a row.
     try std.testing.expectEqual(@as(usize, 1), (try TextViewPainter.editorRows(allocator, &.{}, "")).len);
+}
+
+test "a soft-wrap editor's rows reach the spaces typed at the text's end" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var environment = views.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    const shaper = renderer.TextShaper.init(&environment.font.face);
+    // Trailing spaces on the last line: its row runs over them.
+    const spaced = try TextViewPainter.editorRows(allocator, try shaper.wrapText(allocator, "abc  ", 14, 1000), "abc  ");
+    try std.testing.expectEqual(@as(usize, 1), spaced.len);
+    try std.testing.expectEqual(@as(usize, 5), spaced[0].end);
+    // Spaces after a final newline: a row of their own, not folded back into the line above.
+    const after = try TextViewPainter.editorRows(allocator, try shaper.wrapText(allocator, "abc\n  ", 14, 1000), "abc\n  ");
+    try std.testing.expectEqual(@as(usize, 2), after.len);
+    try std.testing.expectEqual(@as(usize, 3), after[0].end);
+    try std.testing.expectEqual(@as(usize, 4), after[1].start);
+    try std.testing.expectEqual(@as(usize, 6), after[1].end);
+    // Only spaces: one row over them.
+    const blank = try TextViewPainter.editorRows(allocator, try shaper.wrapText(allocator, "   ", 14, 1000), "   ");
+    try std.testing.expectEqual(@as(usize, 1), blank.len);
+    try std.testing.expectEqual(@as(usize, 3), blank[0].end);
 }
 
 test "a one-line field keeps a long text and its selection inside itself, the caret in view" {
