@@ -217,7 +217,7 @@ pub fn WindowPainter(comptime AppState: type) type {
             const arena = frame_arena.allocator();
             const theme = if (app.theme_provider) |provider| provider() else self.config.theme;
             // Publish the active theme's selection tints so composed constructors
-            // (Sidebar/Table/RadioGroup) pick up dark mode and custom accents.
+            // (List/Table/RadioGroup) pick up dark mode and custom accents.
             views.BuildScope.shared().setTheme(theme);
             views.BuildScope.shared().setViewport(point_width, point_height);
             app.caret_drawn = app.caretShown(sdl_c.SDL_GetTicks());

@@ -13,8 +13,8 @@ pub const NavigationSplitViewStyle = enum {
     automatic,
     /// The macOS 26 inset sidebar: a rounded Liquid Glass panel set in from
     /// the window's edges, no hairline, the detail over the same window
-    /// background (the look of chat and notes apps). Pair with
-    /// `SidebarStyled(…, .prominent)` for accent-selected rows.
+    /// background (the look of chat and notes apps), a
+    /// `List(.{ .style = .sidebar })` inside it.
     inset,
 };
 

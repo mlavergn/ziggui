@@ -38,6 +38,12 @@ const drag_titles = [_][]const u8{ "Live", "Mid-drag" };
 /// The reorder card's names: everything it can show.
 const reorder_names = "ziggui.ReorderableRow · ziggui.ReorderState · ziggui.DragTracker";
 
+/// The sectioned list card's styles, in `ziggui.ListStyle`'s order.
+const section_titles = [_][]const u8{ "Plain", "Sidebar" };
+
+/// The sectioned list card's names: everything it can show.
+const section_names = "ziggui.ListSection · ziggui.ListStyle · ziggui.List · .selectionDisabled";
+
 /// The drag-and-drop card's names: everything it can show.
 const swap_names = ".draggable · .dropDestination · ziggui.Transferable · ziggui.SwapState · .offset";
 
@@ -147,6 +153,17 @@ pub const ListsDemo = struct {
     /// The List card's selected rows, by their IDs: none at first.
     list_selection: ziggui.ListSelection,
 
+    /// The sectioned list card's selected row, by its ID: the first device at first.
+    section_selection: ziggui.State(?u64),
+
+    /// The sectioned list card's lists' scroll positions, one a `ziggui.ListStyle`:
+    /// each list's focus identity, so the two Every State draws over one
+    /// selection are told apart.
+    section_scrolls: [section_titles.len]ziggui.ScrollState = .{ .{}, .{} },
+
+    /// The sectioned list card's choice of `section_titles`.
+    section_shown: ziggui.State(i64),
+
     /// The Lists section's rename card's rows' names, renamed in place.
     rename_items: [rename_start.len]ziggui.EditableTextState,
 
@@ -190,6 +207,8 @@ pub const ListsDemo = struct {
             .outline = ziggui.OutlineState.init(allocator, false),
             .outline_selection = ziggui.State(i64).init(allocator, 5),
             .list_selection = ziggui.ListSelection.init(allocator),
+            .section_selection = ziggui.State(?u64).init(allocator, 1),
+            .section_shown = ziggui.State(i64).init(allocator, 1),
             .rename_items = rename_items,
             .rename_selection = ziggui.State(i64).init(allocator, 0),
             .rename_focused = ziggui.State(bool).init(allocator, false),
@@ -207,6 +226,8 @@ pub const ListsDemo = struct {
         self.check_choice.deinit();
         self.rename_focused.deinit();
         self.rename_selection.deinit();
+        self.section_shown.deinit();
+        self.section_selection.deinit();
         self.list_selection.deinit();
         self.outline_selection.deinit();
         self.outline.deinit();
@@ -263,6 +284,28 @@ pub const ListsDemo = struct {
             ziggui.Text("Notifications").frameMaxWidth().frameAlign(.leading),
             ziggui.Text("Sound").frameMaxWidth().frameAlign(.leading),
         }).frameMaxWidth().frameHeight(150));
+    }
+
+    /// The sectioned list card: a list in sections, each headed by a title
+    /// (the first with a Refresh button beside it), plain or as a window's
+    /// sidebar, as the options choose; both while every state shows. Its
+    /// device rows are two lines tall; the note under them is
+    /// `.selectionDisabled()`, so the selection passes over it.
+    ///
+    /// - `self`: the lists demo.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    pub fn sectionedListCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        const title = "ListSection: a list in sections, plain or as a sidebar; ↑↓ pass over the headers";
+        const options = gallery.Card.options(.{ziggui.Picker(self.section_shown.binding(), &section_titles).pickerStyle(.segmented)});
+        const plain = gallery.Card.sample(theme, "ziggui.ListStyle.plain", self.sectionedList(theme, .plain));
+        const sidebar = gallery.Card.sample(theme, "ziggui.ListStyle.sidebar", self.sectionedList(theme, .sidebar));
+        if (!gallery.CardDisplay.shared().showsEvery(section_names)) return gallery.Card.viewWith(theme, title, section_names, options, if (self.section_shown.get() == 1) sidebar else plain);
+        const every = ziggui.HStack(.{
+            gallery.Card.state(theme, section_titles[0], plain),
+            gallery.Card.state(theme, section_titles[1], sidebar),
+        }).spacing(16).alignment(.top).frameMaxWidth();
+        return gallery.Card.viewWith(theme, title, section_names, options, every);
     }
 
     /// The pane card: a pane's title over a divider, accented while the pane
@@ -669,6 +712,36 @@ pub const ListsDemo = struct {
     /// - `self`: the lists demo.
     fn collapsedAll(self: *Self) void {
         self.outline.collapseAll();
+    }
+
+    /// The sectioned list card's list in one style: a Devices section, its
+    /// header with a Refresh button, over a Places section.
+    ///
+    /// - `self`: the lists demo.
+    /// - `theme`: the theme this frame draws with.
+    /// - `style`: how the list draws.
+    /// - Returns: the list.
+    fn sectionedList(self: *Self, theme: ziggui.Theme, style: ziggui.ListStyle) ziggui.View {
+        const call = ziggui.Callback.init(Self, self, Self.acted);
+        const devices = ziggui.HStack(.{ ziggui.Text("Devices"), ziggui.Spacer(), ziggui.Button("Refresh", call).buttonStyle(.link) }).frameMaxWidth();
+        const scroll = &self.section_scrolls[@backingInt(style)];
+        const focused = ziggui.Focus.shared().holdsView(scroll);
+        const selected = self.section_selection.get();
+        const list = ziggui.List(.{ .selection = self.section_selection.binding(), .style = style, .scroll = scroll }, .{
+            ziggui.ListSection(devices, .{
+                gallery.SourceRow.view(null, "Studio Display", "USB-C · connected", selected == 1, focused).id(1),
+                gallery.SourceRow.view(null, "Uno Q 1588998252", "ADB · ready", selected == 2, focused).id(2),
+                ziggui.Text("Connect a device with USB-C").font(.subheadline).foregroundStyle(theme.colors.secondary_label).selectionDisabled(),
+            }),
+            ziggui.ListSection(ziggui.Text("Places"), .{
+                gallery.SourceRow.view(.clock, "Recents", null, selected == 3, focused).id(3),
+                gallery.SourceRow.view(.folder, "Documents", null, selected == 4, focused).id(4),
+                gallery.SourceRow.view(.download, "Downloads", null, selected == 5, focused).id(5),
+            }),
+        }).frameMaxWidth().frameHeight(250);
+        // A sidebar sits on its pane's ground, as a split view's sidebar does.
+        if (style == .sidebar) return list.background(theme.colors.sidebar_background orelse theme.colors.window_background).cornerRadius(theme.metrics.corner_radius);
+        return list;
     }
 
     /// The buttons on the Lists cards' panes (Disconnect, Call, Refresh, New

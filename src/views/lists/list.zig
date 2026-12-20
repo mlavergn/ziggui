@@ -1,5 +1,5 @@
 //! `List`: a SwiftUI-style scrolling vertical container with hairline dividers
-//! between rows and grouped-row padding.
+//! between rows, or a window's source list, and `ListSection`, its sections.
 
 // View constructors are PascalCase functions, as in SwiftUI.
 // zlint-disable case-convention
@@ -71,8 +71,41 @@ const ListRowIds = struct {
     }
 };
 
-/// A SwiftUI-style List: a scrolling vertical container with hairline dividers
-/// between rows and grouped-background styling.
+/// What a `List` makes of each of its entries.
+const ListEntry = struct {
+    const Self = @This();
+
+    /// Whether the list's selection counts `entry`: not a `ListSection`'s
+    /// header, nor a row `.selectionDisabled()` keeps out.
+    ///
+    /// - `entry`: a flattened entry of the list.
+    /// - Returns: true for a row the list selects.
+    fn selectable(entry: views.View) bool {
+        return !entry.modifiers.list_section_header and !entry.modifiers.selection_disabled;
+    }
+};
+
+/// A `List`'s measures in each `ListStyle`.
+const ListMetrics = struct {
+    const Self = @This();
+
+    /// A plain row's padding.
+    const plain_row: renderer.EdgeInsets = .{ .top = 6, .leading = 12, .bottom = 6, .trailing = 12 };
+    /// A sidebar's inset from its pane's edges.
+    const sidebar_inset: f32 = 10;
+    /// A sidebar row's padding inside its rounded fill.
+    const sidebar_row: renderer.EdgeInsets = .{ .top = 4, .leading = 8, .bottom = 4, .trailing = 8 };
+    /// The room between two sidebar rows.
+    const sidebar_spacing: f32 = 2;
+    /// A sidebar row's corner radius.
+    const sidebar_radius: f32 = 6;
+    /// The room above a section's header that follows another section.
+    const section_gap: f32 = 10;
+};
+
+/// A SwiftUI-style List: a scrolling vertical container with hairlines
+/// between its rows (`ListStyle.plain`), or a window's source list
+/// (`options.style = .sidebar`: inset, rounded rows, no hairlines).
 ///
 /// With `options.selection` (one row) or `options.selections` (several,
 /// SwiftUI's `List(selection:)` over a `Set`) a tap selects a row, drawn
@@ -80,53 +113,93 @@ const ListRowIds = struct {
 /// otherwise), and the list takes the focus on a press or Tab: the arrows,
 /// Page Up and Down, Home and End move the selection, Return (and a double
 /// click) calls `options.on_activate`. Over several rows ⇧ with a tap or a
-/// motion key extends the run, ⌘-tap toggles a row, ⌘A selects every row. A row is named by its
-/// `.id(…)`, else by its position. With `options.outline` the rows are an
-/// outline's shown nodes, each `.id(node index)`, and → and ← fold it.
+/// motion key extends the run, ⌘-tap toggles a row, ⌘A selects every row.
+/// A row is named by its `.id(…)`, else by its position among the rows
+/// (headers not counted).
+/// Rows and headers sit at the list's leading edge.
+/// With `options.outline` the rows are an outline's shown nodes, each
+/// `.id(node index)`, and → and ← fold it. A `ListSection` among the rows
+/// heads its own: its header is drawn as a heading, never selected, the keys
+/// passing over it, as they pass a row marked `.selectionDisabled()`.
 ///
-/// - `options`: how it selects; `.{}` for a list that selects nothing.
-/// - `rows`: a tuple literal or a slice of views.
+/// - `options`: how it selects and draws; `.{}` for a plain list that selects nothing.
+/// - `rows`: a tuple literal or a slice of views and `ListSection`s.
 /// - Returns: the list.
 pub fn List(options: mod.ListOptions, rows: anytype) views.View {
     const scope = views.BuildScope.shared();
     const allocator = scope.allocator();
     const row_views = views.StackBuilder.toViews(rows);
     const flat = views.StackBuilder.flattenGroups(row_views);
-    const ids = allocator.alloc(u64, flat.len) catch @panic("oom");
-    for (flat, ids, 0..) |row, *id, index| id.* = row.modifiers.id orelse index;
+    // The rows a selection counts: neither the sections' headers nor the
+    // rows `.selectionDisabled()` keeps out.
+    var row_count: usize = 0;
+    for (flat) |row| {
+        if (ListEntry.selectable(row)) row_count += 1;
+    }
+    const ids = allocator.alloc(u64, row_count) catch @panic("oom");
+    var named_rows: usize = 0;
+    for (flat) |row| {
+        if (!ListEntry.selectable(row)) continue;
+        ids[named_rows] = row.modifiers.id orelse named_rows;
+        named_rows += 1;
+    }
     const named = allocator.create(ListRowIds) catch @panic("oom");
     named.* = .{ .ids = ids };
     // Several rows (`selections`) or one (`selection`); null keys for a list that selects nothing.
     const selection = if (options.selections == null) options.selection else null;
     const selects = options.selections != null or selection != null;
-    const list_id: u64 = if (options.selections) |set| @intFromPtr(set) else if (selection) |binding| @intFromPtr(binding.context) else 0;
-    const keys: ?*mod.ListKeys(ListRowIds) = if (selects) mod.ListKeys(ListRowIds).kept(.{ .context = named, .count = flat.len, .id_fn = ListRowIds.idAt, .selection = selection, .selections = options.selections, .on_activate = options.on_activate, .activates_by_id = options.outline != null, .reveals_in = list_id }) else null;
+    // Its focus identity: its scroll state's address when the app owns one, else its selection's.
+    const list_id: u64 = if (options.scroll) |scroll| @intFromPtr(scroll) else if (options.selections) |set| @intFromPtr(set) else if (selection) |binding| @intFromPtr(binding.context) else 0;
+    const keys: ?*mod.ListKeys(ListRowIds) = if (selects) mod.ListKeys(ListRowIds).kept(.{ .context = named, .count = row_count, .id_fn = ListRowIds.idAt, .selection = selection, .selections = options.selections, .on_activate = options.on_activate, .activates_by_id = options.outline != null, .reveals_in = list_id }) else null;
     // The row the keys moved to last, scrolled into sight as this frame draws.
     const target_row = if (selects) views.ScrollTarget.shared().take(list_id) else null;
     const focused = selects and views.Focus.shared().isFocusedView(list_id, scope.window);
     const tokens = scope.tokens();
-    // interleave dividers
-    var with_dividers = allocator.alloc(views.View, if (flat.len == 0) 0 else flat.len * 2 - 1) catch @panic("oom");
-    var slot: usize = 0;
-    for (flat, 0..) |row, index| {
-        var shown = row;
-        // Wrapped, so the row's own modifiers stay its own.
-        if (keys) |taps| shown = views.StackBuilder.make(.horizontal, 0, .center, .{row}).onTapGesture(taps.rowTap(index));
-        if (target_row == ids[index]) shown.modifiers.scroll_target = true;
-        shown = shown.paddingInsets(.{ .top = 6, .leading = 12, .bottom = 6, .trailing = 12 }).frameMaxWidth();
-        if (keys) |selecting| if (selecting.isSelected(index)) {
+    const sidebar = options.style == .sidebar;
+    // Each entry, and a hairline after each plain row followed by another row.
+    var shown_views: std.ArrayList(views.View) = .empty;
+    shown_views.ensureTotalCapacity(allocator, flat.len * 2) catch @panic("oom");
+    var row_index: usize = 0;
+    for (flat, 0..) |entry, position| {
+        if (entry.modifiers.list_section_header) {
+            const inset: renderer.EdgeInsets = if (sidebar) ListMetrics.sidebar_row else ListMetrics.plain_row;
+            const gap: f32 = if (position == 0) 0 else ListMetrics.section_gap;
+            shown_views.appendAssumeCapacity(entry.paddingInsets(.{ .top = inset.top + gap, .leading = inset.leading, .bottom = inset.bottom, .trailing = inset.trailing }).frameMaxWidth().frameAlign(.leading));
+            continue;
+        }
+        // A row the selection passes over gets no tap, target or selection
+        // of the list's.
+        const counted = ListEntry.selectable(entry);
+        const index = row_index;
+        if (counted) row_index += 1;
+        // Wrapped, so the list's padding, frame and fill never replace the
+        // row's own (one `Modifiers` bundle per view).
+        var shown = views.StackBuilder.make(.horizontal, 0, .center, .{entry});
+        if (counted) if (keys) |taps| {
+            shown = shown.onTapGesture(taps.rowTap(index));
+        };
+        if (counted and target_row == ids[index]) shown.modifiers.scroll_target = true;
+        const is_selected = counted and if (keys) |selecting| selecting.isSelected(index) else false;
+        if (sidebar) {
+            // At least a selectable row tall, taller for a row of two lines.
+            shown = shown.paddingInsets(ListMetrics.sidebar_row).frameMaxWidth().frameAlign(.leading).frameMinHeight(views.SelectableRowStyle.height()).cornerRadius(ListMetrics.sidebar_radius);
+            // Lit under the pointer only where a tap selects.
+            if (counted and keys != null and !is_selected) shown = shown.hoverFill(tokens.hover);
+        } else {
+            shown = shown.paddingInsets(ListMetrics.plain_row).frameMaxWidth().frameAlign(.leading);
+        }
+        if (is_selected) {
             shown = shown.background(if (focused) tokens.accent else tokens.quaternary_fill);
             if (focused) shown = shown.foregroundStyle(tokens.on_accent);
-        };
-        with_dividers[slot] = shown;
-        slot += 1;
-        if (index + 1 < flat.len) {
-            with_dividers[slot] = views.Divider();
-            slot += 1;
         }
+        shown_views.appendAssumeCapacity(shown);
+        const next_is_row = position + 1 < flat.len and !flat[position + 1].modifiers.list_section_header;
+        if (!sidebar and next_is_row) shown_views.appendAssumeCapacity(views.Divider());
     }
-    const stack = views.StackBuilder.fromSlice(.vertical, 0, .leading, with_dividers);
-    const list = views.ScrollView(stack);
+    const spacing: f32 = if (sidebar) ListMetrics.sidebar_spacing else 0;
+    var stack = views.StackBuilder.fromSlice(.vertical, spacing, .leading, shown_views.items);
+    if (sidebar) stack = stack.paddingInsets(.{ .top = ListMetrics.sidebar_inset, .leading = ListMetrics.sidebar_inset, .bottom = ListMetrics.sidebar_inset, .trailing = ListMetrics.sidebar_inset });
+    const list = if (options.scroll) |scroll| views.ScrollViewState(scroll, stack) else views.ScrollView(stack);
     const selecting = keys orelse return list;
     const focused_list = list.focusable(true).focusEffectDisabled(true).id(list_id);
     const flat_keys = views.KeyPressCallback.init(mod.ListKeys(ListRowIds), selecting, mod.ListKeys(ListRowIds).press);
@@ -135,6 +208,32 @@ pub fn List(options: mod.ListOptions, rows: anytype) views.View {
     const outline_keys = allocator.create(OutlineListKeys) catch @panic("oom");
     outline_keys.* = .{ .outline = outline, .selection = binding, .flat = selecting.* };
     return focused_list.onKeyPress(views.KeyPressCallback.init(OutlineListKeys, outline_keys, OutlineListKeys.press));
+}
+
+/// A section of a `List`'s rows, as SwiftUI's `Section(header:)`: `header`
+/// as its heading (a title, or a stack with an accessory such as a button
+/// beside it), in the subheadline style and the secondary label color, over
+/// `rows`. The list never selects the header, and its keys pass over it.
+/// Outside a `List` the section is its header and rows, spliced into the
+/// enclosing stack as a `ForEach` is; a `VirtualList` row built as
+/// `ListSection(header, .{})` is a section's header row.
+///
+/// - `header`: the heading.
+/// - `rows`: the section's rows, a tuple literal or a slice of views.
+/// - Returns: the section, a group of its header and rows.
+pub fn ListSection(header: views.View, rows: anytype) views.View {
+    const scope = views.BuildScope.shared();
+    const row_views = views.StackBuilder.flattenGroups(views.StackBuilder.toViews(rows));
+    const members = scope.allocator().alloc(views.View, row_views.len + 1) catch @panic("oom");
+    // Wrapped, so the header's own modifiers stay its own.
+    var heading = views.StackBuilder.make(.horizontal, 0, .center, .{header})
+        .font(.subheadline)
+        .fontWeight(.semibold)
+        .foregroundStyle(scope.tokens().secondary_label);
+    heading.modifiers.list_section_header = true;
+    members[0] = heading;
+    @memcpy(members[1..], row_views);
+    return .{ .kind = .{ .group = members } };
 }
 
 // -----------------------------------------------------------------------------
@@ -318,4 +417,129 @@ test "a long list scrolls the row its keys moved to into sight" {
     selected.set(null);
     try std.testing.expect(window.press(.{ .x = 50, .y = 190 }));
     try std.testing.expectEqual(@as(?u64, 39), selected.get());
+}
+
+test "a list's section headers and selection-disabled rows are never selected, and its keys pass over them" {
+    const window = try views.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const focus = views.Focus.shared();
+    defer focus.clear();
+    var selected = renderer.State(?u64).init(std.testing.allocator, null);
+    defer selected.deinit();
+
+    window.begin(renderer.MacosTheme.light);
+    const view = List(.{ .selection = selected.binding(), .style = .sidebar }, .{
+        ListSection(views.Text("Boards"), .{ views.Text("one").id(11), views.Text("a control").selectionDisabled() }),
+        ListSection(views.Text("Actions"), .{ views.Text("two").id(22), views.Text("three") }),
+    });
+    window.end();
+    var frame = try window.render(view, 200, 300);
+    defer frame.deinit();
+    // One tap region per selectable row, in order: none for a header or the row kept out.
+    try std.testing.expectEqual(@as(usize, 3), window.hits.items.len);
+    const one = window.hits.items[0].rect;
+    const two = window.hits.items[1].rect;
+    // The "Boards" header sits above "one": a tap on it hits nothing.
+    try std.testing.expect(!window.tap(.{ .x = one.midX(), .y = one.y - 4 }));
+    try std.testing.expectEqual(@as(?u64, null), selected.get());
+    try std.testing.expect(window.press(.{ .x = one.midX(), .y = one.midY() }));
+    try std.testing.expectEqual(@as(?u64, 11), selected.get());
+    // The row kept out of the selection sits just under "one": a tap on it hits nothing.
+    try std.testing.expect(one.maxY() + 4 < two.y);
+    try std.testing.expect(!window.tap(.{ .x = one.midX(), .y = one.maxY() + 4 }));
+    try std.testing.expectEqual(@as(?u64, 11), selected.get());
+    // ↓ passes over that row and the "Actions" header to "two"; the third row is named by
+    // its place among the rows, the headers not counted.
+    try std.testing.expect(window.key(.{ .name = .down }));
+    try std.testing.expectEqual(@as(?u64, 22), selected.get());
+    try std.testing.expect(window.key(.{ .name = .end }));
+    try std.testing.expectEqual(@as(?u64, 2), selected.get());
+}
+
+test "a row keeps its own padding in a list that selects nothing, as in one that selects" {
+    var environment = views.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var selected = renderer.State(?u64).init(std.testing.allocator, null);
+    defer selected.deinit();
+    const context = environment.context();
+    const Row = struct {
+        const Self = @This();
+
+        /// The height of a list's first row.
+        ///
+        /// - `row_context`: the context to measure in.
+        /// - `list`: the list.
+        /// - Returns: the row's height; propagates a measuring failure.
+        fn height(row_context: *const views.Context, list: views.View) !f32 {
+            const row = list.kind.scrollState.content.kind.stack.children[0];
+            return (try views.ViewRenderer.measure(row_context, row, .unspecified)).height;
+        }
+    };
+    const bare = try Row.height(&context, List(.{}, .{views.Text("a")}));
+    const padded = try Row.height(&context, List(.{}, .{views.Text("a").padding(20)}));
+    const selecting = try Row.height(&context, List(.{ .selection = selected.binding() }, .{views.Text("a").padding(20)}));
+    try std.testing.expectApproxEqAbs(bare + 40, padded, 0.5);
+    try std.testing.expectApproxEqAbs(selecting, padded, 0.5);
+}
+
+test "a sidebar list lights a row under the pointer only when a tap selects it" {
+    var environment = views.TestEnvironment.init();
+    environment.setup();
+    defer environment.deinit();
+    var selected = renderer.State(?u64).init(std.testing.allocator, null);
+    defer selected.deinit();
+    const still = List(.{ .style = .sidebar }, .{ views.Text("one"), views.Text("two") });
+    for (still.kind.scrollState.content.kind.stack.children) |row| try std.testing.expect(row.modifiers.hover_fill == null);
+    const selecting = List(.{ .selection = selected.binding(), .style = .sidebar }, .{ views.Text("one"), views.Text("two") });
+    for (selecting.kind.scrollState.content.kind.stack.children) |row| try std.testing.expect(row.modifiers.hover_fill != null);
+}
+
+test "a sidebar list's rows are at least a selectable row tall, and grow for two lines" {
+    const window = try views.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var selected = renderer.State(?u64).init(std.testing.allocator, 0);
+    defer selected.deinit();
+
+    window.begin(renderer.MacosTheme.light);
+    const two_lines = views.VStack(.{ views.Text("1588998252"), views.Text("ADB · ready").font(.subheadline) }).spacing(2).alignment(.leading);
+    const view = List(.{ .selection = selected.binding(), .style = .sidebar }, .{ views.Text("one"), two_lines });
+    const row_height = views.SelectableRowStyle.height();
+    window.end();
+    var frame = try window.render(view, 200, 300);
+    defer frame.deinit();
+    // One tap region per row, in order.
+    try std.testing.expect(window.hits.items.len >= 2);
+    const first = window.hits.items[0].rect;
+    const second = window.hits.items[1].rect;
+    try std.testing.expectEqual(row_height, first.height);
+    try std.testing.expect(second.height > row_height);
+    // No hairline between them: the second starts the row spacing below the first.
+    try std.testing.expectApproxEqAbs(first.maxY() + ListMetrics.sidebar_spacing, second.y, 0.5);
+}
+
+test "a list scrolled by an app-owned state is focused by that state's address, apart from another over one selection" {
+    const window = try views.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const focus = views.Focus.shared();
+    defer focus.clear();
+    var selected = renderer.State(?u64).init(std.testing.allocator, null);
+    defer selected.deinit();
+    var first_scroll: views.ScrollState = .{};
+    var second_scroll: views.ScrollState = .{};
+
+    window.begin(renderer.MacosTheme.light);
+    const view = views.HStack(.{
+        List(.{ .selection = selected.binding(), .scroll = &first_scroll }, .{ views.Text("one"), views.Text("two") }).frameWidth(100),
+        List(.{ .selection = selected.binding(), .scroll = &second_scroll }, .{ views.Text("one"), views.Text("two") }).frameWidth(100),
+    }).spacing(0);
+    window.end();
+    var frame = try window.render(view, 200, 200);
+    defer frame.deinit();
+    try std.testing.expect(window.press(.{ .x = 150, .y = 10 }));
+    try std.testing.expectEqual(@as(?u64, 0), selected.get());
+    try std.testing.expect(focus.holdsView(&second_scroll) and !focus.holdsView(&first_scroll));
+    // The app brings a row into sight under that identity.
+    views.ScrollTarget.shared().request(@intFromPtr(&second_scroll), 1);
+    try std.testing.expectEqual(@as(?u64, 1), views.ScrollTarget.shared().take(@intFromPtr(&second_scroll)));
 }

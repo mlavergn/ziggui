@@ -14,9 +14,10 @@ const renderer = @import("renderer");
 /// `on_activate`. Over `selections` ⇧ with a motion key extends the run
 /// from the anchor and ⌘A selects every row; a tap selects a row, ⇧-tap
 /// extends to it, ⌘-tap toggles it, a double click activates it. Rows are
-/// named by `id_fn`, else by their position.
+/// named by `id_fn`, else by their position; the keys, taps and runs pass
+/// over a row `selectable_fn` refuses (a section's header, a control's row).
 ///
-/// - `T`: the context `id_fn` reads.
+/// - `T`: the context `id_fn` and `selectable_fn` read.
 /// - Returns: the handler type.
 pub fn ListKeys(comptime T: type) type {
     return struct {
@@ -28,6 +29,8 @@ pub fn ListKeys(comptime T: type) type {
         count: usize,
         /// Names row `index`; null names each by its position.
         id_fn: ?*const fn (context: *const T, index: usize) u64 = null,
+        /// Whether row `index` can be selected; null for every row.
+        selectable_fn: ?*const fn (context: *const T, index: usize) bool = null,
         /// The one selected row's ID, app-owned; null when `selections` is used.
         selection: ?renderer.Binding(?u64) = null,
         /// The selected rows, app-owned; null for a list selecting one row.
@@ -106,6 +109,15 @@ pub fn ListKeys(comptime T: type) type {
             return if (self.id_fn) |name| name(self.context, index) else index;
         }
 
+        /// Whether row `index` can be selected: not one `selectable_fn` refuses.
+        ///
+        /// - `self`: the keys.
+        /// - `index`: the row.
+        /// - Returns: true when a tap or a key may select it.
+        pub fn isSelectable(self: *const ListKeys(T), index: usize) bool {
+            return if (self.selectable_fn) |selectable| selectable(self.context, index) else true;
+        }
+
         /// Where the row named `id` is.
         ///
         /// - `self`: the keys.
@@ -148,11 +160,15 @@ pub fn ListKeys(comptime T: type) type {
             }
             if (self.selections != null and key.command and !key.alt and (key.char == 'a' or key.char == 'A')) {
                 if (self.count == 0) return .ignored;
-                self.selectSpan(0, self.count - 1, self.count - 1);
+                const last = self.nearestSelectable(self.count - 1, false) orelse return .ignored;
+                self.selectSpan(0, self.count - 1, last);
                 return .handled;
             }
             const page = if (self.scroll) |scroll| views.RowMotion.pageOf(scroll.viewport_height, self.row_height) else 10;
-            const next = views.RowMotion.target(key, current, self.count, page) orelse return .ignored;
+            const moved = views.RowMotion.target(key, current, self.count, page) orelse return .ignored;
+            // A row the selection passes over gives way to the next one the key's way, else the one back.
+            const forward = key.name == .down or key.name == .pageDown or key.name == .home;
+            const next = self.nearestSelectable(moved, forward) orelse return .ignored;
             if (key.shift and self.selections != null and current != null) self.extendTo(next) else self.selectAt(next);
             if (self.scroll) |scroll| {
                 scroll.reveal(next, self.row_height);
@@ -166,6 +182,7 @@ pub fn ListKeys(comptime T: type) type {
         /// - `self`: the keys.
         /// - `index`: the row's position.
         pub fn tapRow(self: *ListKeys(T), index: usize) void {
+            if (!self.isSelectable(index)) return;
             const pointer = views.PointerInput.shared();
             if (pointer.isDoubleClick()) if (self.on_activate) |handler| return self.activateRow(handler, index);
             if (self.selections) |set| {
@@ -183,6 +200,33 @@ pub fn ListKeys(comptime T: type) type {
         /// - `index`: the row's position.
         fn activateRow(self: *const ListKeys(T), handler: views.IndexCallback, index: usize) void {
             handler.call(if (self.activates_by_id) @intCast(self.idAt(index)) else index);
+        }
+
+        /// The selectable row nearest row `index`: it, else the first one
+        /// `forward` of it, else the first one the other way.
+        ///
+        /// - `self`: the keys.
+        /// - `index`: the row to start from.
+        /// - `forward`: look down first, else up.
+        /// - Returns: the row, or null when no row can be selected.
+        fn nearestSelectable(self: *const ListKeys(T), index: usize, forward: bool) ?usize {
+            if (self.selectable_fn == null) return index;
+            return self.scanSelectable(index, forward) orelse self.scanSelectable(index, !forward);
+        }
+
+        /// The first selectable row from row `index` one way.
+        ///
+        /// - `self`: the keys.
+        /// - `index`: the row to start from, itself looked at first.
+        /// - `forward`: down, else up.
+        /// - Returns: the row, or null when none that way can be selected.
+        fn scanSelectable(self: *const ListKeys(T), index: usize, forward: bool) ?usize {
+            var at = @min(index, self.count -| 1);
+            while (at < self.count) {
+                if (self.isSelectable(at)) return at;
+                if (forward) at += 1 else at = std.math.sub(usize, at, 1) catch return null;
+            }
+            return null;
         }
 
         /// The head row: the one selected, or (several) the last reached.
@@ -234,7 +278,8 @@ pub fn ListKeys(comptime T: type) type {
             self.selectSpan(from, index, index);
         }
 
-        /// Selects the rows between two positions, either way round, the head at `head`.
+        /// Selects the rows between two positions, either way round, but the
+        /// ones `selectable_fn` refuses, the head at `head`.
         ///
         /// - `self`: the keys.
         /// - `from`: one end.
@@ -249,9 +294,14 @@ pub fn ListKeys(comptime T: type) type {
                 return;
             };
             defer set.allocator.free(run);
-            for (run, first..) |*id, index| id.* = self.idAt(index);
+            var taken: usize = 0;
+            for (first..last + 1) |index| {
+                if (!self.isSelectable(index)) continue;
+                run[taken] = self.idAt(index);
+                taken += 1;
+            }
             if (self.head_hint) |hint| hint.* = head;
-            set.selectRun(run, self.idAt(head));
+            set.selectRun(run[0..taken], self.idAt(head));
         }
     };
 }
@@ -344,4 +394,68 @@ test "list keys over several rows: ⇧ extends a run from the anchor, ⌘A selec
     pointer.setClickModifiers(true, false);
     keys.tapRow(3);
     try std.testing.expect(selections.contains(3) and selections.contains(4) and selections.contains(5) and selections.count() == 3);
+}
+
+test "list keys pass over the rows selectable_fn refuses: a motion, a ⇧ run, ⌘A and a tap" {
+    var selections = mod.ListSelection.init(std.testing.allocator);
+    defer selections.deinit();
+    const Rows = struct {
+        const Self = @This();
+
+        /// Whether row `index` can be selected: rows 0 and 3 are headers.
+        ///
+        /// - `self`: the rows.
+        /// - `index`: the row.
+        /// - Returns: false for a header.
+        fn selectable(self: *const Self, index: usize) bool {
+            _ = self;
+            return index != 0 and index != 3;
+        }
+    };
+    const rows: Rows = .{};
+    var keys: ListKeys(Rows) = .{ .context = &rows, .count = 6, .selectable_fn = Rows.selectable, .selections = &selections };
+    // Home lands past the first header; ↓ steps over the second.
+    _ = keys.press(.{ .name = .home });
+    try std.testing.expect(selections.contains(1) and selections.count() == 1);
+    _ = keys.press(.{ .name = .down });
+    _ = keys.press(.{ .name = .down });
+    try std.testing.expect(selections.contains(4) and selections.count() == 1);
+    // ↑ steps back over it; ↑ again at the top row stays put.
+    _ = keys.press(.{ .name = .up });
+    try std.testing.expect(selections.contains(2));
+    _ = keys.press(.{ .name = .up });
+    _ = keys.press(.{ .name = .up });
+    try std.testing.expect(selections.contains(1) and selections.count() == 1);
+    // A ⇧ run and ⌘A leave the headers out.
+    _ = keys.press(.{ .name = .end, .shift = true });
+    try std.testing.expect(!selections.contains(3) and selections.contains(5) and selections.count() == 4);
+    _ = keys.press(.{ .char = 'a', .command = true });
+    try std.testing.expect(!selections.contains(0) and !selections.contains(3) and selections.count() == 4);
+    // A tap on a header selects nothing.
+    selections.select(2);
+    keys.tapRow(0);
+    try std.testing.expect(selections.contains(2) and selections.count() == 1);
+}
+
+test "list keys refusing every row move nothing" {
+    var selected = renderer.State(?u64).init(std.testing.allocator, null);
+    defer selected.deinit();
+    const Rows = struct {
+        const Self = @This();
+
+        /// Refuses every row.
+        ///
+        /// - `self`: the rows.
+        /// - `index`: the row.
+        /// - Returns: false.
+        fn selectable(self: *const Self, index: usize) bool {
+            _ = self;
+            _ = index;
+            return false;
+        }
+    };
+    const rows: Rows = .{};
+    var keys: ListKeys(Rows) = .{ .context = &rows, .count = 3, .selectable_fn = Rows.selectable, .selection = selected.binding() };
+    try std.testing.expectEqual(views.KeyPressResult.ignored, keys.press(.{ .name = .down }));
+    try std.testing.expectEqual(@as(?u64, null), selected.get());
 }

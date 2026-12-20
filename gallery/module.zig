@@ -102,6 +102,10 @@ pub const CardNameRecording = @import("card_name.zig").CardNameRecording;
 pub const SectionSearch = @import("section_search.zig").SectionSearch;
 /// One section the sidebar's search keeps, and what in it matched.
 pub const SectionMatch = @import("section_search.zig").SectionMatch;
+/// One row of a source list, as data: a title, a symbol and a second line.
+pub const SourceItem = @import("source_row.zig").SourceItem;
+/// A source list's row: a symbol, a title and a second line, for a sidebar `List`.
+pub const SourceRow = @import("source_row.zig").SourceRow;
 /// What the gallery's sidebar lists: the sections, or the components.
 pub const SidebarListing = @import("section_search.zig").SidebarListing;
 /// A component the gallery's cards name, and the section that shows it.

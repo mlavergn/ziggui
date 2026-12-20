@@ -112,16 +112,13 @@ pub const Section = enum {
     /// the Settings window (`Settings`, `SettingsWindow`, `SettingsSheet`).
     settings,
 
-    /// Every section, as sidebar rows, in the enum's order: a section's index
-    /// (`--section`, the screenshots) is its place here.
-    pub const items = blk: {
+    /// Every section, in the enum's order: a section's index (`--section`,
+    /// the screenshots) is its place here.
+    pub const all = blk: {
         const values = @typeInfo(Self).@"enum".field_values;
-        var rows: [values.len]ziggui.SidebarItem = undefined;
-        for (values, 0..) |value, index| {
-            const section: Self = @fromBackingInt(value);
-            rows[index] = .{ .label = section.label(), .icon = section.icon() };
-        }
-        break :blk rows;
+        var sections: [values.len]Self = undefined;
+        for (values, 0..) |value, index| sections[index] = @fromBackingInt(value);
+        break :blk sections;
     };
 
     /// Every section in the order the sidebar lists them: by label,
@@ -230,9 +227,9 @@ pub const Section = enum {
             .pickers => &.{ gallery.Pickers.picker_names, "ziggui.ColorPicker", appearance_picker_names },
             .images => &.{ "ziggui.Image · .scaledToFit()", "ziggui.Canvas · GraphicsContext.verticalGradient · .line · .fill · .text", "CanvasMarkers.crosshair · .ring · .halo · .reticle · .pill · .chip · .callout · .nearest", "ziggui.ZoomableImage · ZoomState (invert_scroll_y, invert_scroll_x) · AnnotationState · CanvasMarkers", "ziggui.Rectangle · ziggui.RoundedRectangle · ziggui.Circle · ziggui.Capsule · ziggui.Ellipse", "ziggui.LinearGradient", "ziggui.TimelineView · ziggui.TimelineSchedule · ziggui.TimelineContext", "ziggui.ImageLoader · ImageLoader.image · ziggui.ImageLoaderFetch · ziggui.ImageDecoder", "ziggui.Icon · ziggui.LazyVGrid" },
             .layout => &.{ "ziggui.HStack · ziggui.VStack · ziggui.ZStack · ziggui.Spacer · ziggui.MinSpacer · ziggui.ForEach · ziggui.Empty", "ziggui.FlowStack", gallery.Showcase.grid_names, "ziggui.LazyVGrid", "ziggui.LazyHGrid", "ziggui.Divider · ziggui.VDivider", ".frameMinWidth · .frameCap · .fixedSize", "ziggui.GeometryReader", "ziggui.ScrollView · ziggui.ScrollViewState · ziggui.ScrollViewStateBoth · ziggui.ScrollViewOffset", ".scrollIndicators · ziggui.ScrollIndicatorVisibility" },
-            .lists => &.{ "ziggui.PaneHeader", "ziggui.SelectableRow · ziggui.SelectableCompactRow", "ziggui.SelectableLabeledRow", "ziggui.ReorderableRow · ziggui.ReorderState · ziggui.DragTracker", ".draggable · .dropDestination · ziggui.Transferable · ziggui.SwapState · .offset", "ziggui.OutlineState · ziggui.OutlineRow", "ziggui.DisclosureGroup · ziggui.DisclosureGroupAccessory", "ziggui.EditableText · ziggui.EditableTextState", "ziggui.CheckList · ziggui.CheckRow", "ziggui.List · ziggui.ListSelection", "ziggui.PaneTitle · ziggui.EmptyState", "ziggui.ContentUnavailableView · .multilineTextAlignment", "ziggui.VirtualListBoth", gallery.GuideDemo.names, "ziggui.TimeZone · TimeZone.secondsFromGmt · .components · .shortTime · .formatClock · .startOfDay · .uses24HourClock · ziggui.DateComponents", "ziggui.VirtualList", ".hoverFill · .hoverScope · .revealOnHover · .concealOnHover · .onSecondaryTap", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId" },
+            .lists => &.{ "ziggui.PaneHeader", "ziggui.SelectableRow · ziggui.SelectableCompactRow", "ziggui.SelectableLabeledRow", "ziggui.ReorderableRow · ziggui.ReorderState · ziggui.DragTracker", ".draggable · .dropDestination · ziggui.Transferable · ziggui.SwapState · .offset", "ziggui.OutlineState · ziggui.OutlineRow", "ziggui.DisclosureGroup · ziggui.DisclosureGroupAccessory", "ziggui.EditableText · ziggui.EditableTextState", "ziggui.CheckList · ziggui.CheckRow", "ziggui.List · ziggui.ListSelection", "ziggui.ListSection · ziggui.ListStyle · ziggui.List · .selectionDisabled", "ziggui.PaneTitle · ziggui.EmptyState", "ziggui.ContentUnavailableView · .multilineTextAlignment", "ziggui.VirtualListBoth", gallery.GuideDemo.names, "ziggui.TimeZone · TimeZone.secondsFromGmt · .components · .shortTime · .formatClock · .startOfDay · .uses24HourClock · ziggui.DateComponents", "ziggui.VirtualList", ".hoverFill · .hoverScope · .revealOnHover · .concealOnHover · .onSecondaryTap", "ziggui.VirtualList · .textSelection(.enabled) · .selectionId" },
             .table => &.{ "ziggui.Table · ziggui.TableColumn", "ziggui.TableState · ziggui.TableOptions · ziggui.SortColumn", "TableOptions.header_accessory · .empty", "TableOptions.highlighted · .row_height", "ziggui.TableRows · ziggui.TableLayout", "ziggui.Visibility · TableOptions.column_headers", "ziggui.TableSelectionMode · ziggui.TableCell" },
-            .navigation => &.{ "ziggui.TabView", "ziggui.TabBar · ziggui.TabBarItem · ziggui.TabBarState", "ziggui.HSplitView · ziggui.VSplitView", "ziggui.NavigationLinkIcon · ziggui.NavigationPath", "ziggui.NavigationLink · ziggui.NavigationBackButton", "ziggui.NavigationSplitView · ziggui.Sidebar", gallery.Showcase.drawers_names, "ziggui.NavigationSplitViewStyle · ziggui.SidebarStyled" },
+            .navigation => &.{ "ziggui.TabView", "ziggui.TabBar · ziggui.TabBarItem · ziggui.TabBarState", "ziggui.HSplitView · ziggui.VSplitView", "ziggui.NavigationLinkIcon · ziggui.NavigationPath", "ziggui.NavigationLink · ziggui.NavigationBackButton", "ziggui.NavigationSplitView · ziggui.List · ziggui.ListStyle.sidebar", gallery.Showcase.drawers_names, "ziggui.NavigationSplitViewStyle · ziggui.List · ziggui.ListStyle.sidebar" },
             .presentations => &.{ ".sheet · .alert · .presentationPlacement", "ziggui.ConfirmAlert · ziggui.Confirm", ".popover", ".popover · .popoverPassthrough", ".onHover", "ziggui.HoverPopover" },
             .menus => &.{ "ziggui.MenuBar", gallery.RecentMenus.names, "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem · .disabled", "ziggui.App.setKeyUpHandler · ziggui.Toggle", gallery.ModifiersDemo.focus_names },
             .windows => &.{ "ziggui.TitleBar · ziggui.title_bar_height · ziggui.MenuBar · ziggui.WindowButtons · ziggui.WindowButtonStyle", "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", window_chrome_names[0], window_chrome_names[1], window_chrome_names[2], window_chrome_names[3], "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine · ziggui.KeyHint · ziggui.status_line_height", "ziggui.StatusLine", "ziggui.NoticeBar", "ziggui.App.openWindow · ziggui.Window · ziggui.WindowSpecification · ziggui.WindowId · App.keyWindow · App.mainWindow · App.windows · Window.close · Window.performClose", "App.displayUsableBounds · App.setDisplayHandler · Window.setFrame", "ziggui.UserNotifications · ziggui.UserNotification · ziggui.UserNotificationAction · ziggui.UserNotificationResponse" },
@@ -273,7 +270,7 @@ pub const Section = enum {
     /// - `index`: a section's index.
     /// - Returns: the section.
     pub fn at(index: i64) Self {
-        const last: i64 = Self.items.len - 1;
+        const last: i64 = Self.all.len - 1;
         return @fromBackingInt(@intCast(std.math.clamp(index, 0, last)));
     }
 };
@@ -360,10 +357,6 @@ const dark_button_radius: f32 = 6;
 
 /// The height of the accent switcher's row, in points.
 const swatch_row_height: f32 = 22;
-
-/// The gap `ziggui.Sidebar` leaves between its rows, in points: the sidebar's
-/// arrow keys reveal a row from the list's height (`Gallery.revealSidebarRow`).
-const sidebar_row_spacing: f32 = 2;
 
 /// The Table section's 10,000-row table's columns: Name shares the card's width.
 const file_columns = [_]ziggui.TableColumn{
@@ -492,7 +485,7 @@ pub const Gallery = struct {
     /// The Images & Drawing section's ImageLoader card.
     image_loader_demo: gallery.ImageLoaderDemo,
 
-    /// The section shown, its index (an index into `Section.items`, not its
+    /// The section shown, its index (an index into `Section.all`, not its
     /// sidebar row: `sidebarSelection` maps the two).
     section: ziggui.State(i64),
 
@@ -563,7 +556,8 @@ pub const Gallery = struct {
     /// The detail pane's scroll position.
     scroll: ziggui.ScrollState = .{},
 
-    /// The sidebar's list's scroll position, for a window too short for every row.
+    /// The sidebar's list's scroll position, for a window too short for every
+    /// row, and the list's focus identity (`ListOptions.scroll`).
     sidebar_scroll: ziggui.ScrollState = .{},
 
     /// Whether the sidebar's list has the keyboard focus (`.focused`): at
@@ -571,20 +565,16 @@ pub const Gallery = struct {
     /// sections; a press elsewhere takes it.
     sidebar_focused: ziggui.State(bool),
 
-    /// Whether the sidebar's arrow keys brought the section on show in, so it
-    /// takes no keyboard focus as it comes in (`track`) and the next arrow
-    /// still walks the sidebar.
-    entered_by_keys: bool = false,
+    /// Whether the sidebar (a tap or a key on its list, or its search's
+    /// arrows) brought the section on show in, so it takes no keyboard focus
+    /// as it comes in (`track`) and the next arrow still walks the sidebar.
+    entered_from_sidebar: bool = false,
 
     /// The section the last frame showed, null before the first.
     shown_section: ?Section = null,
 
     /// The sidebar's search: its field, and the rows it leaves the list.
     search: gallery.SectionSearch,
-
-    /// How the sidebar's list looked when last painted (`SectionSearch.layoutKey`):
-    /// a row is scrolled into view only once the list measured is the one shown.
-    painted_list: u64 = 0,
 
     /// Whether the shown section's row waits to be scrolled into view: at
     /// launch (`--section` may pick one below the fold), and after the list
@@ -1238,7 +1228,7 @@ pub const Gallery = struct {
             .pickers => Self.cards(.{ self.pickers.panel(active_theme), self.pickers.colorCard(active_theme), self.appearancePickerCard(active_theme) }),
             .images => Self.cards(.{ self.showcase.canvasPanel(active_theme), self.showcase.shapesCard(active_theme), self.showcase.gradientCard(active_theme), self.showcase.timelineCard(active_theme), self.image_loader_demo.card(active_theme), self.showcase.iconGalleryCard(active_theme) }),
             .layout => Self.cards(.{ self.showcase.stacksCard(active_theme), self.showcase.flowStackCard(active_theme), self.showcase.gridCard(active_theme), self.showcase.verticalGridCard(active_theme), self.showcase.horizontalGridCard(active_theme), self.showcase.dividersCard(active_theme), self.modifiers_demo.framesCard(active_theme), self.showcase.geometryPanel(active_theme), self.showcase.scrollViewsCard(active_theme), self.showcase.scrollIndicatorsCard(active_theme) }),
-            .lists => Self.cards(.{ self.lists_demo.rowsPanel(active_theme), self.lists_demo.reorderPanel(active_theme), self.lists_demo.swapPanel(active_theme), self.lists_demo.outlinePanel(active_theme), self.lists_demo.disclosureCard(active_theme), self.lists_demo.editablePanel(active_theme), self.lists_demo.checkListCard(active_theme), self.lists_demo.listCard(active_theme), self.lists_demo.paneCard(active_theme), self.lists_demo.unavailableCard(active_theme), self.wideListCard(active_theme), self.guide_demo.card(active_theme), self.time_zone_demo.card(active_theme), self.virtualListCard(active_theme), self.modifiers_demo.hoverRowsCard(active_theme), self.modifiers_demo.logCard(active_theme) }),
+            .lists => Self.cards(.{ self.lists_demo.rowsPanel(active_theme), self.lists_demo.reorderPanel(active_theme), self.lists_demo.swapPanel(active_theme), self.lists_demo.outlinePanel(active_theme), self.lists_demo.disclosureCard(active_theme), self.lists_demo.editablePanel(active_theme), self.lists_demo.checkListCard(active_theme), self.lists_demo.listCard(active_theme), self.lists_demo.sectionedListCard(active_theme), self.lists_demo.paneCard(active_theme), self.lists_demo.unavailableCard(active_theme), self.wideListCard(active_theme), self.guide_demo.card(active_theme), self.time_zone_demo.card(active_theme), self.virtualListCard(active_theme), self.modifiers_demo.hoverRowsCard(active_theme), self.modifiers_demo.logCard(active_theme) }),
             .table => Self.cards(.{ self.showcase.tableCard(active_theme), self.manyRowsTableCard(active_theme), self.showcase.filterTableCard(active_theme), self.showcase.highlightTableCard(active_theme), self.showcase.fittedTableCard(active_theme), self.showcase.headerlessTableCard(active_theme), self.showcase.cellTableCard(active_theme) }),
             .navigation => self.showcase.navigationPanel(active_theme, section.label(), Self.cards(.{ self.showcase.tabViewCard(active_theme), self.showcase.tabBarCard(active_theme), self.splitPanel(active_theme) })),
             .presentations => Self.cards(.{ self.showcase.modalCard(active_theme), self.showcase.confirmAlertCard(active_theme), self.showcase.popoverCard(active_theme), self.showcase.passthroughCard(active_theme), self.showcase.onHoverCard(active_theme), self.hoverPanel(active_theme) }),
@@ -1273,7 +1263,7 @@ pub const Gallery = struct {
     /// Notes the section this frame shows. On a change, no field or list but
     /// the sidebar's search keeps the keyboard (keys must not reach one not drawn), leaving
     /// Navigation empties its stack, the Editor takes the keyboard as it comes
-    /// in unless the sidebar's arrow keys brought it, and the Video and Audio
+    /// in unless the sidebar brought it, and the Video and Audio
     /// Player panels read the system the first time.
     ///
     /// - `self`: the gallery.
@@ -1281,8 +1271,8 @@ pub const Gallery = struct {
     fn track(self: *Self, section: Section) void {
         if (self.shown_section == section) return;
         self.shown_section = section;
-        const by_keys = self.entered_by_keys;
-        self.entered_by_keys = false;
+        const by_keys = self.entered_from_sidebar;
+        self.entered_from_sidebar = false;
         // The search field keeps the keyboard while what is typed changes the section.
         // A view not drawn loses the focus by itself; a field is let go here.
         if (ziggui.Focus.shared().focused()) |field| if (field != &self.search.field) ziggui.Focus.shared().clear();
@@ -1908,32 +1898,20 @@ pub const Gallery = struct {
     }
 
     /// The sidebar's selection: the shown section's row in the sidebar's
-    /// alphabetical order, setting the section a row lists.
+    /// alphabetical order, by its position; setting it (the list's taps and
+    /// keys) shows the section that row lists.
     ///
     /// - `self`: the gallery.
     /// - Returns: the binding.
-    fn sidebarSelection(self: *Self) ziggui.Binding(i64) {
+    fn sidebarSelection(self: *Self) ziggui.Binding(?u64) {
         return .{ .context = self, .get_fn = Self.selectedRow, .set_fn = Self.selectRow };
-    }
-
-    /// The sidebar's list's arrows while it has the focus: ↑ and ↓ walk its
-    /// rows (those the search leaves), stopping at its ends.
-    ///
-    /// - `self`: the gallery.
-    /// - `direction`: the arrow.
-    fn sidebarMoved(self: *Self, direction: ziggui.MoveCommandDirection) void {
-        switch (direction) {
-            .up => self.stepRow(-1),
-            .down => self.stepRow(1),
-            .left, .right => {},
-        }
     }
 
     /// The sidebar's list: the rows the search leaves (every section with
     /// nothing typed, each match's component under it otherwise), scrolling
     /// when the window is too short for them, or a line saying nothing
-    /// matched. Scrolls the shown row into view once the list it measures is
-    /// the one painted, asking for a frame until then.
+    /// matched. Brings the shown row into view as it builds, at launch and
+    /// after the list changes (`reveal_pending`).
     ///
     /// - `self`: the gallery.
     /// - `active_theme`: the theme this frame draws with.
@@ -1946,28 +1924,24 @@ pub const Gallery = struct {
                 ziggui.Spacer(),
             }).frameMaxWidth().frameMaxHeight();
         }
-        const key = self.search.layoutKey();
         if (self.reveal_pending) {
-            if (key == self.painted_list) {
-                self.reveal_pending = false;
-                if (self.search.rowOf(Section.at(self.section.get()))) |row| self.revealSidebarRow(row);
-            } else {
-                ziggui.App.setWindowsNeedUpdate(ziggui.App.timestamp());
-            }
+            self.reveal_pending = false;
+            if (self.search.rowOf(Section.at(self.section.get()))) |row| self.revealSidebarRow(row);
         }
-        self.painted_list = key;
-        const items = ziggui.BuildScope.shared().allocator().alloc(ziggui.SidebarItem, rows.len) catch @panic("oom");
-        for (rows, items) |row, *item| item.* = .{ .label = row.component orelse row.section.label(), .icon = row.section.icon(), .detail = row.detail };
-        // Scrolls when the window is too short for every row. The list, not the
-        // `Sidebar` in it, takes the focus: its ↑ and ↓ walk the sections as
-        // `stepRow` does (the Text Editor reached by them leaving them here).
-        return ziggui.ScrollViewState(&self.sidebar_scroll, ziggui.Sidebar(items, self.sidebarSelection()).focusable(false))
+        const allocator = ziggui.BuildScope.shared().allocator();
+        const row_views = allocator.alloc(ziggui.View, rows.len) catch @panic("oom");
+        const focused = ziggui.Focus.shared().holdsView(&self.sidebar_scroll);
+        const selected = self.search.rowOf(Section.at(self.section.get()));
+        for (rows, row_views, 0..) |row, *row_view, index| {
+            row_view.* = gallery.SourceRow.view(row.section.icon(), row.component orelse row.section.label(), row.detail, selected == index, focused);
+        }
+        // The list scrolls itself and takes the focus, its identity the scroll
+        // state's address: its taps and keys walk the sections, the Text Editor
+        // chosen by them leaving the keyboard here, as a Mac's sidebar keeps it.
+        return ziggui.List(.{ .selection = self.sidebarSelection(), .style = .sidebar, .scroll = &self.sidebar_scroll }, @as([]const ziggui.View, row_views))
             .frameMaxWidth()
             .frameMaxHeight()
-            .focusEffectDisabled(true)
-            .id(@intFromPtr(&self.sidebar_scroll))
-            .focused(self.sidebar_focused.binding())
-            .onMoveCommand(ziggui.MoveCommandCallback.init(Self, self, Self.sidebarMoved));
+            .focused(self.sidebar_focused.binding());
     }
 
     /// Takes in what was typed in the sidebar's search: makes its rows again
@@ -1982,7 +1956,7 @@ pub const Gallery = struct {
         if (rows.len > 0 and self.search.rowOf(Section.at(self.section.get())) == null) {
             self.search.choose(0);
             self.section.set(@backingInt(rows[0].section));
-            self.entered_by_keys = true;
+            self.entered_from_sidebar = true;
         }
         self.reveal_pending = true;
     }
@@ -2033,7 +2007,7 @@ pub const Gallery = struct {
         self.search.choose(row);
         if (rows[row].section != shown) {
             self.section.set(@backingInt(rows[row].section));
-            self.entered_by_keys = true;
+            self.entered_from_sidebar = true;
         }
         self.revealSidebarRow(row);
     }
@@ -2049,41 +2023,48 @@ pub const Gallery = struct {
         return self.showcase.presentsModal() or self.settings.window.presented or self.editor.show_dialog.get();
     }
 
-    /// Scrolls the sidebar's list just enough to show a row, once a frame has
-    /// laid it out (its rows are as tall as its content over their count).
+    /// Scrolls the sidebar's list just enough to show a row as it builds next.
     ///
     /// - `self`: the gallery.
     /// - `row`: the row.
     fn revealSidebarRow(self: *Self, row: usize) void {
-        const scroll = &self.sidebar_scroll;
-        if (scroll.content_height <= 0) return;
-        const count: f32 = @floatFromInt(self.search.shown().len);
-        scroll.reveal(row, (scroll.content_height + sidebar_row_spacing) / count);
+        ziggui.ScrollTarget.shared().request(@intFromPtr(&self.sidebar_scroll), row);
     }
 
     /// The sidebar row of the section shown (`sidebarSelection`'s reader).
     ///
     /// - `context`: the gallery.
-    /// - Returns: the row.
-    fn selectedRow(context: *anyopaque) i64 {
+    /// - Returns: the row, or null when the search leaves it out.
+    fn selectedRow(context: *anyopaque) ?u64 {
         const self: *Self = @ptrCast(@alignCast(context));
-        const row = self.search.rowOf(Section.at(self.section.get())) orelse return -1;
-        return @intCast(row);
+        return self.search.rowOf(Section.at(self.section.get()));
     }
 
     /// Shows the section sidebar row `index` lists (`sidebarSelection`'s
-    /// writer, called by a tap on the row), and gives the sidebar back the
-    /// arrow keys.
+    /// writer, called by the list's taps and keys), the keyboard staying with
+    /// the sidebar: the section takes none as it comes in (`track`).
     ///
     /// - `context`: the gallery.
-    /// - `index`: the row chosen.
-    fn selectRow(context: *anyopaque, index: i64) void {
+    /// - `index`: the row chosen, or null for none.
+    fn selectRow(context: *anyopaque, index: ?u64) void {
         const self: *Self = @ptrCast(@alignCast(context));
+        const row = index orelse return;
+        if (self.showRow(row)) self.entered_from_sidebar = true;
+    }
+
+    /// Shows the section sidebar row `row` lists, the row chosen in the search.
+    ///
+    /// - `self`: the gallery.
+    /// - `row`: the row; past the last, the last.
+    /// - Returns: whether the section shown changed.
+    fn showRow(self: *Self, row: u64) bool {
         const rows = self.search.shown();
-        if (rows.len == 0) return;
-        const row: usize = @intCast(std.math.clamp(index, 0, @as(i64, @intCast(rows.len - 1))));
-        self.search.choose(row);
-        self.section.set(@backingInt(rows[row].section));
+        if (rows.len == 0) return false;
+        const at: usize = @intCast(@min(row, rows.len - 1));
+        self.search.choose(at);
+        const changed = rows[at].section != Section.at(self.section.get());
+        self.section.set(@backingInt(rows[at].section));
+        return changed;
     }
 
     /// The Windows section's `WindowChrome` cards, as a window on the theme
@@ -2336,13 +2317,13 @@ test {
 }
 
 test "every section has a sidebar row" {
-    try std.testing.expectEqual(@typeInfo(Section).@"enum".field_values.len, Section.items.len);
-    try std.testing.expectEqualStrings("Text", Section.items[0].label);
+    try std.testing.expectEqual(@typeInfo(Section).@"enum".field_values.len, Section.all.len);
+    try std.testing.expectEqualStrings("Text", Section.all[0].label());
 }
 
 test "a selection past the last row shows the last section" {
     try std.testing.expectEqual(Section.text, Section.at(-1));
-    try std.testing.expectEqual(@as(Section, @fromBackingInt(@intCast(Section.items.len - 1))), Section.at(99));
+    try std.testing.expectEqual(@as(Section, @fromBackingInt(@intCast(Section.all.len - 1))), Section.at(99));
 }
 
 test "the sidebar lists the sections by label; each keeps its index" {
@@ -2355,7 +2336,7 @@ test "the sidebar lists the sections by label; each keeps its index" {
     for (Section.sorted, search.shown()) |section, row| try std.testing.expectEqual(section, row.section);
     // Indices are the enum's, whatever the rows: Text first, Settings last.
     try std.testing.expectEqual(Section.text, Section.at(0));
-    try std.testing.expectEqual(Section.settings, Section.at(@intCast(Section.items.len - 1)));
+    try std.testing.expectEqual(Section.settings, Section.at(@intCast(Section.all.len - 1)));
     try std.testing.expectEqualStrings("Charts", Section.sorted[0].label());
 }
 
@@ -2365,7 +2346,7 @@ test "the gallery draws every section, light and dark" {
     var shown = try Gallery.init(allocator);
     defer shown.deinit();
 
-    for (0..Section.items.len) |index| {
+    for (0..Section.all.len) |index| {
         for ([_]bool{ false, true }) |dark| {
             shown.section.set(@intCast(index));
             shown.dark.set(dark);
@@ -2527,7 +2508,7 @@ test "the showcase and editor sections draw with every overlay presented" {
     try shown.showcase.navigation.push(1);
     shown.editor.showMatch("greeting");
     shown.editor.openDialog();
-    for (0..Section.items.len) |index| {
+    for (0..Section.all.len) |index| {
         shown.section.set(@intCast(index));
         const rgba = try ziggui.Screenshot.render(allocator, &shown, Gallery.body, .{ .width = gallery.test_width, .height = gallery.test_height, .theme = shown.theme() });
         defer allocator.free(rgba);
@@ -2804,7 +2785,8 @@ test "the arrow keys walk the sidebar's rows while it has the focus, unless a fi
     defer frame.destroy();
     defer ziggui.Focus.shared().clear();
 
-    // The sidebar has the focus at launch. The first row stays the first; ↓ goes to the next row, a modifier does nothing.
+    // The sidebar has the focus at launch. The first row stays the first; ↓ goes to the next row, as ⇧↓ does
+    // in a list selecting one row; ⌥ moves nothing.
     shown.section.set(@backingInt(Rows.at(0)));
     try frame.draw(&shown);
     try std.testing.expect(ziggui.Focus.shared().holdsView(&shown.sidebar_scroll));
@@ -2812,8 +2794,10 @@ test "the arrow keys walk the sidebar's rows while it has the focus, unless a fi
     try std.testing.expectEqual(@as(i64, 0), Rows.of(Section.at(shown.section.get())));
     try std.testing.expect(frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0));
     try std.testing.expectEqual(@as(i64, 1), Rows.of(Section.at(shown.section.get())));
-    try std.testing.expect(!frame.typeKey(&shown, ziggui.SdlKey.down_arrow, ziggui.SdlKey.left_shift_mask));
+    try std.testing.expect(!frame.typeKey(&shown, ziggui.SdlKey.down_arrow, ziggui.SdlKey.left_alt_mask));
     try std.testing.expectEqual(@as(i64, 1), Rows.of(Section.at(shown.section.get())));
+    try std.testing.expect(frame.typeKey(&shown, ziggui.SdlKey.down_arrow, ziggui.SdlKey.left_shift_mask));
+    try std.testing.expectEqual(@as(i64, 2), Rows.of(Section.at(shown.section.get())));
 
     // The last row stays the last, scrolled into view.
     shown.section.set(@backingInt(Rows.at(@intCast(Section.sorted.len - 1))));
@@ -2845,7 +2829,7 @@ test "the arrow keys walk the sidebar's rows while it has the focus, unless a fi
     _ = frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0);
     try std.testing.expectEqual(Section.files, Section.at(shown.section.get()));
     try std.testing.expect(frame.pressRegion(@intFromPtr(&shown.sidebar_scroll)));
-    shown.sidebarSelection().set(Rows.of(.files));
+    shown.sidebarSelection().set(@intCast(Rows.of(.files)));
     try frame.draw(&shown);
     try std.testing.expect(frame.typeKey(&shown, ziggui.SdlKey.down_arrow, 0));
     try std.testing.expectEqual(Rows.of(.files) + 1, Rows.of(Section.at(shown.section.get())));
@@ -2858,6 +2842,32 @@ test "the arrow keys walk the sidebar's rows while it has the focus, unless a fi
     try std.testing.expect(ziggui.Focus.shared().holdsView(&shown.sidebar_scroll));
 }
 
+test "a section chosen on the sidebar's list leaves the keyboard there; the Editor chosen elsewhere takes it" {
+    const allocator = std.testing.allocator;
+
+    var shown = try Gallery.init(allocator);
+    defer shown.deinit();
+    var frame = try KeyFrame.create();
+    defer frame.destroy();
+    defer ziggui.Focus.shared().clear();
+
+    shown.section.set(@backingInt(Rows.at(0)));
+    try frame.draw(&shown);
+    // A tap or a key on the list sets its selection: the Editor comes in without the keyboard.
+    shown.sidebarSelection().set(@intCast(Rows.of(.textEditor)));
+    try frame.draw(&shown);
+    try std.testing.expectEqual(Section.textEditor, Section.at(shown.section.get()));
+    try std.testing.expectEqual(@as(?*ziggui.TextFieldState, null), ziggui.Focus.shared().focused());
+    try std.testing.expect(ziggui.Focus.shared().holdsView(&shown.sidebar_scroll));
+
+    // Chosen elsewhere (a menu, `--section`), the Editor takes it.
+    shown.section.set(@backingInt(Rows.at(0)));
+    try frame.draw(&shown);
+    shown.section.set(@backingInt(Section.textEditor));
+    try frame.draw(&shown);
+    try std.testing.expectEqual(@as(?*ziggui.TextFieldState, &shown.editor.document), ziggui.Focus.shared().focused());
+}
+
 test "every names line a section draws is in its search index, and every line there is drawn" {
     const allocator = std.testing.allocator;
     var shown = try Gallery.init(allocator);
@@ -2866,7 +2876,7 @@ test "every names line a section draws is in its search index, and every line th
     defer lines.deinit(allocator);
     gallery.CardName.shared().recording = .{ .lines = &lines, .allocator = allocator };
     defer gallery.CardName.shared().recording = null;
-    for (0..Section.items.len) |index| {
+    for (0..Section.all.len) |index| {
         const section = Section.at(@intCast(index));
         shown.section.set(@intCast(index));
         lines.clearRetainingCapacity();
@@ -2972,7 +2982,7 @@ const ViewConstructors = struct {
 test "every view constructor ziggui offers is named on a gallery card" {
     var missing: usize = 0;
     inline for (comptime ViewConstructors.names()) |name| {
-        const shown = for (0..Section.items.len) |index| {
+        const shown = for (0..Section.all.len) |index| {
             const names = Section.at(@intCast(index)).names();
             if (for (names) |line| {
                 if (ViewConstructors.lineNames(line, name)) break true;
@@ -3027,7 +3037,7 @@ const ModuleNames = struct {
     /// - `name`: the name, after `ziggui.`.
     /// - Returns: true when one does.
     fn shown(name: []const u8) bool {
-        for (0..Section.items.len) |index| {
+        for (0..Section.all.len) |index| {
             for (Section.at(@intCast(index)).names()) |line| {
                 if (ViewConstructors.lineNames(line, name)) return true;
             }
@@ -3062,19 +3072,19 @@ test "the top bar's switch lists the components; a tap or a key on one shows its
     const state_row = for (rows, 0..) |row, index| {
         if (std.mem.eql(u8, row.component.?, "ziggui.TableState")) break index;
     } else unreachable;
-    shown.sidebarSelection().set(@intCast(state_row));
+    shown.sidebarSelection().set(state_row);
     try std.testing.expectEqual(Section.table, Section.at(shown.section.get()));
-    try std.testing.expectEqual(@as(i64, @intCast(state_row)), shown.sidebarSelection().get());
+    try std.testing.expectEqual(@as(?u64, state_row), shown.sidebarSelection().get());
 
     // ↓ walks to the next component, selected even where it is in the section shown.
     shown.stepRow(1);
-    try std.testing.expectEqual(@as(i64, @intCast(state_row + 1)), shown.sidebarSelection().get());
+    try std.testing.expectEqual(@as(?u64, state_row + 1), shown.sidebarSelection().get());
     try std.testing.expectEqual(rows[state_row + 1].section, Section.at(shown.section.get()));
 
     // Back to the sections: the section shown keeps its row.
     shown.listingBinding().set(0);
     try std.testing.expectEqual(gallery.SidebarListing.sections, shown.search.listing);
-    try std.testing.expect(shown.sidebarSelection().get() >= 0);
+    try std.testing.expect(shown.sidebarSelection().get() != null);
 }
 
 test "a key typed into a table's filter keeps a ⇧-range selected by its people" {

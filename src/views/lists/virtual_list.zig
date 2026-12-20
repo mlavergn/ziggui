@@ -15,6 +15,10 @@ const renderer = @import("renderer");
 const ListBody = struct {
     const Self = @This();
 
+    /// Whether the warning about a `ListSection` row's dropped rows was
+    /// logged: once a process, since the rows are built every frame.
+    var warned_section_rows = std.atomic.Value(bool).init(false);
+
     /// The rows in view, a spacer for those above and one for those below,
     /// and, when `sizer` names a row, that row again at zero height (clipped,
     /// so it draws nothing, and with no overlays at any depth, so a popover
@@ -48,17 +52,36 @@ const ListBody = struct {
         if (sizer) |at| {
             // A measure, not a row: an overlay on it, or on a view inside it,
             // would be presented a second time.
-            children[0] = Self.withoutOverlays(rowFn(context, at)).frameHeight(0).clipped();
+            children[0] = Self.withoutOverlays(Self.sectionHeader(rowFn(context, at))).frameHeight(0).clipped();
         }
         children[extra] = views.Empty().frameHeight(@as(f32, @floatFromInt(range.start)) * row_height);
         for (0..shown) |offset| {
-            var row = rowFn(context, range.start + offset);
+            const index = range.start + offset;
+            var row = Self.sectionHeader(rowFn(context, index));
             // Wrapped, so the row's own modifiers stay its own; a tap on a view in it (a button) is still the view's.
-            if (taps) |keys| row = views.StackBuilder.make(.horizontal, 0, .center, .{row}).onTapGesture(keys.rowTap(range.start + offset));
+            if (taps) |keys| if (keys.isSelectable(index)) {
+                row = views.StackBuilder.make(.horizontal, 0, .center, .{row}).onTapGesture(keys.rowTap(index));
+            };
             children[extra + offset + 1] = row.frameHeight(row_height).frameMaxWidth();
         }
         children[extra + shown + 1] = views.Empty().frameHeight(@as(f32, @floatFromInt(count - range.end)) * row_height);
         return views.StackBuilder.fromSlice(.vertical, 0, .leading, children).frameMaxWidth();
+    }
+
+    /// A row as the list lays it out: a `ListSection` is a section's header
+    /// row, its header drawn as `List` draws one; any rows of its own are
+    /// dropped, warned of once in Debug builds.
+    ///
+    /// - `row`: the row the builder made.
+    /// - Returns: the row, or the section's header.
+    fn sectionHeader(row: views.View) views.View {
+        if (row.kind != .group) return row;
+        const members = row.kind.group;
+        if (members.len == 0 or !members[0].modifiers.list_section_header) return row;
+        // A row is one row tall: the section's own rows have no room in it.
+        if (views.is_debug and members.len > 1 and !warned_section_rows.swap(true, .monotonic))
+            log.warn("a VirtualList row built as a ListSection draws its header alone; build its rows as rows of their own", .{});
+        return members[0];
     }
 
     /// A selecting list's keys, kept in the build arena, when `options`
@@ -77,6 +100,7 @@ const ListBody = struct {
             .context = context,
             .count = count,
             .id_fn = options.id_fn,
+            .selectable_fn = options.selectable_fn,
             .selection = if (options.selections == null) options.selection else null,
             .selections = options.selections,
             .on_activate = options.on_activate,
@@ -146,7 +170,9 @@ const ListBody = struct {
 /// last frame left it, so the first frame builds a screen's worth from the top.
 /// Rows that change height keep the same rows in view (`ScrollState.followRowHeight`).
 /// With `options.selection` the list takes the keyboard focus on a press or
-/// Tab and its keys move the selection (`VirtualListOptions`).
+/// Tab and its keys move the selection (`VirtualListOptions`), passing over
+/// the rows `options.selectable_fn` refuses. A row built as
+/// `ListSection(header, .{})` is a section's header row.
 ///
 /// - `T`: the row builder's context type.
 /// - `context`: the row builder's context.
@@ -391,4 +417,58 @@ test "a long selecting virtual list's keys do not ask every row its ID" {
     try std.testing.expect(window.key(.{ .name = .up }));
     try std.testing.expectEqual(@as(?u64, 500_001 * 10), selected.get());
     try std.testing.expect(asked < 20);
+}
+
+test "a virtual list draws a ListSection row as a header and taps and steps over the rows selectable_fn refuses" {
+    const window = try views.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const focus = views.Focus.shared();
+    defer focus.clear();
+    const Rows = struct {
+        const Self = @This();
+
+        /// Row `index`: a header at 0, a control's row at 2, else a row.
+        ///
+        /// - `self`: the rows.
+        /// - `index`: the row.
+        /// - Returns: the row.
+        fn row(self: *const Self, index: usize) views.View {
+            _ = self;
+            return switch (index) {
+                0 => views.ListSection(views.Text("Header"), .{}),
+                2 => views.Text("a control"),
+                else => views.Text("row"),
+            };
+        }
+
+        /// Whether row `index` can be selected: not the header nor the control's row.
+        ///
+        /// - `self`: the rows.
+        /// - `index`: the row.
+        /// - Returns: false for those two.
+        fn selectable(self: *const Self, index: usize) bool {
+            _ = self;
+            return index != 0 and index != 2;
+        }
+    };
+    const rows: Rows = .{};
+    var scroll: views.ScrollState = .{};
+    var selected = renderer.State(?u64).init(std.testing.allocator, null);
+    defer selected.deinit();
+    window.begin(renderer.MacosTheme.light);
+    const list = VirtualList(Rows, &rows, 4, 20, &scroll, Rows.row, .{ .selection = selected.binding(), .selectable_fn = Rows.selectable });
+    // The header row is the section's header, unwrapped from its group.
+    const body = list.kind.scrollState.content.kind.stack.children;
+    try std.testing.expect(body[1].kind != .group and body[1].modifiers.list_section_header);
+    window.end();
+    var frame = try window.render(list, 200, 200);
+    defer frame.deinit();
+    // Taps only on rows 1 and 3.
+    try std.testing.expectEqual(@as(usize, 2), window.hits.items.len);
+    try std.testing.expect(window.press(.{ .x = 50, .y = window.hits.items[0].rect.midY() }));
+    try std.testing.expectEqual(@as(?u64, 1), selected.get());
+    try std.testing.expect(window.key(.{ .name = .down }));
+    try std.testing.expectEqual(@as(?u64, 3), selected.get());
+    try std.testing.expect(window.key(.{ .name = .home }));
+    try std.testing.expectEqual(@as(?u64, 1), selected.get());
 }

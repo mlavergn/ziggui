@@ -1,3 +1,21 @@
+# Sidebars are `List`s (the release after 6.2.0)
+
+`Sidebar`, `SidebarStyled`, `SidebarItem` and `SidebarStyle` are gone: a window's source list is a `List` in the `.sidebar` style, as SwiftUI's is `List(selection:) { … }.listStyle(.sidebar)`. Its rows are at least a `SelectableRow` tall (`SelectableRowStyle.height()`, 28 at the default size, grown with the interface size; `Sidebar`'s were a fixed 32) and grow for two lines; it insets itself 10 points from its pane, scrolls itself, and takes the keyboard on a press or Tab, its keys those of every list (↑↓, Page Up/Down, Home/End, Return).
+
+| Before | After |
+|---|---|
+| `Sidebar(items, selection)` over `[]const SidebarItem` and a `Binding(i64)` row index | `List(.{ .selection = selection, .style = .sidebar }, rows)` over a `Binding(?u64)`: a row is named by its `.id(…)`, else by its position, so a `State(i64)` index becomes a `State(?u64)` (`null` for none); read it with `get() orelse 0` where a row is always shown |
+| `SidebarItem{ .label, .icon, .detail }` | a row view of your own: `HStack(.{ Icon(icon, SelectableRowStyle.iconSize(), null), Text(label).truncated() }).spacing(8)`, the detail under the title in a `VStack(…).spacing(2).alignment(.leading)` as `Text(detail).font(.subheadline).foregroundStyle(SelectableRowStyle.secondaryText(selected, focused)).truncated()`, `focused` being `Focus.shared().holdsView(scroll)` with `.scroll` set, else `holdsView(selection.context)` |
+| `SidebarStyled(items, selection, .prominent)` | `List(.{ .selection = selection, .style = .sidebar }, rows)`: the selected row is on the accent while the list has the keyboard, grey otherwise, as macOS draws a source list; no style keeps it on the accent |
+| `SidebarStyled(items, selection, .automatic)`, `SidebarStyle` | `List(.{ …, .style = .sidebar }, rows)` |
+| `Sidebar(…).padding(8)` or a `VStack` of it over a `Spacer()` | the `List` alone: it insets its rows and fills the height it is given, scrolling past it |
+| keys an app routed to its sidebar (`↑`/`↓` stepping a `State(i64)`) | the list's own; drop them, or keep app-wide ones for when the list has no focus |
+| `ScrollViewState(&scroll, Sidebar(…))` | `List(.{ …, .scroll = &scroll }, rows)`: the list scrolls in the app's `ScrollState`, its focus identity that state's address (`Focus.holdsView(&scroll)`), and `ScrollTarget.shared().request(@intFromPtr(&scroll), row_id)` brings a row into sight as it builds next |
+
+New: `ListStyle` (`.plain`, `.sidebar`) as `ListOptions.style`; `ListSection(header, rows)`, SwiftUI's `Section(header:)`, a heading the selection and keys pass over; `.selectionDisabled()` on a row its list's selection passes over (a control's row); `ListOptions.scroll`, an app-owned scroll position that is also the list's focus identity, so two lists over one selection are told apart; `ScrollTarget` exported.
+
+New: `VirtualListOptions.selectable_fn`, what `.selectionDisabled()` says of a `List`'s row for rows a `VirtualList` never builds: its keys, ⇧ runs, ⌘A and taps pass over the rows it refuses; a `VirtualList` row built as `ListSection(header, .{})` is a section's header row.
+
 # Lifelike scenes on Metal (the release after 6.1.0)
 
 | Before | After |

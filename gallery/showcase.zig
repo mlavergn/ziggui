@@ -100,11 +100,11 @@ const checkbox_styles = [_]struct { style: ziggui.CheckboxStyle, title: []const 
 };
 
 /// The split view card's sidebar: mail folders, each with an icon.
-const mail_items = [_]ziggui.SidebarItem{
-    .{ .label = "Inbox", .icon = .inbox, .detail = "3" },
-    .{ .label = "Drafts", .icon = .fileText },
-    .{ .label = "Sent", .icon = .send },
-    .{ .label = "Archive", .icon = .archive },
+const mail_items = [_]gallery.SourceItem{
+    .{ .title = "Inbox", .icon = .inbox, .detail = "3" },
+    .{ .title = "Drafts", .icon = .fileText },
+    .{ .title = "Sent", .icon = .send },
+    .{ .title = "Archive", .icon = .archive },
 };
 
 /// The Table section's filtered table's columns, each with a filter field
@@ -155,10 +155,10 @@ const plain_rows = [_][]const []const u8{
 };
 
 /// The Navigation panel's inset split view's chats.
-const chat_items = [_]ziggui.SidebarItem{
-    .{ .label = "New Chat", .detail = "just now" },
-    .{ .label = "what does this app do", .detail = "4h ago" },
-    .{ .label = "GPU renderer plan", .detail = "Yesterday" },
+const chat_items = [_]gallery.SourceItem{
+    .{ .title = "New Chat", .detail = "just now" },
+    .{ .title = "what does this app do", .detail = "4h ago" },
+    .{ .title = "GPU renderer plan", .detail = "Yesterday" },
 };
 
 /// A row of the Navigation panel's stack: its title, its icon and the route it pushes.
@@ -285,10 +285,17 @@ pub const Showcase = struct {
     /// The Navigation panel's route stack.
     navigation: ziggui.NavigationPath,
 
-    /// The Navigation panel's inset split view's selected chat.
-    chat_selection: ziggui.State(i64),
-    /// The split view card's selected sidebar row.
-    mail_selection: ziggui.State(i64),
+    /// The Navigation panel's inset split view's selected chat, by its position.
+    chat_selection: ziggui.State(?u64),
+    /// The inset split view's chat list's scroll position, and its focus identity.
+    chat_scroll: ziggui.ScrollState = .{},
+    /// The split view and drawers cards' selected mailbox, by its position.
+    mail_selection: ziggui.State(?u64),
+    /// The split view card's mailbox list's scroll position, and its focus identity.
+    mail_scroll: ziggui.ScrollState = .{},
+    /// The drawers card's mailbox list's scroll position, and its focus identity:
+    /// its own, so the two lists over one selection are told apart.
+    drawer_mail_scroll: ziggui.ScrollState = .{},
     /// The drawers card's sidebar: shown, its width, its slide.
     drawer_sidebar: ziggui.DrawerState = .{},
     /// The drawers card's inspector.
@@ -479,9 +486,9 @@ pub const Showcase = struct {
         var self = Self{
             .allocator = allocator,
             .navigation = ziggui.NavigationPath.init(allocator),
-            .chat_selection = ziggui.State(i64).init(allocator, 0),
+            .chat_selection = ziggui.State(?u64).init(allocator, 0),
             .table = ziggui.TableState.init(allocator),
-            .mail_selection = ziggui.State(i64).init(allocator, 0),
+            .mail_selection = ziggui.State(?u64).init(allocator, 0),
             .context_open = ziggui.State(bool).init(allocator, false),
             .cell_table = ziggui.TableState.init(allocator),
             .people_table = ziggui.TableState.init(allocator),
@@ -1595,23 +1602,23 @@ pub const Showcase = struct {
                 ziggui.Divider(),
                 ziggui.NavigationBackButton("‹ Back (the stack is empty here)", &self.navigation).frameMaxWidth().frameAlign(.leading),
             }).spacing(0)),
-            gallery.Card.view(theme, "Split view with a sidebar", "ziggui.NavigationSplitView · ziggui.Sidebar", ziggui.NavigationSplitView(
+            gallery.Card.view(theme, "Split view with a sidebar", "ziggui.NavigationSplitView · ziggui.List · ziggui.ListStyle.sidebar", ziggui.NavigationSplitView(
                 .{ .sidebar_fill = theme.colors.secondary_background },
-                ziggui.Sidebar(&mail_items, self.mail_selection.binding()),
+                gallery.SourceRow.list(&mail_items, self.mail_selection.binding(), &self.mail_scroll),
                 ziggui.VStack(.{
                     ziggui.Spacer(),
-                    ziggui.Text(mail_items[@intCast(@max(0, @min(self.mail_selection.get(), mail_items.len - 1)))].label).font(.headline),
+                    ziggui.Text(self.mailbox()).font(.headline),
                     ziggui.Spacer(),
                 }).frameMaxWidth().frameMaxHeight(),
             ).frameMaxWidth().frameHeight(170).cornerRadius(8)),
             gallery.Card.view(theme, "Drawers: a sidebar and an inspector, each with its toggle; drag an edge to resize", drawers_names, self.drawers(theme)),
-            gallery.Card.view(theme, "Inset split view (chat style)", "ziggui.NavigationSplitViewStyle · ziggui.SidebarStyled", ziggui.NavigationSplitView(
+            gallery.Card.view(theme, "Inset split view (chat style)", "ziggui.NavigationSplitViewStyle · ziggui.List · ziggui.ListStyle.sidebar", ziggui.NavigationSplitView(
                 .{ .style = .inset },
                 ziggui.VStack(.{
-                    ziggui.SidebarStyled(&chat_items, self.chat_selection.binding(), .prominent),
-                    ziggui.Spacer(),
-                    ziggui.ButtonIcon("New Chat", .plus, ziggui.Callback.init(Self, self, Self.noop)).frameMaxWidth(),
-                }).spacing(8).padding(8).frameMaxHeight(),
+                    gallery.SourceRow.list(&chat_items, self.chat_selection.binding(), &self.chat_scroll),
+                    // In line with the list's rows, which it insets itself.
+                    ziggui.HStack(.{ziggui.ButtonIcon("New Chat", .plus, ziggui.Callback.init(Self, self, Self.noop)).frameMaxWidth()}).paddingInsets(.{ .leading = 10, .bottom = 10, .trailing = 10 }),
+                }).spacing(0).frameMaxHeight(),
                 ziggui.VStack(.{
                     ziggui.Spacer(),
                     ziggui.Text("Select a chat").foregroundStyle(theme.colors.secondary_label),
@@ -1835,7 +1842,7 @@ pub const Showcase = struct {
         }, ziggui.Text("Mail").font(.headline).foregroundStyle(theme.colors.label), false);
         const detail = ziggui.VStack(.{
             ziggui.Spacer(),
-            ziggui.Text(mail_items[@intCast(@max(0, @min(self.mail_selection.get(), mail_items.len - 1)))].label).font(.headline),
+            ziggui.Text(self.mailbox()).font(.headline),
             ziggui.Spacer(),
         }).frameMaxWidth().frameMaxHeight().frameMinWidth(160);
         const inspector = ziggui.VStack(.{
@@ -1848,7 +1855,7 @@ pub const Showcase = struct {
             ziggui.Divider(),
             ziggui.NavigationSplitView(
                 .{ .column_visibility = self.drawer_sidebar.visibilityBinding(), .sidebar_fill = theme.colors.secondary_background, .detail_min_width = 160 },
-                ziggui.Sidebar(&mail_items, self.mail_selection.binding()).navigationSplitViewColumnWidth(.{ .min = 140, .ideal = 180, .max = 260 }),
+                gallery.SourceRow.list(&mail_items, self.mail_selection.binding(), &self.drawer_mail_scroll).navigationSplitViewColumnWidth(.{ .min = 140, .ideal = 180, .max = 260 }),
                 detail.inspector(self.drawer_inspector.binding(), inspector),
             ),
         }).spacing(0).frameMaxWidth().frameHeight(220).cornerRadius(8);
@@ -2055,6 +2062,15 @@ pub const Showcase = struct {
     /// - `self`: the showcase.
     fn closeWindow(self: *Self) void {
         self.platform.requestClose();
+    }
+
+    /// The title of the mailbox the mail lists select, the first when none is.
+    ///
+    /// - `self`: the showcase.
+    /// - Returns: the title.
+    fn mailbox(self: *Self) []const u8 {
+        const index: usize = @intCast(@min(self.mail_selection.get() orelse 0, mail_items.len - 1));
+        return mail_items[index].title;
     }
 
     /// A button that does nothing, for the controls that only show their look.

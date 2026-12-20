@@ -217,6 +217,13 @@ pub const Modifiers = struct {
     /// A `LabeledContent`'s label: framed to its `Form`'s label column, its
     /// text at the trailing edge.
     form_label: bool = false,
+    /// A `ListSection`'s header: its `List` draws it as the section's
+    /// heading, never selected, the keys passing over it.
+    list_section_header: bool = false,
+    /// A `List` row its selection passes over (SwiftUI's
+    /// `.selectionDisabled()`): drawn as a row, never selected, no tap or
+    /// hover of the list's, the keys moving past it.
+    selection_disabled: bool = false,
 };
 
 // -----------------------------------------------------------------------------

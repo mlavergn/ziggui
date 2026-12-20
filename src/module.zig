@@ -529,6 +529,8 @@ pub const MoveCommandDirection = views.MoveCommandDirection;
 pub const KeyPressResult = views.KeyPressResult;
 /// Where a list's selection goes for a motion key (↑↓, Page Up/Down, Home/End), as every ziggui list moves it.
 pub const RowMotion = views.RowMotion;
+/// A row for a `List` to scroll into sight as it builds next, asked under its focus identity (an app-owned `ListOptions.scroll`'s address).
+pub const ScrollTarget = views.ScrollTarget;
 /// What `.onKeyPress` calls (`init` wraps a method taking the key).
 pub const KeyPressCallback = views.KeyPressCallback;
 /// What `.onMoveCommand` calls (`init` wraps a method taking the direction).
@@ -890,8 +892,12 @@ pub const ScrollViewState = views.ScrollViewState;
 pub const ScrollViewStateBoth = views.ScrollViewStateBoth;
 /// Content built from the size it is laid out at.
 pub const GeometryReader = views.GeometryReader;
-/// A scrolling list of divider-separated rows.
+/// A scrolling list of rows, divider-separated or a sidebar's source list.
 pub const List = views.List;
+/// A `List`'s section, as SwiftUI's `Section(header:)`: a header view (a title, an accessory beside it) over rows; the header is never selected.
+pub const ListSection = views.ListSection;
+/// How a `List` draws (SwiftUI's `.listStyle`): `.plain`, or `.sidebar` (inset, rounded rows, no hairlines), set as `ListOptions.style`.
+pub const ListStyle = views.ListStyle;
 /// Rows whose cells share columns, as SwiftUI's `Grid`.
 pub const Grid = views.Grid;
 /// A `Grid`'s row of cells, as SwiftUI's `GridRow`.
@@ -998,14 +1004,6 @@ pub const WindowId = views.WindowId;
 /// Holds a window's place and its dragged dividers for the app to save once
 /// they rest (`noteWindow`, `notePanes`, `due`, `flush` as the loop ends, `restore`).
 pub const WindowMemory = views.WindowMemory;
-/// One row of a `Sidebar`.
-pub const SidebarItem = views.SidebarItem;
-/// How a `Sidebar` highlights its selection.
-pub const SidebarStyle = views.SidebarStyle;
-/// A sidebar list driven by a selection binding.
-pub const Sidebar = views.Sidebar;
-/// A `Sidebar` with an explicit selection style.
-pub const SidebarStyled = views.SidebarStyled;
 /// A vertical group of radio buttons.
 pub const RadioGroup = views.RadioGroup;
 /// A settings form in columns: labels right-aligned in one column, sections divided.
@@ -1255,7 +1253,7 @@ pub const DiffMetrics = components.diff.DiffMetrics;
 pub const VirtualList = views.VirtualList;
 /// How a `VirtualList` selects: `.selection` (a row's ID), `.id_fn`, `.on_activate` (Return); the list then takes the keyboard.
 pub const VirtualListOptions = views.VirtualListOptions;
-/// How a `List` selects (SwiftUI's `List(selection:)`): `.selection` (a row's `.id`, else its position), `.on_activate`.
+/// How a `List` selects and draws (SwiftUI's `List(selection:)`): `.selection` (a row's `.id`, else its position), `.selections`, `.on_activate`, `.outline`, `.style`.
 pub const ListOptions = views.ListOptions;
 /// The outline a `List` folds (SwiftUI's `List(_:children:selection:)`): `.state`, `.nodes`; rows `.id(node index)`.
 pub const ListOutline = views.ListOutline;

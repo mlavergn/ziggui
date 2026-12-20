@@ -558,8 +558,12 @@ pub const Thumb = @import("layout/module.zig").Thumb;
 // -----------------------------------------------------------------------------
 // Lists (lists/)
 
-/// A scrolling list of divider-separated rows.
+/// A scrolling list of rows, divider-separated or a sidebar's source list.
 pub const List = @import("lists/module.zig").List;
+/// A `List`'s section: a header over its rows, as SwiftUI's `Section(header:)`.
+pub const ListSection = @import("lists/module.zig").ListSection;
+/// How a `List` draws its rows: plain, or a sidebar's source list.
+pub const ListStyle = @import("lists/module.zig").ListStyle;
 /// One option of a check list: a checkmark column before its content.
 pub const CheckRow = @import("lists/module.zig").CheckRow;
 /// A choice's rows in a rounded group, hairlines between them.
@@ -598,7 +602,7 @@ pub const RowRange = @import("lists/module.zig").RowRange;
 pub const VirtualList = @import("lists/module.zig").VirtualList;
 /// How a `VirtualList` selects: the selection, how rows are named, what Return calls.
 pub const VirtualListOptions = @import("lists/module.zig").VirtualListOptions;
-/// How a `List` selects (SwiftUI's `List(selection:)`).
+/// How a `List` selects and draws (SwiftUI's `List(selection:)`, `.listStyle`).
 pub const ListOptions = @import("lists/module.zig").ListOptions;
 /// The outline a `List` folds (SwiftUI's `List(_:children:selection:)`).
 pub const ListOutline = @import("lists/module.zig").ListOutline;
@@ -748,14 +752,6 @@ pub const NavigationLink = @import("navigation/module.zig").NavigationLink;
 pub const NavigationLinkIcon = @import("navigation/module.zig").NavigationLinkIcon;
 /// A button that pops a route.
 pub const NavigationBackButton = @import("navigation/module.zig").NavigationBackButton;
-/// One row of a `Sidebar`.
-pub const SidebarItem = @import("navigation/module.zig").SidebarItem;
-/// How a `Sidebar` highlights its selection.
-pub const SidebarStyle = @import("navigation/module.zig").SidebarStyle;
-/// A sidebar list driven by a selection binding.
-pub const Sidebar = @import("navigation/module.zig").Sidebar;
-/// A `Sidebar` with an explicit selection style.
-pub const SidebarStyled = @import("navigation/module.zig").SidebarStyled;
 
 // -----------------------------------------------------------------------------
 // Table (table/)

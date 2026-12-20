@@ -6,8 +6,12 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_lists_module);
 
-/// A scrolling list of divider-separated rows.
+/// A scrolling list of rows, divider-separated or a sidebar's source list.
 pub const List = @import("list.zig").List;
+/// A `List`'s section: a header over its rows, as SwiftUI's `Section(header:)`.
+pub const ListSection = @import("list.zig").ListSection;
+/// How a `List` draws its rows: plain, or a sidebar's source list.
+pub const ListStyle = @import("list_style.zig").ListStyle;
 /// One option of a check list: a checkmark column before its content.
 pub const CheckRow = @import("check_list.zig").CheckRow;
 /// A choice's rows in a rounded group, hairlines between them.
@@ -46,7 +50,7 @@ pub const VirtualList = @import("virtual_list.zig").VirtualList;
 pub const VirtualListBoth = @import("virtual_list.zig").VirtualListBoth;
 /// How a `VirtualList` selects: the selection, how rows are named, what Return calls.
 pub const VirtualListOptions = @import("virtual_list_options.zig").VirtualListOptions;
-/// How a `List` selects (SwiftUI's `List(selection:)`).
+/// How a `List` selects and draws (SwiftUI's `List(selection:)`, `.listStyle`).
 pub const ListOptions = @import("list_options.zig").ListOptions;
 /// The outline a `List` folds (SwiftUI's `List(_:children:selection:)`).
 pub const ListOutline = @import("list_options.zig").ListOutline;

@@ -94,7 +94,7 @@ pub const SystemColors = struct {
 };
 
 /// The handful of theme colors that *composed* (theme-less) constructors need at
-/// build time — selection tints for `Sidebar`/`Table`/`RadioGroup`, and the
+/// build time — selection tints for `List`/`Table`/`RadioGroup`, and the
 /// text, hairline and diff colors ziggui's widgets tint with. Constructors have
 /// no `Context`, so the app publishes these once per frame with
 /// `BuildScope.setTheme`. The defaults match the macOS light theme, so headless

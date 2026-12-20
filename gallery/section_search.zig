@@ -173,21 +173,6 @@ pub const SectionSearch = struct {
         return true;
     }
 
-    /// A hash of the rows as shown: what the list looks like, so a scroll into
-    /// view waits for the list it measures to be the one painted.
-    ///
-    /// - `self`: the search.
-    /// - Returns: the hash.
-    pub fn layoutKey(self: *const Self) u64 {
-        var hasher = std.hash.Wyhash.init(0);
-        hasher.update(&[_]u8{@backingInt(self.listing)});
-        for (self.shown()) |row| {
-            hasher.update(&[_]u8{ @intCast(@backingInt(row.section)), @intFromBool(row.detail != null) });
-            if (row.component) |name| hasher.update(name);
-        }
-        return hasher.final();
-    }
-
     /// Empties the field: every section shows again.
     ///
     /// - `self`: the search.

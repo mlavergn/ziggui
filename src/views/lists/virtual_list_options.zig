@@ -32,6 +32,13 @@ pub fn VirtualListOptions(comptime T: type) type {
         /// Names row `index` (`context`, `index`); null names each by its position.
         id_fn: ?*const fn (context: *const T, index: usize) u64 = null,
 
+        /// Whether row `index` can be selected (`context`, `index`), as
+        /// `.selectionDisabled()` says of a `List`'s row and `id_fn` stands for
+        /// `.id(…)`, since only the rows in view are built: a row it refuses (a
+        /// section's header, a control's row) gets no tap of the list's, and the
+        /// keys, ⇧ runs and ⌘A pass over it. Null for every row.
+        selectable_fn: ?*const fn (context: *const T, index: usize) bool = null,
+
         /// What Return or a double click on the selected row calls, with its position.
         on_activate: ?views.IndexCallback = null,
     };

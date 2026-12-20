@@ -746,6 +746,21 @@ pub const View = struct {
         return view;
     }
 
+    /// Keeps this `List` row out of the list's selection, as SwiftUI's
+    /// `.selectionDisabled()`: the row draws as the others do, but a tap on
+    /// it selects nothing (its own controls still take theirs) and the keys
+    /// pass over it. A row holding a control (a `Picker`, a `Toggle`) in a
+    /// selecting list wants it. A `VirtualList`, which builds only the rows
+    /// in view, hears it from `VirtualListOptions.selectable_fn` instead.
+    ///
+    /// - `self`: the view.
+    /// - Returns: the view.
+    pub fn selectionDisabled(self: *const Self) Self {
+        var view = self.*;
+        view.modifiers.selection_disabled = true;
+        return view;
+    }
+
     /// Paints `color` behind this view only while the cursor hovers it (honoring
     /// the view's `corner_radius`). Pair with `onTapGesture` for menu/list rows.
     ///

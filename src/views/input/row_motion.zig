@@ -8,7 +8,7 @@ const mod = @import("module.zig");
 /// move it: ↑ and ↓ a row, Page Up and Page Down a page, Home and End to the
 /// ends; with nothing selected ↓ (and Page Down) starts at the top and ↑ (and
 /// Page Up) at the bottom. One place for every list ziggui draws (`List`,
-/// `VirtualList`, `Sidebar`, `CheckList`), so they move alike.
+/// `VirtualList`, `CheckList`), so they move alike.
 pub const RowMotion = struct {
     const Self = @This();
 

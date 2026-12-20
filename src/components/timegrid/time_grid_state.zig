@@ -15,7 +15,9 @@ const views = @import("views");
 /// item in the row, ↑↓ to the neighbouring row at the same moment (so the
 /// item under it there), the moment kept in view. The grid takes no keys
 /// itself; the host maps its keys or remote buttons onto these calls and
-/// then `reveal`s the cursor.
+/// then `reveal`s the cursor. A host whose past cannot be chosen (a guide's
+/// ended programmes) sets `earliest` to now through `setEarliest`, and every
+/// move, tap and jump then keeps the cursor at or after it.
 pub const TimeGridState = struct {
     const Self = @This();
 
@@ -41,6 +43,9 @@ pub const TimeGridState = struct {
     row: usize = 0,
     /// The cursor's moment, in seconds.
     time: i64 = 0,
+    /// The earliest moment the cursor may take, in seconds, or null for the
+    /// timeline's start (`setEarliest`).
+    earliest: ?i64 = null,
 
     /// Sets the timeline, keeping the cursor's moment inside it.
     ///
@@ -50,6 +55,16 @@ pub const TimeGridState = struct {
     pub fn setTimeline(self: *Self, start: i64, stop: i64) void {
         self.start = start;
         self.stop = @max(start, stop);
+        self.time = self.clampTime(self.time);
+    }
+
+    /// Sets the earliest moment the cursor may take (a guide's now, as time
+    /// passes), moving a cursor that fell behind up to it.
+    ///
+    /// - `self`: the state.
+    /// - `moment`: the moment, in seconds, or null for the timeline's start.
+    pub fn setEarliest(self: *Self, moment: ?i64) void {
+        self.earliest = moment;
         self.time = self.clampTime(self.time);
     }
 
@@ -244,14 +259,17 @@ pub const TimeGridState = struct {
         self.scroll.offset_x = std.math.clamp(offset, 0, furthest);
     }
 
-    /// A moment kept inside the timeline (before its end).
+    /// A moment kept inside the timeline (before its end) and at or after
+    /// `earliest`.
     ///
     /// - `self`: the state.
     /// - `time`: the moment.
     /// - Returns: the moment, clamped.
     fn clampTime(self: *const Self, time: i64) i64 {
         if (self.stop <= self.start) return self.start;
-        return std.math.clamp(time, self.start, self.stop - 1);
+        const last = self.stop - 1;
+        const first = @min(last, @max(self.start, self.earliest orelse self.start));
+        return std.math.clamp(time, first, last);
     }
 
     /// The item after the cursor.
@@ -401,4 +419,32 @@ test "time grid state jumps a moment to the viewport's leading part and reveals 
     state.reveal(&items);
     try std.testing.expectEqual(@as(f32, 0), state.scroll.offset_x);
     try std.testing.expect(state.scroll.offset > 0);
+}
+
+test "time grid state keeps the cursor at or after its earliest moment" {
+    var state = TestStates.sixHours();
+    const items = [_]mod.TimeGridSpan{ .{ .start = 0, .stop = 1800 }, .{ .start = 1800, .stop = 3600 }, .{ .start = 3600, .stop = 7200 } };
+    state.select(0, 2000);
+    // Now is 2000: the item before (ended) cannot be chosen, so back goes nowhere.
+    state.setEarliest(2000);
+    try std.testing.expect(!state.moveItem(&items, false));
+    try std.testing.expectEqual(@as(?usize, 1), state.selectedItem(&items));
+    // Forward, then back again: onto the item on now, at now.
+    try std.testing.expect(state.moveItem(&items, true));
+    try std.testing.expect(state.moveItem(&items, false));
+    try std.testing.expectEqual(@as(i64, 2000), state.time);
+    // A tap and a jump into the past land on now.
+    state.select(0, 100);
+    try std.testing.expectEqual(@as(i64, 2000), state.time);
+    state.jumpTo(0);
+    try std.testing.expectEqual(@as(i64, 2000), state.time);
+    // Time passing moves a cursor left behind; an earliest past the timeline's end keeps it on the end.
+    state.setEarliest(2500);
+    try std.testing.expectEqual(@as(i64, 2500), state.time);
+    state.setEarliest(9 * 3600);
+    try std.testing.expectEqual(@as(i64, 6 * 3600 - 1), state.time);
+    // Null lifts the rule.
+    state.setEarliest(null);
+    state.select(0, 100);
+    try std.testing.expectEqual(@as(i64, 100), state.time);
 }

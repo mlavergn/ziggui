@@ -100,7 +100,7 @@ const Always = struct {
 /// an inset glass panel. The sidebar's widths are its
 /// `.navigationSplitViewColumnWidth()` (`ColumnWidth.sidebar` without one).
 /// For the macOS 26 look, fill the sidebar with a `Material` and put a
-/// `Sidebar` list inside it; show its `DrawerToggle` in the top bar
+/// `List(.{ .style = .sidebar })` inside it; show its `DrawerToggle` in the top bar
 /// (`WindowChrome.topBarWith`).
 ///
 /// - `options`: the visibility, style, fill and the detail's minimum width.

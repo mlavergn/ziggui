@@ -550,27 +550,6 @@ test "view: glassEffect draws the theme's glass surface behind content" {
     try std.testing.expect(saw_blur);
 }
 
-test "view: SidebarStyled prominent selection is the accent row" {
-    var environment = mod.TestEnvironment.init();
-    environment.setup();
-    defer environment.deinit();
-    var context = environment.context();
-    var selection = renderer.State(i64).init(std.testing.allocator, 0);
-    defer selection.deinit();
-    const items = [_]mod.SidebarItem{
-        .{ .label = "New Chat", .detail = "just now" },
-        .{ .label = "Older", .detail = "4h ago" },
-    };
-    var display_list = renderer.DisplayList.init(std.testing.allocator);
-    defer display_list.deinit();
-    try mod.ViewRenderer.render(&context, mod.SidebarStyled(&items, selection.binding(), .prominent), .{ .x = 0, .y = 0, .width = 220, .height = 200 }, &display_list);
-    var has_accent_row = false;
-    for (display_list.commands.items) |command| {
-        if (command == .fillRoundedRect and command.fillRoundedRect.color.approxEql(context.theme.colors.selection, 0.05)) has_accent_row = true;
-    }
-    try std.testing.expect(has_accent_row);
-}
-
 test "view: IconButton fires its callback on tap" {
     var environment = mod.TestEnvironment.init();
     environment.setup();
@@ -1097,33 +1076,6 @@ test "view: RadioGroup selects an option on tap" {
     // tapping the second row sets the binding to index 1
     try std.testing.expect(mod.PointerInput.shared().tap(environment.hits.items, environment.hits.items[1].rect.center()));
     try std.testing.expectEqual(@as(i64, 1), selection.get());
-}
-
-test "view: Sidebar selects a row on tap and highlights the selection" {
-    var environment = mod.TestEnvironment.init();
-    environment.setup();
-    defer environment.deinit();
-    var context = environment.context();
-    var selection = renderer.State(i64).init(std.testing.allocator, 0);
-    defer selection.deinit();
-    const items = [_]mod.SidebarItem{
-        .{ .label = "Inbox", .icon = .mail },
-        .{ .label = "Sent" },
-        .{ .label = "Drafts" },
-    };
-    var display_list = renderer.DisplayList.init(std.testing.allocator);
-    defer display_list.deinit();
-    try mod.ViewRenderer.render(&context, mod.Sidebar(&items, selection.binding()), .{ .x = 0, .y = 0, .width = 220, .height = 300 }, &display_list);
-    try std.testing.expectEqual(@as(usize, 3), environment.hits.items.len);
-    // the selected (row 0) draws the neutral selection wash behind it
-    var has_selection = false;
-    for (display_list.commands.items) |command| {
-        if (command == .fillRoundedRect and command.fillRoundedRect.color.approxEql(context.theme.colors.quaternary_fill, 0.05)) has_selection = true;
-    }
-    try std.testing.expect(has_selection);
-    // tapping the third row selects it
-    try std.testing.expect(mod.PointerInput.shared().tap(environment.hits.items, environment.hits.items[2].rect.center()));
-    try std.testing.expectEqual(@as(i64, 2), selection.get());
 }
 
 test "view: truncateToWidth shortens overflowing text with an ellipsis" {

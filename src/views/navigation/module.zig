@@ -1,5 +1,5 @@
-//! Navigation: `NavigationSplitView` and its path, the drawers, the sidebar
-//! and `TabView`. A browser's `TabBar` is the window module's.
+//! Navigation: `NavigationSplitView` and its path, the drawers and
+//! `TabView` (a sidebar's list is `List` with `ListStyle.sidebar`). A browser's `TabBar` is the window module's.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_navigation_module);
@@ -26,14 +26,6 @@ pub const NavigationLinkIcon = @import("navigation.zig").NavigationLinkIcon;
 pub const NavigationBackButton = @import("navigation.zig").NavigationBackButton;
 /// A navigation stack of routes.
 pub const NavigationPath = @import("navigation_path.zig").NavigationPath;
-/// A sidebar list driven by a selection binding.
-pub const Sidebar = @import("sidebar.zig").Sidebar;
-/// A `Sidebar` with an explicit selection style.
-pub const SidebarStyled = @import("sidebar.zig").SidebarStyled;
-/// One row of a `Sidebar`.
-pub const SidebarItem = @import("sidebar_item.zig").SidebarItem;
-/// How a `Sidebar` highlights its selection.
-pub const SidebarStyle = @import("sidebar_style.zig").SidebarStyle;
 /// Tabs over one shown page.
 pub const TabView = @import("tab_view.zig").TabView;
 /// One tab of a `TabView`.
