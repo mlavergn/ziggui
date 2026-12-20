@@ -12,7 +12,11 @@
 // turned per pixel), so it is sharp where a shadow meets its caster and
 // blurs away from it. A surface whose `surface.w` (its reflectivity) is above
 // 0 sends a ray along its mirror direction and mixes in what it meets, lit by
-// the scene's lights (unshadowed), or the sky, more at grazing angles.
+// the scene's lights (unshadowed), or the sky, more at grazing angles (less
+// so, and the sky blurred, the rougher a microfacet surface). Where the scene
+// asks for ambient occlusion (`occlusion.x` rays), a point sends that many
+// short rays over its hemisphere and keeps out the ambient light by what
+// they meet.
 //
 // SceneRayTracer.bind binds, past the uniform buffers SDL_GPU binds: the
 // shapes' instance acceleration structure at [[buffer(16)]] (its
@@ -39,7 +43,8 @@ struct SceneHitInstance {
     int texture;
     float emission;
     // x the emission's strength, y the share of the ambient light and of the
-    // lights that cast no shadow it receives (`SceneMaterial.indirect`); z, w unused.
+    // lights that cast no shadow it receives (`SceneMaterial.indirect`), z its
+    // roughness (0 for Blinn-Phong's highlight); w unused.
     float4 glow;
 };
 
@@ -98,11 +103,11 @@ constexpr sampler overlay_sampler(filter::linear, mip_filter::linear, address::r
 // Where a ray from `origin` along unit `direction` crosses a plane ahead:
 // the plane's texture coordinates there, in `uv`, and how squarely the ray
 // meets the plane (|cosine|) in `facing`; false when it doesn't cross ahead.
-static bool plane_crossing(constant ScenePlane &plane, float3 origin, float3 direction, thread float2 &uv, thread float &facing) {
+static bool plane_crossing(constant ScenePlane &plane, float3 origin, float3 direction, thread float2 &uv, thread float &facing, thread float &reach) {
     const float along = dot(direction, plane.plane.xyz);
     facing = abs(along);
     if (facing < 1e-4) return false;
-    const float reach = -(dot(origin, plane.plane.xyz) + plane.plane.w) / along;
+    reach = -(dot(origin, plane.plane.xyz) + plane.plane.w) / along;
     if (reach <= 0.0) return false;
     const float3 crossing = origin + direction * reach;
     uv = float2(dot(crossing, plane.u.xyz) + plane.u.w, dot(crossing, plane.v.xyz) + plane.v.w);
@@ -112,11 +117,14 @@ static bool plane_crossing(constant ScenePlane &plane, float3 origin, float3 dir
 // What a ray that meets nothing sees from `origin` along `direction`: the
 // environment by direction (or the sky color without one), and over it, in
 // order, each overlay where the ray crosses its plane ahead, by its alpha,
-// fading where the ray grazes the plane.
-static float3 sky_seen(constant SceneTracing *tracing, texture2d<float> environment, array<texture2d<float>, 4> overlays, float3 origin, float3 direction) {
+// fading where the ray grazes the plane and into the environment by the air
+// crossed to it (SceneAtmosphere: a far cloud pales into the sky behind it,
+// as it does seen directly); `blur` levels softer than the environment asks
+// (a rough surface's).
+static float3 sky_seen(constant SceneLights &lights, constant SceneTracing *tracing, texture2d<float> environment, array<texture2d<float>, 4> overlays, float3 origin, float3 direction, float blur) {
     if (tracing->environment.x < 0.5) return tracing->sky.rgb;
     const float strength = tracing->environment.z;
-    const float level_sampled = tracing->environment.w;
+    const float level_sampled = tracing->environment.w + blur;
     const float polar = acos(clamp(direction.y, -1.0, 1.0));
     const float2 uv = float2(atan2(direction.z, direction.x) / 6.2831853, min(polar / tracing->environment.y, 1.0));
     float3 seen = environment.sample(environment_sampler, uv, level(level_sampled)).rgb * strength;
@@ -124,9 +132,11 @@ static float3 sky_seen(constant SceneTracing *tracing, texture2d<float> environm
     for (int index = 0; index < count; index++) {
         float2 crossing;
         float facing;
-        if (!plane_crossing(tracing->overlays[index], origin, direction, crossing, facing)) continue;
+        float reach;
+        if (!plane_crossing(tracing->overlays[index], origin, direction, crossing, facing, reach)) continue;
         const float4 texel = overlays[index].sample(overlay_sampler, crossing, level(level_sampled));
-        seen = mix(seen, texel.rgb * strength, texel.a * smoothstep(0.02, 0.15, facing));
+        const float kept = air_kept(lights, origin, origin + direction * reach);
+        seen = mix(seen, texel.rgb * strength, texel.a * smoothstep(0.02, 0.15, facing) * kept);
     }
     return seen;
 }
@@ -139,7 +149,8 @@ static float3 through_cookie(constant SceneTracing *tracing, texture2d<float> co
     if (int(tracing->planes.x) != index) return float3(1.0);
     float2 crossing;
     float facing;
-    if (!plane_crossing(tracing->cookie, world, to_light, crossing, facing)) return float3(1.0);
+    float reach;
+    if (!plane_crossing(tracing->cookie, world, to_light, crossing, facing, reach)) return float3(1.0);
     const float3 texel = cookie.sample(cookie_sampler, crossing, level(0.0)).rgb;
     return mix(float3(1.0), texel, smoothstep(0.005, 0.02, facing));
 }
@@ -203,7 +214,14 @@ struct Unshadowed {
     float point(constant SceneLights &lights, int index, float3 world, float3 normal, float2 pixel) const {
         return 1.0;
     }
+
+    float occlusion(constant SceneLights &lights, float3 world, float3 normal, float2 pixel) const {
+        return 1.0;
+    }
 };
+
+// How many mipmap levels softer a reflection's sky is at roughness 1.
+constant float rough_sky_blur = 5.0;
 
 // The drawn surface's normal at a fragment, facing the eye (as `shade` turns it).
 static float3 drawn_normal(SceneVaryings in, constant SceneLights &lights) {
@@ -307,22 +325,56 @@ struct TracedLighting {
         return mix(lit / float(soft_samples), 1.0, faded);
     }
 
-    float3 reflected(constant SceneLights &lights, constant SceneSurface &surface, float3 color, float3 world, float3 normal, float3 to_eye, float2 pixel) const {
-        float reflectivity = surface.surface.w;
+    // How much of the sky a point sees: the share of `occlusion.x` rays over
+    // the hemisphere about its drawn surface's normal (`normal`, as a surface
+    // body bent it, is left to the body's own shading; spread as the sky's light falls, more
+    // toward straight out, a disc lifted onto it, turned per pixel) that meet
+    // no shadow caster within `occlusion.y`, one meeting one counting the
+    // more the nearer; mixed in by `occlusion.z`. 1 with no rays asked.
+    float occlusion(constant SceneLights &lights, float3 world, float3 normal, float2 pixel) const {
+        const int rays = int(lights.occlusion.x);
+        if (rays <= 0) return 1.0;
+        const float reach = lights.occlusion.y;
+        // About the surface as drawn, not the normal a surface body bent: what keeps the sky out is the
+        // scene's shapes, and a body's own fine relief (ripples, dents) shades itself. About a bent normal,
+        // many rays would graze the drawn surface and meet its own triangles, blackening a ripple's lee.
+        float3 across, up;
+        square_to(drawn_normal, across, up);
+        const float turn = pixel_noise(pixel);
+        float open = 0.0;
+        for (int index = 0; index < rays; index++) {
+            const float2 offset = disc_sample(index, rays, turn);
+            const float3 direction = across * offset.x + up * offset.y + drawn_normal * sqrt(max(1.0 - dot(offset, offset), 0.0));
+            raytracing::ray probe(leaving(world, drawn_normal, direction), direction, 0.0, reach);
+            raytracing::intersector<raytracing::instancing> query;
+            query.assume_geometry_type(raytracing::geometry_type::triangle);
+            query.force_opacity(raytracing::forced_opacity::opaque);
+            auto hit = query.intersect(probe, shapes, shadow_mask);
+            open += hit.type == raytracing::intersection_type::none ? 1.0 : smoothstep(0.0, 1.0, hit.distance / reach);
+        }
+        return mix(1.0, open / float(rays), lights.occlusion.z);
+    }
+
+    float3 reflected(constant SceneLights &lights, float reflectivity, float roughness, float3 color, float3 world, float3 normal, float3 to_eye, float2 pixel) const {
         if (reflectivity <= 0.0) return color;
-        // Schlick's approximation: the reflectivity head on, all of it at grazing.
+        // Schlick's approximation: the reflectivity head on, all of it at
+        // grazing; a rough surface rises only to 1 − roughness (Lagarde's).
         float facing = 1.0 - saturate(dot(normal, to_eye));
-        float share = reflectivity + (1.0 - reflectivity) * facing * facing * facing * facing * facing;
+        float grazing = roughness > 0.0 ? max(1.0 - roughness, reflectivity) : 1.0;
+        float share = reflectivity + (grazing - reflectivity) * facing * facing * facing * facing * facing;
         float3 direction = reflect(-to_eye, normal);
         raytracing::ray mirror_ray(leaving(world, normal, direction), direction, 0.0, INFINITY);
         raytracing::intersector<raytracing::instancing, raytracing::triangle_data> query;
         query.assume_geometry_type(raytracing::geometry_type::triangle);
         query.force_opacity(raytracing::forced_opacity::opaque);
         auto hit = query.intersect(mirror_ray, shapes, reflection_mask);
-        float3 seen = sky_seen(tracing, environment, overlays, mirror_ray.origin, direction);
+        float3 seen = sky_seen(lights, tracing, environment, overlays, mirror_ray.origin, direction, roughness * rough_sky_blur);
         if (hit.type != raytracing::intersection_type::none) {
-            seen = lit_hit(lights, hit.instance_id, hit.primitive_id, hit.triangle_barycentric_coord,
-                           mirror_ray.origin + direction * hit.distance, direction);
+            const float3 met = mirror_ray.origin + direction * hit.distance;
+            seen = lit_hit(lights, hit.instance_id, hit.primitive_id, hit.triangle_barycentric_coord, met, direction);
+            // Across the air from the shape to the mirror, as it fades seen directly; a surface giving
+            // off its whole color (a sky) holds its own haze there and here.
+            if (instances[hit.instance_id].emission < 1.0) seen = through_air_between(lights, seen, mirror_ray.origin, met);
         }
         return mix(color, seen, share);
     }
@@ -345,7 +397,7 @@ struct TracedLighting {
             albedo *= textures[instance.texture].sample(reflected_sampler, uv, level(0.0)).rgb;
         }
         Unshadowed unshadowed = { tracing, cookie };
-        float3 color = light_point(lights, unshadowed, albedo, world, normal, to_viewer, instance.color.w, max(instance.shininess, 1.0), true, float2(0.0), 1.0, instance.glow.y);
+        float3 color = light_point(lights, unshadowed, albedo, world, normal, to_viewer, instance.color.w, max(instance.shininess, 1.0), instance.glow.z * instance.glow.z, true, float2(0.0), 1.0, instance.glow.y);
         // An emissive surface shows its own color, unlit, by its share.
         // Unclamped, at its strength: the surface reflecting it tone maps it with the rest.
         return mix(color, albedo * instance.glow.x, instance.emission);

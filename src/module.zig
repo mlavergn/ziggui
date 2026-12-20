@@ -818,6 +818,18 @@ pub const ScenePlaneTexture = scenes.ScenePlaneTexture;
 pub const SceneToneMapping = scenes.SceneToneMapping;
 /// What a scene's reflections see where they meet nothing.
 pub const SceneEnvironment = scenes.SceneEnvironment;
+/// The glow a scene's brightest light spreads into what's around it.
+pub const SceneBloom = scenes.SceneBloom;
+/// How a scene's exposure follows what the eye is looking at.
+pub const SceneEyeAdaptation = scenes.SceneEyeAdaptation;
+/// The light a scene's sky sheds on a surface by the way it faces.
+pub const SceneSkyLight = scenes.SceneSkyLight;
+/// Gathers the light arriving from each direction into a `SceneSkyLight`.
+pub const SceneSkyLightBuilder = scenes.SceneSkyLightBuilder;
+/// How much of the sky's light a ray-traced scene's nooks keep out.
+pub const SceneAmbientOcclusion = scenes.SceneAmbientOcclusion;
+/// The air a scene's distant surfaces fade into.
+pub const SceneAtmosphere = scenes.SceneAtmosphere;
 /// A point light's settings.
 pub const ScenePointLight = scenes.ScenePointLight;
 /// A camera a node carries (SceneKit's `SCNCamera`).

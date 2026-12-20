@@ -23,6 +23,7 @@ const mod = @import("module.zig");
 const sdl = @import("../module.zig");
 const renderer = @import("renderer");
 const scenes = @import("scenes");
+const views = @import("views");
 const sdl_c = @import("sdl_c");
 
 /// The scene vertex's attributes: position, normal and texture coordinates.
@@ -39,6 +40,9 @@ const vertex_buffer_description = sdl_c.SDL_GPUVertexBufferDescription{
     .input_rate = sdl_c.SDL_GPU_VERTEXINPUTRATE_VERTEX,
     .instance_step_rate = 0,
 };
+
+/// A bloom's passes (`scene_post.metal`), compiled appended to `scene.metal`.
+const scene_post_msl = @embedFile("shaders/scene_post.metal");
 
 /// What a geometry modifier's body is spliced between, after `scene.metal`:
 /// a vertex function that hands the modifier the vertex, then places it as
@@ -93,7 +97,7 @@ const modifier_suffix =
 /// function: the function it is the body of.
 const surface_prefix =
     \\
-    \\static void scene_surface_modifier(thread float3 &world, float3 eye, float4 custom, float4 custom2, thread float3 &normal, thread float2 &uv, thread float4 &tint, thread float &direct, constant float4 *values, SceneModifierTextures textures, SceneModifierSamplers samplers) {
+    \\static void scene_surface_modifier(thread float3 &world, float3 eye, float4 custom, float4 custom2, thread float3 &normal, thread float2 &uv, thread float4 &tint, thread float &direct, thread float &roughness, thread float &reflectivity, thread float &specular, thread float3 &emitted, float3 key_to_light, float3 key_light, float2 pixel, constant float4 *values, SceneModifierTextures textures, SceneModifierSamplers samplers) {
     \\
 ;
 /// What follows a surface body: the lit fragment function that runs it,
@@ -102,10 +106,20 @@ const surface_suffix =
     \\
     \\}
     \\
-    \\static SceneVaryings scene_surface_modified(SceneVaryings in, constant SceneLights &lights, constant SceneModifierValues &modifier, SceneModifierTextures textures, SceneModifierSamplers samplers, thread float &direct) {
+    \\static SceneVaryings scene_surface_modified(SceneVaryings in, constant SceneLights &lights, constant SceneSurface &surface, constant SceneModifierValues &modifier, SceneModifierTextures textures, SceneModifierSamplers samplers, thread float &direct, thread float &roughness, thread float &reflectivity, thread float &specular, thread float3 &emitted) {
     \\    SceneVaryings modified = in;
     \\    direct = 1.0;
-    \\    scene_surface_modifier(modified.world, lights.eye.xyz, in.custom, in.custom2, modified.normal, modified.uv, modified.tint, direct, modifier.values, textures, samplers);
+    \\    roughness = surface.emission.w;
+    \\    reflectivity = surface.surface.w;
+    \\    specular = surface.surface.x;
+    \\    emitted = float3(0.0);
+    \\    float3 key_to_light, key_light;
+    \\    key_light_of(lights, key_to_light, key_light);
+    \\    scene_surface_modifier(modified.world, lights.eye.xyz, in.custom, in.custom2, modified.normal, modified.uv, modified.tint, direct, roughness, reflectivity, specular, emitted, key_to_light, key_light, in.position.xy + lights.pixel_origin.xy, modifier.values, textures, samplers);
+    \\    // Kept in range: a roughness at or under 0 is Blinn-Phong's, else at least 0.02.
+    \\    roughness = roughness > 0.0 ? clamp(roughness, 0.02, 1.0) : 0.0;
+    \\    reflectivity = saturate(reflectivity);
+    \\    specular = max(specular, 0.0);
     \\    return modified;
     \\}
     \\
@@ -127,9 +141,10 @@ const surface_suffix =
     \\                                        SceneModifierSamplers samplers [[sampler(5)]]) {
     \\    MappedLighting lighting = { shadow_map0, shadow_sampler0, shadow_map1, shadow_sampler1,
     \\                                shadow_map2, shadow_sampler2, shadow_map3, shadow_sampler3 };
-    \\    float direct;
-    \\    const SceneVaryings modified = scene_surface_modified(in, lights, modifier, textures, samplers, direct);
-    \\    return shade(modified, lights, surface, base_texture, base_sampler, lighting, direct);
+    \\    float direct, roughness, reflectivity, specular;
+    \\    float3 emitted;
+    \\    const SceneVaryings modified = scene_surface_modified(in, lights, surface, modifier, textures, samplers, direct, roughness, reflectivity, specular, emitted);
+    \\    return shade_with(modified, lights, surface, base_texture, base_sampler, lighting, direct, roughness, reflectivity, specular, emitted);
     \\}
     \\
 ;
@@ -156,9 +171,10 @@ const surface_traced_suffix =
     \\                                               array<texture2d<float>, 4> overlays [[texture(18)]]) {
     \\    // Its rays leave from the surface as drawn, wherever the surface body moved the point shaded.
     \\    TracedLighting lighting = { shapes, instances, triangles, &tracing, textures, cookie, environment, overlays, in.world, drawn_normal(in, lights) };
-    \\    float direct;
-    \\    const SceneVaryings modified = scene_surface_modified(in, lights, modifier, modifier_textures, modifier_samplers, direct);
-    \\    return shade(modified, lights, surface, base_texture, base_sampler, lighting, direct);
+    \\    float direct, roughness, reflectivity, specular;
+    \\    float3 emitted;
+    \\    const SceneVaryings modified = scene_surface_modified(in, lights, surface, modifier, modifier_textures, modifier_samplers, direct, roughness, reflectivity, specular, emitted);
+    \\    return shade_with(modified, lights, surface, base_texture, base_sampler, lighting, direct, roughness, reflectivity, specular, emitted);
     \\}
     \\
 ;
@@ -239,14 +255,258 @@ const ModifiedPipelines = struct {
     rasterized: ?PipelinePair = null,
     /// Both, ray traced.
     traced: ?PipelinePair = null,
+    /// Rasterized, drawn unclamped into half floats for a bloom; made on first need.
+    unclamped_rasterized: ?PipelinePair = null,
+    /// Ray traced, likewise.
+    unclamped_traced: ?PipelinePair = null,
+    /// Whether the unclamped pipelines were tried.
+    unclamped_tried: bool = false,
+    /// Its vertex shader, kept to make the unclamped pipelines.
+    vertex_shader: ?*sdl_c.SDL_GPUShader = null,
+    /// The lit fragment shader its pipelines pair with: its surface body's
+    /// own, or the shared one (`ModifierFragments`).
+    lit_fragment: ?*sdl_c.SDL_GPUShader = null,
+    /// The traced one likewise, where rays are traced.
+    traced_fragment: ?*sdl_c.SDL_GPUShader = null,
+    /// Whether the fragment shaders are its own (a surface body's), released with it.
+    owns_fragments: bool = false,
 
-    /// Frees the pipelines that were made.
+    /// Frees the pipelines that were made, and the shaders it owns.
     ///
     /// - `self`: the pipelines.
     /// - `device`: the GPU device that made them.
     fn release(self: *const Self, device: *sdl_c.SDL_GPUDevice) void {
         if (self.rasterized) |pipelines| pipelines.release(device);
         if (self.traced) |pipelines| pipelines.release(device);
+        if (self.unclamped_rasterized) |pipelines| pipelines.release(device);
+        if (self.unclamped_traced) |pipelines| pipelines.release(device);
+        if (self.vertex_shader) |shader| sdl_c.SDL_ReleaseGPUShader(device, shader);
+        if (self.owns_fragments) {
+            if (self.lit_fragment) |shader| sdl_c.SDL_ReleaseGPUShader(device, shader);
+            if (self.traced_fragment) |shader| sdl_c.SDL_ReleaseGPUShader(device, shader);
+        }
+    }
+};
+
+/// The pipelines a scene with a bloom is drawn with: its shapes unclamped
+/// into half floats (`SceneRenderer.unclamped_format`), for the bloom's
+/// passes to glow and tone map onto the target.
+const UnclampedPipelines = struct {
+    const Self = @This();
+
+    /// Rasterized lighting.
+    rasterized: PipelinePair,
+    /// Ray traced, where this renderer traces rays.
+    traced: ?PipelinePair = null,
+
+    /// Frees the pipelines.
+    ///
+    /// - `self`: the pipelines.
+    /// - `device`: the GPU device that made them.
+    fn release(self: *const Self, device: *sdl_c.SDL_GPUDevice) void {
+        self.rasterized.release(device);
+        if (self.traced) |pipelines| pipelines.release(device);
+    }
+};
+
+/// One of a bloom's passes as `SceneRenderer.makePostPipelines` makes it.
+const PostPass = struct {
+    const Self = @This();
+
+    /// Its fragment function in `scene_post.metal`.
+    function: [:0]const u8,
+    /// How many textures it samples.
+    textures: u32,
+    /// Its target's format.
+    format: sdl_c.SDL_GPUTextureFormat,
+    /// How it blends onto its target.
+    blend: sdl_c.SDL_GPUColorTargetBlendState = .{},
+};
+
+/// A bloom's passes (`scene_post.metal`), each one triangle over its target.
+const PostPipelines = struct {
+    const Self = @This();
+
+    /// Halves the scene into the first level, keeping the light past the threshold.
+    prefilter: *sdl_c.SDL_GPUGraphicsPipeline,
+    /// Halves a level into the next.
+    down: *sdl_c.SDL_GPUGraphicsPipeline,
+    /// Adds a level, blurred, onto the one above it.
+    up: *sdl_c.SDL_GPUGraphicsPipeline,
+    /// Adds the glow to the scene, tone maps it and draws it over the target.
+    composite: *sdl_c.SDL_GPUGraphicsPipeline,
+    /// Meters the scene into the eye's adapted exposure (`scene_eye_meter`).
+    meter: *sdl_c.SDL_GPUGraphicsPipeline,
+
+    /// Frees the pipelines.
+    ///
+    /// - `self`: the pipelines.
+    /// - `device`: the GPU device that made them.
+    fn release(self: *const Self, device: *sdl_c.SDL_GPUDevice) void {
+        sdl_c.SDL_ReleaseGPUGraphicsPipeline(device, self.prefilter);
+        sdl_c.SDL_ReleaseGPUGraphicsPipeline(device, self.down);
+        sdl_c.SDL_ReleaseGPUGraphicsPipeline(device, self.up);
+        sdl_c.SDL_ReleaseGPUGraphicsPipeline(device, self.composite);
+        sdl_c.SDL_ReleaseGPUGraphicsPipeline(device, self.meter);
+    }
+};
+
+/// Where a bloom draws one view: its textures' corner on the target and their size.
+const BloomPlacement = struct {
+    const Self = @This();
+
+    /// The target pixel the textures' corner stands for (x, y); may lie past the target.
+    origin: [2]c_int,
+    /// The textures' width and height.
+    size: [2]u32,
+};
+
+/// The textures a bloom draws one view through: the part of the target the
+/// view covers and a margin around it, cornered on the target's grid of
+/// `size_step` (`placement`): the scene unclamped, its depth, and the glow's
+/// levels, each half the last, made as needed. The margin gives the glow
+/// room past the view's edges, as the target's own size did, so the light
+/// its blurs spread out and back is kept, and the grid lines the levels up
+/// on the target as before: a view glows the same wherever it sits. Past the
+/// textures' edges the bloom's sampler reads clear.
+const BloomTargets = struct {
+    const Self = @This();
+
+    /// The grid a set's corner and size keep to: a view moved or resized a
+    /// little keeps its textures, and its levels halve evenly through six levels.
+    const size_step = 64;
+
+    /// The scene drawn unclamped.
+    scene: *sdl_c.SDL_GPUTexture,
+    /// Its depth, the scene's size (a pass's attachments match).
+    depth: *sdl_c.SDL_GPUTexture,
+    /// The glow's levels, the first half the scene's size.
+    levels: [scenes.SceneBloom.max_levels]?*sdl_c.SDL_GPUTexture = @splat(null),
+    /// The textures' width.
+    width: u32,
+    /// The textures' height.
+    height: u32,
+    /// The frame it last drew in, which `SceneRenderer.nextFrame` frees it `idle_frames` after.
+    used_in: u64 = 0,
+
+    /// Where a view's textures lie: `margin` around it, the corner and the
+    /// far edges on the grid of `size_step`.
+    ///
+    /// - `scissor`: the part of the target the view covers.
+    /// - `margin`: the room around it, in pixels (`marginFor`).
+    /// - Returns: the textures' corner on the target and their size.
+    fn placement(scissor: sdl_c.SDL_Rect, margin: c_int) BloomPlacement {
+        const left = @divFloor(scissor.x - margin, size_step) * size_step;
+        const top = @divFloor(scissor.y - margin, size_step) * size_step;
+        const right = scissor.x + scissor.w + margin;
+        const bottom = scissor.y + scissor.h + margin;
+        const result = BloomPlacement{
+            .origin = .{ left, top },
+            .size = .{ std.mem.alignForward(u32, @intCast(right - left), size_step), std.mem.alignForward(u32, @intCast(bottom - top), size_step) },
+        };
+        return result;
+    }
+
+    /// The room a glow blurred over `levels` needs past a view's edges: its
+    /// reach, a pixel doubled at each level (64 at the default 6), so the
+    /// light it spreads past them and back is kept; none without a glow.
+    ///
+    /// - `levels`: the glow's levels.
+    /// - Returns: the margin, in pixels.
+    fn marginFor(levels: u32) c_int {
+        if (levels == 0) return 0;
+        return @as(c_int, 1) << @intCast(levels);
+    }
+
+    /// A level's size: the scene's halved one more time than its index, at least a pixel.
+    ///
+    /// - `self`: the targets.
+    /// - `index`: the level.
+    /// - Returns: its width and height.
+    fn levelSize(self: *const Self, index: usize) [2]u32 {
+        const shift: u5 = @intCast(index + 1);
+        return .{ @max(self.width >> shift, 1), @max(self.height >> shift, 1) };
+    }
+
+    /// Frees the textures.
+    ///
+    /// - `self`: the targets.
+    /// - `device`: the GPU device that made them.
+    fn release(self: *const Self, device: *sdl_c.SDL_GPUDevice) void {
+        sdl_c.SDL_ReleaseGPUTexture(device, self.scene);
+        sdl_c.SDL_ReleaseGPUTexture(device, self.depth);
+        for (self.levels) |level| if (level) |texture| sdl_c.SDL_ReleaseGPUTexture(device, texture);
+    }
+};
+
+/// A bloom readied for one view (`SceneRenderer.prepareBloom`).
+const PreparedBloom = struct {
+    const Self = @This();
+
+    /// The textures it draws through.
+    targets: *BloomTargets,
+    /// The target pixel their corner stands for.
+    origin: [2]c_int,
+    /// How many levels the glow is blurred over: 0 for none.
+    levels: u32,
+};
+
+/// A bloom pass's uniforms; layout as `ScenePostUniforms`.
+const PostUniforms = extern struct {
+    const Self = @This();
+
+    /// x, y one over the source's size; z the threshold and w its knee
+    /// (prefilter), or z the glow's strength (composite).
+    parameters: [4]f32,
+    /// The composite's exposure (1: the scene was drawn exposed), tone curve
+    /// and saturation; w 1 to scale by the eye's adapted exposure (its third
+    /// texture). Or the meter's key, strength, lowest and highest scale.
+    tone: [4]f32 = @splat(0),
+    /// The composite's x 1 to encode sRGB; or the meter's share of the way
+    /// toward a lower scale this frame (x) and toward a higher (y).
+    output: [4]f32 = @splat(0),
+    /// The part of the scene's texture the composite reads (u, v, width,
+    /// height, in texture coordinates).
+    area: [4]f32 = .{ 0, 0, 1, 1 },
+};
+
+/// The frames an adapting eye (`Scene.eye_adaptation`) asks for while
+/// nothing else redraws its scene: after a frame it did not ask for (the
+/// view or the scene changed, or something else drew), one every
+/// `interval_ms` for `settle_constants` of the eye's longer time constant
+/// (at most 5 s of it), so a still scene's exposure eases all the way
+/// rather than stopping where the last change left it. Its own frames don't
+/// extend that.
+const EyeFramePacer = struct {
+    const Self = @This();
+
+    /// How often it asks for a frame, in milliseconds.
+    const interval_ms = 33;
+    /// How many of the eye's time constants it asks for frames: by then
+    /// within 2% of settled.
+    const settle_constants = 4;
+
+    /// The frame time (`FrameClock`) of the frame it asked for, or null for none.
+    due_ms: ?u64 = null,
+    /// Until when, in frame time, it asks.
+    until_ms: u64 = 0,
+
+    /// Notes a frame the eye was metered in, and says when the next is wanted.
+    ///
+    /// - `self`: the pacer.
+    /// - `eye`: the adaptation.
+    /// - `now_ms`: the frame's time.
+    /// - Returns: the frame time to ask a frame for, or null once settled.
+    fn next(self: *Self, eye: scenes.SceneEyeAdaptation, now_ms: u64) ?u64 {
+        const asked = if (self.due_ms) |due| now_ms >= due else false;
+        self.due_ms = null;
+        if (!asked) {
+            const constant_seconds = std.math.clamp(@max(eye.brightening_seconds, eye.darkening_seconds), 0, 5);
+            self.until_ms = now_ms + @as(u64, @intFromFloat(constant_seconds * settle_constants * std.time.ms_per_s));
+        }
+        if (now_ms >= self.until_ms) return null;
+        self.due_ms = now_ms + interval_ms;
+        return self.due_ms;
     }
 };
 
@@ -496,10 +756,27 @@ const LightUniforms = extern struct {
     shadow: [scenes.SceneFrame.max_directional_lights]scenes.Mat4,
     /// One over the shadow map's side, the depth bias, and whether to encode sRGB.
     shadow_parameters: [4]f32,
-    /// The exposure, the tone curve (0 none, 1 filmic), and the saturation; w unused.
+    /// The exposure, the tone curve (`SceneToneMapping.shaderValue`), the saturation, and
+    /// 1 to write the exposed light unclamped (for a bloom).
     tone: [4]f32,
-    /// Each point light's shadow range and soft rays (traced scenes); z, w unused.
+    /// Each point light's shadow range and soft rays (traced scenes), and its
+    /// source's radius (Metal's highlights); w unused.
     point_shadow: [scenes.SceneFrame.max_point_lights][4]f32,
+    /// The sky light's coefficients (`SceneSkyLight.coefficients`), linear;
+    /// the first's w 1 when it lights in place of `ambient`. Metal.
+    sky: [9][4]f32,
+    /// The ambient occlusion's rays (0 for none), reach and strength (traced
+    /// scenes); w unused. Metal.
+    occlusion: [4]f32,
+    /// The atmosphere's density along the ground (0 for none), scale height
+    /// and base height (`SceneAtmosphere`); w unused. Metal.
+    atmosphere: [4]f32,
+    /// Its haze's colors around the horizon, linear. Metal.
+    horizon: [scenes.SceneAtmosphere.horizon_colors][4]f32,
+    /// The target pixel the drawing's corner stands for (x, y), when a bloom
+    /// draws the view at its own textures' corner, so the shaders' pixel is
+    /// the target's; z, w unused. Metal.
+    pixel_origin: [4]f32,
 };
 
 /// The lit fragment shader's surface; layout as `SceneSurface`.
@@ -511,7 +788,8 @@ const SurfaceUniforms = extern struct {
     /// Its specular, shininess, whether it receives shadows, and its reflectivity when traced.
     surface: [4]f32,
     /// x the emission (`SceneMaterial.emissionShare`), y its strength, z the
-    /// indirect share (`SceneMaterial.indirectShare`); w unused.
+    /// indirect share (`SceneMaterial.indirectShare`), w the roughness
+    /// (`SceneMaterial.roughnessShare`, Metal).
     emission: [4]f32,
 };
 
@@ -577,6 +855,31 @@ pub const SceneRenderer = struct {
     const idle_frames = 120;
     /// The depth subtracted before a shadow test, against acne.
     const shadow_bias = 0.002;
+    /// How many blooming views of different sizes keep their textures at once.
+    const max_bloom_sets = 4;
+    /// The format a scene with a bloom is drawn into, and its glow's levels: half floats, unclamped.
+    const unclamped_format = sdl_c.SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    /// Adds the source to what the target holds: a bloom's levels summed upward.
+    const add_blend = sdl_c.SDL_GPUColorTargetBlendState{
+        .src_color_blendfactor = sdl_c.SDL_GPU_BLENDFACTOR_ONE,
+        .dst_color_blendfactor = sdl_c.SDL_GPU_BLENDFACTOR_ONE,
+        .color_blend_op = sdl_c.SDL_GPU_BLENDOP_ADD,
+        .src_alpha_blendfactor = sdl_c.SDL_GPU_BLENDFACTOR_ONE,
+        .dst_alpha_blendfactor = sdl_c.SDL_GPU_BLENDFACTOR_ONE,
+        .alpha_blend_op = sdl_c.SDL_GPU_BLENDOP_ADD,
+        .enable_blend = true,
+    };
+    /// Premultiplied `over`: a bloomed scene (drawn over clear, so its colors
+    /// carry their alpha) over what the target holds.
+    const premultiplied_blend = sdl_c.SDL_GPUColorTargetBlendState{
+        .src_color_blendfactor = sdl_c.SDL_GPU_BLENDFACTOR_ONE,
+        .dst_color_blendfactor = sdl_c.SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+        .color_blend_op = sdl_c.SDL_GPU_BLENDOP_ADD,
+        .src_alpha_blendfactor = sdl_c.SDL_GPU_BLENDFACTOR_ONE,
+        .dst_alpha_blendfactor = sdl_c.SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+        .alpha_blend_op = sdl_c.SDL_GPU_BLENDOP_ADD,
+        .enable_blend = true,
+    };
     /// Straight-alpha `over`, as the UI's pipelines blend: the translucent
     /// shapes' blend, rasterized or traced.
     const over_blend = sdl_c.SDL_GPUColorTargetBlendState{
@@ -678,6 +981,28 @@ pub const SceneRenderer = struct {
     large_staging_used_in: u64 = 0,
     /// Whether this frame has written `large_staging_buffer`.
     large_staging_busy: bool = false,
+    /// The pipelines a scene with a bloom is drawn with, made on its first need (Metal).
+    unclamped_pipelines: ?UnclampedPipelines = null,
+    /// A bloom's passes, made with `unclamped_pipelines`.
+    post_pipelines: ?PostPipelines = null,
+    /// Whether a bloom's pipelines could not be made (logged once): scenes then draw without one.
+    bloom_failed: bool = false,
+    /// Blooms' textures, a set per view size drawn lately (`max_bloom_sets`),
+    /// made on need, each freed `idle_frames` after it last drew, and all
+    /// with the depth buffer.
+    bloom_sets: [max_bloom_sets]?BloomTargets = @splat(null),
+    /// The eye's adapted exposure (`Scene.eye_adaptation`), 1 × 1: last
+    /// frame's and this one's, in turn (`eye_index` the last's), made on need.
+    eye_scales: [2]?*sdl_c.SDL_GPUTexture = .{ null, null },
+    /// Which of `eye_scales` holds the last frame's.
+    eye_index: usize = 0,
+    /// When the eye was last metered (`SDL_GetTicksNS`), 0 before the first:
+    /// the next then settles at once.
+    eye_ns: u64 = 0,
+    /// The frames it asks for so the eye keeps adapting in a scene nothing else redraws.
+    eye_pacer: EyeFramePacer = .{},
+    /// The target's pixels to a point (`Gpu.pixels_per_point`), so a bloom's glow reaches as far on any display.
+    pixels_per_point: f32 = 1,
 
     /// Makes the pipelines and samplers.
     ///
@@ -699,6 +1024,9 @@ pub const SceneRenderer = struct {
         if (self.large_staging_buffer) |buffer| sdl_c.SDL_ReleaseGPUTransferBuffer(self.device, buffer);
         if (self.ray_tracer) |*ray_tracer| ray_tracer.deinit();
         if (self.traced_pipelines) |pipelines| pipelines.release(self.device);
+        if (self.unclamped_pipelines) |pipelines| pipelines.release(self.device);
+        if (self.post_pipelines) |pipelines| pipelines.release(self.device);
+        for (self.eye_scales) |scale| if (scale) |texture| sdl_c.SDL_ReleaseGPUTexture(self.device, texture);
         for (self.modified_pipelines.values()) |entry| entry.release(self.device);
         self.modified_pipelines.deinit(self.allocator);
         self.modifier_keys.deinit(self.allocator);
@@ -765,6 +1093,11 @@ pub const SceneRenderer = struct {
             self.large_staging_size = 0;
         };
         if (self.drawn_in + idle_frames < self.frame_counter) self.releaseTargets();
+        // A scene that dropped its bloom, or a view resized, keeps drawing: its half-float textures go on their own.
+        for (&self.bloom_sets) |*set| if (set.*) |targets| if (targets.used_in + idle_frames < self.frame_counter) {
+            targets.release(self.device);
+            set.* = null;
+        };
         if (self.ray_tracer) |*ray_tracer| ray_tracer.nextFrame(self.frame_counter);
     }
 
@@ -812,18 +1145,31 @@ pub const SceneRenderer = struct {
         // A cookie and an environment are read only by a ray tracer that binds them, in a scene asking for rays.
         const reads_planes = sdl.SceneRayTracer.reads_planes and self.ray_tracer != null and scene.lighting_technique == .rayTraced;
         if (!self.prepare(arena, command_buffer, frame, meshes, textures, reads_planes, &cookie, &environment)) return false;
-        if (!self.ensureDepth(target_width, target_height)) return false;
-
-        var lights = self.lightUniforms(frame);
+        // A bloom draws the scene unclamped into half floats, then glows and tone maps it onto the target.
+        // An eye adapting meters the scene drawn so too: through a bloom of no glow when there's none.
+        const post_bloom: ?scenes.SceneBloom = frame.bloom orelse if (frame.eye_adaptation != null) scenes.SceneBloom{ .strength = 0 } else null;
+        const prepared_bloom: ?PreparedBloom = if (post_bloom) |bloom| self.prepareBloom(bloom, scissor, target_width, target_height) else null;
+        const unclamped = prepared_bloom != null;
+        if (!unclamped and !self.ensureDepth(target_width, target_height)) return false;
+        // Under a bloom the view is drawn into its own textures: the target pixel their corner stands for.
+        const origin = if (prepared_bloom) |bloom| bloom.origin else [2]c_int{ 0, 0 };
+        const drawn_scissor = sdl_c.SDL_Rect{ .x = scissor.x - origin[0], .y = scissor.y - origin[1], .w = scissor.w, .h = scissor.h };
+        var lights = self.lightUniforms(frame, unclamped);
         const prepared = self.prepareTraced(arena, command_buffer, scene, frame, meshes, textures, &lights);
         if (!prepared) self.drawShadows(command_buffer, frame, meshes, &lights);
-        const color_target = sdl_c.SDL_GPUColorTargetInfo{
+        const color_target = if (unclamped) sdl_c.SDL_GPUColorTargetInfo{
+            .texture = prepared_bloom.?.targets.scene,
+            .clear_color = .{ .r = 0, .g = 0, .b = 0, .a = 0 },
+            .load_op = sdl_c.SDL_GPU_LOADOP_CLEAR,
+            .store_op = sdl_c.SDL_GPU_STOREOP_STORE,
+            .cycle = true,
+        } else sdl_c.SDL_GPUColorTargetInfo{
             .texture = target,
             .load_op = sdl_c.SDL_GPU_LOADOP_LOAD,
             .store_op = sdl_c.SDL_GPU_STOREOP_STORE,
         };
         const depth_target = sdl_c.SDL_GPUDepthStencilTargetInfo{
-            .texture = self.depth_texture,
+            .texture = if (prepared_bloom) |bloom| bloom.targets.depth else self.depth_texture,
             .clear_depth = 1,
             .load_op = sdl_c.SDL_GPU_LOADOP_CLEAR,
             .store_op = sdl_c.SDL_GPU_STOREOP_DONT_CARE,
@@ -835,33 +1181,38 @@ pub const SceneRenderer = struct {
             log.warn("scene not drawn: no render pass [{s}]", .{sdl_c.SDL_GetError()});
             return false;
         };
-        defer sdl_c.SDL_EndGPURenderPass(pass);
         // The viewport is the part on the target (a backend may refuse one past
         // its edges), the projection remapped so the scene lands as the whole
         // rect would put it.
-        const viewport = [4]f32{ @floatFromInt(scissor.x), @floatFromInt(scissor.y), @floatFromInt(scissor.w), @floatFromInt(scissor.h) };
+        const viewport = [4]f32{ @floatFromInt(drawn_scissor.x), @floatFromInt(drawn_scissor.y), @floatFromInt(drawn_scissor.w), @floatFromInt(drawn_scissor.h) };
         sdl_c.SDL_SetGPUViewport(pass, &.{ .x = viewport[0], .y = viewport[1], .w = viewport[2], .h = viewport[3], .min_depth = 0, .max_depth = 1 });
-        sdl_c.SDL_SetGPUScissor(pass, &scissor);
+        sdl_c.SDL_SetGPUScissor(pass, &drawn_scissor);
         // Bound on SDL's encoder once the pass is open; should that fail, the
         // lit shaders draw, unshadowed (the blank map answers every test).
         const traced = prepared and self.ray_tracer.?.bind(command_buffer, pass, Self.skyOf(scene, frame), cookie, environment, Self.softRays(scene.soft_shadow_rays), self.white_texture.?, self.base_sampler);
-        if (prepared and !traced) lights = self.lightUniforms(frame);
+        if (prepared and !traced) lights = self.lightUniforms(frame, unclamped);
+        // So the shaders' pixel is the target's, as without a bloom: their noise and a surface body's `pixel`.
+        lights.pixel_origin = .{ @floatFromInt(origin[0]), @floatFromInt(origin[1]), 0, 0 };
         sdl_c.SDL_PushGPUFragmentUniformData(command_buffer, 0, &lights, @sizeOf(LightUniforms));
         if (!traced) {
             var shadow_bindings: [scenes.SceneFrame.max_directional_lights]sdl_c.SDL_GPUTextureSamplerBinding = undefined;
             for (&shadow_bindings, self.shadow_maps) |*binding, map| binding.* = .{ .texture = map orelse self.blank_shadow, .sampler = self.shadow_sampler };
             sdl_c.SDL_BindGPUFragmentSamplers(pass, 1, &shadow_bindings, shadow_bindings.len);
         }
-        const lit_pipeline = if (traced) self.traced_pipelines.?.lit else self.lit_pipeline;
-        const blended_pipeline = if (traced) self.traced_pipelines.?.blended else self.blended_pipeline;
-        const view_projection = Self.fittedProjection(frame.projection, step.rect, viewport).multiply(frame.view);
+        // `prepareBloom` made the unclamped pair for each way this renderer can light.
+        const base_pipelines = if (unclamped)
+            (if (traced) self.unclamped_pipelines.?.traced.? else self.unclamped_pipelines.?.rasterized)
+        else if (traced) self.traced_pipelines.? else PipelinePair{ .lit = self.lit_pipeline, .blended = self.blended_pipeline };
+        // The rect moved with the viewport, so the scene lands where it would on the target.
+        const drawn_rect = [4]f32{ step.rect[0] - @as(f32, @floatFromInt(origin[0])), step.rect[1] - @as(f32, @floatFromInt(origin[1])), step.rect[2], step.rect[3] };
+        const view_projection = Self.fittedProjection(frame.projection, drawn_rect, viewport).multiply(frame.view);
         for (frame.draws, meshes, textures, 0..) |shape, mesh, texture, index| {
             const entry = mesh orelse continue;
             // Its shadow alone (and, camera-hidden, its reflection): in the shadow maps or the rays' structure, never drawn.
             if (shape.shadow_only or shape.camera_hidden) continue;
             const opaque_shape = index < frame.opaque_count;
-            const modified_pipeline = if (shape.material.shader_modifier) |modifier| self.modifiedPipeline(modifier, traced, opaque_shape) else null;
-            sdl_c.SDL_BindGPUGraphicsPipeline(pass, modified_pipeline orelse if (opaque_shape) lit_pipeline else blended_pipeline);
+            const modified_pipeline = if (shape.material.shader_modifier) |modifier| self.modifiedPipeline(modifier, traced, opaque_shape, unclamped) else null;
+            sdl_c.SDL_BindGPUGraphicsPipeline(pass, modified_pipeline orelse base_pipelines.forShape(opaque_shape));
             if (modified_pipeline != null) {
                 const modifier = shape.material.shader_modifier.?;
                 sdl_c.SDL_PushGPUVertexUniformData(command_buffer, 1, &modifier.values, @sizeOf(@TypeOf(modifier.values)));
@@ -887,11 +1238,352 @@ pub const SceneRenderer = struct {
             const surface = SurfaceUniforms{
                 .base_color = .{ base.x, base.y, base.z, std.math.clamp(shape.material.base_color.a, 0, 1) },
                 .surface = .{ @max(shape.material.specular, 0), shape.material.shininess, if (shape.receives_shadows) 1 else 0, if (traced) shape.material.reflectivityShare() else 0 },
-                .emission = .{ shape.material.emissionShare(), shape.material.emissionStrength(), shape.material.indirectShare(), 0 },
+                .emission = .{ shape.material.emissionShare(), shape.material.emissionStrength(), shape.material.indirectShare(), shape.material.roughnessShare() },
             };
             sdl_c.SDL_PushGPUFragmentUniformData(command_buffer, 1, &surface, @sizeOf(SurfaceUniforms));
             sdl_c.SDL_DrawGPUIndexedPrimitives(pass, entry.index_count, 1, 0, 0, 0);
         }
+        sdl_c.SDL_EndGPURenderPass(pass);
+        if (prepared_bloom) |bloom| return self.drawBloom(command_buffer, post_bloom.?, bloom, frame, target, scissor);
+        return true;
+    }
+
+    /// Readies a bloom for one view: its pipelines (made on first need) and
+    /// a set of textures around the view (`BloomTargets.placement`, `bloomTargets`).
+    ///
+    /// - `self`: the renderer.
+    /// - `bloom`: the scene's bloom.
+    /// - `scissor`: the part of the target the view covers.
+    /// - `target_width`: the target's width, which the glow's levels are counted by.
+    /// - `target_height`: the target's height.
+    /// - Returns: the textures and how many levels the glow is blurred over
+    ///   (0 for a target too small to glow, or a bloom of no strength, which
+    ///   still draws through the composite); null where a bloom cannot be
+    ///   drawn (off Metal, or its pipelines or textures could not be made),
+    ///   so the scene draws without one.
+    fn prepareBloom(self: *Self, bloom: scenes.SceneBloom, scissor: sdl_c.SDL_Rect, target_width: u32, target_height: u32) ?PreparedBloom {
+        if (!self.ensureBloomPipelines()) return null;
+        // Counted by the target, as when the textures were its size, so a small view's glow reaches as far:
+        // its last levels a pixel or two. No strength (an eye adapting alone): no glow to blur.
+        const levels = if (bloom.effectiveStrength() > 0) bloom.levelCount(target_width, target_height, self.pixels_per_point) else 0;
+        const placed = BloomTargets.placement(scissor, BloomTargets.marginFor(levels));
+        const targets = self.bloomTargets(placed.size) orelse return null;
+        targets.used_in = self.frame_counter;
+        for (targets.levels[0..levels], 0..) |*level, index| {
+            if (level.* != null) continue;
+            const size = targets.levelSize(index);
+            level.* = self.makeUnclampedTexture(size[0], size[1]) orelse return null;
+        }
+        const prepared = PreparedBloom{ .targets = targets, .origin = placed.origin, .levels = levels };
+        return prepared;
+    }
+
+    /// The set of bloom textures of a size: the one kept, else made in a free
+    /// slot, else in place of the one drawn least lately.
+    ///
+    /// - `self`: the renderer.
+    /// - `size`: its width and height (`BloomTargets.placement`).
+    /// - Returns: the set, or null when its textures could not be made (logged).
+    fn bloomTargets(self: *Self, size: [2]u32) ?*BloomTargets {
+        var slot: ?*?BloomTargets = null;
+        for (&self.bloom_sets) |*set| {
+            if (set.*) |*targets| {
+                if (targets.width == size[0] and targets.height == size[1]) return targets;
+                if (slot == null or (slot.?.* != null and targets.used_in < slot.?.*.?.used_in)) slot = set;
+            } else if (slot == null or slot.?.* != null) slot = set;
+        }
+        const chosen = slot.?;
+        if (chosen.*) |targets| targets.release(self.device);
+        chosen.* = null;
+        const scene_texture = self.makeUnclampedTexture(size[0], size[1]) orelse return null;
+        const depth = self.makeDepthTexture(size[0], size[1], self.depth_format, false) orelse {
+            sdl_c.SDL_ReleaseGPUTexture(self.device, scene_texture);
+            return null;
+        };
+        chosen.* = .{ .scene = scene_texture, .depth = depth, .width = size[0], .height = size[1] };
+        return &chosen.*.?;
+    }
+
+    /// Makes a bloom's pipelines on first need: the scene's unclamped pairs
+    /// and the passes', from the Metal sources.
+    ///
+    /// - `self`: the renderer.
+    /// - Returns: whether they are made; false off Metal or when they cannot
+    ///   be (logged once).
+    fn ensureBloomPipelines(self: *Self) bool {
+        if (self.post_pipelines != null) return true;
+        if (self.bloom_failed) return false;
+        self.bloom_failed = true;
+        const msl = self.msl orelse {
+            log.warn("a bloom applies on Metal only: scenes drawn without one", .{});
+            return false;
+        };
+        if (!sdl_c.SDL_GPUTextureSupportsFormat(self.device, unclamped_format, sdl_c.SDL_GPU_TEXTURETYPE_2D, sdl_c.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | sdl_c.SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
+            log.warn("scenes drawn without a bloom: no half-float target", .{});
+            return false;
+        }
+        const fragments = self.modifierFragments() orelse return false;
+        const vertex_shader = Self.createMsl(self.device, msl, "scene_vertex", sdl_c.SDL_GPU_SHADERSTAGE_VERTEX, 0, 1) orelse {
+            log.warn("scenes drawn without a bloom: no lit vertex shader [{s}]", .{sdl_c.SDL_GetError()});
+            return false;
+        };
+        defer sdl_c.SDL_ReleaseGPUShader(self.device, vertex_shader);
+        var unclamped = UnclampedPipelines{
+            .rasterized = Self.makePipelinePair(self.device, vertex_shader, fragments.lit, unclamped_format, self.depth_format, "scenes under a bloom") orelse return false,
+        };
+        if (self.traced_pipelines != null) {
+            const traced_fragment = fragments.traced orelse {
+                unclamped.release(self.device);
+                return false;
+            };
+            unclamped.traced = Self.makePipelinePair(self.device, vertex_shader, traced_fragment, unclamped_format, self.depth_format, "ray-traced scenes under a bloom") orelse {
+                unclamped.release(self.device);
+                return false;
+            };
+        }
+        const post = self.makePostPipelines(msl) orelse {
+            unclamped.release(self.device);
+            return false;
+        };
+        self.unclamped_pipelines = unclamped;
+        self.post_pipelines = post;
+        self.bloom_failed = false;
+        return true;
+    }
+
+    /// Compiles a bloom's passes and makes their pipelines.
+    ///
+    /// - `self`: the renderer.
+    /// - `msl`: `scene.metal`, which the passes' source is appended to.
+    /// - Returns: the pipelines, or null when they could not be made (logged).
+    fn makePostPipelines(self: *Self, msl: []const u8) ?PostPipelines {
+        const source = self.allocator.printSentinel("{s}\n{s}", .{ msl, scene_post_msl }, 0) catch |err| {
+            log.warn("scenes drawn without a bloom: {s}", .{@errorName(err)});
+            return null;
+        };
+        defer self.allocator.free(source);
+        const vertex_shader = Self.createMsl(self.device, source, "scene_post_vertex", sdl_c.SDL_GPU_SHADERSTAGE_VERTEX, 0, 0) orelse return Self.noBloom("scene_post_vertex");
+        defer sdl_c.SDL_ReleaseGPUShader(self.device, vertex_shader);
+        // In `PostPipelines`' order.
+        const passes = [_]PostPass{
+            .{ .function = "scene_bloom_prefilter", .textures = 1, .format = unclamped_format },
+            .{ .function = "scene_bloom_down", .textures = 1, .format = unclamped_format },
+            .{ .function = "scene_bloom_up", .textures = 1, .format = unclamped_format, .blend = add_blend },
+            .{ .function = "scene_post_composite", .textures = 3, .format = self.target_format, .blend = premultiplied_blend },
+            .{ .function = "scene_eye_meter", .textures = 2, .format = unclamped_format },
+        };
+        var made: [passes.len]*sdl_c.SDL_GPUGraphicsPipeline = undefined;
+        for (passes, 0..) |pass, index| {
+            made[index] = self.makePostPass(source, vertex_shader, pass) orelse {
+                for (made[0..index]) |pipeline| sdl_c.SDL_ReleaseGPUGraphicsPipeline(self.device, pipeline);
+                return Self.noBloom(pass.function);
+            };
+        }
+        const pipelines = PostPipelines{ .prefilter = made[0], .down = made[1], .up = made[2], .composite = made[3], .meter = made[4] };
+        return pipelines;
+    }
+
+    /// Compiles one of a bloom's passes and makes its pipeline.
+    ///
+    /// - `self`: the renderer.
+    /// - `source`: the passes' source.
+    /// - `vertex_shader`: their vertex shader (`scene_post_vertex`).
+    /// - `pass`: the pass.
+    /// - Returns: the pipeline, or null when its shader or pipeline could not be made.
+    fn makePostPass(self: *Self, source: []const u8, vertex_shader: *sdl_c.SDL_GPUShader, pass: PostPass) ?*sdl_c.SDL_GPUGraphicsPipeline {
+        const fragment_shader = Self.createMsl(self.device, source, pass.function, sdl_c.SDL_GPU_SHADERSTAGE_FRAGMENT, pass.textures, 1) orelse return null;
+        defer sdl_c.SDL_ReleaseGPUShader(self.device, fragment_shader);
+        return self.makePostPipeline(vertex_shader, fragment_shader, pass.format, pass.blend);
+    }
+
+    /// Logs a bloom's part that could not be made.
+    ///
+    /// - `which`: the part.
+    /// - Returns: null, for the caller to return.
+    fn noBloom(which: []const u8) ?PostPipelines {
+        log.warn("scenes drawn without a bloom: no {s} [{s}]", .{ which, sdl_c.SDL_GetError() });
+        return null;
+    }
+
+    /// A bloom pass's pipeline: one triangle over one color target, no
+    /// vertex buffer, no depth.
+    ///
+    /// - `self`: the renderer.
+    /// - `vertex_shader`: the vertex shader (`scene_post_vertex`).
+    /// - `fragment_shader`: the pass's fragment shader.
+    /// - `format`: its target's format.
+    /// - `blend`: how it blends onto the target.
+    /// - Returns: the pipeline, or null when it could not be made.
+    fn makePostPipeline(self: *Self, vertex_shader: *sdl_c.SDL_GPUShader, fragment_shader: *sdl_c.SDL_GPUShader, format: sdl_c.SDL_GPUTextureFormat, blend: sdl_c.SDL_GPUColorTargetBlendState) ?*sdl_c.SDL_GPUGraphicsPipeline {
+        const color_target = sdl_c.SDL_GPUColorTargetDescription{ .format = format, .blend_state = blend };
+        const create_info = sdl_c.SDL_GPUGraphicsPipelineCreateInfo{
+            .vertex_shader = vertex_shader,
+            .fragment_shader = fragment_shader,
+            .vertex_input_state = .{},
+            .primitive_type = sdl_c.SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
+            .rasterizer_state = .{ .fill_mode = sdl_c.SDL_GPU_FILLMODE_FILL, .cull_mode = sdl_c.SDL_GPU_CULLMODE_NONE, .front_face = sdl_c.SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE },
+            .multisample_state = .{},
+            .depth_stencil_state = .{},
+            .target_info = .{ .color_target_descriptions = &color_target, .num_color_targets = 1, .has_depth_stencil_target = false },
+        };
+        return sdl_c.SDL_CreateGPUGraphicsPipeline(self.device, &create_info);
+    }
+
+    /// A texture of half floats a bloom draws into and samples.
+    ///
+    /// - `self`: the renderer.
+    /// - `width`: its width.
+    /// - `height`: its height.
+    /// - Returns: the texture, or null when it could not be made (logged).
+    fn makeUnclampedTexture(self: *Self, width: u32, height: u32) ?*sdl_c.SDL_GPUTexture {
+        return sdl_c.SDL_CreateGPUTexture(self.device, &.{
+            .type = sdl_c.SDL_GPU_TEXTURETYPE_2D,
+            .format = unclamped_format,
+            .usage = sdl_c.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | sdl_c.SDL_GPU_TEXTUREUSAGE_SAMPLER,
+            .width = width,
+            .height = height,
+            .layer_count_or_depth = 1,
+            .num_levels = 1,
+        }) orelse {
+            log.warn("bloom texture not made [{s}]", .{sdl_c.SDL_GetError()});
+            return null;
+        };
+    }
+
+    /// Finishes a scene drawn unclamped: its light past the threshold halved
+    /// down the levels, summed back up blurred, and added to the scene as it
+    /// is tone mapped over the target, within the step's scissor.
+    ///
+    /// - `self`: the renderer.
+    /// - `command_buffer`: the command buffer, outside any pass.
+    /// - `bloom`: the scene's bloom.
+    /// - `prepared`: its textures and levels (`prepareBloom`).
+    /// - `frame`: the frame (its tone).
+    /// - `target`: the texture drawn into.
+    /// - `scissor`: the part of the target the scene covers.
+    /// - Returns: false when a pass could not begin (logged), the scene then not shown.
+    fn drawBloom(self: *Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer, bloom: scenes.SceneBloom, prepared: PreparedBloom, frame: scenes.SceneFrame, target: *sdl_c.SDL_GPUTexture, scissor: sdl_c.SDL_Rect) bool {
+        const pipelines = self.post_pipelines.?;
+        const targets = prepared.targets;
+        const levels = prepared.levels;
+        const threshold = bloom.effectiveThreshold();
+        var source = targets.scene;
+        var source_size = [2]u32{ targets.width, targets.height };
+        for (0..levels) |index| {
+            const texel = [2]f32{ 1 / @as(f32, @floatFromInt(source_size[0])), 1 / @as(f32, @floatFromInt(source_size[1])) };
+            const pipeline = if (index == 0) pipelines.prefilter else pipelines.down;
+            const level = targets.levels[index].?;
+            if (!self.postPass(command_buffer, level, false, pipeline, source, null, .{ .parameters = .{ texel[0], texel[1], threshold, threshold * 0.5 } }, null)) return false;
+            source = level;
+            source_size = targets.levelSize(index);
+        }
+        var index = levels;
+        while (index > 1) {
+            index -= 1;
+            const size = targets.levelSize(index);
+            const texel = [2]f32{ 1 / @as(f32, @floatFromInt(size[0])), 1 / @as(f32, @floatFromInt(size[1])) };
+            if (!self.postPass(command_buffer, targets.levels[index - 1].?, true, pipelines.up, targets.levels[index].?, null, .{ .parameters = .{ texel[0], texel[1], 0, 0 } }, null)) return false;
+        }
+        // The first level holds every level's glow summed: their average, by the strength.
+        const glow = if (levels > 0) targets.levels[0].? else targets.scene;
+        const strength = if (levels > 0) bloom.effectiveStrength() / @as(f32, @floatFromInt(levels)) else 0;
+        // The view's part of the textures, the margin around it left out.
+        const width: f32 = @floatFromInt(targets.width);
+        const height: f32 = @floatFromInt(targets.height);
+        const area = [4]f32{ @as(f32, @floatFromInt(scissor.x - prepared.origin[0])) / width, @as(f32, @floatFromInt(scissor.y - prepared.origin[1])) / height, @as(f32, @floatFromInt(scissor.w)) / width, @as(f32, @floatFromInt(scissor.h)) / height };
+        const adapted: ?*sdl_c.SDL_GPUTexture = if (frame.eye_adaptation) |eye| self.meterEye(command_buffer, eye, targets.scene, area) else null;
+        const uniforms = PostUniforms{
+            .parameters = .{ 0, 0, strength, 0 },
+            .tone = .{ 1, frame.tone_mapping.shaderValue(), frame.saturation, if (adapted != null) 1 else 0 },
+            .output = .{ if (self.encode_srgb) 1 else 0, 0, 0, 0 },
+            .area = area,
+        };
+        return self.postPassWith(command_buffer, target, true, pipelines.composite, &.{ targets.scene, glow, adapted orelse targets.scene }, uniforms, scissor);
+    }
+
+    /// Meters the scene drawn into the eye's adapted exposure: this frame's
+    /// scale, eased from the last's by the time since (settled at once on
+    /// the first frame, or after a pause of over a second).
+    ///
+    /// - `self`: the renderer.
+    /// - `command_buffer`: the command buffer, outside any pass.
+    /// - `eye`: the adaptation.
+    /// - `scene_texture`: the scene drawn unclamped.
+    /// - `area`: the part of the scene's texture the scene covers.
+    /// - Returns: the 1 × 1 texture holding the scale, or null when it could
+    ///   not be made or drawn (logged): the scene then shown as exposed.
+    fn meterEye(self: *Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer, eye: scenes.SceneEyeAdaptation, scene_texture: *sdl_c.SDL_GPUTexture, area: [4]f32) ?*sdl_c.SDL_GPUTexture {
+        for (&self.eye_scales) |*scale| {
+            if (scale.* == null) scale.* = self.makeUnclampedTexture(1, 1) orelse return null;
+        }
+        const now = sdl_c.SDL_GetTicksNS();
+        const seconds: f32 = if (self.eye_ns == 0) 0 else @floatCast(@as(f64, @floatFromInt(now -| self.eye_ns)) / std.time.ns_per_s);
+        const settle = self.eye_ns == 0 or seconds > 1;
+        self.eye_ns = now;
+        const clock = views.FrameClock.shared();
+        if (self.eye_pacer.next(eye, clock.time())) |due| clock.requestFrameAt(due);
+        const before = self.eye_scales[self.eye_index].?;
+        const after = self.eye_scales[1 - self.eye_index].?;
+        const uniforms = PostUniforms{
+            .parameters = .{ eye.key, std.math.clamp(eye.strength, 0, 1), @min(eye.lowest, 1), @max(eye.highest, 1) },
+            .output = .{ if (settle) 1 else eye.share(seconds, true), if (settle) 1 else eye.share(seconds, false), 0, 0 },
+            .area = area,
+        };
+        if (!self.postPassWith(command_buffer, after, false, self.post_pipelines.?.meter, &.{ scene_texture, before }, uniforms, null)) return null;
+        self.eye_index = 1 - self.eye_index;
+        return after;
+    }
+
+    /// Draws one bloom pass: one triangle over a target, sampling one or two textures.
+    ///
+    /// - `self`: the renderer.
+    /// - `command_buffer`: the command buffer, outside any pass.
+    /// - `into`: the target.
+    /// - `keep`: whether the target's pixels are kept (blended onto) rather than overwritten.
+    /// - `pipeline`: the pass's pipeline.
+    /// - `first`: the texture sampled first.
+    /// - `second`: a second, or null.
+    /// - `uniforms`: the pass's uniforms.
+    /// - `area`: the part of the target drawn, or null for all of it.
+    /// - Returns: false when the pass could not begin (logged).
+    fn postPass(self: *Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer, into: *sdl_c.SDL_GPUTexture, keep: bool, pipeline: *sdl_c.SDL_GPUGraphicsPipeline, first: *sdl_c.SDL_GPUTexture, second: ?*sdl_c.SDL_GPUTexture, uniforms: PostUniforms, area: ?sdl_c.SDL_Rect) bool {
+        if (second) |other| return self.postPassWith(command_buffer, into, keep, pipeline, &.{ first, other }, uniforms, area);
+        return self.postPassWith(command_buffer, into, keep, pipeline, &.{first}, uniforms, area);
+    }
+
+    /// Draws one bloom pass, sampling its textures in order (one to three).
+    ///
+    /// - `self`: the renderer.
+    /// - `command_buffer`: the command buffer, outside any pass.
+    /// - `into`: the target.
+    /// - `keep`: whether the target's pixels are kept (blended onto) rather than overwritten.
+    /// - `pipeline`: the pass's pipeline.
+    /// - `sources`: the textures it samples.
+    /// - `uniforms`: the pass's uniforms.
+    /// - `area`: the part of the target drawn, or null for all of it.
+    /// - Returns: false when the pass could not begin (logged).
+    fn postPassWith(self: *Self, command_buffer: *sdl_c.SDL_GPUCommandBuffer, into: *sdl_c.SDL_GPUTexture, keep: bool, pipeline: *sdl_c.SDL_GPUGraphicsPipeline, sources: []const *sdl_c.SDL_GPUTexture, uniforms: PostUniforms, area: ?sdl_c.SDL_Rect) bool {
+        const color_target = sdl_c.SDL_GPUColorTargetInfo{
+            .texture = into,
+            .load_op = if (keep) sdl_c.SDL_GPU_LOADOP_LOAD else sdl_c.SDL_GPU_LOADOP_DONT_CARE,
+            .store_op = sdl_c.SDL_GPU_STOREOP_STORE,
+        };
+        const pass = sdl_c.SDL_BeginGPURenderPass(command_buffer, &color_target, 1, null) orelse {
+            log.warn("bloom not drawn: no render pass [{s}]", .{sdl_c.SDL_GetError()});
+            return false;
+        };
+        defer sdl_c.SDL_EndGPURenderPass(pass);
+        sdl_c.SDL_BindGPUGraphicsPipeline(pass, pipeline);
+        if (area) |rect| {
+            sdl_c.SDL_SetGPUViewport(pass, &.{ .x = @floatFromInt(rect.x), .y = @floatFromInt(rect.y), .w = @floatFromInt(rect.w), .h = @floatFromInt(rect.h), .min_depth = 0, .max_depth = 1 });
+            sdl_c.SDL_SetGPUScissor(pass, &rect);
+        }
+        var bindings: [3]sdl_c.SDL_GPUTextureSamplerBinding = undefined;
+        const count = @min(sources.len, bindings.len);
+        for (sources[0..count], bindings[0..count]) |source, *binding| binding.* = .{ .texture = source, .sampler = self.base_sampler };
+        sdl_c.SDL_BindGPUFragmentSamplers(pass, 0, &bindings, @intCast(count));
+        sdl_c.SDL_PushGPUFragmentUniformData(command_buffer, 0, &uniforms, @sizeOf(PostUniforms));
+        sdl_c.SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
         return true;
     }
 
@@ -1031,11 +1723,22 @@ pub const SceneRenderer = struct {
     /// - `modifier`: the shape's modifier.
     /// - `traced`: whether this frame traces rays.
     /// - `opaque_shape`: whether the shape is opaque.
+    /// - `unclamped`: whether the scene is drawn unclamped, for a bloom.
     /// - Returns: the pipeline, or null.
-    fn modifiedPipeline(self: *Self, modifier: *const scenes.SceneShaderModifier, traced: bool, opaque_shape: bool) ?*sdl_c.SDL_GPUGraphicsPipeline {
+    fn modifiedPipeline(self: *Self, modifier: *const scenes.SceneShaderModifier, traced: bool, opaque_shape: bool, unclamped: bool) ?*sdl_c.SDL_GPUGraphicsPipeline {
         const key = self.modifierKey(modifier);
-        const pipelines = self.modified_pipelines.get(key) orelse self.makeModifiedPipelines(modifier, key) orelse return null;
-        const pair = (if (traced) pipelines.traced else pipelines.rasterized) orelse return null;
+        if (!self.modified_pipelines.contains(key)) _ = self.makeModifiedPipelines(modifier, key) orelse return null;
+        const pipelines = self.modified_pipelines.getPtr(key) orelse return null;
+        if (unclamped and !pipelines.unclamped_tried) {
+            pipelines.unclamped_tried = true;
+            if (pipelines.vertex_shader) |vertex_shader| {
+                if (pipelines.lit_fragment) |fragment| pipelines.unclamped_rasterized = Self.makePipelinePair(self.device, vertex_shader, fragment, unclamped_format, self.depth_format, "a geometry modifier under a bloom (drawn unmodified)");
+                if (pipelines.traced_fragment) |fragment| pipelines.unclamped_traced = Self.makePipelinePair(self.device, vertex_shader, fragment, unclamped_format, self.depth_format, "a geometry modifier in ray-traced scenes under a bloom (drawn unmodified)");
+            }
+        }
+        const pair = (if (unclamped)
+            (if (traced) pipelines.unclamped_traced else pipelines.unclamped_rasterized)
+        else if (traced) pipelines.traced else pipelines.rasterized) orelse return null;
         return pair.forShape(opaque_shape);
     }
 
@@ -1092,11 +1795,12 @@ pub const SceneRenderer = struct {
             return pipelines;
         };
         defer self.allocator.free(source);
+        // The shaders are kept (and released with the pipelines), so a bloom's unclamped pipelines can be made from them.
         const vertex_shader = Self.createMsl(self.device, source, "scene_vertex_modified", sdl_c.SDL_GPU_SHADERSTAGE_VERTEX, scenes.SceneShaderModifier.max_textures, 2) orelse {
             log.warn("shader modifier not compiled [{s}]", .{sdl_c.SDL_GetError()});
             return pipelines;
         };
-        defer sdl_c.SDL_ReleaseGPUShader(self.device, vertex_shader);
+        pipelines.vertex_shader = vertex_shader;
         var lit_fragment = fragments.lit;
         var traced_fragment = fragments.traced;
         if (shaded) {
@@ -1110,11 +1814,9 @@ pub const SceneRenderer = struct {
                 if (traced_fragment == null) log.warn("shader modifier drawn unmodified in ray-traced scenes: its surface not compiled [{s}]", .{sdl_c.SDL_GetError()});
             }
         }
-        // The surface's own fragment shaders: the pipelines keep what they need.
-        defer if (shaded) {
-            sdl_c.SDL_ReleaseGPUShader(self.device, lit_fragment);
-            if (traced_fragment) |shader| sdl_c.SDL_ReleaseGPUShader(self.device, shader);
-        };
+        pipelines.lit_fragment = lit_fragment;
+        pipelines.traced_fragment = traced_fragment;
+        pipelines.owns_fragments = shaded;
 
         pipelines.rasterized = Self.makePipelinePair(self.device, vertex_shader, lit_fragment, self.target_format, self.depth_format, "a geometry modifier (drawn unmodified)") orelse return pipelines;
         if (traced_fragment) |fragment| pipelines.traced = Self.makePipelinePair(self.device, vertex_shader, fragment, self.target_format, self.depth_format, "a geometry modifier in ray-traced scenes (drawn unmodified)");
@@ -1221,6 +1923,7 @@ pub const SceneRenderer = struct {
         for (frame.directional_lights) |light| needs_rays = needs_rays or light.shadow != null;
         for (frame.point_lights) |light| needs_rays = needs_rays or light.casts_shadows;
         for (frame.draws) |shape| needs_rays = needs_rays or shape.material.reflectivityShare() > 0;
+        needs_rays = needs_rays or frame.ambient_occlusion != null;
         if (!needs_rays) return false;
         var shapes: std.ArrayList(mod.SceneRayShape) = .empty;
         for (frame.draws[0..frame.opaque_count], meshes[0..frame.opaque_count], textures[0..frame.opaque_count]) |shape, mesh, texture| {
@@ -1250,12 +1953,12 @@ pub const SceneRenderer = struct {
         if (!ray_tracer.prepare(arena, command_buffer, shapes.items)) return false;
         for (frame.directional_lights, 0..) |light, index| {
             if (light.shadow != null) lights.directional_direction[index][3] = @floatFromInt(index);
-            lights.directional_color[index][3] = @tan(light.angular_radius);
         }
         for (frame.point_lights, 0..) |light, index| {
             lights.point_color[index][3] = if (light.casts_shadows) light.radius else -1;
-            lights.point_shadow[index] = .{ light.shadow_range, @floatFromInt(Self.softRays(light.shadow_rays orelse scene.soft_shadow_rays)), 0, 0 };
+            lights.point_shadow[index] = .{ light.shadow_range, @floatFromInt(Self.softRays(light.shadow_rays orelse scene.soft_shadow_rays)), light.radius, 0 };
         }
+        if (frame.ambient_occlusion) |occlusion| lights.occlusion = .{ @floatFromInt(occlusion.rayCount()), occlusion.effectiveReach(), occlusion.strengthShare(), 0 };
         return true;
     }
 
@@ -1340,23 +2043,36 @@ pub const SceneRenderer = struct {
     ///
     /// - `self`: the renderer.
     /// - `frame`: the frame.
+    /// - `unclamped`: whether the shaders write the exposed light unclamped
+    ///   and linear, for a bloom to finish, rather than tone mapped.
     /// - Returns: the uniforms.
-    fn lightUniforms(self: *const Self, frame: scenes.SceneFrame) LightUniforms {
+    fn lightUniforms(self: *const Self, frame: scenes.SceneFrame, unclamped: bool) LightUniforms {
         var lights = std.mem.zeroes(LightUniforms);
         lights.eye = .{ frame.eye.x, frame.eye.y, frame.eye.z, @floatFromInt(frame.directional_lights.len) };
         lights.ambient = .{ frame.ambient.x, frame.ambient.y, frame.ambient.z, @floatFromInt(frame.point_lights.len) };
         for (frame.directional_lights, 0..) |light, index| {
             lights.directional_direction[index] = .{ light.direction.x, light.direction.y, light.direction.z, -1 };
-            lights.directional_color[index] = .{ light.color.x, light.color.y, light.color.z, 0 };
+            // w the source's angular radius's tangent: a microfacet highlight's width, and a traced shadow's softness.
+            lights.directional_color[index] = .{ light.color.x, light.color.y, light.color.z, @tan(light.angular_radius) };
             lights.shadow[index] = scenes.Mat4.identity;
         }
         for (frame.point_lights, 0..) |light, index| {
             lights.point_position[index] = .{ light.position.x, light.position.y, light.position.z, light.range };
             // −1: no shadow (a traced frame sets the source's radius for one that casts).
             lights.point_color[index] = .{ light.color.x, light.color.y, light.color.z, -1 };
+            // z the source's radius, a microfacet highlight's width, whether or not rays are traced.
+            lights.point_shadow[index][2] = light.radius;
         }
-        lights.shadow_parameters = .{ 1.0 / @as(f32, shadow_map_side), shadow_bias, if (self.encode_srgb) 1 else 0, 0 };
-        lights.tone = .{ frame.exposure, if (frame.tone_mapping == .filmic) 1 else 0, frame.saturation, 0 };
+        lights.shadow_parameters = .{ 1.0 / @as(f32, shadow_map_side), shadow_bias, if (self.encode_srgb and !unclamped) 1 else 0, 0 };
+        lights.tone = .{ frame.exposure, frame.tone_mapping.shaderValue(), frame.saturation, if (unclamped) 1 else 0 };
+        if (frame.sky_light) |sky_light| {
+            for (&lights.sky, sky_light.coefficients) |*slot, coefficient| slot.* = .{ coefficient.x, coefficient.y, coefficient.z, 0 };
+            lights.sky[0][3] = 1;
+        }
+        if (frame.atmosphere) |atmosphere| {
+            lights.atmosphere = .{ atmosphere.density(), atmosphere.effectiveScaleHeight(), atmosphere.base_height, 0 };
+            for (&lights.horizon, atmosphere.horizon) |*slot, color| slot.* = .{ color.x, color.y, color.z, 0 };
+        }
         return lights;
     }
 
@@ -1862,7 +2578,7 @@ pub const SceneRenderer = struct {
         };
     }
 
-    /// Frees the depth buffer and the shadow maps (made again on need).
+    /// Frees the depth buffer, the shadow maps and a bloom's textures (made again on need).
     ///
     /// - `self`: the renderer.
     fn releaseTargets(self: *Self) void {
@@ -1873,6 +2589,10 @@ pub const SceneRenderer = struct {
         for (&self.shadow_maps) |*map| {
             if (map.*) |texture| sdl_c.SDL_ReleaseGPUTexture(self.device, texture);
             map.* = null;
+        }
+        for (&self.bloom_sets) |*set| {
+            if (set.*) |targets| targets.release(self.device);
+            set.* = null;
         }
     }
 
@@ -1894,7 +2614,12 @@ test {
 }
 
 test "the light uniforms match the shaders' std140 layout" {
-    try std.testing.expectEqual(@as(usize, 832), @sizeOf(LightUniforms));
+    try std.testing.expectEqual(@as(usize, 1152), @sizeOf(LightUniforms));
+    try std.testing.expectEqual(@as(usize, 1136), @offsetOf(LightUniforms, "pixel_origin"));
+    try std.testing.expectEqual(@as(usize, 992), @offsetOf(LightUniforms, "atmosphere"));
+    try std.testing.expectEqual(@as(usize, 832), @offsetOf(LightUniforms, "sky"));
+    try std.testing.expectEqual(@as(usize, 976), @offsetOf(LightUniforms, "occlusion"));
+    try std.testing.expectEqual(@as(usize, 64), @sizeOf(PostUniforms));
     try std.testing.expectEqual(@as(usize, 192), @sizeOf(VertexUniforms));
     try std.testing.expectEqual(@as(usize, 32), @sizeOf(scenes.SceneVertex));
 }
@@ -2875,4 +3600,511 @@ test "modifiers sharing their text at different addresses share one set of pipel
     try std.testing.expectEqual(@as(usize, 1), scene_renderer.modified_pipelines.count());
     try std.testing.expectEqual(@as(usize, 2), scene_renderer.modifier_keys.count());
     try std.testing.expect(scene_renderer.modified_pipelines.values()[0].rasterized != null);
+}
+
+test "a bloom leaves light below its threshold as drawn" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.ambient_intensity = 0;
+    scene.tone_mapping = .filmic;
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 4, .height = 4 } }, .material = .{ .base_color = renderer.Color.rgb(0.8, 0.5, 0.3), .emission = 1 } });
+    const plain = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(plain.pixels);
+    scene.bloom = .{ .strength = 0.3 };
+    const bloomed = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(bloomed.pixels);
+    try std.testing.expect(tracing_gpu.gpu.scene_renderer.?.post_pipelines != null);
+    const before = try plain.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.zero);
+    const after = try bloomed.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.zero);
+    for (before[0..3], after[0..3]) |was, now| try std.testing.expect(@abs(@as(i32, was) - @as(i32, now)) <= 2);
+    // The UI drawn after the scene still lies on top.
+    try std.testing.expectEqualSlices(u8, &.{ 255, 255, 255, 255 }, bloomed.pixels[(1 * TestDraw.side + 1) * 4 ..][0..4]);
+}
+
+test "a bloom glows around light brighter than white, into the dark beside it" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.ambient_intensity = 0;
+    scene.tone_mapping = .filmic;
+    // A small blinding square in the dark.
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 0.4, .height = 0.4 } }, .material = .{ .emission = 1, .emission_strength = 60 } });
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 6, .height = 6 } }, .transform = .{ .position = scenes.Vec3.init(0, 0, -0.1) }, .material = .{ .base_color = renderer.Color.black, .specular = 0 } });
+    const plain = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(plain.pixels);
+    scene.bloom = .{ .strength = 0.2 };
+    const bloomed = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(bloomed.pixels);
+    const beside = scenes.Vec3.init(0.7, 0, 0);
+    try std.testing.expect((try plain.at(tracing_gpu.arena.allocator(), &scene, beside))[0] <= 2);
+    try std.testing.expect((try bloomed.at(tracing_gpu.arena.allocator(), &scene, beside))[0] > 30);
+    try std.testing.expect((try bloomed.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.zero))[0] >= 250);
+}
+
+test "an adapting eye stops down for a bright view and opens for a dim one, without a bloom" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.ambient_intensity = 0;
+    scene.tone_mapping = .filmic;
+    const wall = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 20, .height = 20 } }, .material = .{ .base_color = renderer.Color.rgb(0.5, 0.5, 0.5), .emission = 1, .emission_strength = 3 } });
+    var shown: [2][2]u8 = undefined;
+    // Settling at once, so each frame shows where the eye settles.
+    for ([_]bool{ false, true }, 0..) |adapting, column| {
+        scene.eye_adaptation = if (adapting) .{ .brightening_seconds = 0, .darkening_seconds = 0 } else null;
+        for ([_]f32{ 3, 0.05 }, 0..) |strength, row| {
+            scene.node(wall).?.material.emission_strength = strength;
+            const drawn = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+            defer std.testing.allocator.free(drawn.pixels);
+            shown[row][column] = (try drawn.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.zero))[0];
+        }
+    }
+    try std.testing.expect(tracing_gpu.gpu.scene_renderer.?.eye_scales[0] != null);
+    // The bright wall shown darker, the dim one brighter: closer together.
+    try std.testing.expect(shown[0][1] + 10 < shown[0][0]);
+    try std.testing.expect(shown[1][1] > shown[1][0] + 10);
+}
+
+test "a sky light lights a surface by the way it faces, in place of the ambient" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.ambient_intensity = 1;
+    // Facing the default camera (+Z).
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 4, .height = 4 } }, .material = .{ .specular = 0 } });
+    // Red toward +Z, blue toward -Z.
+    var sky = scenes.SceneSkyLight{};
+    sky.coefficients[0] = scenes.Vec3.init(0.5, 0, 0.5);
+    sky.coefficients[2] = scenes.Vec3.init(0.5, 0, -0.5);
+    try std.testing.expect(sky.irradiance(scenes.Vec3.init(0, 0, 1)).approxEql(scenes.Vec3.init(1, 0, 0), 1e-6));
+    scene.sky_light = sky;
+    const drawn = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(drawn.pixels);
+    const pixel = try drawn.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.zero);
+    try std.testing.expect(pixel[0] >= 250 and pixel[1] <= 5 and pixel[2] <= 5);
+}
+
+test "a microfacet highlight is bright and tight on a smooth surface, faint on a rough one" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var reds: [2]u8 = undefined;
+    for ([_]f32{ 0.3, 0.9 }, &reds) |roughness, *red| {
+        var scene = try scenes.Scene.init(std.testing.allocator);
+        defer scene.deinit();
+        scene.ambient_intensity = 0;
+        // Black, so only the highlight shows; the light along -Z mirrors straight back to the camera.
+        _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 4, .height = 4 } }, .material = .{ .base_color = renderer.Color.black, .specular = 0.04, .roughness = roughness } });
+        _ = try scene.addChild(scene.root(), .{ .light = .{ .kind = .{ .directional = .{ .casts_shadows = false } } } });
+        const drawn = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+        defer std.testing.allocator.free(drawn.pixels);
+        red.* = (try drawn.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.zero))[0];
+    }
+    // At 0.3: GGX's peak, about 1.2 of the light; at 0.9 about 0.015.
+    try std.testing.expect(reds[0] >= 250);
+    try std.testing.expect(reds[1] > 10 and reds[1] < 60);
+}
+
+test "ray-traced ambient occlusion darkens the floor at a box's foot, the open floor as lit" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.ambient_intensity = 0.5;
+    scene.lighting_technique = .rayTraced;
+    var camera = scenes.SceneNode{ .camera = .{}, .transform = .{ .position = scenes.Vec3.init(0, 3, 5) } };
+    camera.lookAt(scenes.Vec3.zero, scenes.Vec3.up);
+    scene.point_of_view = try scene.addChild(scene.root(), camera);
+    const down = scenes.Quaternion.fromAxisAngle(scenes.Vec3.init(1, 0, 0), -std.math.pi / 2.0);
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 6, .height = 6 } }, .transform = .{ .position = scenes.Vec3.init(0, -1, 0), .rotation = down }, .material = .{ .specular = 0 } });
+    // Standing on the floor.
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{} }, .transform = .{ .position = scenes.Vec3.init(0, -0.5, 0) }, .material = .{ .specular = 0 } });
+    const foot = scenes.Vec3.init(0.55, -1, 0.3);
+    const open = scenes.Vec3.init(-2.6, -1, 0.3);
+    const plain = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(plain.pixels);
+    try std.testing.expectEqual((try plain.at(tracing_gpu.arena.allocator(), &scene, open))[0], (try plain.at(tracing_gpu.arena.allocator(), &scene, foot))[0]);
+    scene.ambient_occlusion = .{ .rays = 16, .reach = 1 };
+    const occluded = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(occluded.pixels);
+    const open_red = (try occluded.at(tracing_gpu.arena.allocator(), &scene, open))[0];
+    const foot_red = (try occluded.at(tracing_gpu.arena.allocator(), &scene, foot))[0];
+    try std.testing.expectEqual((try plain.at(tracing_gpu.arena.allocator(), &scene, open))[0], open_red);
+    try std.testing.expect(@as(i32, foot_red) + 20 < open_red);
+}
+
+test "the air fades a lit surface toward the horizon's haze by how much of it lies between, and leaves the sky" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.ambient_intensity = 1;
+    // White, lit white, 5 from the default camera; a wholly emissive gray panel beside it.
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 2, .height = 2 } }, .material = .{ .specular = 0 } });
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 1, .height = 1 } }, .transform = .{ .position = scenes.Vec3.init(1.5, 0, 0) }, .material = .{ .base_color = renderer.Color.rgb(0.5, 0.5, 0.5), .emission = 1 } });
+    var air = scenes.SceneAtmosphere.even(scenes.Vec3.init(1, 0, 0), 5);
+    air.scale_height = 0;
+    scene.atmosphere = air;
+    const drawn = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(drawn.pixels);
+    // e⁻¹ of the white kept (0.37 linear, about 162 in sRGB), the rest red haze.
+    const hazed = try drawn.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.zero);
+    try std.testing.expect(hazed[0] >= 250);
+    try std.testing.expect(hazed[1] > 155 and hazed[1] < 170 and hazed[2] > 155 and hazed[2] < 170);
+    const sky = try drawn.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.init(1.5, 0, 0));
+    try std.testing.expect(@abs(@as(i32, sky[0]) - @as(i32, sky[1])) <= 1);
+}
+
+test "a surface body sets its pixel's roughness and reflectivity" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    // The left half (x < 0) as the body says, the right as the material.
+    const modifier_template = scenes.SceneShaderModifier{ .surface =
+        \\if (world.x < 0.0) {
+        \\    roughness = values[0].x;
+        \\    reflectivity = values[0].y;
+        \\}
+    };
+    var reds: [2]u8 = undefined;
+    for ([_]f32{ 0.3, 0.9 }, &reds) |roughness, *red| {
+        var modifier = modifier_template;
+        modifier.values[0] = .{ roughness, 0, 0, 0 };
+        var scene = try scenes.Scene.init(std.testing.allocator);
+        defer scene.deinit();
+        scene.ambient_intensity = 0;
+        // Blinn-Phong's material, black: only a highlight shows.
+        _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 4, .height = 4 } }, .material = .{ .base_color = renderer.Color.black, .specular = 0.04, .shader_modifier = &modifier } });
+        _ = try scene.addChild(scene.root(), .{ .light = .{ .kind = .{ .directional = .{ .casts_shadows = false } } } });
+        const drawn = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+        defer std.testing.allocator.free(drawn.pixels);
+        red.* = (try drawn.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.init(-0.3, 0, 0)))[0];
+    }
+    try std.testing.expect(reds[0] >= 250);
+    try std.testing.expect(reds[1] > 10 and reds[1] < 60);
+
+    // A mirror where the body says, a material reflecting barely at all elsewhere.
+    var mirror = modifier_template;
+    mirror.values[0] = .{ 0, 1, 0, 0 };
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.background = renderer.Color.blue;
+    scene.ambient_intensity = 0;
+    scene.lighting_technique = .rayTraced;
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 6, .height = 6 } }, .material = .{ .base_color = renderer.Color.black, .specular = 0, .reflectivity = 0.01, .shader_modifier = &mirror } });
+    const drawn = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(drawn.pixels);
+    try std.testing.expect((try drawn.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.init(-1, 0, 0)))[2] > 200);
+    try std.testing.expect((try drawn.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.init(1, 0, 0)))[2] < 30);
+}
+
+test "a surface body adds light of its own, by the scene's key light" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    // Half the key light's, where the key shines along -Z (toward the default camera's +Z face).
+    var glow = scenes.SceneShaderModifier{ .surface = "emitted = key_light * values[0].x * max(key_to_light.z, 0.0);" };
+    glow.values[0] = .{ 0.5, 0, 0, 0 };
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.ambient_intensity = 0;
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 4, .height = 4 } }, .material = .{ .base_color = renderer.Color.black, .specular = 0, .shader_modifier = &glow } });
+    _ = try scene.addChild(scene.root(), .{ .light = .{ .kind = .{ .directional = .{ .casts_shadows = false } } } });
+    const drawn = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(drawn.pixels);
+    // 0.5 linear: about 188 in sRGB.
+    const pixel = try drawn.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.zero);
+    try std.testing.expect(pixel[0] > 180 and pixel[0] < 196 and @abs(@as(i32, pixel[0]) - @as(i32, pixel[2])) <= 1);
+}
+
+test "a surface body sees the pixel it draws" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    // White on the image's left half, black on its right.
+    const halves = scenes.SceneShaderModifier{ .surface = "emitted = float3(pixel.x < 32.0 ? 1.0 : 0.0);" };
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.ambient_intensity = 0;
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 6, .height = 6 } }, .material = .{ .base_color = renderer.Color.black, .specular = 0, .shader_modifier = &halves } });
+    const drawn = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(drawn.pixels);
+    try std.testing.expect(drawn.pixels[(40 * TestDraw.side + 10) * 4] > 250);
+    try std.testing.expect(drawn.pixels[(40 * TestDraw.side + 54) * 4] < 5);
+}
+
+test "a bloom draws a see-through shape as it shows without one" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.ambient_intensity = 0;
+    scene.tone_mapping = .filmic;
+    // Half see-through white over the black ground: tone mapped by its own color, then by its alpha.
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 4, .height = 4 } }, .material = .{ .base_color = .{ .r = 1, .g = 1, .b = 1, .a = 0.5 }, .emission = 1 } });
+    const plain = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(plain.pixels);
+    scene.bloom = .{ .strength = 0.01 };
+    const bloomed = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(bloomed.pixels);
+    const before = try plain.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.zero);
+    const after = try bloomed.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.zero);
+    // The filmic curve's white at half: about 115, where tone mapping the premultiplied color gave about 207.
+    try std.testing.expect(before[0] > 100 and before[0] < 130);
+    for (before[0..3], after[0..3]) |was, now| try std.testing.expect(@abs(@as(i32, was) - @as(i32, now)) <= 3);
+}
+
+test "a bloom's textures go once its scene has drawn without one for a while" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 4, .height = 4 } }, .material = .{ .emission = 1 } });
+    scene.bloom = .{};
+    const bloomed = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(bloomed.pixels);
+    const scene_renderer = &tracing_gpu.gpu.scene_renderer.?;
+    try std.testing.expect(scene_renderer.bloom_sets[0] != null);
+    // The scene keeps drawing, without its bloom.
+    for (0..SceneRenderer.idle_frames) |_| {
+        scene_renderer.nextFrame();
+        scene_renderer.drawn_in = scene_renderer.frame_counter;
+    }
+    try std.testing.expect(scene_renderer.bloom_sets[0] != null);
+    scene_renderer.nextFrame();
+    try std.testing.expect(scene_renderer.bloom_sets[0] == null);
+}
+
+test "the light uniforms carry a sun's and a lamp's size whether or not rays are traced" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 4, .height = 4 } } });
+    _ = try scene.addChild(scene.root(), .{ .light = .{ .kind = .{ .directional = .{ .casts_shadows = false, .angular_diameter = 2 } } } });
+    // A lamp that casts no shadow: its size reaches the highlights all the same.
+    _ = try scene.addChild(scene.root(), .{ .light = .{ .kind = .{ .point = .{ .radius = 0.5 } } }, .transform = .{ .position = scenes.Vec3.init(0, 0, 2) } });
+    const drawn = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(drawn.pixels);
+    const frame = try scenes.SceneFrame.gather(tracing_gpu.arena.allocator(), &scene, 1);
+    const lights = tracing_gpu.gpu.scene_renderer.?.lightUniforms(frame, false);
+    try std.testing.expectApproxEqAbs(@tan(std.math.degreesToRadians(@as(f32, 1))), lights.directional_color[0][3], 1e-6);
+    try std.testing.expectEqual(@as(f32, 0.5), lights.point_shadow[0][2]);
+    // Its shadow flag stays the color's w: none cast.
+    try std.testing.expectEqual(@as(f32, -1), lights.point_color[0][3]);
+}
+
+test "an adapting eye asks for frames until it settles, its own frames not putting that off" {
+    var pacer = EyeFramePacer{};
+    const eye = scenes.SceneEyeAdaptation{ .brightening_seconds = 0.1, .darkening_seconds = 0.2 };
+    // A frame it didn't ask for: four of 0.2 s.
+    try std.testing.expectEqual(@as(?u64, 1033), pacer.next(eye, 1000));
+    try std.testing.expectEqual(@as(?u64, 1066), pacer.next(eye, 1033));
+    try std.testing.expectEqual(@as(u64, 1800), pacer.until_ms);
+    // Something else drew before its frame: that frame starts the wait over.
+    try std.testing.expectEqual(@as(?u64, 1083), pacer.next(eye, 1050));
+    try std.testing.expectEqual(@as(u64, 1850), pacer.until_ms);
+    // Its own frame at the end: settled, nothing more asked.
+    pacer.due_ms = 1850;
+    try std.testing.expectEqual(@as(?u64, null), pacer.next(eye, 1850));
+    // An eye that follows at once asks for nothing.
+    var instant = EyeFramePacer{};
+    try std.testing.expectEqual(@as(?u64, null), instant.next(.{ .brightening_seconds = 0, .darkening_seconds = 0 }, 1000));
+}
+
+/// Draws scenes in rects of a larger target, for a bloom's tests.
+const BloomDraw = struct {
+    const Self = @This();
+
+    /// The target's side, in pixels.
+    const side = 512;
+
+    /// Draws a scene in `rect` over a black ground, cut to `clip` when one is given.
+    ///
+    /// - `gpu`: the offscreen GPU.
+    /// - `arena`: the frame's arena.
+    /// - `scene`: the scene.
+    /// - `rect`: where it is drawn.
+    /// - `clip`: what it is cut to, or null.
+    /// - Returns: the RGBA8 pixels, `side` × `side`, owned by `std.testing.allocator`, or null when the GPU drew nothing.
+    fn render(gpu: *mod.Gpu, arena: std.mem.Allocator, scene: *const scenes.Scene, rect: renderer.Rect, clip: ?renderer.Rect) ?[]u8 {
+        const whole = renderer.Rect{ .x = 0, .y = 0, .width = side, .height = side };
+        const drawn = renderer.DrawCommand{ .scene = .{ .rect = rect, .scene = scene, .ground = renderer.Color.black, .ink = renderer.Color.black } };
+        if (clip) |cut| {
+            const commands = [_]renderer.DrawCommand{ .{ .fillRoundedRect = .{ .rect = whole, .color = renderer.Color.black } }, .{ .pushClip = .{ .rect = cut } }, drawn, .popClip };
+            return gpu.renderToRgba(arena, &commands, renderer.Color.black, side, side);
+        }
+        const commands = [_]renderer.DrawCommand{ .{ .fillRoundedRect = .{ .rect = whole, .color = renderer.Color.black } }, drawn };
+        return gpu.renderToRgba(arena, &commands, renderer.Color.black, side, side);
+    }
+
+    /// One pixel's red.
+    ///
+    /// - `pixels`: the drawing.
+    /// - `x`: its column.
+    /// - `y`: its row.
+    /// - Returns: the red.
+    fn red(pixels: []const u8, x: usize, y: usize) u8 {
+        return pixels[(y * side + x) * 4];
+    }
+
+    /// A small blinding square in the dark, nothing else: a bloom's glow alone around it.
+    ///
+    /// - `scene`: an empty scene.
+    /// - Returns: nothing; propagates allocation failure.
+    fn blindingSquare(scene: *scenes.Scene) !void {
+        scene.ambient_intensity = 0;
+        scene.tone_mapping = .filmic;
+        scene.bloom = .{ .strength = 0.2 };
+        _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 0.4, .height = 0.4 } }, .material = .{ .emission = 1, .emission_strength = 60 } });
+    }
+};
+
+test "a bloomed view draws the same wherever it sits on the target, through textures around it alone" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    try BloomDraw.blindingSquare(&scene);
+    // Something lit beside the glow, so the scene's own pixels are compared too.
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .box = .{ .width = 0.5, .height = 0.5, .length = 0.5 } }, .transform = .{ .position = scenes.Vec3.init(1, -0.6, 0) }, .material = .{ .base_color = renderer.Color.rgb(0.2, 0.6, 0.9) } });
+    _ = try scene.addChild(scene.root(), .{ .light = .{ .kind = .{ .directional = .{ .casts_shadows = false } } } });
+    const corner = BloomDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene, .{ .x = 0, .y = 0, .width = 64, .height = 64 }, null) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(corner);
+    // Off the corner by any amount; a whole number of the grid's steps lines its levels up alike.
+    const inside = BloomDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene, .{ .x = 300, .y = 300, .width = 64, .height = 64 }, null) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(inside);
+    var brightest: u8 = 0;
+    for (0..64) |y| for (0..64) |x| {
+        const at_corner = corner[(y * BloomDraw.side + x) * 4 ..][0..3];
+        const at_inside = inside[((y + 300) * BloomDraw.side + x + 300) * 4 ..][0..3];
+        for (at_corner, at_inside) |was, now| try std.testing.expect(@abs(@as(i32, was) - @as(i32, now)) <= 2);
+        brightest = @max(brightest, at_inside[0]);
+    };
+    try std.testing.expect(brightest >= 250);
+    // The view and its margin (64 at six levels: from -64 to 128, on the grid), not the target's 512.
+    const set = tracing_gpu.gpu.scene_renderer.?.bloom_sets[0].?;
+    try std.testing.expectEqual(@as(u32, 192), set.width);
+    try std.testing.expectEqual(@as(u32, 192), set.height);
+}
+
+test "a bright shape at a bloomed view's edge glows as it does away from the edge" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    try BloomDraw.blindingSquare(&scene);
+    const rect = renderer.Rect{ .x = 0, .y = 0, .width = BloomDraw.side, .height = BloomDraw.side };
+    const whole = BloomDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene, rect, null) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(whole);
+    // The square's left and right columns along the middle row.
+    const row = BloomDraw.side / 2;
+    var left: usize = 0;
+    while (left < BloomDraw.side and BloomDraw.red(whole, left, row) < 250) left += 1;
+    var right = left;
+    while (right + 1 < BloomDraw.side and BloomDraw.red(whole, right + 1, row) >= 250) right += 1;
+    try std.testing.expect(left >= 64 and right > left);
+    // Cut at the square's left edge: the view begins with it, the glow's room past it the margin's.
+    const at_edge = BloomDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene, rect, .{ .x = @floatFromInt(left), .y = 0, .width = @floatFromInt(BloomDraw.side - left), .height = BloomDraw.side }) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(at_edge);
+    // The glow to the square's right as the whole view shows it: no light lost past the edge, none smeared back.
+    var glowed = false;
+    for (right + 1..@min(right + 60, BloomDraw.side)) |x| {
+        const near_edge = BloomDraw.red(at_edge, x, row);
+        try std.testing.expect(@abs(@as(i32, near_edge) - @as(i32, BloomDraw.red(whole, x, row))) <= 2);
+        glowed = glowed or near_edge > 30;
+    }
+    try std.testing.expect(glowed);
+}
+
+test "blooming views of two sizes keep a set of textures each, frame after frame" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    try BloomDraw.blindingSquare(&scene);
+    const whole = renderer.Rect{ .x = 0, .y = 0, .width = BloomDraw.side, .height = BloomDraw.side };
+    const commands = [_]renderer.DrawCommand{
+        .{ .fillRoundedRect = .{ .rect = whole, .color = renderer.Color.black } },
+        .{ .scene = .{ .rect = .{ .x = 0, .y = 0, .width = 60, .height = 60 }, .scene = &scene, .ground = renderer.Color.black, .ink = renderer.Color.black } },
+        .{ .scene = .{ .rect = .{ .x = 64, .y = 0, .width = 128, .height = 192 }, .scene = &scene, .ground = renderer.Color.black, .ink = renderer.Color.black } },
+    };
+    const first = tracing_gpu.gpu.renderToRgba(tracing_gpu.arena.allocator(), &commands, renderer.Color.black, BloomDraw.side, BloomDraw.side) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(first);
+    const scene_renderer = &tracing_gpu.gpu.scene_renderer.?;
+    var kept: [2]*sdl_c.SDL_GPUTexture = undefined;
+    for (scene_renderer.bloom_sets[0..2], &kept) |set, *texture| texture.* = set.?.scene;
+    // Each view and its margin of 64, on the grid: from -64 to 124 (192 square), and from 0 to 256 by -64 to 256.
+    try std.testing.expectEqual(@as(u32, 192), scene_renderer.bloom_sets[0].?.width);
+    try std.testing.expectEqual(@as(u32, 256), scene_renderer.bloom_sets[1].?.width);
+    try std.testing.expectEqual(@as(u32, 320), scene_renderer.bloom_sets[1].?.height);
+    const second = tracing_gpu.gpu.renderToRgba(tracing_gpu.arena.allocator(), &commands, renderer.Color.black, BloomDraw.side, BloomDraw.side) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(second);
+    for (scene_renderer.bloom_sets[0..2], kept) |set, texture| try std.testing.expectEqual(texture, set.?.scene);
+    try std.testing.expectEqualSlices(u8, first, second);
+}
+
+test "a bloom's textures keep to the grid around a view, with room for its glow's reach" {
+    const placed = BloomTargets.placement(.{ .x = 100, .y = 30, .w = 200, .h = 50 }, BloomTargets.marginFor(6));
+    // Across: 100 − 64 = 36 down to 0, 300 + 64 = 364, so 384 wide. Down: 30 − 64 = −34 down to −64, 80 + 64 = 144, so 208, 256 on the grid.
+    try std.testing.expectEqual([2]c_int{ 0, -64 }, placed.origin);
+    try std.testing.expectEqual([2]u32{ 384, 256 }, placed.size);
+    try std.testing.expectEqual(@as(c_int, 0), BloomTargets.marginFor(0));
+    try std.testing.expectEqual(@as(c_int, 256), BloomTargets.marginFor(8));
+}
+
+test "a surface body's own light shows on a surface giving off its whole color too" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    const glow = scenes.SceneShaderModifier{ .surface = "emitted = float3(0.5);" };
+    var scene = try scenes.Scene.init(std.testing.allocator);
+    defer scene.deinit();
+    scene.ambient_intensity = 0;
+    _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 4, .height = 4 } }, .material = .{ .base_color = renderer.Color.black, .emission = 1, .shader_modifier = &glow } });
+    const drawn = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+    defer std.testing.allocator.free(drawn.pixels);
+    // 0.5 linear: about 188 in sRGB, where it was dropped (0).
+    const pixel = try drawn.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.zero);
+    try std.testing.expect(pixel[0] > 180 and pixel[0] < 196);
+}
+
+test "a reflected shape fades into the haze by the air between it and the mirror, as seen directly" {
+    var tracing_gpu = try TracingGpu.init();
+    defer tracing_gpu.deinit();
+    if (!tracing_gpu.compilesMetal()) return error.SkipZigTest;
+    var greens: [2]u8 = undefined;
+    for ([_]f32{ 10, 50 }, &greens) |distance, *green| {
+        var scene = try scenes.Scene.init(std.testing.allocator);
+        defer scene.deinit();
+        scene.ambient_intensity = 0;
+        scene.lighting_technique = .rayTraced;
+        var air = scenes.SceneAtmosphere.even(scenes.Vec3.init(1, 0, 0), 20);
+        air.scale_height = 0;
+        scene.atmosphere = air;
+        // A mirror facing the default camera, and behind the camera a wall nearly all its own white light.
+        _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 4, .height = 4 } }, .material = .{ .base_color = renderer.Color.black, .specular = 0, .reflectivity = 1 } });
+        _ = try scene.addChild(scene.root(), .{ .geometry = .{ .plane = .{ .width = 400, .height = 400 } }, .transform = .{ .position = scenes.Vec3.init(0, 0, distance) }, .material = .{ .specular = 0, .emission = 0.99 } });
+        const drawn = TestDraw.render(&tracing_gpu.gpu, tracing_gpu.arena.allocator(), &scene) orelse return error.SkipZigTest;
+        defer std.testing.allocator.free(drawn.pixels);
+        green.* = (try drawn.at(tracing_gpu.arena.allocator(), &scene, scenes.Vec3.zero))[1];
+    }
+    // The far wall's white mostly gone to red haze on its way to the mirror; the near one's less so.
+    try std.testing.expect(@as(i32, greens[0]) > @as(i32, greens[1]) + 40);
 }

@@ -35,7 +35,19 @@ const mod = @import("module.zig");
 /// shadow what lies under it), `thread float &direct` (1: the share of
 /// direct light the surface lets reach the point, for its own fine shadows,
 /// on the lights that cast shadows; the others and the ambient are
-/// unaffected), `float3 eye` (the camera's position), `thread float3
+/// unaffected), `thread float &roughness`, `thread float &reflectivity` and
+/// `thread float &specular` (the material's `roughnessShare`, when traced
+/// its `reflectivityShare`, and its `specular`, to change at this pixel: wet patches glossy on dry ground; a roughness
+/// set above 0 lights the pixel as microfacets, kept 0.02 to 1; a
+/// reflectivity is seen only where rays are traced, so a material that
+/// reflects nowhere but under its body still asks for some), `thread float3
+/// &emitted` (0: light the pixel adds of its own, linear, before the air
+/// and the tone curve: what light passing through a thin surface shows, say),
+/// `float3 key_to_light` and `float3 key_light` (the scene's first
+/// directional light's unit vector toward it and its color times its
+/// intensity, black without one), `float2 pixel` (the pixel drawn, in the
+/// target's pixels: for a pattern that turns from pixel to pixel, so a
+/// march's few samples dither rather than band), `float3 eye` (the camera's position), `thread float3
 /// &normal` (in the scene's space) and `thread float2 &uv` (blended from the
 /// vertices', to change: the texture is sampled at `uv` after it), `thread
 /// float4 &tint` (as the vertices left it), `float4 custom` and `float4

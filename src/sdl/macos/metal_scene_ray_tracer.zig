@@ -72,7 +72,8 @@ const HitInstance = extern struct {
     /// How much of its color it gives off itself (`SceneMaterial.emissionShare`).
     emission: f32 = 0,
     /// x how strongly (`SceneMaterial.emissionStrength`), so a reflected flame is as bright as one seen;
-    /// y the indirect share (`SceneMaterial.indirectShare`), so a reflected room's wall is as dark as one seen; z, w unused.
+    /// y the indirect share (`SceneMaterial.indirectShare`), so a reflected room's wall is as dark as one seen;
+    /// z the roughness (`SceneMaterial.roughnessShare`), so its highlight is as one seen; w unused.
     glow: [4]f32 = .{ 1, 1, 0, 0 },
 };
 
@@ -726,7 +727,7 @@ pub const MetalSceneRayTracer = struct {
                 .shininess = surface.shininess,
                 .texture = surface.texture,
                 .emission = surface.emission,
-                .glow = .{ surface.emission_strength, surface.indirect, 0, 0 },
+                .glow = .{ surface.emission_strength, surface.indirect, surface.roughness, 0 },
             };
         }
         const frame_set = &self.sets.items[set_index];

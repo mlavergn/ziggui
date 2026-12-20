@@ -10,9 +10,11 @@ const mod = @import("module.zig");
 /// from straight up (+Y) to `max_polar_deg` (a direction lower than that
 /// sees its last row); and over it, in order, its `overlays`, each where the
 /// ray crosses its plane ahead, by its texel's alpha, fading where the ray
-/// grazes the plane. Sampled a little blurred (`blur` levels), so a rippled
-/// surface's reflection doesn't sparkle. Ray-traced scenes on Metal only;
-/// elsewhere reflections see `Scene.background`.
+/// grazes the plane and into what's behind it by the air crossed to it
+/// (`Scene.atmosphere`, as a surface that far fades). Sampled a little
+/// blurred (`blur` levels), so a rippled surface's reflection doesn't
+/// sparkle. Ray-traced scenes on Metal only; elsewhere reflections see
+/// `Scene.background`.
 pub const SceneEnvironment = struct {
     const Self = @This();
 

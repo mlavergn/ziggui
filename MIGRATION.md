@@ -1,3 +1,14 @@
+# Lifelike scenes on Metal (the release after 6.1.0)
+
+| Before | After |
+|---|---|
+| an exhaustive `switch` over `SceneToneMapping` (`.none`, `.filmic`) | add a `.natural` arm: the film's curve on a color's brightest channel, its hue kept, paling toward white past it, as the eye sees (Metal; elsewhere clamped, as every curve is) |
+| a shader modifier's surface body declaring a variable named `roughness`, `reflectivity`, `specular`, `emitted`, `key_to_light`, `key_light` or `pixel` | rename it: the body now has these in scope, to set its pixel's roughness, reflectivity and specular, add light of its own, and read the scene's key light and the pixel drawn; bodies that don't use the names compile unchanged |
+
+New, each a field of `Scene` and drawn on Metal only (elsewhere the scene draws as before): `bloom` (`SceneBloom`: light brighter than white glows, its reach kept in points on any display), `eye_adaptation` (`SceneEyeAdaptation`: the exposure follows the view), `sky_light` (`SceneSkyLight`, from an environment with `fromEnvironment`, samples with `SceneSkyLightBuilder`, or `uniform`: the sky's light by the way a surface faces, in place of `ambient`), `ambient_occlusion` (`SceneAmbientOcclusion`, ray traced: nooks keep out the sky's light) and `atmosphere` (`SceneAtmosphere`: distant surfaces pale into the horizon's haze, reflected ones too).
+
+New: `SceneMaterial.roughness` lights a surface as microfacets (GGX) in place of Blinn-Phong, a light's size widening its highlight (a directional light's `angular_diameter`, a point light's `radius`), on Metal.
+
 # A live microphone feed (the release after 6.0.1)
 
 | Before | After |

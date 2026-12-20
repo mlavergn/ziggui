@@ -375,6 +375,7 @@ const GpuEncoder = struct {
         self.endPass();
         self.ensureCleared();
         if (self.gpu.sceneRenderer()) |scene_renderer| if (self.gpu.scene_texture) |target| {
+            scene_renderer.pixels_per_point = self.gpu.pixels_per_point;
             if (scene_renderer.draw(arena, self.command_buffer, step, target, self.width, self.height)) return;
         };
         self.drawStep(step.placeholder.first, step.placeholder.count);
@@ -649,6 +650,9 @@ pub const Gpu = struct {
     /// Whether the scene renderer could not be made, so it is not tried
     /// again and scene steps draw their placeholders.
     scene_renderer_failed: bool = false,
+    /// The frame's target's pixels to a point (`frame`'s scale; 1 offscreen),
+    /// which the scene renderer's bloom keeps its reach in points by.
+    pixels_per_point: f32 = 1,
 
     /// Creates the device and pipelines, claiming `window`'s swapchain when
     /// given. On Windows, `ZIGGUI_D3D12_WARP` set puts Direct3D 12 on WARP, the
@@ -795,6 +799,7 @@ pub const Gpu = struct {
         const supersample = @max(1, oversample);
         const scene_width: u32 = @intFromFloat(@round(@as(f32, @floatFromInt(swapchain_width)) * supersample));
         const scene_height: u32 = @intFromFloat(@round(@as(f32, @floatFromInt(swapchain_height)) * supersample));
+        self.pixels_per_point = scale;
         const scene = self.translateScene(arena, commands, @floatFromInt(scene_width), @floatFromInt(scene_height)) orelse {
             _ = sdl_c.SDL_SubmitGPUCommandBuffer(command_buffer);
             return false;
@@ -838,6 +843,7 @@ pub const Gpu = struct {
         height: u32,
     ) ?[]u8 {
         self.texture_width = 0; // force texture (re)creation at the requested size
+        self.pixels_per_point = 1;
         if (!self.ensureFrameTextures(width, height)) return null;
         const scene = self.translateScene(arena, commands, @floatFromInt(width), @floatFromInt(height)) orelse return null;
         if (!self.ensureAtlasTexture()) {

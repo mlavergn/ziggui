@@ -101,6 +101,21 @@ pub const SceneFrame = struct {
     tone_mapping: mod.SceneToneMapping = .none,
     /// How saturated the colors shown are (`Scene.saturation`).
     saturation: f32 = 1,
+    /// The glow of the light brighter than white (`Scene.bloom`), null for
+    /// none or one with no strength.
+    bloom: ?mod.SceneBloom = null,
+    /// How the exposure follows the view (`Scene.eye_adaptation`), null for
+    /// none or one not usable.
+    eye_adaptation: ?mod.SceneEyeAdaptation = null,
+    /// The light the sky sheds by the way a surface faces (`Scene.sky_light`),
+    /// null for none or one that is not finite: `ambient` lights instead.
+    sky_light: ?mod.SceneSkyLight = null,
+    /// How nooks keep out the ambient light (`Scene.ambient_occlusion`),
+    /// null for none or one with no reach or strength.
+    ambient_occlusion: ?mod.SceneAmbientOcclusion = null,
+    /// The air distant surfaces fade into (`Scene.atmosphere`), null for
+    /// none or one with no density.
+    atmosphere: ?mod.SceneAtmosphere = null,
     /// The point lights, at most `max_point_lights`.
     point_lights: []SceneFramePointLight,
     /// The ambient light's color times its intensity, linear.
@@ -213,6 +228,11 @@ pub const SceneFrame = struct {
             .tone_mapping = scene.tone_mapping,
             // NaN or below 0 is as lit; past 4 is held there.
             .saturation = if (scene.saturation >= 0) @min(scene.saturation, 4) else 1,
+            .bloom = if (scene.bloom) |bloom| if (bloom.effectiveStrength() > 0) bloom else null else null,
+            .eye_adaptation = if (scene.eye_adaptation) |adaptation| if (adaptation.isUsable()) adaptation else null else null,
+            .sky_light = if (scene.sky_light) |sky_light| if (sky_light.isFinite()) sky_light else null else null,
+            .atmosphere = if (scene.atmosphere) |atmosphere| if (atmosphere.density() > 0) atmosphere else null else null,
+            .ambient_occlusion = if (scene.ambient_occlusion) |occlusion| if (occlusion.effectiveReach() > 0 and occlusion.strengthShare() > 0) occlusion else null else null,
             .point_lights = points,
             .ambient = Self.linear(scene.ambient).scale(Self.amount(scene.ambient_intensity)),
             .view = view,

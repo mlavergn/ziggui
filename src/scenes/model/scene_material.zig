@@ -142,7 +142,8 @@ pub const SceneTexture = struct {
 };
 
 /// A surface lit as Blinn-Phong: a diffuse base color (times the texture's)
-/// and a white specular highlight, or giving off its own color (`emission`).
+/// and a white specular highlight; or, with a `roughness`, as microfacets
+/// (GGX); or giving off its own color (`emission`).
 pub const SceneMaterial = struct {
     const Self = @This();
 
@@ -150,10 +151,24 @@ pub const SceneMaterial = struct {
     base_color: renderer.Color = renderer.Color.white,
     /// A texture its color is multiplied by, or null for none.
     texture: ?SceneTexture = null,
-    /// How bright the highlight is, 0 for none.
+    /// How bright the highlight is, 0 for none. With a `roughness`, the
+    /// share of light the surface reflects head on (its Fresnel reflectance:
+    /// about 0.02 for water, 0.04 for most other things that aren't metal),
+    /// rising toward all of it at grazing angles; below 0.02, toward 50
+    /// times it (specular occlusion: a surface whose own grains hide its
+    /// sheen, as dry sand's do).
     specular: f32 = 0.5,
-    /// How tight the highlight is: the Blinn-Phong exponent.
+    /// How tight the highlight is: the Blinn-Phong exponent. Unused with a `roughness`.
     shininess: f32 = 32,
+    /// How rough the surface is, 0 (a mirror, kept at 0.02) to 1 (chalk), to
+    /// light it as microfacets (GGX, Smith's shadowing, Schlick's Fresnel)
+    /// in place of `shininess`'s Blinn-Phong highlight; or null for that.
+    /// A light's source size (`SceneDirectionalLight.angular_diameter`) widens
+    /// its highlight, a smooth surface's tiny one keeping its energy (a sun's
+    /// glitter on water, the shine of wet sand); detail finer than a pixel
+    /// roughens the highlight rather than sparkling. Traced reflections blur
+    /// with it and rise less at grazing angles. Metal; elsewhere Blinn-Phong.
+    roughness: ?f32 = null,
     /// How much of the scene the surface mirrors, 0 to 1, more at grazing
     /// angles: only when ray traced (`SceneLightingTechnique.rayTraced`), the
     /// opaque shapes reflected lit but unshadowed; ignored otherwise.
@@ -209,6 +224,17 @@ pub const SceneMaterial = struct {
     /// - Returns: the strength.
     pub fn emissionStrength(self: *const Self) f32 {
         return if (self.emission_strength > 0 and std.math.isFinite(self.emission_strength)) self.emission_strength else 1;
+    }
+
+    /// The roughness as the shaders take it: 0 for none (Blinn-Phong), else
+    /// kept between 0.02 and 1; 1 for one that is not a number.
+    ///
+    /// - `self`: the material.
+    /// - Returns: the roughness.
+    pub fn roughnessShare(self: *const Self) f32 {
+        const roughness = self.roughness orelse return 0;
+        if (std.math.isNan(roughness)) return 1;
+        return std.math.clamp(roughness, 0.02, 1);
     }
 
     /// The indirect share kept between 0 and 1; 1 for one that is not a
@@ -281,6 +307,14 @@ test "a material's reflectivity is kept between 0 and 1, and one that is not a n
     try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{ .reflectivity = 3 }).reflectivityShare());
     try std.testing.expectEqual(@as(f32, 0), (SceneMaterial{ .reflectivity = -1 }).reflectivityShare());
     try std.testing.expectEqual(@as(f32, 0), (SceneMaterial{ .reflectivity = std.math.nan(f32) }).reflectivityShare());
+}
+
+test "a material's roughness is 0 without one, else kept between 0.02 and 1" {
+    try std.testing.expectEqual(@as(f32, 0), (SceneMaterial{}).roughnessShare());
+    try std.testing.expectEqual(@as(f32, 0.02), (SceneMaterial{ .roughness = 0 }).roughnessShare());
+    try std.testing.expectEqual(@as(f32, 0.4), (SceneMaterial{ .roughness = 0.4 }).roughnessShare());
+    try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{ .roughness = 7 }).roughnessShare());
+    try std.testing.expectEqual(@as(f32, 1), (SceneMaterial{ .roughness = std.math.nan(f32) }).roughnessShare());
 }
 
 test "a texture's average reads only colors it holds whole" {

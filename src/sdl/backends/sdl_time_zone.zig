@@ -80,12 +80,11 @@ pub const SdlTimeZone = struct {
     fn foundationUses24HourClock() bool {
         const now = sdl_c.SDL_GetTicks();
         if (Self.clock_style_read_ms) |read_ms| if (now -| read_ms < clock_style_keep_ms) return Self.clock_style_24_hour;
-        const objective_c = sdl.macos.ObjectiveC;
-        const pool = objective_c.pushPool();
-        defer objective_c.popPool(pool);
-        const locale = objective_c.send(sdl.macos.Id, objective_c.class("NSLocale"), "currentLocale", .{});
-        const format = objective_c.send(sdl.macos.Id, objective_c.class("NSDateFormatter"), "dateFormatFromTemplate:options:locale:", .{ objective_c.string("j"), @as(usize, 0), locale });
-        Self.clock_style_24_hour = format == null or std.mem.findScalar(u8, objective_c.utf8(format), 'a') == null;
+        const pool = sdl.macos.ObjectiveC.pushPool();
+        defer sdl.macos.ObjectiveC.popPool(pool);
+        const locale = sdl.macos.ObjectiveC.send(sdl.macos.Id, sdl.macos.ObjectiveC.class("NSLocale"), "currentLocale", .{});
+        const format = sdl.macos.ObjectiveC.send(sdl.macos.Id, sdl.macos.ObjectiveC.class("NSDateFormatter"), "dateFormatFromTemplate:options:locale:", .{ sdl.macos.ObjectiveC.string("j"), @as(usize, 0), locale });
+        Self.clock_style_24_hour = format == null or std.mem.findScalar(u8, sdl.macos.ObjectiveC.utf8(format), 'a') == null;
         Self.clock_style_read_ms = now;
         return Self.clock_style_24_hour;
     }

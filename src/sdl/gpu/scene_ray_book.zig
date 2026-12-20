@@ -66,6 +66,8 @@ pub const SceneRaySurface = struct {
     emission_strength: f32,
     /// The share of the indirect light it receives (`SceneMaterial.indirectShare`).
     indirect: f32,
+    /// Its roughness (`SceneMaterial.roughnessShare`), 0 for a Blinn-Phong highlight.
+    roughness: f32 = 0,
 };
 
 /// A texture's average color, which a reflection shows it as.
@@ -442,6 +444,7 @@ pub fn SceneRayBook(comptime Structure: type, comptime Resources: type) type {
                 .emission = shape.material.emissionShare(),
                 .emission_strength = shape.material.emissionStrength(),
                 .indirect = shape.material.indirectShare(),
+                .roughness = shape.material.roughnessShare(),
             };
             return result;
         }

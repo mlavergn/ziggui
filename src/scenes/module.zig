@@ -70,6 +70,18 @@ pub const ScenePlaneTexture = @import("model/module.zig").ScenePlaneTexture;
 pub const SceneToneMapping = @import("model/module.zig").SceneToneMapping;
 /// What a scene's reflections see where they meet nothing.
 pub const SceneEnvironment = @import("model/module.zig").SceneEnvironment;
+/// The glow a scene's brightest light spreads into what's around it.
+pub const SceneBloom = @import("model/module.zig").SceneBloom;
+/// How a scene's exposure follows what the eye is looking at.
+pub const SceneEyeAdaptation = @import("model/module.zig").SceneEyeAdaptation;
+/// The light a scene's sky sheds on a surface by the way it faces.
+pub const SceneSkyLight = @import("model/module.zig").SceneSkyLight;
+/// Gathers the light arriving from each direction into a `SceneSkyLight`.
+pub const SceneSkyLightBuilder = @import("model/module.zig").SceneSkyLightBuilder;
+/// How much of the sky's light a ray-traced scene's nooks keep out.
+pub const SceneAmbientOcclusion = @import("model/module.zig").SceneAmbientOcclusion;
+/// The air a scene's distant surfaces fade into.
+pub const SceneAtmosphere = @import("model/module.zig").SceneAtmosphere;
 /// A point light's settings.
 pub const ScenePointLight = @import("model/module.zig").ScenePointLight;
 /// A camera a node carries.

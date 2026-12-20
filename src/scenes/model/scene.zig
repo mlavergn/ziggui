@@ -93,6 +93,22 @@ pub const Scene = struct {
     /// gray, above 1 richer (a film's curve pales bright colors; this gives
     /// them back). Metal; elsewhere 1.
     saturation: f32 = 1,
+    /// The glow light brighter than white spreads, or null for none. Metal;
+    /// elsewhere none.
+    bloom: ?mod.SceneBloom = null,
+    /// How the exposure follows what the view looks at, or null for an
+    /// exposure that stays as set. Metal; elsewhere as set.
+    eye_adaptation: ?mod.SceneEyeAdaptation = null,
+    /// The light the sky sheds on a surface by the way it faces, in place
+    /// of `ambient` (and `ambient_intensity`), or null for that even light.
+    /// Metal; elsewhere `ambient`.
+    sky_light: ?mod.SceneSkyLight = null,
+    /// How the nooks of a ray-traced scene keep out the ambient light, or
+    /// null for none. Metal with ray tracing; elsewhere none.
+    ambient_occlusion: ?mod.SceneAmbientOcclusion = null,
+    /// The air distant surfaces fade into, or null for none. Metal;
+    /// elsewhere none.
+    atmosphere: ?mod.SceneAtmosphere = null,
 
     /// What the nodes are kept with.
     allocator: std.mem.Allocator,
