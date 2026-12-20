@@ -25,6 +25,11 @@ const SdlAudioSlot = struct {
 
     /// A recorder or player holds the slot (until it calls `close`).
     taken: bool = false,
+
+    /// Where a tapped recording stream's samples go (`open_tap`), on SDL's
+    /// audio thread; set before the device starts and kept until it is
+    /// destroyed, so the callback never reads it changing.
+    tap: ?views.AudioInputTap = null,
 };
 
 /// SDL's audio devices, as the event loop installs them.
@@ -33,6 +38,9 @@ pub const SdlAudioDevices = struct {
 
     /// The most streams open at once.
     const max_streams = 16;
+
+    /// The most samples a tap is handed at a time.
+    const tap_block = 1024;
 
     /// SDL's `SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK`, the default output, which
     /// follows the system's choice (a cast macro translate-c does not keep).
@@ -51,6 +59,7 @@ pub const SdlAudioDevices = struct {
     pub const backend: views.AudioDeviceBackend = .{
         .list = Self.list,
         .open = Self.open,
+        .open_tap = Self.openTap,
         .close = Self.close,
         .set_paused = Self.setPaused,
         .read = Self.read,
@@ -127,6 +136,29 @@ pub const SdlAudioDevices = struct {
     /// - `sample_rate`: the stream's rate.
     /// - Returns: the stream's slot, or null (logged).
     fn open(direction: views.AudioDirection, device: ?u32, sample_rate: u32) ?*anyopaque {
+        return Self.openStream(direction, device, sample_rate, null);
+    }
+
+    /// Opens a recording stream on a device, running, whose samples go to
+    /// `tap` from SDL's audio thread as the device puts them in.
+    ///
+    /// - `device`: an `AudioDevice.id`, or null for the default.
+    /// - `sample_rate`: the stream's rate.
+    /// - `tap`: where the samples go.
+    /// - Returns: the stream's slot, or null (logged).
+    fn openTap(device: ?u32, sample_rate: u32, tap: views.AudioInputTap) ?*anyopaque {
+        return Self.openStream(.recording, device, sample_rate, tap);
+    }
+
+    /// Opens a stream on a device, running, in a free slot.
+    ///
+    /// - `direction`: recording or playback.
+    /// - `device`: an `AudioDevice.id`, or null for the default.
+    /// - `sample_rate`: the stream's rate.
+    /// - `tap`: where a recording stream's samples go as they come, or null
+    ///   to keep them for `read`.
+    /// - Returns: the stream's slot, or null (logged).
+    fn openStream(direction: views.AudioDirection, device: ?u32, sample_rate: u32, tap: ?views.AudioInputTap) ?*anyopaque {
         if (!Self.start()) return null;
         const slot = for (&slots) |*slot| {
             if (!slot.taken) break slot;
@@ -143,18 +175,44 @@ pub const SdlAudioDevices = struct {
             .recording => default_recording,
             .playback => default_playback,
         };
-        const stream = sdl_c.SDL_OpenAudioDeviceStream(id, &specification, null, null) orelse {
+        // A recording stream's callback runs as the device puts samples in.
+        const callback: sdl_c.SDL_AudioStreamCallback = if (tap != null) Self.tapped else null;
+        // The slot first: the callback reads its tap, and the device starts
+        // paused, so nothing calls it before the slot is filled.
+        slot.* = .{ .taken = true, .tap = tap };
+        const stream = sdl_c.SDL_OpenAudioDeviceStream(id, &specification, callback, slot) orelse {
             log.warn("audio device not opened: {s}", .{sdl_c.SDL_GetError()});
+            slot.* = .{};
             return null;
         };
-        // A device stream opens paused.
+        slot.stream = stream;
         if (!sdl_c.SDL_ResumeAudioStreamDevice(stream)) {
             log.warn("audio device not started: {s}", .{sdl_c.SDL_GetError()});
             sdl_c.SDL_DestroyAudioStream(stream);
+            slot.* = .{};
             return null;
         }
-        slot.* = .{ .stream = stream, .taken = true };
         return slot;
+    }
+
+    /// Hands what a tapped recording stream just took in to its tap, on
+    /// SDL's audio thread, in blocks of at most `tap_block` samples.
+    ///
+    /// - `userdata`: the stream's slot.
+    /// - `stream`: the SDL stream.
+    /// - `additional_amount`: the bytes just put in.
+    /// - `total_amount`: the bytes it holds.
+    fn tapped(userdata: ?*anyopaque, stream: ?*sdl_c.SDL_AudioStream, additional_amount: c_int, total_amount: c_int) callconv(.c) void {
+        _ = additional_amount;
+        _ = total_amount;
+        const slot = Self.of(userdata orelse return);
+        const tap = slot.tap orelse return;
+        var block: [tap_block]i16 = undefined;
+        while (true) {
+            const got = sdl_c.SDL_GetAudioStreamData(stream, &block, @sizeOf(@TypeOf(block)));
+            if (got <= 0) return;
+            tap.call(block[0 .. @as(usize, @intCast(got)) / 2]);
+        }
     }
 
     /// Closes a stream and its device, and frees its slot.
@@ -331,4 +389,35 @@ test "sdl audio devices: a recording stream opens and reads, and uninstall close
     try std.testing.expect(!SdlAudioDevices.backend.write(handle, &samples));
     SdlAudioDevices.backend.close(handle);
     try std.testing.expect(!SdlAudioDevices.slots[0].taken);
+}
+
+test "sdl audio devices: a tapped recording stream opens with its tap and closes without it" {
+    const Counter = struct {
+        const Self = @This();
+
+        /// Samples the tap was handed.
+        heard: std.atomic.Value(usize) = std.atomic.Value(usize).init(0),
+
+        /// Counts a block, on SDL's audio thread.
+        ///
+        /// - `context`: the counter.
+        /// - `samples`: the block.
+        fn take(context: *anyopaque, samples: []const i16) void {
+            const counter: *Self = @ptrCast(@alignCast(context));
+            _ = counter.heard.fetchAdd(samples.len, .monotonic);
+        }
+    };
+    DummyAudio.use();
+    defer DummyAudio.release();
+    SdlAudioDevices.install();
+    defer SdlAudioDevices.uninstall();
+    var counter = Counter{};
+    const handle = SdlAudioDevices.backend.open_tap(null, 16_000, .{ .context = &counter, .function = Counter.take }) orelse return error.SkipZigTest;
+    const slot = SdlAudioDevices.of(handle);
+    try std.testing.expect(slot.taken and slot.tap != null and slot.stream != null);
+    // A tapped stream keeps nothing for `read`.
+    var samples: [64]i16 = undefined;
+    try std.testing.expectEqual(@as(usize, 0), SdlAudioDevices.backend.read(handle, &samples));
+    SdlAudioDevices.backend.close(handle);
+    try std.testing.expect(!slot.taken and slot.tap == null);
 }

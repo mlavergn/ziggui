@@ -30,6 +30,15 @@ pub const AudioDeviceBackend = struct {
     /// - Returns: the stream, or null when the device cannot be opened (logged).
     open: *const fn (direction: mod.AudioDirection, device: ?u32, sample_rate: u32) ?*anyopaque,
 
+    /// Opens a recording stream, running, that hands what it captures to
+    /// `tap` on the audio thread as it arrives; nothing is kept for `read`.
+    ///
+    /// - `device`: an `AudioDevice.id`, or null for the system's default.
+    /// - `sample_rate`: the stream's samples a second.
+    /// - `tap`: where the samples go; never called again once `close` returns.
+    /// - Returns: the stream, or null when the device cannot be opened (logged).
+    open_tap: *const fn (device: ?u32, sample_rate: u32, tap: mod.AudioInputTap) ?*anyopaque,
+
     /// Closes a stream and the device it opened; what it held is dropped.
     ///
     /// - `stream`: what `open` returned.

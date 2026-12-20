@@ -15,6 +15,9 @@ const sample_url = "https://devstreaming-cdn.apple.com/videos/streaming/examples
 /// public HLS example (AAC). Fetched only when "Load sample audio" is pressed.
 const audio_sample_url = "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/gear0/prog_index.m3u8";
 
+/// The live-stream card's names, for its names line and the search index.
+pub const live_names = "Player.setLiveOptions · ziggui.PlayerLiveOptions";
+
 /// Which half of the system report an info card shows.
 const InfoHalf = enum {
     const Self = @This();
@@ -75,6 +78,9 @@ pub const Media = struct {
     /// `audio_player`.
     memos: gallery.VoiceMemos,
 
+    /// The Media Audio panel's live microphone card.
+    microphone: gallery.MicrophoneDemo,
+
     /// Whether the player fills the window alone (the controls' full-screen button).
     expanded: bool = false,
 
@@ -120,6 +126,7 @@ pub const Media = struct {
             .audio_player = ziggui.Player.init(allocator),
             .audio_output_menu = ziggui.State(bool).init(allocator, false),
             .memos = gallery.VoiceMemos.init(allocator),
+            .microphone = gallery.MicrophoneDemo.init(allocator),
             .capture = gallery.CaptureDemo.init(allocator),
         };
         return self;
@@ -136,6 +143,7 @@ pub const Media = struct {
         self.audio_player.deinit();
         self.audio_output_menu.deinit();
         self.memos.deinit();
+        self.microphone.deinit();
         self.capture.deinit();
     }
 
@@ -152,6 +160,7 @@ pub const Media = struct {
             gallery.Card.view(theme, "VideoPlayer: the platform player draws the picture, ziggui the controls over it", "ziggui.VideoPlayer · ziggui.VideoPlayerControls · ziggui.Player", self.picture(8).frameHeight(300)),
             buttons,
             ziggui.Text(Self.describe(observation, "No item. Load sample stream plays Apple's HLS example (over the network).")).foregroundStyle(ziggui.BuildScope.shared().tokens().secondary_label).truncated().frameMaxWidth().frameAlign(.leading),
+            self.liveCard(theme),
             self.accessoriesCard(theme),
             self.capture.card(theme),
             self.infoCard(theme, "VideoInfoView: how the window draws and the media player", "ziggui.VideoInfoView · ziggui.SystemInfo", .video),
@@ -175,8 +184,41 @@ pub const Media = struct {
             buttons,
             ziggui.Text(Self.describe(observation, "No item. Load sample audio plays the audio of Apple's HLS example (over the network).")).foregroundStyle(ziggui.BuildScope.shared().tokens().secondary_label).truncated().frameMaxWidth().frameAlign(.leading),
             self.memos.card(theme),
+            self.microphone.card(theme),
             self.infoCard(theme, "AudioInfoView: the output the player plays through, and the devices", "ziggui.AudioInfoView · ziggui.AudioOutputs", .audio),
         }).spacing(16);
+    }
+
+    /// The live-stream card: whether the panel's player plays for latency
+    /// (`Player.setLiveOptions`), for the stream it plays now and after.
+    ///
+    /// - `self`: the panel.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    fn liveCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        const binding = ziggui.Binding(bool){ .context = self, .get_fn = Self.isLive, .set_fn = Self.setLive };
+        return gallery.Card.view(theme, "Player.setLiveOptions: a live stream played for latency, not smoothness", live_names, ziggui.VStack(.{
+            ziggui.Toggle("Play live streams at once, 1 s buffered", binding).toggleStyle(.checkbox).frameMaxWidth().frameAlign(.leading).help("PlayerLiveOptions' defaults: AVFoundation stops waiting to minimize stalling, and each item buffers 1 s ahead; off puts the platform's own way back"),
+            ziggui.Text("macOS and tvOS (AVFoundation); elsewhere the player plays as it would.").foregroundStyle(ziggui.BuildScope.shared().tokens().secondary_label).frameMaxWidth().frameAlign(.leading),
+        }).spacing(8).frameMaxWidth().frameAlign(.leading));
+    }
+
+    /// Whether the panel's player plays for latency, for the toggle.
+    ///
+    /// - `context`: the panel.
+    /// - Returns: true while live options are set.
+    fn isLive(context: *anyopaque) bool {
+        const self: *Self = @ptrCast(@alignCast(context));
+        return self.player.live != null;
+    }
+
+    /// Plays for latency, or the platform's way, from the toggle.
+    ///
+    /// - `context`: the panel.
+    /// - `live`: whether to play for latency.
+    fn setLive(context: *anyopaque, live: bool) void {
+        const self: *Self = @ptrCast(@alignCast(context));
+        self.player.setLiveOptions(if (live) ziggui.PlayerLiveOptions{} else null);
     }
 
     /// The player alone, filling the window, while the controls' full-screen

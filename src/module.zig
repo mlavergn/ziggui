@@ -1385,6 +1385,8 @@ pub const PlayerTimeControl = views.PlayerTimeControl;
 pub const PlayerObservation = views.PlayerObservation;
 /// Audio or subtitles, for `Player.tracks` and `selectTrack`.
 pub const PlayerTrackKind = views.PlayerTrackKind;
+/// How a `Player` plays a live stream, where latency matters (`Player.setLiveOptions`).
+pub const PlayerLiveOptions = views.PlayerLiveOptions;
 /// One audio or subtitle track of a player's item.
 pub const PlayerTrack = views.PlayerTrack;
 /// A platform media player's operations, installed by the SDL runtime.
@@ -1485,6 +1487,10 @@ pub const AudioDevices = views.AudioDevices;
 pub const AudioRecorderStatus = views.AudioRecorderStatus;
 /// A microphone recorder modeled on `AVAudioRecorder`, apart from any `Player`.
 pub const AudioRecorder = views.AudioRecorder;
+/// A live microphone feed, read as it arrives (talk-back, calls), apart from any `Player`.
+pub const AudioInput = views.AudioInput;
+/// Where a microphone's samples go as the audio thread hears them (`AudioInput.installTap`).
+pub const AudioInputTap = views.AudioInputTap;
 /// Plays an `AudioClip`, modeled on `AVAudioPlayer`, apart from any `Player`.
 pub const AudioClipPlayer = views.AudioClipPlayer;
 /// One fake stream of `TestAudioDevices`.

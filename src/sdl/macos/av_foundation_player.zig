@@ -66,6 +66,8 @@ const NativePlayer = struct {
     load_failure: []const u8 = "",
     /// The failure text `observe` hands out, copied out of AVFoundation.
     failure: [512]u8 = undefined,
+    /// The forward buffer each item gets (`setLive`), seconds; 0 for AVFoundation's own.
+    forward_buffer_seconds: f64 = 0,
     /// Whether the shared observer watches it (`AvFoundationPlayer.watch`),
     /// to be taken off as it goes.
     watched: bool = false,
@@ -129,6 +131,7 @@ pub const AvFoundationPlayer = struct {
         .select_track = Self.selectTrack,
         // tvOS routes sound through its own system output (AirPlay included).
         .set_audio_output = if (uikit) null else Self.setAudioOutput,
+        .set_live = Self.setLive,
     };
 
     /// It shows pictures behind the window's surface.
@@ -316,7 +319,24 @@ pub const AvFoundationPlayer = struct {
         }
         const item = mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.send(mod.Id, mod.ObjectiveC.class("AVPlayerItem"), "alloc", .{}), "initWithURL:", .{ns_url});
         defer mod.ObjectiveC.release(item);
+        if (native.forward_buffer_seconds > 0) mod.ObjectiveC.send(void, item, "setPreferredForwardBufferDuration:", .{native.forward_buffer_seconds});
         mod.ObjectiveC.send(void, native.player, "replaceCurrentItemWithPlayerItem:", .{item});
+    }
+
+    /// Live-stream playing: whether AVPlayer waits to minimize stalling, and
+    /// the forward buffer of the current item and of every item it loads
+    /// from here on; null puts back AVFoundation's own (it waits, and picks
+    /// the buffer).
+    ///
+    /// - `handle`: the player.
+    /// - `live`: the options, or null for AVFoundation's own.
+    fn setLive(handle: *anyopaque, live: ?views.PlayerLiveOptions) void {
+        const native = Self.nativeOf(handle);
+        const waits = if (live) |options| options.waits_to_minimize_stalling else true;
+        mod.ObjectiveC.send(void, native.player, "setAutomaticallyWaitsToMinimizeStalling:", .{@as(u8, @intFromBool(waits))});
+        native.forward_buffer_seconds = if (live) |options| options.forwardBufferSeconds() else 0;
+        const item = mod.ObjectiveC.send(mod.Id, native.player, "currentItem", .{});
+        if (item != null) mod.ObjectiveC.send(void, item, "setPreferredForwardBufferDuration:", .{native.forward_buffer_seconds});
     }
 
     /// Plays at `rate`, or pauses at 0.

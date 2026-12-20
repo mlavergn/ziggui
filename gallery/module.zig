@@ -36,8 +36,12 @@ pub const FormsDemo = @import("forms_demo.zig").FormsDemo;
 pub const FilesDemo = @import("files_demo.zig").FilesDemo;
 /// The Media Video panel: a `VideoPlayer` and its player.
 pub const Media = @import("media.zig").Media;
+/// The Media Video panel's live-stream card's names.
+pub const media_live_names = @import("media.zig").live_names;
 /// The Media Video panel's capture card: a camera's or a device screen's live picture.
 pub const CaptureDemo = @import("capture_demo.zig").CaptureDemo;
+/// The Media Audio section's live microphone card.
+pub const MicrophoneDemo = @import("microphone_demo.zig").MicrophoneDemo;
 /// The Scenes section's 3D card: a `SceneView` and its scene.
 pub const SceneDemo = @import("scene_demo.zig").SceneDemo;
 /// The cards for view modifiers no component's card shows: text styling, plain fields, frames, hover rows, fills, accessibility.

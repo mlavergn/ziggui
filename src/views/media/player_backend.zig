@@ -129,6 +129,14 @@ pub const PlayerBackend = struct {
     /// - Returns: false when no output has that id now (the system default
     ///   plays), else true.
     set_audio_output: ?*const fn (handle: *anyopaque, id: ?[:0]const u8) bool = null,
+
+    /// Plays live streams for latency (`Player.setLiveOptions`): applied to
+    /// the player and its current item now, and to every item it loads
+    /// after; null where the platform has no such knobs.
+    ///
+    /// - `handle`: the native player.
+    /// - `live`: the options, or null for the platform's own.
+    set_live: ?*const fn (handle: *anyopaque, live: ?mod.PlayerLiveOptions) void = null,
 };
 
 // -----------------------------------------------------------------------------

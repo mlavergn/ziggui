@@ -25,6 +25,8 @@ pub const PlayerBackend = @import("player_backend.zig").PlayerBackend;
 pub const PlayerFrame = @import("player_backend.zig").PlayerFrame;
 /// A media player modeled on `AVPlayer` (`replaceCurrentItem`, `play`, `seek`, `observe`, `tracks`).
 pub const Player = @import("player.zig").Player;
+/// How a `Player` plays a live stream (`Player.setLiveOptions`).
+pub const PlayerLiveOptions = @import("player_live_options.zig").PlayerLiveOptions;
 /// A player's picture in the view tree.
 pub const VideoPlayer = @import("video_player.zig").VideoPlayer;
 /// The standard controls over a `VideoPlayer`: full screen, volume, transport, scrubber.

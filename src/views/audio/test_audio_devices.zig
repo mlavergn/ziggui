@@ -39,6 +39,9 @@ pub const TestAudioStream = struct {
 
     /// The gain last set.
     gain: f32 = 1,
+
+    /// Where captured samples go as they come (`open_tap`), in place of `input`.
+    tap: ?mod.AudioInputTap = null,
 };
 
 /// The fake backend and its streams.
@@ -49,6 +52,7 @@ pub const TestAudioDevices = struct {
     pub const backend: mod.AudioDeviceBackend = .{
         .list = Self.list,
         .open = Self.open,
+        .open_tap = Self.openTap,
         .close = Self.close,
         .set_paused = Self.setPaused,
         .read = Self.read,
@@ -84,13 +88,15 @@ pub const TestAudioDevices = struct {
         return &streams[@backingInt(direction)];
     }
 
-    /// Hands the recording stream samples, as a microphone does (dropped
-    /// while it is closed or paused, or past its capacity).
+    /// Hands the recording stream samples, as a microphone does: to its tap
+    /// at once, on this thread, where it has one, else kept for `read`
+    /// (dropped while it is closed or paused, or past its capacity).
     ///
     /// - `samples`: what the microphone heard.
     pub fn capture(samples: []const i16) void {
         const recording = Self.stream(.recording);
         if (!recording.open or recording.paused) return;
+        if (recording.tap) |tap| return tap.call(samples);
         const room = TestAudioStream.capacity - recording.input_length;
         const taken = @min(room, samples.len);
         @memcpy(recording.input[recording.input_length..][0..taken], samples[0..taken]);
@@ -135,6 +141,18 @@ pub const TestAudioDevices = struct {
         if (refuse_open) return null;
         const opened = Self.stream(direction);
         opened.* = .{ .open = true, .device = device, .sample_rate = sample_rate };
+        return opened;
+    }
+
+    /// Opens the recording stream with a tap, running, unless `refuse_open`.
+    ///
+    /// - `device`: the device asked for.
+    /// - `sample_rate`: the rate asked for.
+    /// - `tap`: where captured samples go.
+    /// - Returns: the stream, or null when refused.
+    fn openTap(device: ?u32, sample_rate: u32, tap: mod.AudioInputTap) ?*anyopaque {
+        const opened = Self.open(.recording, device, sample_rate) orelse return null;
+        Self.of(opened).tap = tap;
         return opened;
     }
 

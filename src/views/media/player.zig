@@ -75,6 +75,8 @@ pub const Player = struct {
     /// in; null until one is taken, and after a call that changes what it
     /// would say.
     sample: ?mod.PlayerObservation = null,
+    /// How it plays live streams, or null for the platform's way (`setLiveOptions`).
+    live: ?mod.PlayerLiveOptions = null,
 
     /// The `FrameClock` time `sample` was taken at.
     sample_time_ms: u64 = 0,
@@ -243,6 +245,18 @@ pub const Player = struct {
         if (self.handleForChange()) |handle| self.backend.?.set_volume(handle, self.volume);
     }
 
+    /// Plays live streams for latency rather than smoothness: play as soon
+    /// as it can, with a short buffer ahead (`PlayerLiveOptions`). Applies to
+    /// the current item and every one after; null puts the platform's own
+    /// way back. A platform without the knobs plays as it would.
+    ///
+    /// - `self`: the player.
+    /// - `live`: the options, or null for the platform's way.
+    pub fn setLiveOptions(self: *Self, live: ?mod.PlayerLiveOptions) void {
+        self.live = live;
+        if (self.handleForChange()) |handle| if (self.backend.?.set_live) |apply| apply(handle, live);
+    }
+
     /// Mutes or unmutes, keeping the volume.
     ///
     /// - `self`: the player.
@@ -354,6 +368,8 @@ pub const Player = struct {
         // Routed before the item loads, so a platform that reroutes by
         // restarting has nothing to restart.
         if (self.audio_output != null) self.routeAudio(backend, handle);
+        // Before the item, which takes its buffer from them.
+        if (self.live) |live| if (backend.set_live) |apply| apply(handle, live);
         if (self.item_url != null) backend.load(handle, self.item_url);
         if (self.seek_target) |target| backend.seek(handle, target);
         if (self.rate > 0) backend.set_rate(handle, self.rate);
@@ -493,6 +509,12 @@ const FakeBackend = struct {
     var routes: usize = 0;
     /// How many loads had happened when the last route came.
     var loads_at_route: usize = 0;
+    /// The last live options set; null for the platform's own.
+    var live: ?mod.PlayerLiveOptions = null;
+    /// How many times live options were set.
+    var lives: usize = 0;
+    /// How many loads had happened when the last live options came.
+    var loads_at_live: usize = 0;
     /// The picture `frame` hands out.
     const pixels: [4]u8 = @splat(255);
 
@@ -510,6 +532,7 @@ const FakeBackend = struct {
         .select_track = Self.selectTrack,
         .frame = Self.frame,
         .set_audio_output = Self.setAudioOutput,
+        .set_live = Self.setLive,
     };
 
     /// A backend that cannot play.
@@ -546,6 +569,9 @@ const FakeBackend = struct {
         routed_length = 0;
         routes = 0;
         loads_at_route = 0;
+        live = null;
+        lives = 0;
+        loads_at_live = 0;
     }
 
     /// The last URL loaded.
@@ -621,6 +647,15 @@ const FakeBackend = struct {
         @memcpy(routed[0..text.len], text);
         routed_length = text.len;
         return !std.mem.eql(u8, text, "unplugged");
+    }
+
+    /// Records the live options set.
+    ///
+    /// - `options`: the options, or null for the platform's own.
+    fn setLive(_: *anyopaque, options: ?mod.PlayerLiveOptions) void {
+        lives += 1;
+        loads_at_live = loads;
+        live = options;
     }
 
     /// Takes a picture: one white pixel, its generation the count taken.
@@ -823,6 +858,59 @@ test "player: a backend that cannot route sound keeps the output asked for, and 
     try player.setAudioOutput("headphones");
     try std.testing.expectEqualStrings("headphones", player.audioOutput().?);
     try std.testing.expectEqual(@as(usize, 0), FakeBackend.routes);
+}
+
+test "player: live options asked for before the native player exists are set before the item loads" {
+    FakeBackend.reset();
+    Player.setBackend(null);
+    var player = Player.init(std.testing.allocator);
+    defer player.deinit();
+    try player.replaceCurrentItem("https://example.com/live.m3u8");
+    player.setLiveOptions(.{ .forward_buffer_seconds = 0.5 });
+    try std.testing.expectEqual(@as(usize, 0), FakeBackend.lives);
+
+    Player.setBackend(&FakeBackend.backend);
+    defer Player.setBackend(null);
+    try std.testing.expect(player.nativeHandle() != null);
+    try std.testing.expectEqual(@as(usize, 1), FakeBackend.lives);
+    try std.testing.expectEqual(@as(usize, 0), FakeBackend.loads_at_live);
+    try std.testing.expectEqual(@as(usize, 1), FakeBackend.loads);
+    try std.testing.expectEqual(@as(f64, 0.5), FakeBackend.live.?.forward_buffer_seconds);
+}
+
+test "player: live options reach a native player already playing, and null puts the platform's own back" {
+    FakeBackend.reset();
+    Player.setBackend(&FakeBackend.backend);
+    defer Player.setBackend(null);
+    var player = Player.init(std.testing.allocator);
+    defer player.deinit();
+    try player.replaceCurrentItem("https://example.com/live.m3u8");
+    try std.testing.expect(player.nativeHandle() != null);
+    try std.testing.expectEqual(@as(usize, 0), FakeBackend.lives);
+
+    player.setLiveOptions(.{});
+    try std.testing.expectEqual(@as(usize, 1), FakeBackend.lives);
+    try std.testing.expectEqual(@as(usize, 1), FakeBackend.loads_at_live);
+    try std.testing.expect(!FakeBackend.live.?.waits_to_minimize_stalling);
+
+    player.setLiveOptions(null);
+    try std.testing.expectEqual(@as(usize, 2), FakeBackend.lives);
+    try std.testing.expect(FakeBackend.live == null);
+    try std.testing.expect(player.live == null);
+}
+
+test "player: a backend without live knobs is never asked, and keeps the options for later" {
+    FakeBackend.reset();
+    var unknobbed = FakeBackend.backend;
+    unknobbed.set_live = null;
+    Player.setBackend(&unknobbed);
+    defer Player.setBackend(null);
+    var player = Player.init(std.testing.allocator);
+    defer player.deinit();
+    player.setLiveOptions(.{});
+    try std.testing.expect(player.nativeHandle() != null);
+    try std.testing.expectEqual(@as(usize, 0), FakeBackend.lives);
+    try std.testing.expect(player.live != null);
 }
 
 test "player: a seek reports seeking until the playhead lands near its target" {

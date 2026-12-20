@@ -870,6 +870,8 @@ pub const PlayerTimeControl = @import("media/module.zig").PlayerTimeControl;
 pub const PlayerObservation = @import("media/module.zig").PlayerObservation;
 /// Audio or subtitles, for `Player.tracks` and `selectTrack`.
 pub const PlayerTrackKind = @import("media/module.zig").PlayerTrackKind;
+/// How a `Player` plays a live stream (`Player.setLiveOptions`).
+pub const PlayerLiveOptions = @import("media/module.zig").PlayerLiveOptions;
 /// One audio or subtitle track of a player's item.
 pub const PlayerTrack = @import("media/module.zig").PlayerTrack;
 /// A platform media player's operations, installed by the SDL runtime.
@@ -976,6 +978,10 @@ pub const AudioDevices = @import("audio/module.zig").AudioDevices;
 pub const AudioRecorderStatus = @import("audio/module.zig").AudioRecorderStatus;
 /// A microphone recorder modeled on `AVAudioRecorder`, apart from any `Player`.
 pub const AudioRecorder = @import("audio/module.zig").AudioRecorder;
+/// A live microphone feed, read as it arrives (talk-back, calls), apart from any `Player`.
+pub const AudioInput = @import("audio/module.zig").AudioInput;
+/// Where a microphone's samples go as the audio thread hears them (`AudioInput.installTap`).
+pub const AudioInputTap = @import("audio/module.zig").AudioInputTap;
 /// Plays an `AudioClip`, modeled on `AVAudioPlayer`, apart from any `Player`.
 pub const AudioClipPlayer = @import("audio/module.zig").AudioClipPlayer;
 /// One fake stream of `TestAudioDevices`.

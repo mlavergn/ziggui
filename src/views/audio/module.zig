@@ -34,6 +34,10 @@ pub const AudioDevices = @import("audio_devices.zig").AudioDevices;
 pub const AudioRecorderStatus = @import("audio_recorder.zig").AudioRecorderStatus;
 /// A microphone recorder modeled on `AVAudioRecorder`.
 pub const AudioRecorder = @import("audio_recorder.zig").AudioRecorder;
+/// A live microphone feed, read as it arrives (talk-back, calls).
+pub const AudioInput = @import("audio_input.zig").AudioInput;
+/// Where a microphone's samples go as the audio thread hears them (`AudioInput.installTap`).
+pub const AudioInputTap = @import("audio_input_tap.zig").AudioInputTap;
 /// Plays an `AudioClip`, modeled on `AVAudioPlayer`.
 pub const AudioClipPlayer = @import("audio_clip_player.zig").AudioClipPlayer;
 /// One fake stream of `TestAudioDevices`.

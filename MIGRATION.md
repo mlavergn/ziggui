@@ -1,3 +1,13 @@
+# A live microphone feed (the release after 6.0.1)
+
+| Before | After |
+|---|---|
+| an `AudioDeviceBackend` of an app's own, without `open_tap` | it must fill `open_tap(device, sample_rate, tap)`: open a recording stream, running, that hands what it captures to the `AudioInputTap` as it arrives, and never calls it once `close` returns (`TestAudioDevices` and SDL's backend do) |
+
+New: `AudioInput`, a live microphone feed for talk-back and calls: `installTap(.{ .context, .function })` hands each block of samples to the app on the audio thread, costing the window no frames; `start` and `read` once a frame take them from a backlog that keeps only the newest 250 ms.
+
+New: `Player.setLiveOptions(PlayerLiveOptions{})` plays a live stream for latency (AVFoundation: no waiting to minimize stalling, 1 s buffered ahead, for the current item and later ones); `setLiveOptions(null)` puts the platform's own way back.
+
 # Text sizes from the theme (the release after 5.6.0)
 
 ziggui's own views no longer hardcode text sizes: each draws in a text style of the theme's type scale (`Typography`, which every theme family defines), so its text follows the family and, under `.appFonts()`, the interface size the app published.
@@ -361,7 +371,7 @@ sed -E -i '' \
 
 Check each match before running it: a method of your own named `weight`, `onTap` or `selectable` (a `MenuBarMenu` item's `selectable()` is one) must keep its name. Change `.size(n)` by hand, since `Rect.size()` and other `size` methods share the name.
 
-The ones still to come are listed in AGENT.md (`ContextMenu` → `.contextMenu`, `RichTextSpaced`/`RichTextPreformatted` → `.lineSpacing`/`.preformatted`, `ScrollViewOffset` → `.scrollPosition`, `.onDrag` → `.gesture(DragGesture(…))`, the frame modifiers → `.frame(.{ … })`, `.truncated()` → `.lineLimit(1)`).
+The ones still to come are listed in AGENTS.md (`ContextMenu` → `.contextMenu`, `RichTextSpaced`/`RichTextPreformatted` → `.lineSpacing`/`.preformatted`, `ScrollViewOffset` → `.scrollPosition`, `.onDrag` → `.gesture(DragGesture(…))`, the frame modifiers → `.frame(.{ … })`, `.truncated()` → `.lineLimit(1)`).
 
 # Migrating to the one `Table` (ziggui 3.3.0)
 
