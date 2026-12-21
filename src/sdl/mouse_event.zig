@@ -1,4 +1,4 @@
-//! A main-window mouse event in points, as `App.setMouseHandler`'s handler
+//! A main-window mouse event in points, as `App.mousePublisher`'s subscribers
 //! sees it.
 
 const std = @import("std");
@@ -24,7 +24,7 @@ pub const MouseEventKind = enum {
 };
 
 /// A mouse event in the main window, in logical points (see
-/// `App.setMouseHandler`).
+/// `App.mousePublisher`).
 pub const MouseEvent = struct {
     const Self = @This();
 

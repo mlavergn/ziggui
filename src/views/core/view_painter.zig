@@ -6,7 +6,6 @@ const log = std.log.scoped(.ziggui_view_painter);
 const mod = @import("module.zig");
 const views = @import("../module.zig");
 const renderer = @import("renderer");
-const events = @import("events");
 
 /// Where a dashed stroke is along its dash pattern: in a dash or a gap, and
 /// how much of it is left.
@@ -716,9 +715,9 @@ pub const ViewPainter = struct {
         const moved = std.math.clamp(state.offset + step, 0, state.maxOffset());
         if (moved == state.offset) return;
         state.offset = moved;
+        // Painting on the UI thread: the frame it asks for is the next pass.
         const clock = mod.FrameClock.shared();
         clock.requestFrameAt(clock.time() + 1);
-        events.RunLoop.main.wake(.app);
     }
 
     /// Paints a `ScrollViewState`: a vertical viewport scrolled by the app-owned

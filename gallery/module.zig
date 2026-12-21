@@ -22,8 +22,6 @@ pub const Section = @import("gallery.zig").Section;
 pub const Gallery = @import("gallery.zig").Gallery;
 /// What the gallery asks of the window it runs in; `main.zig` fills it from `ziggui.App`.
 pub const Platform = @import("platform.zig").Platform;
-/// What a system file dialog left: nothing yet, a cancel, or the path picked.
-pub const FileDialogOutcome = @import("platform.zig").FileDialogOutcome;
 /// The panels folded in from zigui's showcase, and their state.
 pub const Showcase = @import("showcase.zig").Showcase;
 /// A plain-text editor with a find bar and a path dialog, folded in from zigui's edit example.

@@ -36,7 +36,7 @@ pub const UserNotificationAuthorization = enum {
 pub const UserNotificationAction = struct {
     const Self = @This();
 
-    /// What `UserNotifications.takeResponse` reports when it is clicked.
+    /// What `UserNotifications.responsesPublisher` sends when it is clicked.
     identifier: []const u8,
     /// The button's label.
     title: []const u8,

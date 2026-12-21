@@ -125,7 +125,7 @@ pub const PopoverWindow = struct {
         if (sdl.os_tag == .linux) Self.x11Focus(window);
         _ = sdl_c.SDL_StartTextInput(window);
         self.shown = true;
-        events.RunLoop.main.wake(.window);
+        events.RunLoop.main.wake();
     }
 
     /// Spotlight-style placement for a quick launcher: centered horizontally on
@@ -153,7 +153,7 @@ pub const PopoverWindow = struct {
         _ = sdl_c.SDL_RaiseWindow(window);
         _ = sdl_c.SDL_StartTextInput(window);
         self.shown = true;
-        events.RunLoop.main.wake(.window);
+        events.RunLoop.main.wake();
     }
 
     /// Hides the popover window and clears any field focus it held.
@@ -170,7 +170,7 @@ pub const PopoverWindow = struct {
         if (views.Focus.shared().focused() != null) views.Focus.shared().clear();
         // What the popover window drew shows no more: its views' state stops taking events.
         views.BuildScope.shared().forgetPopoverWindow();
-        events.RunLoop.main.wake(.window);
+        events.RunLoop.main.wake();
     }
 
     /// Shows the popover window when hidden, else hides it.

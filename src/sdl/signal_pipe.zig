@@ -1,17 +1,19 @@
 //! How a POSIX signal handler wakes the event loop: a pipe the handler writes
-//! a byte to, read by the loop's side, which posts `RunLoop`.
+//! a byte to, read by the loop's side, which asks the UI thread to act
+//! (`App.noteSystemRequest`, a zigtask callback).
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_signal_pipe);
 const mod = @import("module.zig");
-const events = @import("events");
+const task = @import("task");
 
 /// The pipe a signal handler wakes the event loop through (POSIX): a handler
 /// may write to a pipe but may not post to the loop, which takes a lock. Its
 /// read end is read on Linux by the loop itself (a `DescriptorWatcher`
-/// source), elsewhere by a thread sleeping on it; each wake posts
-/// `RunLoop` (`.window`), and the loop's next pass takes whatever flag the
-/// handler set (`App.activation_requested`, `App.quit_signalled`). Made once,
+/// source), elsewhere by a thread sleeping on it; each wake asks the UI
+/// thread to act on whatever flag the handler set
+/// (`App.activation_requested`, `App.quit_signalled`) at the next pass
+/// (`App.noteSystemRequest`). Made once,
 /// for the process, and shared by every handler. Windows has no such signals.
 pub const SignalPipe = struct {
     const Self = @This();
@@ -70,7 +72,7 @@ pub const SignalPipe = struct {
         while (true) {
             const count = std.c.read(read_end, &sink, sink.len);
             if (count > 0) {
-                events.RunLoop.main.wake(.window);
+                mod.App.noteSystemRequest();
                 continue;
             }
             if (count < 0 and std.c.errno(@as(c_int, -1)) == .INTR) continue;
@@ -97,7 +99,7 @@ pub const SignalPipe = struct {
         var sink: [16]u8 = undefined;
         var woken = false;
         while (std.c.read(ends[0], &sink, sink.len) > 0) woken = true;
-        if (woken) events.RunLoop.main.wake(.window);
+        if (woken) mod.App.noteSystemRequest();
     }
 
     /// Closes a pipe's two ends; a failure is logged.
@@ -115,19 +117,21 @@ test {
     std.testing.refAllDecls(@This());
 }
 
-test "signal pipe: a handler's wake reaches the loop's signal" {
+test "signal pipe: a handler's wake asks the UI thread to act" {
     if (comptime mod.os_tag == .windows) return error.SkipZigTest;
     SignalPipe.open();
     // Neither end survives an exec.
     for (SignalPipe.ends) |end| try std.testing.expect((std.c.fcntl(end, std.c.F.GETFD) & std.c.FD_CLOEXEC) != 0);
-    _ = events.RunLoop.main.take();
+    task.Task.drain();
     SignalPipe.notify();
     // Read on Linux by the loop's watcher (dispatched here, as a wait would), elsewhere by the thread.
     var tries: usize = 0;
-    while (!events.RunLoop.main.isPending()) : (tries += 1) {
+    while (!task.Task.pending()) : (tries += 1) {
         if (tries > 2000) return error.Timeout;
         if (comptime mod.os_tag == .linux) SignalPipe.dispatch(null);
         try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
     }
-    try std.testing.expect(events.RunLoop.main.take().contains(.window));
+    // No loop runs: the request does nothing, and is gone.
+    task.Task.drain();
+    try std.testing.expect(!task.Task.pending());
 }

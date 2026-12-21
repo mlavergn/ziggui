@@ -189,38 +189,6 @@ pub const Media = struct {
         }).spacing(16);
     }
 
-    /// The live-stream card: whether the panel's player plays for latency
-    /// (`Player.setLiveOptions`), for the stream it plays now and after.
-    ///
-    /// - `self`: the panel.
-    /// - `theme`: the theme this frame draws with.
-    /// - Returns: the card.
-    fn liveCard(self: *Self, theme: ziggui.Theme) ziggui.View {
-        const binding = ziggui.Binding(bool){ .context = self, .get_fn = Self.isLive, .set_fn = Self.setLive };
-        return gallery.Card.view(theme, "Player.setLiveOptions: a live stream played for latency, not smoothness", live_names, ziggui.VStack(.{
-            ziggui.Toggle("Play live streams at once, 1 s buffered", binding).toggleStyle(.checkbox).frameMaxWidth().frameAlign(.leading).help("PlayerLiveOptions' defaults: AVFoundation stops waiting to minimize stalling, and each item buffers 1 s ahead; off puts the platform's own way back"),
-            ziggui.Text("macOS and tvOS (AVFoundation); elsewhere the player plays as it would.").foregroundStyle(ziggui.BuildScope.shared().tokens().secondary_label).frameMaxWidth().frameAlign(.leading),
-        }).spacing(8).frameMaxWidth().frameAlign(.leading));
-    }
-
-    /// Whether the panel's player plays for latency, for the toggle.
-    ///
-    /// - `context`: the panel.
-    /// - Returns: true while live options are set.
-    fn isLive(context: *anyopaque) bool {
-        const self: *Self = @ptrCast(@alignCast(context));
-        return self.player.live != null;
-    }
-
-    /// Plays for latency, or the platform's way, from the toggle.
-    ///
-    /// - `context`: the panel.
-    /// - `live`: whether to play for latency.
-    fn setLive(context: *anyopaque, live: bool) void {
-        const self: *Self = @ptrCast(@alignCast(context));
-        self.player.setLiveOptions(if (live) ziggui.PlayerLiveOptions{} else null);
-    }
-
     /// The player alone, filling the window, while the controls' full-screen
     /// button holds it there.
     ///
@@ -285,6 +253,38 @@ pub const Media = struct {
     pub fn showPanel(self: *Self) void {
         if (!self.report_read) self.readReport();
         self.memos.load();
+    }
+
+    /// The live-stream card: whether the panel's player plays for latency
+    /// (`Player.setLiveOptions`), for the stream it plays now and after.
+    ///
+    /// - `self`: the panel.
+    /// - `theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    fn liveCard(self: *Self, theme: ziggui.Theme) ziggui.View {
+        const binding = ziggui.Binding(bool){ .context = self, .get_fn = Self.isLive, .set_fn = Self.setLive };
+        return gallery.Card.view(theme, "Player.setLiveOptions: a live stream played for latency, not smoothness", live_names, ziggui.VStack(.{
+            ziggui.Toggle("Play live streams at once, 1 s buffered", binding).toggleStyle(.checkbox).frameMaxWidth().frameAlign(.leading).help("PlayerLiveOptions' defaults: AVFoundation stops waiting to minimize stalling, and each item buffers 1 s ahead; off puts the platform's own way back"),
+            ziggui.Text("macOS and tvOS (AVFoundation); elsewhere the player plays as it would.").foregroundStyle(ziggui.BuildScope.shared().tokens().secondary_label).frameMaxWidth().frameAlign(.leading),
+        }).spacing(8).frameMaxWidth().frameAlign(.leading));
+    }
+
+    /// Whether the panel's player plays for latency, for the toggle.
+    ///
+    /// - `context`: the panel.
+    /// - Returns: true while live options are set.
+    fn isLive(context: *anyopaque) bool {
+        const self: *Self = @ptrCast(@alignCast(context));
+        return self.player.live != null;
+    }
+
+    /// Plays for latency, or the platform's way, from the toggle.
+    ///
+    /// - `context`: the panel.
+    /// - `live`: whether to play for latency.
+    fn setLive(context: *anyopaque, live: bool) void {
+        const self: *Self = @ptrCast(@alignCast(context));
+        self.player.setLiveOptions(if (live) ziggui.PlayerLiveOptions{} else null);
     }
 
     /// The controls card: the same player's standard controls with an app's

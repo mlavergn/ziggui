@@ -406,6 +406,9 @@ pub fn main(init: std.process.Init) !void {
     // The Concurrency section's tasks run on the process's scheduler.
     shown.task_demo.io = init.io;
     shown.image_loader_demo.io = init.io;
+    // The Files section listed its first folder in place (so it shows in the
+    // first frame); the folders it opens from here are read off the UI thread.
+    shown.files_demo.files.io = init.io;
     // The Files section's path bar takes `~` for the user's home (the map lives as long as the process).
     shown.files_demo.files.home = init.environ_map.get("HOME") orelse init.environ_map.get("USERPROFILE");
 
@@ -449,7 +452,7 @@ pub fn main(init: std.process.Init) !void {
     defer WindowSettings.unload();
     // `--editor-style` asks for its own look, which a saved one must not replace.
     EditorSettings.load(shown, !arguments.editor_style);
-    try Window.run(allocator, shown, !arguments.dark);
+    try Window.run(allocator, init.io, shown, !arguments.dark);
 }
 
 /// The `--screenshot` frame as draw commands, for `--gpu` and `--bench`: the
@@ -1185,10 +1188,11 @@ const Window = struct {
     /// Runs the window until it closes.
     ///
     /// - `allocator`: allocator for the loop.
+    /// - `io`: the app's `std.Io`, the loop's streams run on.
     /// - `target`: the gallery to draw.
     /// - `follow`: seed the light/dark appearance from the OS once SDL is up.
     /// - Returns: nothing; propagates allocation and window-system failures.
-    fn run(allocator: std.mem.Allocator, target: *gallery.Gallery, follow: bool) !void {
+    fn run(allocator: std.mem.Allocator, io: std.Io, target: *gallery.Gallery, follow: bool) !void {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
 
         Self.shown = target;
@@ -1204,7 +1208,6 @@ const Window = struct {
             .animator_fn = Self.animator,
             .open_file_fn = Self.openFile,
             .save_file_fn = Self.saveFile,
-            .take_file_fn = Self.takeFile,
             .open_window_fn = ExtraWindow.open,
             .open_windows_fn = ExtraWindow.openCount,
             .displays_fn = Self.displays,
@@ -1242,21 +1245,29 @@ const Window = struct {
         const app = ziggui.App.shared();
 
         app.setThemeProvider(Self.theme);
-        app.setKeyHandler(Self.onKey);
-        app.setKeyUpHandler(Self.onKeyUp);
-        app.setQuitHandler(Self.onQuit);
-        app.setMouseHandler(Self.onMouse);
-        // The Windows section's displays card counts the display changes.
-        app.setDisplayHandler(Self.onDisplaysChanged);
-        defer app.setDisplayHandler(null);
         // The window reopens where and as large as it was left, and the
         // Text Editor with the settings it was left with.
-        app.setFrameHook(Self.frameHook);
         defer {
-            app.setFrameHook(null);
             WindowSettings.flush();
             EditorSettings.flush();
         }
+        // The app's handlers are subscriptions on its publishers, made before
+        // the loop (the quit one before SDL starts, so it decides SIGINT): the
+        // runtime they live on starts here, on the loop's thread, and the loop
+        // leaves it running for them.
+        const rx = ziggui.Rx.shared();
+        try rx.start(allocator, io);
+        defer rx.stop();
+        var subscriptions = [_]ziggui.rx.Subscription{
+            try (try app.keyPublisher()).forEach(Self.keyDown),
+            try (try app.keyUpPublisher()).forEach(Self.keyUp),
+            try (try app.quitPublisher()).forEach(Self.quitAsked),
+            try (try app.mousePublisher()).forEach(Self.mouse),
+            // The Windows section's displays card counts the display changes.
+            try (try app.displaysPublisher()).forEach(Self.displaysChanged),
+            try (try app.framePublisher()).forEach(Self.eachPass),
+        };
+        defer for (&subscriptions) |*subscription| subscription.unsubscribe();
         // On macOS the recent-projects card's table is the menu bar (after
         // the app menu): its entries' actions live as long as the bar, and
         // Open Recent's until the next swap (`syncRecentMenu`).
@@ -1286,7 +1297,53 @@ const Window = struct {
             .warp_fallback = true,
             .menus = menus,
         };
-        try app.run(allocator, gallery.Gallery, target, config.restoring(WindowSettings.saved), gallery.Gallery.body, null);
+        try app.run(allocator, io, gallery.Gallery, target, config.restoring(WindowSettings.saved), gallery.Gallery.body, null);
+    }
+
+    /// Each pass (`App.framePublisher`): the frame hook.
+    ///
+    /// - `pass`: nothing.
+    fn eachPass(pass: void) void {
+        _ = pass;
+        Self.frameHook();
+    }
+
+    /// A key-down (`App.keyPublisher`), consumed when the gallery takes it.
+    ///
+    /// - `event`: the key-down.
+    fn keyDown(event: ziggui.KeyDownEvent) void {
+        if (Self.onKey(event.keycode, event.modifiers)) event.reply.handle();
+    }
+
+    /// A key-up (`App.keyUpPublisher`).
+    ///
+    /// - `event`: the key-up.
+    fn keyUp(event: ziggui.KeyUpEvent) void {
+        Self.onKeyUp(event.keycode, event.modifiers);
+    }
+
+    /// A quit asked for (`App.quitPublisher`), cancelled when the gallery
+    /// keeps running.
+    ///
+    /// - `request`: the quit.
+    fn quitAsked(request: ziggui.QuitRequest) void {
+        if (!Self.onQuit()) request.cancel();
+    }
+
+    /// A main-window mouse event (`App.mousePublisher`), consumed when the
+    /// gallery takes it.
+    ///
+    /// - `event`: the event.
+    fn mouse(event: ziggui.MouseInputEvent) void {
+        if (Self.onMouse(event.mouse)) event.reply.handle();
+    }
+
+    /// The displays changed (`App.displaysPublisher`).
+    ///
+    /// - `change`: nothing.
+    fn displaysChanged(change: void) void {
+        _ = change;
+        Self.onDisplaysChanged();
     }
 
     /// The frame hook: notes the window's place and the editor's settings,
@@ -1408,7 +1465,7 @@ const Window = struct {
         return Self.display_changes;
     }
 
-    /// Counts a display change and draws the card again (`App.setDisplayHandler`).
+    /// Counts a display change and draws the card again (`App.displaysPublisher`).
     fn onDisplaysChanged() void {
         Self.display_changes +%= 1;
         ziggui.App.postEvent();
@@ -1471,18 +1528,6 @@ const Window = struct {
     /// - Returns: false when a dialog is already up.
     fn saveFile(location: [:0]const u8) bool {
         return ziggui.FileDialog.shared().saveFile(&.{}, location);
-    }
-
-    /// Takes the outcome of the dialog last shown, once.
-    ///
-    /// - `allocator`: owns a picked path's copy.
-    /// - Returns: the outcome, `.none` while the dialog is still up.
-    fn takeFile(allocator: std.mem.Allocator) gallery.FileDialogOutcome {
-        return switch (ziggui.FileDialog.shared().takeResult(allocator)) {
-            .none => .none,
-            .canceled => .canceled,
-            .picked => |path| .{ .picked = path },
-        };
     }
 
     /// A key went down: the Menus & Commands section's Alt tap and menu keys, the

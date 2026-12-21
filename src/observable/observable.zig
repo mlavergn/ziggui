@@ -1,5 +1,5 @@
 //! A value the UI reads that any thread may set: the latest one kept behind
-//! a short lock, a change waking the event loop.
+//! a short lock, a change waking the event loop and sent to its publisher.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_observable);
@@ -13,25 +13,35 @@ fn ObservableCopy(comptime T: type) type {
     return struct {
         const Self = @This();
 
-        /// Guards `value`; held only to copy or change it.
-        lock: events.SpinLock = .{},
-        /// The latest value.
-        value: T,
+        /// The latest value, behind its own short lock, and each change, for
+        /// `publisher`; its zigrx subject made only once one is asked for.
+        changes: events.CurrentValueSubject(T),
 
         /// An observable holding `value`.
         ///
         /// - `value`: the first value.
         /// - Returns: the observable.
         pub fn init(value: T) Self {
-            const self = Self{ .value = value };
+            const self = Self{ .changes = events.CurrentValueSubject(T).init(value) };
             return self;
         }
 
-        /// Nothing to free: a copy owns no memory.
+        /// Lets its publisher's subject go (a copy owns no other memory).
         ///
         /// - `self`: the observable.
         pub fn deinit(self: *Self) void {
-            _ = self;
+            self.changes.deinit();
+        }
+
+        /// The value, then each change, sent on the thread that set it
+        /// (Combine's `$value` projection; `.onReceive` brings it to the UI
+        /// thread). Its subject is made on the shared runtime the first time.
+        ///
+        /// - `self`: the observable.
+        /// - Returns: the stream; `error.RuntimeClosed` with no runtime
+        ///   (`ziggui.Rx`); `error.OutOfMemory`.
+        pub fn publisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.CurrentValueSubject(T).Publisher {
+            return self.changes.publisher();
         }
 
         /// Stores `value`, from any thread, and wakes the loop when it changed
@@ -43,11 +53,7 @@ fn ObservableCopy(comptime T: type) type {
         /// - `self`: the observable.
         /// - `value`: the new value.
         pub fn set(self: *Self, value: T) void {
-            self.lock.acquire();
-            const changed = !std.meta.eql(self.value, value);
-            self.value = value;
-            self.lock.release();
-            if (changed) events.RunLoop.main.wake(.app);
+            if (self.changes.set(value)) events.RunLoop.main.wake();
         }
 
         /// The latest value, from any thread (the UI reads it as views build).
@@ -55,9 +61,7 @@ fn ObservableCopy(comptime T: type) type {
         /// - `self`: the observable.
         /// - Returns: a copy.
         pub fn get(self: *Self) T {
-            self.lock.acquire();
-            defer self.lock.release();
-            return self.value;
+            return self.changes.value();
         }
 
         /// Changes the value in place under the lock, from any thread, and
@@ -67,12 +71,7 @@ fn ObservableCopy(comptime T: type) type {
         /// - `context`: what `function` gets back.
         /// - `function`: changes the value; runs under the lock, so kept short.
         pub fn update(self: *Self, context: anytype, comptime function: fn (@TypeOf(context), *T) void) void {
-            self.lock.acquire();
-            const before = self.value;
-            function(context, &self.value);
-            const changed = !std.meta.eql(before, self.value);
-            self.lock.release();
-            if (changed) events.RunLoop.main.wake(.app);
+            if (self.changes.update(context, function)) events.RunLoop.main.wake();
         }
     };
 }
@@ -92,6 +91,8 @@ fn ObservablePointer(comptime T: type) type {
         lock: events.SpinLock = .{},
         /// The value held, owned here; null for none.
         value: ?T,
+        /// A tick for each change, for `publisher`.
+        changes: events.PassthroughSubject(void) = .{},
 
         /// An observable holding `value`, which it now owns.
         ///
@@ -102,12 +103,25 @@ fn ObservablePointer(comptime T: type) type {
             return self;
         }
 
-        /// Frees the value still held.
+        /// Frees the value still held and lets its publisher's subject go.
         ///
         /// - `self`: the observable.
         pub fn deinit(self: *Self) void {
             if (self.value) |held| held.deinit();
             self.value = null;
+            self.changes.deinit();
+        }
+
+        /// A tick for each change (a new value set, or a borrow that changed
+        /// it), sent on the thread that changed it; the value itself is read
+        /// with `borrow`, as it may be freed by the next set while a tick is
+        /// on its way.
+        ///
+        /// - `self`: the observable.
+        /// - Returns: the stream; `error.RuntimeClosed` with no runtime
+        ///   (`ziggui.Rx`); `error.OutOfMemory`.
+        pub fn publisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.PassthroughSubject(void).Publisher {
+            return self.changes.publisher();
         }
 
         /// Hands a new value over, from any thread: swaps it in under the
@@ -123,7 +137,8 @@ fn ObservablePointer(comptime T: type) type {
             self.lock.release();
             if (Self.address(replaced) == Self.address(value)) return;
             if (replaced) |old| old.deinit();
-            events.RunLoop.main.wake(.app);
+            self.changes.send({});
+            events.RunLoop.main.wake();
         }
 
         /// Reads or changes the value in place under the lock, from any
@@ -139,7 +154,9 @@ fn ObservablePointer(comptime T: type) type {
             self.lock.acquire();
             const changed = function(context, self.value);
             self.lock.release();
-            if (changed) events.RunLoop.main.wake(.app);
+            if (!changed) return;
+            self.changes.send({});
+            events.RunLoop.main.wake();
         }
 
         /// A held value's address, 0 for none, to tell a new value from the one held.
@@ -161,17 +178,22 @@ fn ObservablePointer(comptime T: type) type {
 /// `Task.main`; state inside a library keeps its own change hook
 /// (`RunLoop.waker`).
 ///
+/// Each change is also sent to its `publisher()` (Combine's `$value`), on
+/// the thread that made it, for `.onReceive` or a subscription an app keeps.
+///
 /// Two modes, by `T`:
 /// - a plain value (numbers, small structs, fixed buffers), kept as a copy:
-///   `init(value)`, `set(value)`, `get()`, `update(context, function)`; a set
-///   or update that changes nothing (`std.meta.eql`; a float NaN always
-///   counts as a change) wakes nothing;
+///   `init(value)`, `set(value)`, `get()`, `update(context, function)`, and
+///   `publisher()` sending the value then each change; a set or update that
+///   changes nothing (`std.meta.eql`; a float NaN always counts as a change)
+///   wakes and sends nothing;
 /// - data that owns memory, as a single-item pointer `*P` whose `P` has a
 ///   `pub fn deinit` safe on any thread: `init(pointer or null)`,
 ///   `set(pointer or null)` (the value it replaces freed on the setting
 ///   thread), `borrow(context, function)` (read or change it in place under
-///   the lock, `function` saying whether it changed it), and `deinit`, which
-///   frees the value still held.
+///   the lock, `function` saying whether it changed it), `publisher()`
+///   sending a tick (`void`) for each change, and `deinit`, which frees the
+///   value still held.
 ///
 /// - `T`: the value's type, or a pointer to data that owns memory.
 /// - Returns: the observable type.
@@ -276,16 +298,16 @@ test "observable: a copy is set, read and updated, and only a change wakes the l
     defer progress.deinit();
     _ = run_loop.take();
     progress.set(.{ .done = 3, .total = 10 });
-    try std.testing.expect(run_loop.take().contains(.app));
+    try std.testing.expect(run_loop.take());
     try std.testing.expectEqual(@as(u32, 3), progress.get().done);
     // The same value again: nothing to draw, so no wake.
     progress.set(.{ .done = 3, .total = 10 });
-    try std.testing.expect(run_loop.take().isEmpty());
+    try std.testing.expect(!run_loop.take());
     progress.update({}, Progress.step);
-    try std.testing.expect(run_loop.take().contains(.app));
+    try std.testing.expect(run_loop.take());
     try std.testing.expectEqual(@as(u32, 4), progress.get().done);
     progress.update({}, Progress.leave);
-    try std.testing.expect(run_loop.take().isEmpty());
+    try std.testing.expect(!run_loop.take());
 }
 
 /// A thread setting an observable count many times.
@@ -309,8 +331,8 @@ test "observable: sets from another thread land, the burst waking the loop" {
     thread.join();
     try std.testing.expectEqual(@as(u32, 1000), count.get());
     // Each set posted, and the signal holds them as one pending wake.
-    try std.testing.expect(run_loop.take().contains(.app));
-    try std.testing.expect(run_loop.take().isEmpty());
+    try std.testing.expect(run_loop.take());
+    try std.testing.expect(!run_loop.take());
 }
 
 test "observable: a pointer is handed over, borrowed and replaced, each freed once" {
@@ -325,22 +347,69 @@ test "observable: a pointer is handed over, borrowed and replaced, each freed on
     _ = run_loop.take();
     const first = try Lines.make("first line");
     latest.set(first);
-    try std.testing.expect(run_loop.take().contains(.app));
+    try std.testing.expect(run_loop.take());
     latest.borrow(&length, Lines.readLength);
     try std.testing.expectEqual(@as(usize, 10), length);
     // A borrow that only reads wakes nothing; one that changes the value does.
-    try std.testing.expect(run_loop.take().isEmpty());
+    try std.testing.expect(!run_loop.take());
     latest.borrow({}, Lines.shout);
-    try std.testing.expect(run_loop.take().contains(.app));
+    try std.testing.expect(run_loop.take());
     try std.testing.expectEqualStrings("First line", first.text);
 
     // The same pointer again: kept, not freed, no wake.
     latest.set(first);
-    try std.testing.expect(run_loop.take().isEmpty());
+    try std.testing.expect(!run_loop.take());
     try std.testing.expectEqual(@as(usize, 0), Lines.freed);
     // A new one replaces it, freeing the old.
     latest.set(try Lines.make("second"));
     try std.testing.expectEqual(@as(usize, 1), Lines.freed);
-    try std.testing.expect(run_loop.take().contains(.app));
+    try std.testing.expect(run_loop.take());
     // `deinit` (deferred) frees the one still held; the test allocator checks nothing leaks.
+}
+
+/// Records what an observable's publisher sends.
+const Followed = struct {
+    const Self = @This();
+
+    /// The values, in order.
+    values: [8]u32 = undefined,
+    /// How many arrived.
+    count: usize = 0,
+
+    /// Records a value.
+    ///
+    /// - `self`: the record.
+    /// - `value`: the value.
+    pub fn call(self: *Self, value: u32) void {
+        self.values[self.count] = value;
+        self.count += 1;
+    }
+};
+
+test "observable: its publisher sends the value, then each change, and nothing for a set that changes nothing" {
+    const rx = events.Rx.shared();
+    try rx.start(std.testing.allocator, std.testing.io);
+    defer rx.stop();
+    var count = Observable(u32).init(1);
+    defer count.deinit();
+    count.set(2);
+    var followed: Followed = .{};
+    var subscription = try (try count.publisher()).forEach(&followed);
+    defer subscription.release();
+    count.set(2);
+    count.set(3);
+    const Add = struct {
+        const Self = @This();
+
+        /// Adds ten.
+        ///
+        /// - `context`: unused.
+        /// - `value`: the value.
+        fn ten(context: void, value: *u32) void {
+            _ = context;
+            value.* += 10;
+        }
+    };
+    count.update({}, Add.ten);
+    try std.testing.expectEqualSlices(u32, &.{ 2, 3, 13 }, followed.values[0..followed.count]);
 }

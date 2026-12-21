@@ -110,7 +110,7 @@ pub const Window = struct {
     /// Asks to close the window, as its close button does: an opened
     /// window's `should_close` may keep it open; the main window hides to the
     /// tray with `AppConfig.hide_on_close` or while other windows are open,
-    /// and otherwise asks the quit handler (`App.setQuitHandler`), which may
+    /// and otherwise asks the quit handler (`App.quitPublisher`), which may
     /// refuse.
     ///
     /// - `self`: the window.
@@ -119,7 +119,7 @@ pub const Window = struct {
         if (self.id == .main) {
             // While windows `openWindow` opened are open, closing the main one hides it: the app runs on.
             if (app.hide_on_close or app.openWindowCount() > 0) return self.orderOut();
-            if (sdl.App.isRunning()) app.hooks.requestQuit(&app.running);
+            if (sdl.App.isRunning()) app.requestQuit();
             return;
         }
         const opened = app.windowOf(self.id) orelse return;
@@ -131,7 +131,7 @@ pub const Window = struct {
     /// Closes the window without asking (the app's own Close, after its
     /// question): it hides at once, its `closed` handler is told and it is
     /// freed on the loop's next pass, and when it was the last window shown
-    /// the app asks to quit (`App.setQuitHandler`), as its close button
+    /// the app asks to quit (`App.quitPublisher`), as its close button
     /// does. The main window only hides (its loop owns it; `performClose`
     /// asks to quit). A drag under way in it ends at once.
     ///

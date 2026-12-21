@@ -2,15 +2,20 @@
 //! freedesktop notification service, the notification area's balloons),
 //! through the installed `UserNotificationBackend`. A click on a banner or on
 //! one of its buttons comes back, possibly from another thread, through
-//! `respond`, and the app takes it on the UI thread with `takeResponse`. With
+//! `respond`, which sends it (`responsesPublisher`; a click that finds no
+//! subscriber, the one that launched the app, is held for the first); a
+//! change of whether the
+//! app may notify is sent too (`authorizationPublisher`). With
 //! no backend (headless, in tests, unless a test installs
 //! `TestUserNotifications`) nothing is shown and the status is `unsupported`.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_user_notifications);
 const mod = @import("module.zig");
+const events = @import("events");
+const task = @import("task");
 
-/// A click on a notification, as `UserNotifications.takeResponse` hands it over.
+/// A click on a notification, as `UserNotifications.responsesPublisher` sends it.
 pub const UserNotificationResponse = struct {
     const Self = @This();
 
@@ -51,18 +56,19 @@ pub const UserNotifications = struct {
     pub const max_actions: usize = 10;
     /// The action a click on the banner itself reports.
     pub const default_action: []const u8 = "default";
-    /// The most clicks kept until the app takes them; more are dropped.
-    const max_pending: usize = 16;
 
     /// The backend every call goes to, installed by the SDL runtime as its
     /// loop starts; null headless and in tests, unless a test installs one.
     var installed_backend: ?*const mod.UserNotificationBackend = null;
-    /// Guards `pending` and `pending_count`, which a platform thread fills.
-    var pending_lock: std.atomic.Mutex = .unlocked;
-    /// Clicks not yet taken, oldest first.
-    var pending: [max_pending]UserNotificationResponse = undefined;
-    /// How many of `pending` are used.
-    var pending_count: usize = 0;
+    /// Each click, sent on the thread the backend reported it from.
+    var responses: events.PassthroughSubject(UserNotificationResponse) = .{};
+    /// Guards `held`.
+    var held_lock: events.SpinLock = .{};
+    /// The latest click no one heard (the one that launched the app, before
+    /// it subscribed), for the first subscriber.
+    var held: ?UserNotificationResponse = null;
+    /// Whether the app may show notifications, as each change is reported.
+    var authorization = events.CurrentValueSubject(mod.UserNotificationAuthorization).init(.unsupported);
 
     /// Installs the backend every call goes to; the SDL runtime calls this as
     /// its loop starts and ends.
@@ -107,8 +113,35 @@ pub const UserNotifications = struct {
         backend.remove(identifier);
     }
 
-    /// Records a click for the app; a platform backend calls this from any
-    /// thread, then wakes the loop.
+    /// Each click on a banner or one of its buttons, sent on the thread the
+    /// platform reported it from (`.onReceive` brings it to the UI thread).
+    /// The latest click no one heard (a click that launched the app comes
+    /// before anyone subscribes) is sent on the UI thread at the next pass,
+    /// to whoever subscribed by then.
+    ///
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime
+    ///   (`ziggui.Rx`); `error.OutOfMemory`.
+    pub fn responsesPublisher() error{ RuntimeClosed, OutOfMemory }!events.PassthroughSubject(UserNotificationResponse).Publisher {
+        const publisher = try responses.publisher();
+        held_lock.acquire();
+        const holding = held != null;
+        held_lock.release();
+        if (holding) task.Task.main(.{ .context = null, .function = Self.sendHeld, .task = task.Task{} });
+        return publisher;
+    }
+
+    /// Whether the app may show notifications, then each change the platform
+    /// reports (asked, or changed in the system's settings).
+    ///
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn authorizationPublisher() error{ RuntimeClosed, OutOfMemory }!events.CurrentValueSubject(mod.UserNotificationAuthorization).Publisher {
+        authorization.send(Self.status());
+        return authorization.publisher();
+    }
+
+    /// Sends a click to the app; a platform backend calls this from any
+    /// thread, once per click.
     ///
     /// - `identifier`: the notification's id; cut to `max_identifier`.
     /// - `action`: the button's id, or `default_action`; cut to `max_identifier`.
@@ -118,32 +151,34 @@ pub const UserNotifications = struct {
         @memcpy(response.identifier_bytes[0..response.identifier_length], identifier[0..response.identifier_length]);
         response.action_length = @min(action.len, max_identifier);
         @memcpy(response.action_bytes[0..response.action_length], action[0..response.action_length]);
-        Self.lock();
-        defer pending_lock.unlock();
-        if (pending_count == max_pending) {
-            log.warn("a notification's click was dropped: {d} are waiting", .{max_pending});
+        if (!responses.hasSubscribers()) {
+            held_lock.acquire();
+            held = response;
+            held_lock.release();
             return;
         }
-        pending[pending_count] = response;
-        pending_count += 1;
+        responses.send(response);
+        events.RunLoop.main.wake();
     }
 
-    /// Takes the oldest click not yet taken. Call from the UI thread.
+    /// Sends whether the app may notify, as the backend now says, when it
+    /// changed; a platform backend calls this from any thread as it learns it.
+    pub fn authorizationChanged() void {
+        authorization.send(Self.status());
+        events.RunLoop.main.wake();
+    }
+    /// Sends the click held for the first subscriber, on the UI thread
+    /// (`responsesPublisher`); kept while no one subscribed yet.
     ///
-    /// - Returns: the click, or null when none waits.
-    pub fn takeResponse() ?UserNotificationResponse {
-        Self.lock();
-        defer pending_lock.unlock();
-        if (pending_count == 0) return null;
-        const first = pending[0];
-        std.mem.copyForwards(UserNotificationResponse, pending[0 .. pending_count - 1], pending[1..pending_count]);
-        pending_count -= 1;
-        return first;
-    }
-
-    /// Takes `pending_lock`, spinning: it is held only to copy one response.
-    fn lock() void {
-        while (!pending_lock.tryLock()) std.atomic.spinLoopHint();
+    /// - `context`: unused.
+    fn sendHeld(context: ?*anyopaque) void {
+        _ = context;
+        if (!responses.hasSubscribers()) return;
+        held_lock.acquire();
+        const response = held;
+        held = null;
+        held_lock.release();
+        if (response) |click| responses.send(click);
     }
 };
 
@@ -162,26 +197,84 @@ test "notifications: nothing shown and unsupported without a backend" {
     UserNotifications.requestAuthorization();
 }
 
-test "notifications: clicks come back in order, each once" {
-    while (UserNotifications.takeResponse() != null) {}
+/// Records the clicks a test hears.
+const Clicks = struct {
+    const Self = @This();
+
+    /// The clicks, in order.
+    seen: [4]UserNotificationResponse = undefined,
+    /// How many arrived.
+    count: usize = 0,
+
+    /// Records a click.
+    ///
+    /// - `self`: the record.
+    /// - `response`: the click.
+    pub fn call(self: *Self, response: UserNotificationResponse) void {
+        self.seen[self.count] = response;
+        self.count += 1;
+    }
+};
+
+test "notifications: clicks are sent in order, each once" {
+    const rx = events.Rx.shared();
+    try rx.start(std.testing.allocator, std.testing.io);
+    defer rx.stop();
+    var clicks: Clicks = .{};
+    var subscription = try (try UserNotifications.responsesPublisher()).forEach(&clicks);
+    defer subscription.release();
     UserNotifications.respond("first", "option:2");
     UserNotifications.respond("second", UserNotifications.default_action);
-    const first = UserNotifications.takeResponse().?;
-    try std.testing.expectEqualStrings("first", first.identifier());
-    try std.testing.expectEqualStrings("option:2", first.action());
-    try std.testing.expectEqualStrings("second", UserNotifications.takeResponse().?.identifier());
-    try std.testing.expect(UserNotifications.takeResponse() == null);
+    try std.testing.expectEqual(@as(usize, 2), clicks.count);
+    try std.testing.expectEqualStrings("first", clicks.seen[0].identifier());
+    try std.testing.expectEqualStrings("option:2", clicks.seen[0].action());
+    try std.testing.expectEqualStrings("second", clicks.seen[1].identifier());
 }
 
-test "notifications: a fake backend shows and takes back" {
+test "notifications: a fake backend shows and takes back, and its authorization is sent" {
+    const rx = events.Rx.shared();
+    try rx.start(std.testing.allocator, std.testing.io);
+    defer rx.stop();
     const fake = mod.TestUserNotifications.install();
     defer fake.uninstall();
-    try std.testing.expectEqual(mod.UserNotificationAuthorization.notDetermined, UserNotifications.status());
+    const Statuses = struct {
+        const Self = @This();
+
+        /// The last status heard.
+        last: mod.UserNotificationAuthorization = .unsupported,
+
+        /// Records a status.
+        ///
+        /// - `self`: the record.
+        /// - `status`: the status.
+        pub fn call(self: *Self, status: mod.UserNotificationAuthorization) void {
+            self.last = status;
+        }
+    };
+    var statuses: Statuses = .{};
+    var subscription = try (try UserNotifications.authorizationPublisher()).forEach(&statuses);
+    defer subscription.release();
+    try std.testing.expectEqual(mod.UserNotificationAuthorization.notDetermined, statuses.last);
     UserNotifications.requestAuthorization();
-    try std.testing.expectEqual(mod.UserNotificationAuthorization.authorized, UserNotifications.status());
+    UserNotifications.authorizationChanged();
+    try std.testing.expectEqual(mod.UserNotificationAuthorization.authorized, statuses.last);
     try std.testing.expect(UserNotifications.post(&.{ .identifier = "id-1", .title = "Flow", .body = "Waiting" }));
     try std.testing.expectEqual(@as(usize, 1), fake.shown);
     try std.testing.expectEqualStrings("Waiting", fake.lastBody());
     UserNotifications.remove("id-1");
     try std.testing.expectEqual(@as(usize, 0), fake.shown);
+}
+
+test "user notifications: a click no one heard is sent to the first subscriber at the next pass" {
+    const rx = events.Rx.shared();
+    try rx.start(std.testing.allocator, std.testing.io);
+    defer rx.stop();
+    UserNotifications.respond("launch", UserNotifications.default_action);
+    var clicks: Clicks = .{};
+    var subscription = try (try UserNotifications.responsesPublisher()).forEach(&clicks);
+    defer subscription.release();
+    try std.testing.expectEqual(@as(usize, 0), clicks.count);
+    task.Task.drain();
+    try std.testing.expectEqual(@as(usize, 1), clicks.count);
+    try std.testing.expectEqualStrings("launch", clicks.seen[0].identifier());
 }

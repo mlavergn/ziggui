@@ -4,7 +4,6 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_app_instance);
 const mod = @import("module.zig");
-const events = @import("events");
 
 /// What `AppInstance.claim` found.
 pub const AppInstanceClaim = union(enum) {
@@ -237,10 +236,10 @@ pub const AppInstance = struct {
     }
 
     /// The activation event was set (Windows, on its waiting thread): sets
-    /// the flag and wakes the loop, as the signal handler does.
+    /// the flag and asks the UI thread to act on it, as the signal pipe does.
     fn onActivationEvent() void {
         mod.App.shared().activation_requested.store(true, .release);
-        events.RunLoop.main.wake(.window);
+        mod.App.noteSystemRequest();
     }
 
     /// The activation event's name for a lock: `event_prefix`, the lock's

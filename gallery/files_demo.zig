@@ -76,7 +76,6 @@ pub const FilesDemo = struct {
     pub fn filesPanel(self: *Self, theme: ziggui.Theme) ziggui.View {
         const allocator = ziggui.BuildScope.shared().allocator();
         const secondary = ziggui.BuildScope.shared().tokens().secondary_label;
-        self.takeDialog() catch @panic("oom");
         self.files.shows_file = if (self.text_only.get()) Self.isText else null;
         if (self.path_entry_on_show) {
             self.path_entry_on_show = false;
@@ -92,14 +91,14 @@ pub const FilesDemo = struct {
                 ziggui.Toggle("Only .txt and .md files (folders always show)", self.text_only.binding()).toggleStyle(.checkbox),
             }).spacing(10).alignment(.leading)),
             ziggui.Text(said).foregroundStyle(secondary).truncated().frameMaxWidth().frameAlign(.leading),
-            gallery.Card.view(theme, "FileDialog: the system's open and save panels, started in the folder on show", "ziggui.FileDialog.open · .saveFile · .takeResult", ziggui.VStack(.{
+            gallery.Card.view(theme, "FileDialog: the system's open and save panels, started in the folder on show", "ziggui.FileDialog.open · .saveFile · .resultsPublisher · View.onReceive", ziggui.VStack(.{
                 ziggui.HStack(.{
                     ziggui.Button("Open File…", ziggui.Callback.attempt(Self, self, Self.openFile, "open panel not shown")),
                     ziggui.Button("Save As…", ziggui.Callback.attempt(Self, self, Self.saveFile, "save panel not shown")),
                     ziggui.Spacer(),
                 }).spacing(10),
                 ziggui.Text(self.dialog_said orelse "No panel shown yet.").foregroundStyle(secondary).truncated().frameMaxWidth().frameAlign(.leading),
-            }).spacing(10).alignment(.leading)),
+            }).spacing(10).alignment(.leading)).onReceive(ziggui.FileDialog.shared().resultsPublisher(), .{ .context = @as(?*anyopaque, self), .function = Self.receiveDialog }),
         }).spacing(16);
     }
 
@@ -145,17 +144,26 @@ pub const FilesDemo = struct {
         self.dialog_location = location;
     }
 
+    /// A finished dialog's outcome, as `FileDialog.resultsPublisher()` sends
+    /// it on the UI thread (`.onReceive` on the card).
+    ///
+    /// - `context`: the files demo.
+    /// - `result`: the outcome; its path borrowed for the call.
+    fn receiveDialog(context: ?*anyopaque, result: ziggui.FileDialogResult) void {
+        const self: *Self = @ptrCast(@alignCast(context.?));
+        self.takeDialog(result) catch @panic("oom");
+    }
+
     /// Takes a finished dialog's outcome into `dialog_said`, and lets its
     /// starting place go.
     ///
     /// - `self`: the files demo.
+    /// - `result`: the outcome; its path borrowed for the call.
     /// - Returns: nothing; propagates allocation failure.
-    fn takeDialog(self: *Self) std.mem.Allocator.Error!void {
-        switch (self.platform.takeFile(self.allocator)) {
-            .none => return,
+    fn takeDialog(self: *Self, result: ziggui.FileDialogResult) std.mem.Allocator.Error!void {
+        switch (result) {
             .canceled => try self.say("Cancelled."),
             .picked => |path| {
-                defer self.allocator.free(path);
                 const words = try self.allocator.print("Picked {s}", .{path});
                 defer self.allocator.free(words);
                 try self.say(words);
@@ -214,14 +222,6 @@ test "the File Browser panel's filter keeps folders and text files, and its pane
             Self.asked_untitled = std.mem.endsWith(u8, location, "Untitled.txt");
             return true;
         }
-
-        /// The panel picked a file.
-        ///
-        /// - `allocator`: owns the path.
-        /// - Returns: a picked path.
-        fn picked(allocator: std.mem.Allocator) gallery.FileDialogOutcome {
-            return .{ .picked = allocator.dupe(u8, "/tmp/notes.txt") catch @panic("oom") };
-        }
     };
     var files_demo = try FilesDemo.init(std.testing.allocator);
     defer files_demo.deinit();
@@ -242,14 +242,23 @@ test "the File Browser panel's filter keeps folders and text files, and its pane
         try std.testing.expectEqual(shown, files_demo.files.shows(node));
     }
 
-    // A panel starts in the folder on show and keeps that place until its outcome is taken.
-    files_demo.platform = .{ .save_file_fn = Probe.show, .take_file_fn = Probe.picked };
+    // A panel starts in the folder on show and keeps that place until its
+    // outcome arrives, which the card hears through `.onReceive`.
+    const rx = ziggui.Rx.shared();
+    try rx.start(std.testing.allocator, std.testing.io);
+    defer rx.stop();
+    defer ziggui.ReceiveTable.shared().clear();
+    files_demo.platform = .{ .save_file_fn = Probe.show };
     try files_demo.saveFile();
     try std.testing.expect(Probe.asked_untitled);
     try std.testing.expect(files_demo.dialog_location != null);
     window.begin(ziggui.MacosTheme.light);
     _ = files_demo.filesPanel(ziggui.MacosTheme.light);
     window.end();
+    ziggui.FileDialog.shared().finish("/tmp/notes.txt");
+    // The outcome lands at one pass; the card hears it at the next.
+    ziggui.Task.drain();
+    ziggui.Task.drain();
     try std.testing.expectEqualStrings("Picked /tmp/notes.txt", files_demo.dialog_said.?);
     try std.testing.expect(files_demo.dialog_location == null);
 }

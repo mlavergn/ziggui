@@ -9,6 +9,8 @@ const log = std.log.scoped(.ziggui_player);
 const mod = @import("module.zig");
 const views = @import("../module.zig");
 const renderer = @import("renderer");
+const events = @import("events");
+const task = @import("task");
 
 /// A media player the app owns, like a `ScrollState`: its address must stay
 /// put while views show it. Call it from the UI thread.
@@ -89,6 +91,16 @@ pub const Player = struct {
     /// The `FrameClock` time `picture` was taken at; 0 before the first.
     picture_time_ms: u64 = 0,
 
+    /// Its status and time control, and each change (`statePublisher`).
+    states: events.CurrentValueSubject(mod.PlayerState) = events.CurrentValueSubject(mod.PlayerState).init(.{}),
+
+    /// Its place among the players sampled as the platform signals
+    /// (`noteChanged`), once its publisher was asked for.
+    followed: views.FollowedLink(Self) = .{},
+
+    /// The players whose state is followed.
+    var followed_players: views.FollowedList(Self, "followed", Self.resample) = .{};
+
     /// The backend new players use, installed by the SDL runtime as its loop
     /// starts; null headless and in tests, unless a test installs one.
     var installed_backend: ?*const mod.PlayerBackend = null;
@@ -107,10 +119,34 @@ pub const Player = struct {
     ///
     /// - `self`: the player.
     pub fn deinit(self: *Self) void {
+        followed_players.remove(self);
         if (self.handle) |handle| self.backend.?.destroy(handle);
         if (self.item_url) |url| self.allocator.free(url);
         if (self.audio_output) |id| self.allocator.free(id);
+        self.states.deinit();
         self.* = .{ .allocator = self.allocator };
+    }
+
+    /// Its status and time control, then each change: loaded, failed
+    /// (`observe().failure` says why), playing, waiting, paused. Sent on the
+    /// UI thread as the platform signals a change (`noteChanged`) and as the
+    /// player is observed. The player is followed from the first call on, so
+    /// keep it at a stable address from then.
+    ///
+    /// - `self`: the player.
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime
+    ///   (`ziggui.Rx`); `error.OutOfMemory`.
+    pub fn statePublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.CurrentValueSubject(mod.PlayerState).Publisher {
+        followed_players.add(self);
+        return self.states.publisher();
+    }
+
+    /// Tells the players the platform's player changed (loaded, failed,
+    /// started, ended), from any thread: the followed players are sampled on
+    /// the UI thread at the next pass (a zigtask callback, which wakes the
+    /// loop and so draws the frame that shows it).
+    pub fn noteChanged() void {
+        followed_players.requestWalk();
     }
 
     /// Installs the backend players are made with; the SDL runtime calls this
@@ -302,6 +338,8 @@ pub const Player = struct {
         }
         self.sample = observation;
         self.sample_time_ms = now;
+        // Sent when it changed (`statePublisher`).
+        self.states.send(.{ .status = observation.status, .time_control = observation.time_control });
         return observation;
     }
 
@@ -374,6 +412,15 @@ pub const Player = struct {
         if (self.seek_target) |target| backend.seek(handle, target);
         if (self.rate > 0) backend.set_rate(handle, self.rate);
         return handle;
+    }
+
+    /// Samples a followed player afresh (`noteChanged`), on the UI thread.
+    ///
+    /// - `self`: the player.
+    fn resample(self: *Self) void {
+        // A new sample, not the frame's: the platform changed since.
+        self.sample = null;
+        _ = self.observe();
     }
 
     /// The native player a change is sent to: the one that exists. Where
@@ -1085,4 +1132,49 @@ test "player: a platform with no player yet reports failed and why, and makes no
     try std.testing.expectEqual(mod.PlayerStatus.failed, observation.status);
     try std.testing.expectEqualStrings("no video here yet", observation.failure);
     try std.testing.expectEqual(@as(usize, 0), FakeBackend.created);
+}
+
+/// Records the states a player's publisher sends.
+const States = struct {
+    const Self = @This();
+
+    /// The states, in order.
+    seen: [8]mod.PlayerState = undefined,
+    /// How many arrived.
+    count: usize = 0,
+
+    /// Records a state.
+    ///
+    /// - `self`: the record.
+    /// - `state`: the state.
+    pub fn call(self: *Self, state: mod.PlayerState) void {
+        self.seen[self.count] = state;
+        self.count += 1;
+    }
+};
+
+test "player: a platform signal samples the followed player at the next pass, and its state is sent when it changes" {
+    const rx = events.Rx.shared();
+    try rx.start(std.testing.allocator, std.testing.io);
+    defer rx.stop();
+    FakeBackend.reset();
+    Player.setBackend(&FakeBackend.backend);
+    defer Player.setBackend(null);
+    var player = Player.init(std.testing.allocator);
+    defer player.deinit();
+    try player.replaceCurrentItem("file:///movie.mp4");
+    var states: States = .{};
+    var subscription = try (try player.statePublisher()).forEach(&states);
+    defer subscription.release();
+    // The state it starts in, before any sample.
+    try std.testing.expectEqual(@as(usize, 1), states.count);
+    // The platform signals from its own thread: sampled at the next pass.
+    Player.noteChanged();
+    task.Task.drain();
+    try std.testing.expectEqual(@as(usize, 2), states.count);
+    try std.testing.expectEqual(mod.PlayerStatus.readyToPlay, states.seen[1].status);
+    // Nothing changed: nothing sent.
+    Player.noteChanged();
+    task.Task.drain();
+    try std.testing.expectEqual(@as(usize, 2), states.count);
 }

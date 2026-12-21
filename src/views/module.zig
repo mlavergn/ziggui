@@ -98,6 +98,14 @@ pub const NativeRegion = @import("core/module.zig").NativeRegion;
 pub const OverlayRequest = @import("core/module.zig").OverlayRequest;
 /// Which window's frame drew a view (`BuildScope.stamp`, `isLatest`).
 pub const FrameStamp = @import("core/module.zig").FrameStamp;
+/// The subscriptions `.onReceive` keeps, per window, swept as each frame begins (`ReceiveTable.shared()`).
+pub const ReceiveTable = @import("core/module.zig").ReceiveTable;
+/// Values a platform signal is fanned out to on the UI thread, a walk surviving removals.
+pub const FollowedList = @import("core/module.zig").FollowedList;
+/// The link a value on a `FollowedList` carries.
+pub const FollowedLink = @import("core/module.zig").FollowedLink;
+/// What an `.onReceive` subscription calls with each value: the view's callback.
+pub const ReceiveCall = @import("core/module.zig").ReceiveCall;
 /// What a frame's views ask of their window's width (`BuildScope.requestWindowWidth`).
 pub const WindowWidthRequest = @import("core/module.zig").WindowWidthRequest;
 /// The build arena, published theme and tokens, viewport, wrap cache and link handler (`BuildScope.shared()`).
@@ -794,8 +802,6 @@ pub const WindowPlace = @import("platform/module.zig").WindowPlace;
 pub const WindowId = @import("platform/module.zig").WindowId;
 /// Holds a window's place and its dragged dividers for the app to save once they rest.
 pub const WindowMemory = @import("platform/module.zig").WindowMemory;
-/// The key-up and quit handlers the SDL runtime's `App` forwards SDL's events to (pure).
-pub const AppHooks = @import("platform/module.zig").AppHooks;
 /// What a press in a window does for the window manager (pure; the SDL runtime's `WindowHitTest` maps it to SDL).
 pub const WindowHit = @import("platform/module.zig").WindowHit;
 /// The window state a `WindowHit` is found from.
@@ -1026,7 +1032,7 @@ pub const FileDialogOptions = @import("system/module.zig").FileDialogOptions;
 pub const FileSaveOptions = @import("system/module.zig").FileSaveOptions;
 /// What a finished `FileDialog` returned.
 pub const FileDialogResult = @import("system/module.zig").FileDialogResult;
-/// The system's open and save panels, one at a time, polled with `takeResult`.
+/// The system's open and save panels, one at a time, each outcome sent on the UI thread by `resultsPublisher()`.
 pub const FileDialog = @import("system/module.zig").FileDialog;
 /// A fake file dialog backend for tests.
 pub const TestFileDialog = @import("system/module.zig").TestFileDialog;

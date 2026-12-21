@@ -302,7 +302,7 @@ pub const GtkNativeHost = struct {
                 Self.claim(api, host);
                 // The press never reached ziggui, so its field would keep a caret.
                 views.Focus.shared().clear();
-                events.RunLoop.main.wake(.app);
+                events.RunLoop.main.wake();
             } else if (any.type == mod.Gtk.event_key_press) {
                 const key: *const mod.GdkEventKey = @ptrCast(@alignCast(event));
                 if (Self.offerKey(key)) return;
@@ -318,10 +318,9 @@ pub const GtkNativeHost = struct {
     /// - Returns: true when the handler consumed it, so the view never sees it.
     fn offerKey(key: *const mod.GdkEventKey) bool {
         if ((key.state & (mod.Gtk.control_mask | mod.Gtk.super_mask)) == 0) return false;
-        const handler = sdl.App.shared().key_handler orelse return false;
         const keycode = Self.keycodeOf(key.keyval) orelse return false;
-        if (!handler(keycode, Self.modifiersOf(key.state))) return false;
-        events.RunLoop.main.wake(.app);
+        if (!sdl.App.shared().key_downs.ask(.{ .keycode = keycode, .modifiers = Self.modifiersOf(key.state) })) return false;
+        events.RunLoop.main.wake();
         return true;
     }
 

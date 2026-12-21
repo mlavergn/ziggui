@@ -11,7 +11,6 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_open_documents);
 const mod = @import("module.zig");
 const sdl = @import("../module.zig");
-const events = @import("events");
 
 /// The `aevt/odoc` handler and the paths it took, waiting for the loop.
 pub const OpenDocuments = struct {
@@ -106,8 +105,9 @@ pub const OpenDocuments = struct {
         };
     }
 
-    /// The `aevt/odoc` handler: takes the paths and wakes the loop. The event
-    /// is answered as this returns.
+    /// The `aevt/odoc` handler: takes the paths and asks the UI thread to
+    /// hand them over (`App.noteSystemRequest`). The event is answered as
+    /// this returns.
     ///
     /// - `receiver`: the handler object; unused.
     /// - `selector`: the selector; unused.
@@ -118,7 +118,7 @@ pub const OpenDocuments = struct {
         _ = selector;
         _ = reply;
         Self.shared().take(event);
-        events.RunLoop.main.wake(.window);
+        sdl.App.noteSystemRequest();
     }
 
     /// A four-character code as Apple's headers spell one (`'aevt'`).

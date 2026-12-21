@@ -12,7 +12,6 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_av_foundation_player);
 const mod = @import("module.zig");
 const sdl = @import("../module.zig");
-const events = @import("events");
 const renderer = @import("renderer");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -600,7 +599,7 @@ pub const AvFoundationPlayer = struct {
         _ = object;
         _ = change;
         _ = context;
-        events.RunLoop.main.wake(.player);
+        views.Player.noteChanged();
     }
 
     /// The view the pictures go in: the window's content view (macOS), or

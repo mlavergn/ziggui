@@ -4,8 +4,8 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_file_browser_state);
 const views = @import("../module.zig");
-const events = @import("events");
 const renderer = @import("renderer");
+const task = @import("task");
 
 /// What a `FileNode` is.
 pub const FileNodeKind = enum {
@@ -31,9 +31,26 @@ pub const FileNode = struct {
     hidden: bool,
 };
 
-/// One folder listing: run off the UI thread when the `Io` can run work
-/// concurrently, in place otherwise. Everything it makes lives in its arena,
-/// which the state adopts when the listing lands (`FileBrowserState.poll`).
+/// Where a `FolderListing` stands between `FileBrowserState.start` and its
+/// task: whichever of the two finishes second learns what the first did.
+const FolderListingPhase = enum(u8) {
+    const Self = @This();
+
+    /// `start` is inside `Task.init`.
+    starting,
+    /// `start` returned from it with the task still running: the task hands
+    /// the listing back.
+    started,
+    /// The task finished while `start` was still inside `Task.init` (zigtask
+    /// ran it in place, or another thread was that quick): `start` lands it.
+    finished_early,
+};
+
+/// One folder listing: a zigtask task reads the folder (off the UI thread
+/// when the `Io` can run work concurrently, in place otherwise), then hands
+/// the listing back to the UI thread as a payload (`Task.main`), where the
+/// state adopts it at the next pass. Everything it makes lives in its arena,
+/// which the state keeps when it adopts the listing.
 const FolderListing = struct {
     const Self = @This();
 
@@ -58,11 +75,12 @@ const FolderListing = struct {
     absolute: []const u8 = "",
     /// The folder's entries, once read.
     nodes: []const FileNode = &.{},
+    /// The state it lands in; set as it starts.
+    state: *FileBrowserState = undefined,
+    /// Where it stands between `start` and its task (`FolderListingPhase`).
+    phase: std.atomic.Value(FolderListingPhase) = std.atomic.Value(FolderListingPhase).init(.starting),
     /// Why the folder could not be read, or null.
     failure: ?anyerror = null,
-    /// Set, last, when the listing has finished: the UI thread reads the
-    /// fields above only after it sees this.
-    done: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
 
     /// Makes a listing of `path`, selecting `selected_name` once listed.
     ///
@@ -82,6 +100,19 @@ const FolderListing = struct {
         return self;
     }
 
+    /// Frees a listing that never lands (its state went, or the loop ended
+    /// before a drain ran it): what `Task.main` calls for a payload it
+    /// drops. A state still waiting on it waits no more.
+    ///
+    /// - `self`: the listing.
+    pub fn deinit(self: *Self) void {
+        if (self.state.listing == self) {
+            self.state.listing = null;
+            self.state.listing_task = .{};
+        }
+        self.destroy();
+    }
+
     /// Frees the listing and its arena.
     ///
     /// - `self`: the listing.
@@ -98,18 +129,31 @@ const FolderListing = struct {
     }
 
     /// Reads the folder, recording the entries or why it could not, then
-    /// marks the listing done. The task a concurrent listing runs.
+    /// hands the listing to the UI thread (`Task.main`), which wakes the
+    /// window for the frame that shows it. The task a listing runs.
     ///
-    /// - `self`: the listing.
-    fn run(self: *Self) void {
+    /// - `handle`: the task's own handle, which the hand-back is tagged with,
+    ///   so a canceled listing's is dropped (and freed) on any `Io`.
+    /// - `self`: the listing; the task's until it hands it back.
+    fn run(handle: task.Task, self: *Self) void {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         self.read() catch |err| {
             self.failure = err;
         };
-        self.done.store(true, .release);
-        // An idle window draws nothing until an event: this one asks for the
-        // frame whose `FileBrowser` adopts the listing.
-        events.RunLoop.main.wake(.app);
+        // Done before `start` returned (zigtask ran it in place, on an `Io`
+        // without concurrency, or another thread was that quick): `start`
+        // lands it, as it returns. Decided by the handshake, not the
+        // thread, since an evented `Io` runs a concurrent task on the UI
+        // thread too.
+        if (self.phase.cmpxchgStrong(.starting, .finished_early, .acq_rel, .acquire) == null) return;
+        task.Task.main(.{ .payload = self, .function = Self.land, .task = handle });
+    }
+
+    /// Lands the listing in its state, on the UI thread.
+    ///
+    /// - `self`: the listing; the state's from here.
+    fn land(self: *Self) void {
+        self.state.land(self);
     }
 
     /// Resolves the folder and reads its entries into the arena; with
@@ -207,12 +251,13 @@ pub const FilePick = struct {
 /// since the browser's taps point back at it. Opening a folder that cannot be
 /// read keeps the one on show and sets `failure`.
 ///
-/// A folder is read off the UI thread when the `Io` can run work concurrently
-/// (`Io.concurrent`), so a large or slow folder never stalls the window: the
-/// browser shows the folder it had until the listing lands, which `poll`
-/// (called by `FileBrowser` as it builds) adopts. A landed listing wakes the
-/// window (`RunLoop.main.wake(.app)`), so the app needs no busy check for it. An `Io`
-/// that cannot (`Io.Threaded.global_single_threaded`) lists in place, at once.
+/// A folder is read by a zigtask task (`Task.init`, owned by the state), off
+/// the UI thread when the `Io` can run work concurrently, so a large or slow
+/// folder never stalls the window: the browser shows the folder it had until
+/// the listing lands, handed back with `Task.main` and adopted at the next
+/// pass, which zigtask wakes the loop for, so the app needs no busy check.
+/// An `Io` that cannot (`Io.Threaded.global_single_threaded`) lists in place,
+/// shown at once (zigtask logs that a task ran inline).
 pub const FileBrowserState = struct {
     const Self = @This();
 
@@ -252,10 +297,11 @@ pub const FileBrowserState = struct {
     on_pick: ?views.Callback = null,
     /// The list's scroll offset.
     scroll: views.ScrollState = .{},
-    /// The listing under way, if any; adopted by `poll` when it lands.
+    /// The listing under way, if any: which one lands. Its task owns it
+    /// until it lands (`land`), never the state.
     listing: ?*FolderListing = null,
-    /// The listing's task while it runs concurrently; null when it ran in place.
-    future: ?std.Io.Future(void) = null,
+    /// The listing's task.
+    listing_task: task.Task = .{},
     /// A folder asked for while a listing ran: started, in its place, once
     /// that one lands.
     queued: ?*FolderListing = null,
@@ -284,12 +330,14 @@ pub const FileBrowserState = struct {
         return self;
     }
 
-    /// Stops any listing under way, then frees the path and the listing.
+    /// Stops any listing under way (its task canceled and waited for, so it
+    /// never lands in freed state; a listing it handed back is freed by the
+    /// next drain), then frees the path and the waiting listing.
     ///
     /// - `self`: the state.
     pub fn deinit(self: *Self) void {
-        if (self.future) |*future| future.cancel(self.io);
-        if (self.listing) |listing| listing.destroy();
+        task.Task.forget(self);
+        self.listing_task.wait();
         if (self.queued) |queued| queued.destroy();
         self.path_field.deinit();
         self.show_hidden.deinit();
@@ -393,28 +441,6 @@ pub const FileBrowserState = struct {
         return true;
     }
 
-    /// Adopts a listing that has landed: its folder shows, or, if it could
-    /// not be read, `failure` says why. `FileBrowser` calls it as it builds.
-    ///
-    /// - `self`: the state.
-    /// - Returns: whether a listing landed.
-    pub fn poll(self: *Self) bool {
-        const listing = self.listing orelse return false;
-        if (!listing.done.load(.acquire)) return false;
-        if (self.future) |*future| future.await(self.io);
-        self.future = null;
-        self.listing = null;
-        // A newer folder was asked for meanwhile: this one is out of date.
-        if (self.queued) |next| {
-            self.queued = null;
-            listing.destroy();
-            self.start(next);
-            return true;
-        }
-        self.adopt(listing);
-        return true;
-    }
-
     /// Whether a folder is being listed (a "Loading…" an app may show).
     ///
     /// - `self`: the state.
@@ -424,14 +450,15 @@ pub const FileBrowserState = struct {
     }
 
     /// Blocks until every listing asked for has landed, and adopts it: for
-    /// tests, and for a first folder that must show in the first frame.
+    /// tests, and for a first folder that must show in the first frame. On
+    /// the UI thread, off the loop: it drains zigtask's main queue
+    /// (`Task.drain`), running whatever else waits there too.
     ///
     /// - `self`: the state.
     pub fn wait(self: *Self) void {
-        while (self.listing) |listing| {
-            if (self.future) |*future| future.await(self.io);
-            std.debug.assert(listing.done.load(.acquire));
-            _ = self.poll();
+        while (self.listing != null) {
+            self.listing_task.wait();
+            task.Task.drain();
         }
     }
 
@@ -638,6 +665,29 @@ pub const FileBrowserState = struct {
         return shows_file(node.name);
     }
 
+    /// Adopts a listing that has landed (`Task.main`, on the UI thread): its
+    /// folder shows, or, if it could not be read, `failure` says why.
+    ///
+    /// - `self`: the state.
+    /// - `listing`: the listing; the state's from here.
+    fn land(self: *Self, listing: *FolderListing) void {
+        // Not the one under way (it should not happen: one runs at a time).
+        if (self.listing != listing) {
+            listing.destroy();
+            return;
+        }
+        self.listing = null;
+        self.listing_task = .{};
+        // A newer folder was asked for meanwhile: this one is out of date.
+        if (self.queued) |next| {
+            self.queued = null;
+            listing.destroy();
+            self.start(next);
+            return;
+        }
+        self.adopt(listing);
+    }
+
     /// Opens the enclosing folder, for a key.
     ///
     /// - `self`: the state.
@@ -708,20 +758,21 @@ pub const FileBrowserState = struct {
         return std.Io.Dir.path.resolveAlloc(self.allocator, &.{ self.path.items, typed });
     }
 
-    /// Runs `listing`: concurrently when the `Io` can, else in place and
-    /// adopted at once.
+    /// Runs `listing` as a task the state owns: concurrently when the `Io`
+    /// can, landing at the next pass, else in place (zigtask's fallback),
+    /// landing at once.
     ///
     /// - `self`: the state.
-    /// - `listing`: the listing to run; the state owns it from here.
+    /// - `listing`: the listing to run; its task's from here.
     fn start(self: *Self, listing: *FolderListing) void {
         self.listing = listing;
-        self.future = self.io.concurrent(FolderListing.run, .{listing}) catch |err| switch (err) {
-            error.ConcurrencyUnavailable => blk: {
-                listing.run();
-                break :blk null;
-            },
-        };
-        if (self.future == null) _ = self.poll();
+        listing.state = self;
+        listing.phase.store(.starting, .release);
+        self.listing_task = task.Task.init(self.io, self, FolderListing.run, .{listing});
+        // Still running: it hands itself back. Else it finished early, and
+        // no longer touches the listing.
+        if (listing.phase.cmpxchgStrong(.starting, .started, .acq_rel, .acquire) == null) return;
+        self.land(listing);
     }
 
     /// Shows a landed listing, or records why it could not be read and keeps
@@ -969,16 +1020,33 @@ test "a listing still running when the state goes is stopped and freed" {
     var state = FileBrowserState.init(allocator, std.testing.io);
     try state.open(".");
     state.deinit();
+    // Settled: the canceled listing's reaper returns and is reaped, and a
+    // listing it handed back before the cancel is freed, unrun.
+    while (task.Task.pending()) {
+        task.Task.drain();
+        try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
+    }
 }
 
-test "a listing that lands off the UI thread wakes the window" {
-    // Headless there is no poster: the signal only records the post.
-    _ = events.RunLoop.main.take();
+test "a listing that lands off the UI thread wakes the loop through zigtask" {
+    const Wakes = struct {
+        const Self = @This();
+
+        /// How many wakes.
+        var count = std.atomic.Value(u32).init(0);
+
+        /// The waker: counts.
+        fn wake() void {
+            _ = Self.count.fetchAdd(1, .monotonic);
+        }
+    };
+    task.Task.setWaker(Wakes.wake);
+    defer task.Task.setWaker(null);
     var state = FileBrowserState.init(std.testing.allocator, std.testing.io);
     defer state.deinit();
     try state.open(".");
     state.wait();
-    try std.testing.expect(events.RunLoop.main.take().contains(.app));
+    try std.testing.expect(Wakes.count.load(.monotonic) > 0);
 }
 
 test "a file browser state shows only the files its filter takes, and every folder" {

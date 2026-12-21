@@ -16,7 +16,6 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_freedesktop_notification_backend);
 const mod = @import("module.zig");
-const events = @import("events");
 const views = @import("views");
 
 /// A notification to show, its text copied NUL-terminated and valid UTF-8,
@@ -330,7 +329,6 @@ pub const FreedesktopNotificationBackend = struct {
         api.dbus_message_iter_get_basic(&arguments, @ptrCast(&key));
         const action = std.mem.span(key);
         views.UserNotifications.respond(std.mem.sliceTo(&slot.identifier, 0), if (std.mem.eql(u8, action, "default")) views.UserNotifications.default_action else action);
-        events.RunLoop.main.wake(.notification);
         return .handled;
     }
 

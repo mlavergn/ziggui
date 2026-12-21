@@ -103,6 +103,14 @@ pub const NativeRegion = @import("native_region.zig").NativeRegion;
 pub const OverlayRequest = @import("overlay_request.zig").OverlayRequest;
 /// Which window's frame drew a view (`BuildScope.stamp`, `isLatest`).
 pub const FrameStamp = @import("frame_stamp.zig").FrameStamp;
+/// The subscriptions `.onReceive` keeps, per window, swept as each frame begins (`ReceiveTable.shared()`).
+pub const ReceiveTable = @import("receive_table.zig").ReceiveTable;
+/// Values a platform signal is fanned out to on the UI thread, a walk surviving removals.
+pub const FollowedList = @import("followed_list.zig").FollowedList;
+/// The link a value on a `FollowedList` carries.
+pub const FollowedLink = @import("followed_list.zig").FollowedLink;
+/// What an `.onReceive` subscription calls with each value: the view's callback.
+pub const ReceiveCall = @import("receive_call.zig").ReceiveCall;
 /// What a frame's views ask of their window's width (`BuildScope.requestWindowWidth`).
 pub const WindowWidthRequest = @import("window_width_request.zig").WindowWidthRequest;
 

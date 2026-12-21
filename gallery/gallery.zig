@@ -231,17 +231,17 @@ pub const Section = enum {
             .table => &.{ "ziggui.Table · ziggui.TableColumn", "ziggui.TableState · ziggui.TableOptions · ziggui.SortColumn", "TableOptions.header_accessory · .empty", "TableOptions.highlighted · .row_height", "ziggui.TableRows · ziggui.TableLayout", "ziggui.Visibility · TableOptions.column_headers", "ziggui.TableSelectionMode · ziggui.TableCell" },
             .navigation => &.{ "ziggui.TabView", "ziggui.TabBar · ziggui.TabBarItem · ziggui.TabBarState", "ziggui.HSplitView · ziggui.VSplitView", "ziggui.NavigationLinkIcon · ziggui.NavigationPath", "ziggui.NavigationLink · ziggui.NavigationBackButton", "ziggui.NavigationSplitView · ziggui.List · ziggui.ListStyle.sidebar", gallery.Showcase.drawers_names, "ziggui.NavigationSplitViewStyle · ziggui.List · ziggui.ListStyle.sidebar" },
             .presentations => &.{ ".sheet · .alert · .presentationPlacement", "ziggui.ConfirmAlert · ziggui.Confirm", ".popover", ".popover · .popoverPassthrough", ".onHover", "ziggui.HoverPopover" },
-            .menus => &.{ "ziggui.MenuBar", gallery.RecentMenus.names, "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem · .disabled", "ziggui.App.setKeyUpHandler · ziggui.Toggle", gallery.ModifiersDemo.focus_names },
-            .windows => &.{ "ziggui.TitleBar · ziggui.title_bar_height · ziggui.MenuBar · ziggui.WindowButtons · ziggui.WindowButtonStyle", "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", window_chrome_names[0], window_chrome_names[1], window_chrome_names[2], window_chrome_names[3], "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine · ziggui.KeyHint · ziggui.status_line_height", "ziggui.StatusLine", "ziggui.NoticeBar", "ziggui.App.openWindow · ziggui.Window · ziggui.WindowSpecification · ziggui.WindowId · App.keyWindow · App.mainWindow · App.windows · Window.close · Window.performClose", "App.displayUsableBounds · App.setDisplayHandler · Window.setFrame", "ziggui.UserNotifications · ziggui.UserNotification · ziggui.UserNotificationAction · ziggui.UserNotificationResponse" },
+            .menus => &.{ "ziggui.MenuBar", gallery.RecentMenus.names, "ziggui.Menu", "ziggui.ContextMenu", "ziggui.MenuList · ziggui.MenuItem · .disabled", "ziggui.App.keyUpPublisher · ziggui.Toggle", gallery.ModifiersDemo.focus_names },
+            .windows => &.{ "ziggui.TitleBar · ziggui.title_bar_height · ziggui.MenuBar · ziggui.WindowButtons · ziggui.WindowButtonStyle", "ziggui.TitleBar · ziggui.MenuBar · ziggui.WindowButtons", window_chrome_names[0], window_chrome_names[1], window_chrome_names[2], window_chrome_names[3], "ziggui.Canvas · Theme.drawTitleBar · .modalPassthrough", "ziggui.StatusLine · ziggui.KeyHint · ziggui.status_line_height", "ziggui.StatusLine", "ziggui.NoticeBar", "ziggui.App.openWindow · ziggui.Window · ziggui.WindowSpecification · ziggui.WindowId · App.keyWindow · App.mainWindow · App.windows · Window.close · Window.performClose", "App.displayUsableBounds · App.displaysPublisher · Window.setFrame", "ziggui.UserNotifications · ziggui.UserNotification · ziggui.UserNotificationAction · ziggui.UserNotificationResponse" },
             .effects => &.{ "ziggui.Animator · ziggui.ProgressView", ".glassEffect", ".opacity · .border · .borderDashed · .replacingBackground · .cornerRadius", "BuildTokens.system · ziggui.SystemColors", ".backgroundMaterial(.regular)", ".backgroundFill · ziggui.Fill · ziggui.GradientFill" },
             .forms => &.{ "ziggui.GroupedForm · ziggui.GroupedSection · ziggui.GroupedSectionFooter", "ziggui.LabeledField · ziggui.FieldChrome", "ziggui.KeyValueEditor · ziggui.KeyValueState · ziggui.KeyValueRow", "ziggui.TokenField", "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType" },
-            .files => &.{ "ziggui.FileBrowser · FileBrowserState.shows_file", "ziggui.FileDialog.open · .saveFile · .takeResult" },
+            .files => &.{ "ziggui.FileBrowser · FileBrowserState.shows_file", "ziggui.FileDialog.open · .saveFile · .resultsPublisher · View.onReceive" },
             .mediaAudio => &.{ "ziggui.AudioPlayerControls · ziggui.AudioPlayerControlsState · ziggui.Player", "ziggui.AudioRecorder · ziggui.AudioClipPlayer · ziggui.AudioClip · ziggui.AudioDevices", gallery.MicrophoneDemo.names, "ziggui.AudioInfoView · ziggui.AudioOutputs" },
             .mediaVideo => &.{ "ziggui.VideoPlayer · ziggui.VideoPlayerControls · ziggui.Player", gallery.media_live_names, "ziggui.VideoPlayerControlsWith · ziggui.VideoPlayerControlButton · ziggui.VideoPlayerControlMenu", gallery.CaptureDemo.names, "ziggui.VideoInfoView · ziggui.SystemInfo", "ziggui.SystemInfoView · ziggui.SystemReport" },
             .mediaWeb => &.{"ziggui.WebView · ziggui.WebPage · ziggui.WebPageMessageCallback"},
             .mediaNative => &.{"ziggui.NativeView"},
             .chat => &.{ "ziggui.StatusMark", "ziggui.Chip", "ziggui.Bubble · ziggui.CodeBlock · ziggui.Quote", chat_transcript_names },
-            .diffs => &.{ "ziggui.DiffView · ziggui.DiffLine · ziggui.DiffLineKind · ziggui.DiffAnchor · ziggui.DiffLayout · ziggui.diff_row_height", "ziggui.SelectableDiffView", "ziggui.SelectableDiffViewWithActions · ziggui.HunkAction · ziggui.DiffSelection · ziggui.FindableDiffView · ziggui.DiffFindState · ziggui.DiffMatch" },
+            .diffs => &.{ "ziggui.DiffView · ziggui.DiffLine · ziggui.DiffLineKind · ziggui.DiffAnchor · ziggui.DiffLayout · ziggui.diff_row_height", "ziggui.SelectableDiffView", "ziggui.SelectableDiffViewWithBlocks · ziggui.DiffBlock", "ziggui.SelectableDiffViewWithActions · ziggui.HunkAction · ziggui.DiffSelection · ziggui.FindableDiffView · ziggui.DiffFindState · ziggui.DiffMatch" },
             .scenes => &.{ gallery.SceneDemo.names, gallery.SkyDemo.names },
             .charts => &.{ "ziggui.LineChart · ziggui.ChartSeries · ziggui.ChartEmphasis", "ziggui.ChartDomain · LineChartOptions.x_domain · .y_domain · .baseline", "ziggui.ChartScaleType · LineChartOptions.y_scale_type", "ChartSeries.points · LineChartOptions.caption · .x_start_label · .x_end_label", "ChartSeries in the build arena", "ziggui.LineChartOptions", "ziggui.BarChart · ziggui.BarMark · ziggui.BarChartOptions", "BarMark.color · a value below zero" },
             .terminal => &.{"ziggui.TerminalView · ziggui.TerminalState · ziggui.TerminalColors · ziggui.VtScreen"},
@@ -651,6 +651,12 @@ pub const Gallery = struct {
 
     /// The Diffs section's line-selecting diff's selection.
     lines_selection: ziggui.DiffSelection = .{},
+
+    /// The Diffs section's outlined diff position.
+    blocks_diff_scroll: ziggui.ScrollState = .{},
+
+    /// The Diffs section's outlined diff's selection.
+    blocks_selection: ziggui.DiffSelection = .{},
 
     /// The Lists section's wide virtual list position, both ways.
     wide_scroll: ziggui.ScrollState = .{},
@@ -1246,7 +1252,7 @@ pub const Gallery = struct {
             .mediaWeb => self.web.panel(active_theme, section.label()),
             .mediaNative => self.media.nativePanel(active_theme),
             .chat => self.chatPanel(active_theme),
-            .diffs => Self.cards(.{ self.diffViewCard(active_theme), self.selectableDiffCard(active_theme), self.diffCard(active_theme) }),
+            .diffs => Self.cards(.{ self.diffViewCard(active_theme), self.selectableDiffCard(active_theme), self.blocksDiffCard(active_theme), self.diffCard(active_theme) }),
             .scenes => Self.cards(.{ self.scene_demo.card(active_theme), self.sky_demo.card(active_theme) }),
             .charts => self.charts_demo.panel(active_theme),
         };
@@ -1458,6 +1464,25 @@ pub const Gallery = struct {
         }).spacing(0).frameHeight(diff_rows_shown * ziggui.DiffMetrics.current().row_height));
     }
 
+    /// The outlined diff card: runs of rows framed in a color, each with a
+    /// label chip, one faded as dealt with and one wider as the one read.
+    ///
+    /// - `self`: the gallery.
+    /// - `active_theme`: the theme this frame draws with.
+    /// - Returns: the card.
+    fn blocksDiffCard(self: *Self, active_theme: ziggui.Theme) ziggui.View {
+        const on_hunk = ziggui.IndexCallback.init(Self, self, Self.selectHunk);
+        const tokens = ziggui.BuildScope.shared().tokens();
+        const blocks = ziggui.BuildScope.shared().allocator().dupe(ziggui.DiffBlock, &.{
+            .{ .first_row = 4, .last_row = 7, .color = tokens.removed, .label = "Edit · High", .emphasized = true },
+            .{ .first_row = 10, .last_row = 11, .color = tokens.added, .label = "Renamed · Low" },
+            .{ .first_row = 14, .last_row = 15, .color = tokens.warning, .label = "Edit · Medium", .checked = true },
+        }) catch @panic("oom");
+        return gallery.Card.view(active_theme, "SelectableDiffViewWithBlocks: runs of rows outlined with a label (a review's blocks)", "ziggui.SelectableDiffViewWithBlocks · ziggui.DiffBlock", ziggui.VStack(.{
+            ziggui.SelectableDiffViewWithBlocks(&sample_diff, self.hunk_selected, &self.blocks_diff_scroll, on_hunk, &self.blocks_selection, &.{}, blocks),
+        }).spacing(0).frameHeight(diff_rows_shown * ziggui.DiffMetrics.current().row_height));
+    }
+
     /// The Windows section's card for windows opened at run time: a button
     /// that opens one (`App.openWindow`, through the platform; nothing
     /// headless) and how many are open.
@@ -1476,7 +1501,7 @@ pub const Gallery = struct {
 
     /// The Windows section's displays card: each display's usable area,
     /// primary first (`App.displayUsableBounds`), how many display changes
-    /// the app heard (`App.setDisplayHandler`), and a button that centers the
+    /// the app heard (`App.displaysPublisher`), and a button that centers the
     /// window on the primary display (`App.setWindowFrameOf`); all through
     /// the platform, so headless it says there are none.
     ///
@@ -1495,7 +1520,7 @@ pub const Gallery = struct {
             rows[index] = ziggui.HStack(.{ ziggui.Icon(.monitor, 16, active_theme.colors.secondary_label), ziggui.Text(said) }).spacing(8);
         }
         const heard = scope.print("Display changes heard: {d}. Plug in a display, move the Dock or change a resolution.", .{platform.displayChanges()});
-        return gallery.Card.view(active_theme, "Displays and the window's frame", "App.displayUsableBounds · App.setDisplayHandler · Window.setFrame", ziggui.VStack(.{
+        return gallery.Card.view(active_theme, "Displays and the window's frame", "App.displayUsableBounds · App.displaysPublisher · Window.setFrame", ziggui.VStack(.{
             ziggui.VStack(rows).spacing(6).alignment(.leading),
             ziggui.Text(heard).font(.callout).foregroundStyle(active_theme.colors.secondary_label),
             ziggui.HStack(.{

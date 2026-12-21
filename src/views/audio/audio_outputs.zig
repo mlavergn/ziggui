@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_audio_outputs);
 const mod = @import("module.zig");
+const events = @import("events");
 
 /// The system's audio outputs, through the installed backend.
 pub const AudioOutputs = struct {
@@ -14,6 +15,26 @@ pub const AudioOutputs = struct {
     /// The backend `list` asks, installed by the SDL runtime as its loop
     /// starts; null headless and in tests, unless a test installs one.
     var installed_backend: ?*const mod.AudioOutputBackend = null;
+    /// A tick for each change of the outputs (`changesPublisher`).
+    var changes: events.PassthroughSubject(void) = .{};
+
+    /// A tick each time the sound outputs change (one plugged in or
+    /// unplugged, the default changed), sent on the thread the platform
+    /// reported it from (`.onReceive` brings it to the UI thread); list them
+    /// again then.
+    ///
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime
+    ///   (`ziggui.Rx`); `error.OutOfMemory`.
+    pub fn changesPublisher() error{ RuntimeClosed, OutOfMemory }!events.PassthroughSubject(void).Publisher {
+        return changes.publisher();
+    }
+
+    /// Sends that the outputs changed and wakes the loop; a backend calls it
+    /// from any thread as the platform reports a change.
+    pub fn noteChanged() void {
+        changes.send({});
+        events.RunLoop.main.wake();
+    }
 
     /// Installs the backend outputs are listed with; the SDL runtime calls
     /// this as its loop starts and ends.

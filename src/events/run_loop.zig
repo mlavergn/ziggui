@@ -1,20 +1,21 @@
-//! The main run loop, as Core Foundation's: a source wakes it from any
-//! thread, the loop takes what woke it. One atomic word holds the sources;
-//! the runtime's poster wakes a sleeping loop once per batch, however many
-//! wake it.
+//! The main run loop, as Core Foundation's: anything on any thread wakes it,
+//! the loop takes the wake. One atomic word of wake bits (a change, work
+//! for the UI thread); the runtime's poster wakes a sleeping loop once per
+//! batch, however many wake it.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_run_loop);
 const mod = @import("module.zig");
+const zigrx = @import("zigrx");
 
-/// The main run loop, after Core Foundation's (a source signalled, then
-/// `CFRunLoopWakeUp`): `wake` from any thread says a source changed; `take`,
-/// on the UI thread, says which since the last take. Scheduling work on it,
-/// which Foundation's `RunLoop` also does (`perform`, timers), is `Task.main`
-/// and its `.after_ms`. A source
-/// keeps what changed in its own state (an atomic, a mailbox with its own
-/// lock) and the main thread reads it after `take`, so no lock is shared
-/// between sources and nothing runs app code on another thread.
+/// The main run loop, after Core Foundation's (`CFRunLoopWakeUp`): `wake`
+/// from any thread says something the window shows changed; `take`, on the
+/// UI thread, says whether anything did since the last take. What changed is
+/// carried by streams (zigrx subjects, `RunLoop.main.scheduler()`) and work
+/// handed to the UI thread (`Task.main`, which wakes it through zigtask's
+/// waker); a wake alone only asks for a pass. A source keeps what changed in
+/// its own state and the main thread reads it as the pass builds, so no lock
+/// is shared between sources and nothing runs app code on another thread.
 ///
 /// The runtime installs the poster (`setPoster`), which wakes a loop asleep
 /// in its wait; headless and in tests there is none and `wake` only records.
@@ -27,8 +28,9 @@ const mod = @import("module.zig");
 pub const RunLoop = struct {
     const Self = @This();
 
-    /// The sources that woke it since the last `take`, one bit each.
-    pending: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
+    /// What woke it since the last take: `changed_bit` (`wake`), `work_bit`
+    /// (`wakeForWork`).
+    pending: std.atomic.Value(u8) = std.atomic.Value(u8).init(0),
 
     /// What wakes the loop, installed by the runtime while it runs; null
     /// headless and in tests.
@@ -37,52 +39,69 @@ pub const RunLoop = struct {
     /// them out before the runtime tears down what the poster calls.
     posting: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
 
+    /// `wake`'s bit: something the window shows changed.
+    const changed_bit: u8 = 1;
+    /// `wakeForWork`'s bit: work waits for the UI thread.
+    const work_bit: u8 = 2;
+
     /// The process's main run loop, the UI thread's: what every source wakes
     /// and the loop takes (Core Foundation's `CFRunLoopGetMain()`).
     pub var main: Self = .{};
 
-    /// Says `source` changed, from any thread: records it, and wakes the
-    /// loop when nothing was pending (one wake per batch, as the loop takes
-    /// the whole batch at once). Never blocks on another poster.
+    /// Says something the window shows changed, from any thread: records
+    /// it, and wakes the loop when nothing was pending (one wake per batch,
+    /// as the loop takes the whole batch at once); the pass draws. Never
+    /// blocks on another poster.
     ///
     /// - `self`: the run loop.
-    /// - `source`: what changed.
-    pub fn wake(self: *Self, source: mod.RunLoopSource) void {
-        const previous = self.pending.fetchOr(source.bit(), .acq_rel);
-        if (previous != 0) return;
-        // Counted in before the poster is read, sequentially consistent with
-        // `setPoster`'s store and wait: a poster read here is waited for there.
-        _ = self.posting.fetchAdd(1, .seq_cst);
-        defer _ = self.posting.fetchSub(1, .release);
-        if (self.poster.load(.seq_cst)) |poster| poster();
+    pub fn wake(self: *Self) void {
+        self.post(changed_bit);
     }
 
-    /// Takes the sources that woke it since the last take, leaving none: the
-    /// UI thread calls it once a pass, before reading what changed. A wake that
-    /// comes after it wakes the loop again.
+    /// Says work waits for the UI thread (zigtask's waker: work queued with
+    /// `Task.main`, a task returned to be reaped), from any thread: the pass
+    /// drains it and draws only when the drain ran something.
     ///
     /// - `self`: the run loop.
-    /// - Returns: the sources.
-    pub fn take(self: *Self) mod.RunLoopSources {
-        return .{ .bits = self.pending.swap(0, .acq_rel) };
+    pub fn wakeForWork(self: *Self) void {
+        self.post(work_bit);
+    }
+
+    /// Takes the wakes since the last take, leaving none: the UI thread calls
+    /// it once a pass. A wake that comes after it wakes the loop again.
+    ///
+    /// - `self`: the run loop.
+    /// - Returns: what woke it.
+    pub fn takeWakes(self: *Self) mod.RunLoopWakes {
+        const bits = self.pending.swap(0, .acq_rel);
+        return .{ .changed = (bits & changed_bit) != 0, .work = (bits & work_bit) != 0 };
+    }
+
+    /// Takes the wakes since the last take, leaving none (`takeWakes`).
+    ///
+    /// - `self`: the run loop.
+    /// - Returns: whether anything woke it.
+    pub fn take(self: *Self) bool {
+        const wakes = self.takeWakes();
+        return wakes.changed or wakes.work;
     }
 
     /// Whether anything woke it and is not yet taken, without taking it.
     ///
     /// - `self`: the run loop.
-    /// - Returns: true when a source is pending.
+    /// - Returns: true when a wake is pending.
     pub fn isPending(self: *const Self) bool {
         return self.pending.load(.acquire) != 0;
     }
 
-    /// A library's change hook that wakes the main run loop (`.app`), for state
-    /// a library keeps and the UI reads: a library cannot import ziggui, so
+    /// A library's change hook that wakes the main run loop, for state a
+    /// library keeps and the UI reads: a library cannot import ziggui, so
     /// it declares its own hook type, any struct with
     /// `context: ?*anyopaque` and `function: *const fn (?*anyopaque) void`,
     /// and the app fills it here instead of writing a one-line wake.
     ///
     /// - `Hook`: the library's hook type.
-    /// - Returns: the hook, its function waking the main run loop (`.app`).
+    /// - Returns: the hook, its function waking the main run loop.
     pub fn waker(comptime Hook: type) Hook {
         return .{ .context = null, .function = Self.wakeMain };
     }
@@ -102,12 +121,37 @@ pub const RunLoop = struct {
         while (self.posting.load(.seq_cst) != 0) std.atomic.spinLoopHint();
     }
 
-    /// A hook's function: wakes the main run loop (`.app`).
+    /// The run loop as a zigrx scheduler, after Combine's
+    /// `.receive(on: RunLoop.main)`: `.observeOn(RunLoop.main.scheduler(), .{})`
+    /// delivers a stream on the UI thread, at the next pass, on the loop's
+    /// clock (`RunLoopScheduler`).
+    ///
+    /// - `self`: the run loop; only `main` has one.
+    /// - Returns: the scheduler.
+    pub fn scheduler(self: *Self) zigrx.Scheduler {
+        std.debug.assert(self == &Self.main);
+        return mod.RunLoopScheduler.shared().scheduler();
+    }
+
+    /// Records `bit`, and wakes the loop when nothing was pending.
+    ///
+    /// - `self`: the run loop.
+    /// - `bit`: what woke it.
+    fn post(self: *Self, bit: u8) void {
+        if (self.pending.fetchOr(bit, .acq_rel) != 0) return;
+        // Counted in before the poster is read, sequentially consistent with
+        // `setPoster`'s store and wait: a poster read here is waited for there.
+        _ = self.posting.fetchAdd(1, .seq_cst);
+        defer _ = self.posting.fetchSub(1, .release);
+        if (self.poster.load(.seq_cst)) |poster| poster();
+    }
+
+    /// A hook's function: wakes the main run loop.
     ///
     /// - `context`: unused.
     fn wakeMain(context: ?*anyopaque) void {
         _ = context;
-        Self.main.wake(.app);
+        Self.main.wake();
     }
 };
 
@@ -139,26 +183,40 @@ test "run loop: wakes before a take wake it once, and a wake after it wakes it a
     Wakes.count.store(0, .monotonic);
     run_loop.setPoster(Wakes.wake);
 
-    run_loop.wake(.player);
-    run_loop.wake(.tray);
-    run_loop.wake(.player);
+    run_loop.wake();
+    run_loop.wake();
+    run_loop.wake();
     try std.testing.expectEqual(@as(u32, 1), Wakes.count.load(.monotonic));
     try std.testing.expect(run_loop.isPending());
 
-    const taken = run_loop.take();
-    try std.testing.expect(taken.contains(.player) and taken.contains(.tray) and !taken.contains(.app));
-    try std.testing.expect(!run_loop.isPending() and run_loop.take().isEmpty());
+    try std.testing.expect(run_loop.take());
+    try std.testing.expect(!run_loop.isPending() and !run_loop.take());
 
     // Nothing is lost across a take: the next wake wakes it again.
-    run_loop.wake(.app);
+    run_loop.wake();
     try std.testing.expectEqual(@as(u32, 2), Wakes.count.load(.monotonic));
-    try std.testing.expect(run_loop.take().contains(.app));
+    try std.testing.expect(run_loop.take());
+}
+
+test "run loop: a wake for work and a change are told apart, and taken together" {
+    var run_loop = RunLoop{};
+    Wakes.count.store(0, .monotonic);
+    run_loop.setPoster(Wakes.wake);
+    run_loop.wakeForWork();
+    run_loop.wake();
+    try std.testing.expectEqual(@as(u32, 1), Wakes.count.load(.monotonic));
+    const wakes = run_loop.takeWakes();
+    try std.testing.expect(wakes.changed and wakes.work);
+    run_loop.wakeForWork();
+    const work_only = run_loop.takeWakes();
+    try std.testing.expect(!work_only.changed and work_only.work);
+    try std.testing.expect(!run_loop.isPending());
 }
 
 test "run loop: without a poster a wake only records" {
     var run_loop = RunLoop{};
-    run_loop.wake(.notification);
-    try std.testing.expect(run_loop.take().contains(.notification));
+    run_loop.wake();
+    try std.testing.expect(run_loop.take());
 }
 
 test "run loop: threads waking it at once lose nothing" {
@@ -168,21 +226,18 @@ test "run loop: threads waking it at once lose nothing" {
     const Poster = struct {
         const Self = @This();
 
-        /// Wakes it as `source` a thousand times.
+        /// Wakes it a thousand times.
         ///
         /// - `target`: the run loop.
-        /// - `source`: who wakes it.
-        fn run(target: *RunLoop, source: mod.RunLoopSource) void {
-            for (0..1000) |_| target.wake(source);
+        fn run(target: *RunLoop) void {
+            for (0..1000) |_| target.wake();
         }
     };
-    const sources = [_]mod.RunLoopSource{ .player, .sound, .web, .window };
-    var threads: [sources.len]std.Thread = undefined;
-    for (&threads, sources) |*thread, source| thread.* = try std.Thread.spawn(.{}, Poster.run, .{ &run_loop, source });
+    var threads: [4]std.Thread = undefined;
+    for (&threads) |*thread| thread.* = try std.Thread.spawn(.{}, Poster.run, .{&run_loop});
     for (threads) |thread| thread.join();
 
-    const taken = run_loop.take();
-    for (sources) |source| try std.testing.expect(taken.contains(source));
+    try std.testing.expect(run_loop.take());
     // Never taken meanwhile, so the batch woke the loop once.
     try std.testing.expectEqual(@as(u32, 1), Wakes.count.load(.monotonic));
 }
@@ -200,7 +255,7 @@ test "run loop: a waker fills a library's hook type with a wake" {
     const hook = RunLoop.waker(Hook);
     _ = RunLoop.main.take();
     hook.function(hook.context);
-    try std.testing.expect(RunLoop.main.take().contains(.app));
+    try std.testing.expect(RunLoop.main.take());
 }
 
 /// A poster that dawdles, to catch `setPoster` returning while one is inside it.
@@ -224,7 +279,7 @@ const SlowPoster = struct {
     /// - `run_loop`: the run loop.
     fn hammer(run_loop: *RunLoop) void {
         for (0..2000) |_| {
-            run_loop.wake(.app);
+            run_loop.wake();
             _ = run_loop.take();
         }
     }

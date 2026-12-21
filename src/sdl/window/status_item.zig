@@ -13,7 +13,7 @@ const sdl_c = @import("sdl_c");
 pub const StatusItem = struct {
     const Self = @This();
 
-    /// Linux: the click callback, run on the UI loop by `takeLinuxClick`.
+    /// Linux: the click callback, run on the UI thread by `linuxClicked`.
     linux_callback: ?views.Callback = null,
 
     /// The process's status item.
@@ -65,13 +65,15 @@ pub const StatusItem = struct {
         }
     }
 
-    /// Linux: runs the click callback for a click the D-Bus thread handed
-    /// over, anchoring the popover window where it happened. The event loop calls it
-    /// each iteration.
+    /// Linux: runs the click callback for a click the status notifier handed
+    /// over (a zigtask callback, on the UI thread at the next pass),
+    /// anchoring the popover window where it happened.
     ///
-    /// - `self`: the status item.
-    pub fn takeLinuxClick(self: *const Self) void {
+    /// - `context`: unused.
+    pub fn linuxClicked(context: ?*anyopaque) void {
+        _ = context;
         if (sdl.os_tag != .linux) return;
+        const self = Self.shared();
         const at = sdl.linux.StatusNotifier.shared().takeClick() orelse return;
         const callback = self.linux_callback orelse return;
         const popover_window = mod.PopoverWindow.shared();

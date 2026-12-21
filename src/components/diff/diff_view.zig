@@ -161,6 +161,14 @@ const DiffModel = struct {
     /// The find whose matches the rows mark while its bar shows, for a `FindableDiffView`.
     find: ?*mod.DiffFindState = null,
 
+    /// The runs of rows outlined, in row order, for a `SelectableDiffViewWithBlocks`.
+    blocks: []const mod.DiffBlock = &.{},
+
+    /// How far from the row's leading edge a block's chip ends, so it stays
+    /// at the pane's right edge however far the diff scrolled sideways; null
+    /// while the pane's width is unknown, the chip then ending at the row's.
+    chip_pin: ?f32 = null,
+
     /// How wide a hunk header's text is drawn before its links, so they end
     /// at the pane's right edge however far it scrolled sideways; null while
     /// the pane's width is unknown (the first frame), the links then
@@ -254,11 +262,52 @@ const DiffModel = struct {
         if (self.on_hunk) |callback| if (hunk) |hunk_index| {
             row_view = row_view.onTapGesture(callback.bind(hunk_index));
         };
-        const selection = self.selection orelse return row_view;
         // The selection's ground stands in for the kind's, as a selected row's does in a list.
-        if (selection.contains(index)) row_view = row_view.replacingBackground(tokens.selection.withAlpha(0.28));
+        if (self.selection) |selection| if (selection.contains(index)) {
+            row_view = row_view.replacingBackground(tokens.selection.withAlpha(0.28));
+        };
+        if (mod.DiffBlock.at(self.blocks, index)) |block| row_view = self.outlined(row_view, self.blocks[block], index);
+        const selection = self.selection orelse return row_view;
         // Beneath the row's own tap, so a press both picks the hunk and starts the selection.
         return views.HStack(.{row_view}).spacing(0).frameMaxWidth().onDrag(selection.dragCallback(index));
+    }
+
+    /// A row of a block with its part of the block's outline over it: both
+    /// sides, the top on its first row and the chip, the bottom on its last.
+    /// The outline takes no taps; the row beneath keeps them.
+    ///
+    /// - `self`: the model.
+    /// - `row_view`: the row.
+    /// - `block`: its block.
+    /// - `index`: the row's index.
+    /// - Returns: the outlined row.
+    fn outlined(self: *const Self, row_view: views.View, block: mod.DiffBlock, index: usize) views.View {
+        const color = if (block.checked) block.color.withAlpha(mod.DiffBlock.checked_alpha) else block.color;
+        const width = if (block.emphasized) mod.DiffBlock.emphasized_width else mod.DiffBlock.outline_width;
+        const clear = renderer.Color.transparent;
+        const across = views.VStack(.{
+            views.Rectangle(if (index == block.first_row) color else clear).frameHeight(width),
+            views.Spacer(),
+            views.Rectangle(if (index == block.last_row) color else clear).frameHeight(width),
+        }).spacing(0).frameMaxWidth().frameMaxHeight();
+        const down = views.HStack(.{
+            views.Rectangle(color).frameWidth(width),
+            views.Spacer(),
+            views.Rectangle(color).frameWidth(width),
+        }).spacing(0).frameMaxWidth().frameMaxHeight();
+        if (index != block.first_row or block.label.len == 0) return views.ZStack(.{ row_view, across, down }).frameMaxWidth();
+        const text = if (block.checked) views.BuildScope.shared().allocator().print("✓ {s}", .{block.label}) catch @panic("oom") else block.label;
+        const chip = views.Text(text).font(.caption2).fontWeight(.semibold).foregroundStyle(color)
+            .paddingInsets(.{ .leading = 5, .trailing = 5 })
+            .background(color.withAlpha(0.14))
+            .cornerRadius(3)
+            .padding(width + 1);
+        const placed = views.HStack(.{ views.Spacer(), chip }).spacing(0);
+        const pinned = if (self.chip_pin) |pin|
+            views.HStack(.{ placed.frameWidth(pin), views.Spacer() }).spacing(0).frameMaxWidth().frameMaxHeight()
+        else
+            placed.frameMaxWidth().frameMaxHeight();
+        return views.ZStack(.{ row_view, across, down, pinned.frameAlign(.top) }).frameMaxWidth();
     }
 
     /// A row's text, tabs expanded: a plain `Text`, or, while a find's bar
@@ -449,6 +498,27 @@ pub fn SelectableDiffViewWithActions(lines: []const mod.DiffLine, selected: ?usi
     return DiffList.rows(lines, selected, scroll, on_hunk, selection, actions);
 }
 
+/// A `SelectableDiffViewWithActions` with runs of rows outlined (`DiffBlock`):
+/// each block's rows framed in its color, its label in a chip on its first
+/// row at the pane's right edge, faded once `checked`, wider while
+/// `emphasized` (a code review's blocks, the one being read). The outline
+/// takes no taps, so a row still picks its hunk and starts a selection. Wrap
+/// the blocks with the lines (`DiffBlock.wrap`). No blocks draws as
+/// `SelectableDiffViewWithActions`.
+///
+/// - `lines`: the diff.
+/// - `selected`: the hunk to mark, if any.
+/// - `scroll`: the diff's scroll position, both ways.
+/// - `on_hunk`: when set, called with the hunk a tapped row belongs to.
+/// - `selection`: the selected lines, kept by the app beside `scroll`.
+/// - `actions`: the links, in order, on every hunk header; empty for none.
+/// - `blocks`: the runs of rows outlined, in row order, none overlapping.
+/// - Returns: the diff.
+pub fn SelectableDiffViewWithBlocks(lines: []const mod.DiffLine, selected: ?usize, scroll: *views.ScrollState, on_hunk: ?views.IndexCallback, selection: *mod.DiffSelection, actions: []const mod.HunkAction, blocks: []const mod.DiffBlock) views.View {
+    selection.track(lines);
+    return DiffList.findable(lines, selected, scroll, on_hunk, selection, actions, null, blocks);
+}
+
 /// A diff find attached to a `FindableDiffView`: its state and whether its bar shows.
 const DiffFinding = struct {
     const Self = @This();
@@ -478,7 +548,7 @@ const DiffFinding = struct {
 /// - Returns: the diff, with the bar above it while it shows.
 pub fn FindableDiffView(lines: []const mod.DiffLine, selected: ?usize, scroll: *views.ScrollState, on_hunk: ?views.IndexCallback, selection: *mod.DiffSelection, actions: []const mod.HunkAction, find: *mod.DiffFindState, is_presented: renderer.Binding(bool)) views.View {
     selection.track(lines);
-    const diff = DiffList.findable(lines, selected, scroll, on_hunk, selection, actions, .{ .state = find, .is_presented = is_presented });
+    const diff = DiffList.findable(lines, selected, scroll, on_hunk, selection, actions, .{ .state = find, .is_presented = is_presented }, &.{});
     if (!is_presented.get()) return diff;
     const bar = views.FindBar("Text", &find.query, find.count(), find.actions());
     return views.StackBuilder.make(.vertical, 0, .leading, .{ bar, diff });
@@ -518,7 +588,7 @@ const DiffList = struct {
     /// - `actions`: the links on every hunk header; empty for none.
     /// - Returns: the diff.
     fn rows(lines: []const mod.DiffLine, selected: ?usize, scroll: *views.ScrollState, on_hunk: ?views.IndexCallback, selection: ?*mod.DiffSelection, actions: []const mod.HunkAction) views.View {
-        return Self.findable(lines, selected, scroll, on_hunk, selection, actions, null);
+        return Self.findable(lines, selected, scroll, on_hunk, selection, actions, null, &.{});
     }
 
     /// The diff's rows over a `VirtualListBoth`, selectable when `selection` is
@@ -531,8 +601,9 @@ const DiffList = struct {
     /// - `selection`: the selected lines, or null for none.
     /// - `actions`: the links on every hunk header; empty for none.
     /// - `find`: the find attached and its presented flag, or null for none.
+    /// - `blocks`: the runs of rows outlined, in row order; empty for none.
     /// - Returns: the diff.
-    fn findable(lines: []const mod.DiffLine, selected: ?usize, scroll: *views.ScrollState, on_hunk: ?views.IndexCallback, selection: ?*mod.DiffSelection, actions: []const mod.HunkAction, find: ?DiffFinding) views.View {
+    fn findable(lines: []const mod.DiffLine, selected: ?usize, scroll: *views.ScrollState, on_hunk: ?views.IndexCallback, selection: ?*mod.DiffSelection, actions: []const mod.HunkAction, find: ?DiffFinding, blocks: []const mod.DiffBlock) views.View {
         const index = DiffIndex.shared();
         index.update(lines);
         const metrics = mod.DiffMetrics.current();
@@ -546,7 +617,9 @@ const DiffList = struct {
             finding.state.attach(lines, index.key, index.digits, scroll, finding.is_presented);
         }
         const model = views.BuildScope.shared().allocator().create(DiffModel) catch @panic("oom");
-        model.* = .{ .lines = lines, .selected = selected, .on_hunk = on_hunk, .selection = selection, .actions = actions, .find = if (find) |finding| finding.state else null, .tokens = views.BuildScope.shared().tokens(), .metrics = metrics };
+        model.* = .{ .lines = lines, .selected = selected, .on_hunk = on_hunk, .selection = selection, .actions = actions, .find = if (find) |finding| finding.state else null, .blocks = blocks, .tokens = views.BuildScope.shared().tokens(), .metrics = metrics };
+        // The chip ends at the pane's right edge, in the row's coordinates, clear of the scroll bar.
+        if (blocks.len > 0 and scroll.viewport_width > 0) model.chip_pin = @max(0, scroll.offset_x + scroll.viewport_width - mod.HunkAction.trailing);
         if (actions.len > 0 and scroll.viewport_width > 0) {
             // The pane's right edge, in the row's coordinates, less the links and the row's bar.
             const edge = scroll.offset_x + scroll.viewport_width - mod.HunkAction.groupWidth(actions);
@@ -715,6 +788,42 @@ test "a SelectableDiffView's press picks the hunk and selects the line; a drag a
     _ = window.tap(.{ .x = 150, .y = 1.5 * mod.diff_row_height });
     pointer.endDrag();
     try std.testing.expect(views.TextSelection.shared().selectedText() == null);
+}
+
+test "a SelectableDiffViewWithBlocks outlines its blocks, and a tap inside one still picks the row's hunk and line" {
+    const window = try views.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const lines = [_]mod.DiffLine{
+        .{ .kind = .hunkHeader, .text = "@@ -1,3 +1,3 @@" },
+        .{ .kind = .removed, .text = "one", .old = 1 },
+        .{ .kind = .added, .text = "two", .new = 1 },
+        .{ .kind = .context, .text = "three", .old = 2, .new = 2 },
+    };
+    const Probe = struct {
+        const Self = @This();
+        hunk: ?usize = null,
+        /// Notes the hunk.
+        ///
+        /// - `self`: the probe.
+        /// - `index`: the hunk's index.
+        fn onHunk(self: *Self, index: usize) void {
+            self.hunk = index;
+        }
+    };
+    var probe: Probe = .{};
+    var selection: mod.DiffSelection = .{};
+    defer selection.clear();
+    var scroll: views.ScrollState = .{ .viewport_height = 4 * mod.diff_row_height, .viewport_width = 300 };
+    const blocks = [_]mod.DiffBlock{.{ .first_row = 1, .last_row = 2, .color = renderer.Color.fromRgb8(255, 0, 0), .label = "Edit · High", .emphasized = true }};
+    window.begin(renderer.MacosTheme.light);
+    const view = SelectableDiffViewWithBlocks(&lines, null, &scroll, views.IndexCallback.init(Probe, &probe, Probe.onHunk), &selection, &.{}, &blocks);
+    window.end();
+    var frame = try window.render(view, 300, @intFromFloat(4 * mod.diff_row_height));
+    defer frame.deinit();
+    try std.testing.expect(window.tap(.{ .x = 150, .y = 2.5 * mod.diff_row_height }));
+    views.PointerInput.shared().endDrag();
+    try std.testing.expectEqual(@as(?usize, 0), probe.hunk);
+    try std.testing.expect(selection.contains(2));
 }
 
 test "a SelectableDiffViewWithActions pins its links to the pane's right edge, and a tap calls the header's hunk" {

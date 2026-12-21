@@ -66,6 +66,8 @@ const Modules = struct {
     const events_name = "ziggui_events";
     /// The name zigtask's module is registered under here, for `linkApp`.
     const task_name = "ziggui_task";
+    /// The name zigrx's module is registered under here, for `linkApp`.
+    const rx_name = "ziggui_rx";
     /// The name the observable module is registered under, for `linkApp`.
     const observable_name = "ziggui_observable";
     /// The name the app module (`App`'s half both builds have) is registered under, for `linkApp`.
@@ -101,6 +103,9 @@ const Modules = struct {
     /// The `task` module: zigtask's (`../zigtask`), the UI's end of a thread
     /// pipeline, which ziggui's loop wakes itself for (`Task.setWaker`).
     task: *std.Build.Module,
+    /// The `zigrx` module: zigrx's (`../zigrx`), ReactiveX streams between
+    /// threads, under `events` and re-exported as `ziggui.rx`.
+    rx: *std.Build.Module,
     /// The `observable` module: values any thread sets and the UI reads, over `events`.
     observable: *std.Build.Module,
     /// The `renderer` module.
@@ -133,23 +138,34 @@ const Modules = struct {
     /// - `config`: the build's configuration.
     /// - Returns: the modules.
     fn init(b: *std.Build, config: Config) Self {
-        const events = b.addModule(Self.events_name, .{
-            .root_source_file = b.path("src/events/module.zig"),
-            .target = config.target,
-            .optimize = config.optimize,
-        });
-
         // zigtask, with the target and optimize mode zigtui passes it too,
         // so a graph holding both resolves one copy; registered here so
         // `Modules.app` finds it as it finds ziggui's own.
         const task = b.dependency("zigtask", .{ .target = config.target, .optimize = config.optimize }).module("zigtask");
         b.modules.put(b.allocator, Self.task_name, task) catch @panic("oom");
+        // zigrx, likewise given the target and optimize mode, so an app
+        // taking it too resolves the same copy.
+        const rx = b.dependency("zigrx", .{ .target = config.target, .optimize = config.optimize }).module("zigrx");
+        b.modules.put(b.allocator, Self.rx_name, rx) catch @panic("oom");
+
+        const events = b.addModule(Self.events_name, .{
+            .root_source_file = b.path("src/events/module.zig"),
+            .target = config.target,
+            .optimize = config.optimize,
+            .imports = &.{
+                .{ .name = "task", .module = task },
+                .{ .name = "zigrx", .module = rx },
+            },
+        });
 
         const observable = b.addModule(Self.observable_name, .{
             .root_source_file = b.path("src/observable/module.zig"),
             .target = config.target,
             .optimize = config.optimize,
-            .imports = &.{.{ .name = "events", .module = events }},
+            .imports = &.{
+                .{ .name = "events", .module = events },
+                .{ .name = "zigrx", .module = rx },
+            },
         });
 
         const renderer = b.addModule(Self.renderer_name, .{
@@ -173,6 +189,7 @@ const Modules = struct {
             .imports = &.{
                 .{ .name = "events", .module = events },
                 .{ .name = "task", .module = task },
+                .{ .name = "zigrx", .module = rx },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
             },
@@ -228,6 +245,7 @@ const Modules = struct {
             .imports = &.{
                 .{ .name = "events", .module = events },
                 .{ .name = "task", .module = task },
+                .{ .name = "zigrx", .module = rx },
                 .{ .name = "observable", .module = observable },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
@@ -242,7 +260,7 @@ const Modules = struct {
         if (markdown) |module| core.addImport("markdown", module);
         core.addOptions("config", Self.barrelOptions(b, false, terminal != null, markdown != null));
 
-        const self = Self{ .events = events, .task = task, .observable = observable, .renderer = renderer, .scenes = scenes, .views = views, .app_runtime = app_runtime, .charts = charts, .components = components, .window = window, .terminal = terminal, .markdown = markdown, .core = core };
+        const self = Self{ .events = events, .task = task, .rx = rx, .observable = observable, .renderer = renderer, .scenes = scenes, .views = views, .app_runtime = app_runtime, .charts = charts, .components = components, .window = window, .terminal = terminal, .markdown = markdown, .core = core };
         return self;
     }
 
@@ -306,6 +324,7 @@ const Modules = struct {
     fn app(b: *std.Build, options: AppOptions) *std.Build.Module {
         const events = b.modules.get(Self.events_name).?;
         const task = b.modules.get(Self.task_name).?;
+        const rx = b.modules.get(Self.rx_name).?;
         const observable = b.modules.get(Self.observable_name).?;
         const renderer = b.modules.get(Self.renderer_name).?;
         const scenes = b.modules.get(Self.scenes_name).?;
@@ -349,6 +368,7 @@ const Modules = struct {
             .imports = &.{
                 .{ .name = "events", .module = events },
                 .{ .name = "task", .module = task },
+                .{ .name = "zigrx", .module = rx },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
                 .{ .name = "views", .module = views },
@@ -398,6 +418,7 @@ const Modules = struct {
             .imports = &.{
                 .{ .name = "events", .module = events },
                 .{ .name = "task", .module = task },
+                .{ .name = "zigrx", .module = rx },
                 .{ .name = "observable", .module = observable },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
@@ -867,7 +888,7 @@ const Docs = struct {
     /// named for the module, or failing that at whichever of its files comes
     /// first. ZIGSTYLE names every barrel `module.zig`, so the site starts at
     /// `src/root.zig`, which re-exports the barrel (as zigstorage's does). The
-    /// barrel re-exports from the `events`, `task` (zigtask's), `observable`, `renderer`, `scenes`, `views`, `app`, `charts`, `components` and `window` modules, whose own
+    /// barrel re-exports from the `events`, `task` (zigtask's), `zigrx`, `observable`, `renderer`, `scenes`, `views`, `app`, `charts`, `components` and `window` modules, whose own
     /// barrels autodoc would miss the same way and resolve `views.View`
     /// against an arbitrary file; so the docs build those from a staged
     /// copy of their sources with each barrel also saved as `root.zig`. The
@@ -879,18 +900,26 @@ const Docs = struct {
     /// - Returns: nothing; propagates macOS SDK resolution failure.
     fn declare(b: *std.Build, config: Config) !void {
         const staged = b.addWriteFiles();
+        // zigtask's and zigrx's modules as they are: their docs are their own.
+        const task = b.dependency("zigtask", .{ .target = config.target, .optimize = config.optimize }).module("zigtask");
+        const rx = b.dependency("zigrx", .{ .target = config.target, .optimize = config.optimize }).module("zigrx");
         const events = b.createModule(.{
             .root_source_file = Self.stage(b, staged, "events"),
             .target = config.target,
             .optimize = config.optimize,
+            .imports = &.{
+                .{ .name = "task", .module = task },
+                .{ .name = "zigrx", .module = rx },
+            },
         });
-        // zigtask's module as is: its docs are zigtask's own.
-        const task = b.dependency("zigtask", .{ .target = config.target, .optimize = config.optimize }).module("zigtask");
         const observable = b.createModule(.{
             .root_source_file = Self.stage(b, staged, "observable"),
             .target = config.target,
             .optimize = config.optimize,
-            .imports = &.{.{ .name = "events", .module = events }},
+            .imports = &.{
+                .{ .name = "events", .module = events },
+                .{ .name = "zigrx", .module = rx },
+            },
         });
         const renderer = b.createModule(.{
             .root_source_file = Self.stage(b, staged, "renderer"),
@@ -911,6 +940,7 @@ const Docs = struct {
             .imports = &.{
                 .{ .name = "events", .module = events },
                 .{ .name = "task", .module = task },
+                .{ .name = "zigrx", .module = rx },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },
             },
@@ -958,6 +988,7 @@ const Docs = struct {
             .imports = &.{
                 .{ .name = "events", .module = events },
                 .{ .name = "task", .module = task },
+                .{ .name = "zigrx", .module = rx },
                 .{ .name = "observable", .module = observable },
                 .{ .name = "renderer", .module = renderer },
                 .{ .name = "scenes", .module = scenes },

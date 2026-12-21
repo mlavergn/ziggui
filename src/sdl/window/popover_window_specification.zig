@@ -23,7 +23,7 @@ pub fn PopoverWindowSpecification(comptime AppState: type) type {
         body: *const fn (*AppState) views.View,
 
         /// Takes the popover window's mouse events (and only its: the main
-        /// window's go to `App.setMouseHandler`'s handler), in its points,
+        /// window's go to `App.mousePublisher`'s subscribers), in its points,
         /// before its views do, as that handler does for the main window: a
         /// `ZoomState`'s wheel and pinch, say.
         ///

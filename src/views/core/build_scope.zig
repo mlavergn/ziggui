@@ -125,6 +125,8 @@ pub const BuildScope = struct {
     /// - `self`: the scope.
     /// - `arena`: the arena view constructors allocate from.
     pub fn begin(self: *Self, arena: std.mem.Allocator) void {
+        // What the main window's last frame no longer asked `.onReceive` for ends.
+        mod.ReceiveTable.shared().sweep(self, 0, false);
         self.frame_number +%= 1;
         self.popover_window = false;
         self.window = 0;
@@ -139,6 +141,7 @@ pub const BuildScope = struct {
     /// - `self`: the scope.
     /// - `arena`: the arena view constructors allocate from.
     pub fn beginPopoverWindow(self: *Self, arena: std.mem.Allocator) void {
+        mod.ReceiveTable.shared().sweep(self, 0, true);
         self.popover_window_frame_number +%= 1;
         self.popover_window = true;
         self.window = 0;
@@ -155,6 +158,7 @@ pub const BuildScope = struct {
     /// - `arena`: the arena view constructors allocate from.
     /// - `window`: the window's number, never 0.
     pub fn beginWindow(self: *Self, arena: std.mem.Allocator, window: u32) void {
+        mod.ReceiveTable.shared().sweep(self, window, false);
         // The process's allocator, as `selection_counts`: kept across frames.
         const entry = self.window_frame_numbers.getOrPut(std.heap.page_allocator, window) catch @panic("oom");
         entry.value_ptr.* = if (entry.found_existing) entry.value_ptr.* +% 1 else 1;
@@ -171,6 +175,7 @@ pub const BuildScope = struct {
     /// - `window`: the window's number.
     pub fn forgetWindow(self: *Self, window: u32) void {
         _ = self.window_frame_numbers.remove(window);
+        mod.ReceiveTable.shared().forgetWindow(window);
     }
 
     /// The second window (the popover window) was hidden: what its last frame
@@ -180,6 +185,8 @@ pub const BuildScope = struct {
     /// - `self`: the scope.
     pub fn forgetPopoverWindow(self: *Self) void {
         self.popover_window_frame_number +%= 1;
+        // Its views show no more: their subscriptions end.
+        mod.ReceiveTable.shared().sweep(self, 0, true);
     }
 
     /// The frame being built, in the window being drawn, for a view's state

@@ -61,6 +61,16 @@ pub const FrameStatistics = @import("frame_statistics.zig").FrameStatistics;
 pub const MouseEvent = @import("mouse_event.zig").MouseEvent;
 /// What a `MouseEvent` reports: a press, a release, a move or a wheel turn.
 pub const MouseEventKind = @import("mouse_event.zig").MouseEventKind;
+/// A key going down in the main window (`App.keyPublisher`); `reply.handle()` consumes it.
+pub const KeyDownEvent = @import("key_down_event.zig").KeyDownEvent;
+/// A key coming up in the main window (`App.keyUpPublisher`).
+pub const KeyUpEvent = @import("key_up_event.zig").KeyUpEvent;
+/// Text typed into the main window (`App.textPublisher`); `reply.handle()` consumes it.
+pub const TextInputEvent = @import("text_input_event.zig").TextInputEvent;
+/// A main-window mouse event (`App.mousePublisher`); `reply.handle()` consumes it.
+pub const MouseInputEvent = @import("mouse_input_event.zig").MouseInputEvent;
+/// A quit asked for (`App.quitPublisher`); `cancel()` keeps the loop running.
+pub const QuitRequest = @import("quit_request.zig").QuitRequest;
 /// The system's on-screen keyboard where it is the only one (tvOS), following the focused field.
 pub const ScreenKeyboard = @import("screen_keyboard.zig").ScreenKeyboard;
 

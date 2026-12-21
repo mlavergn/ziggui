@@ -1,7 +1,7 @@
 .{
     .name = .ziggui,
     .description = "Zig GUI Module",
-    .version = "6.3.0",
+    .version = "7.0.0",
     .fingerprint = 0x216dc68257d008b,
     .minimum_zig_version = "0.17.1",
     .paths = .{
@@ -24,6 +24,10 @@
         .zigtask = .{
             .path = "../zigtask",
             .clone = "git@github.com:mlavergn/zigtask.git",
+        },
+        .zigrx = .{
+            .path = "../zigrx",
+            .clone = "git@github.com:mlavergn/zigrx.git",
         },
         .zigtty = .{
             .path = "../zigtty",

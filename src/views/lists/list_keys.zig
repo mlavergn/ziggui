@@ -8,6 +8,29 @@ const mod = @import("module.zig");
 const views = @import("../module.zig");
 const renderer = @import("renderer");
 
+/// A row's tap, in the build arena: the list's keys and the row they hand it to.
+///
+/// - `T`: the context the keys' `id_fn` and `selectable_fn` read.
+/// - Returns: the tap type.
+fn ListKeysRowTap(comptime T: type) type {
+    return struct {
+        const Self = @This();
+
+        /// The list's keys.
+        keys: *ListKeys(T),
+        /// The row's position.
+        index: usize,
+
+        /// Hands the tap to the keys.
+        ///
+        /// - `context`: the tap.
+        fn fire(context: ?*anyopaque) void {
+            const self: *Self = @ptrCast(@alignCast(context.?));
+            self.keys.tapRow(self.index);
+        }
+    };
+}
+
 /// A selecting list's keys and taps, made in the build arena by the list
 /// each frame. The arrows, Page Up and Down, Home and End move the
 /// selection (`RowMotion`), scrolling the row into view, and Return calls
@@ -54,23 +77,6 @@ pub fn ListKeys(comptime T: type) type {
         /// Where the run's anchor was last found, app-owned (`ScrollState.anchor_row_hint`), as `head_hint`.
         anchor_hint: ?*usize = null,
 
-        /// A row's tap, in the build arena.
-        // No `Self` here: inside a generic it would be ambiguous with `ListKeys(T)`'s (Zig 0.17).
-        const RowTap = struct {
-            /// The list's keys.
-            keys: *ListKeys(T),
-            /// The row's position.
-            index: usize,
-
-            /// Hands the tap to the keys.
-            ///
-            /// - `context`: the `RowTap`.
-            fn fire(context: ?*anyopaque) void {
-                const tap: *RowTap = @ptrCast(@alignCast(context.?));
-                tap.keys.tapRow(tap.index);
-            }
-        };
-
         /// The keys kept in the build arena, for this frame's handlers.
         ///
         /// - `keys`: what they hold.
@@ -95,9 +101,9 @@ pub fn ListKeys(comptime T: type) type {
         /// - `index`: the row's position.
         /// - Returns: the callback.
         pub fn rowTap(self: *ListKeys(T), index: usize) views.Callback {
-            const tap = views.BuildScope.shared().allocator().create(RowTap) catch @panic("oom");
+            const tap = views.BuildScope.shared().allocator().create(ListKeysRowTap(T)) catch @panic("oom");
             tap.* = .{ .keys = self, .index = index };
-            return .{ .context = tap, .function = RowTap.fire };
+            return .{ .context = tap, .function = ListKeysRowTap(T).fire };
         }
 
         /// Row `index`'s ID.

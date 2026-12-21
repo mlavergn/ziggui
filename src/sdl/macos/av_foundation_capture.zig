@@ -335,6 +335,8 @@ pub const AvFoundationCapture = struct {
         defer mod.ObjectiveC.popPool(pool);
         mod.ObjectiveC.send(void, context, "startRunning", .{});
         mod.ObjectiveC.release(context);
+        // Running (or refused): the sessions followed sample it at the next pass.
+        views.CaptureSession.noteChanged();
     }
 
     /// On the queue: stops a session and releases it.

@@ -14,7 +14,7 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_status_notifier);
 const mod = @import("module.zig");
 const sdl = @import("../module.zig");
-const events = @import("events");
+const task = @import("task");
 
 /// libdbus's `DBusObjectPathVTable`.
 const VTable = extern struct {
@@ -230,7 +230,8 @@ pub const StatusNotifier = struct {
             self.click_x.store(x, .monotonic);
             self.click_y.store(y, .monotonic);
             self.click_pending.store(true, .release);
-            events.RunLoop.main.wake(.tray);
+            // The click runs on the UI thread at the next pass (`StatusItem`).
+            task.Task.main(.{ .context = null, .function = sdl.window.StatusItem.linuxClicked });
             return self.replyEmpty(connection, message);
         }
         if (self.api.dbus_message_is_method_call(message, Self.item_interface, "Scroll") != 0 or

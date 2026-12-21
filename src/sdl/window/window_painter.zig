@@ -113,6 +113,10 @@ pub fn WindowPainter(comptime AppState: type) type {
         /// in their arena: the keys keep pairing the last loop frame's focus
         /// regions with its own hit regions.
         resize_focus_regions: std.ArrayList(views.FocusRegion) = .empty,
+        /// How many hit, scroll, hover and focus regions the last frame
+        /// registered: each new frame's lists start with room for as many,
+        /// so a frame like the last grows none of them as it paints.
+        region_counts: [4]usize = .{ 0, 0, 0, 0 },
         /// A window `App.openWindow` opened: its number (`views.WindowId`),
         /// which its frames are built under (`BuildScope.beginWindow`); 0 for
         /// the main window and the popover window.
@@ -239,6 +243,8 @@ pub fn WindowPainter(comptime AppState: type) type {
             // pointer would alias freshly handed-out arena memory.
             hits.* = .empty;
             scrolls.* = .empty;
+            Self.reserve(views.HitRegion, hits, arena, self.region_counts[0]);
+            Self.reserve(views.ScrollRegion, scrolls, arena, self.region_counts[1]);
             var overlays: std.ArrayList(views.OverlayRequest) = .empty;
             var context = views.Context.initFull(theme, self.cache, arena, hits, &overlays, null);
             context.scroll_regions = scrolls;
@@ -248,12 +254,14 @@ pub fn WindowPainter(comptime AppState: type) type {
             context.press_point = if (self.press) |press| press.* else null;
             if (self.hover_regions) |list| {
                 list.* = .empty; // arena-backed, like `hits`
+                Self.reserve(views.HoverRegion, list, arena, self.region_counts[2]);
                 context.hover_regions = list;
             }
             if (self.focus_regions) |loop_list| {
                 // A live-resize frame keeps its own, as it keeps its own hits.
                 const list = if (frame_arena == self.resize_arena) &self.resize_focus_regions else loop_list;
                 list.* = .empty; // arena-backed, like `hits`
+                Self.reserve(views.FocusRegion, list, arena, self.region_counts[3]);
                 context.focus_regions = list;
             }
             // Arena-backed like `hits`; a `VideoPlayer` erases its frame and
@@ -324,6 +332,15 @@ pub fn WindowPainter(comptime AppState: type) type {
                 // fillRoundedRect would just re-rasterize every pixel through the SDF path.
             }
             views.ViewRenderer.renderScaled(&context, root, .{ .x = 0, .y = 0, .width = point_width, .height = point_height }, scale, &display_list) catch |err| log.debug("view tree not drawn [{t}]", .{err});
+            // What this frame no longer asked `.onReceive` for ends now, so a
+            // view gone from it hears nothing at the next pass.
+            views.ReceiveTable.shared().sweep(views.BuildScope.shared(), self.window_number, self.popover_body != null);
+            self.region_counts = .{
+                hits.items.len,
+                scrolls.items.len,
+                if (context.hover_regions) |list| list.items.len else 0,
+                if (context.focus_regions) |list| list.items.len else 0,
+            };
             // What a drawer laid out just now asks of the window, applied once
             // the frame is presented: resizing fires the resize watch, which
             // draws this window again at once.
@@ -448,6 +465,19 @@ pub fn WindowPainter(comptime AppState: type) type {
                 else => {},
             }
             return true;
+        }
+
+        /// Gives a frame's region list room for `count` items in the frame's
+        /// arena (the last frame's count), so painting appends without
+        /// growing it; without the room it grows as it paints.
+        ///
+        /// - `T`: the region type.
+        /// - `list`: the list, empty.
+        /// - `arena`: the frame's arena.
+        /// - `count`: how many to make room for.
+        fn reserve(comptime T: type, list: *std.ArrayList(T), arena: std.mem.Allocator, count: usize) void {
+            if (count == 0) return;
+            list.ensureTotalCapacity(arena, count) catch |err| log.debug("a region list grows as it paints [{t}]", .{err});
         }
 
         /// Gives the window what the frame's views asked of its width

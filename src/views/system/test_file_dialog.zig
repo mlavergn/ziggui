@@ -6,6 +6,7 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_test_file_dialog);
 const mod = @import("module.zig");
+const task = @import("task");
 
 /// The fake file dialog: install it, drive it, uninstall it.
 pub const TestFileDialog = struct {
@@ -42,16 +43,14 @@ pub const TestFileDialog = struct {
         return &instance;
     }
 
-    /// Uninstalls the fake, landing a cancel on a panel still up and taking
-    /// any outcome not taken, so the shared dialog is free for the next test.
+    /// Uninstalls the fake, landing a cancel on a panel still up and draining
+    /// any outcome not yet sent (`Task.drain`), so the shared dialog is free
+    /// for the next test.
     ///
     /// - `self`: the fake.
     pub fn uninstall(self: *Self) void {
         if (self.up) self.cancel();
-        switch (mod.FileDialog.shared().takeResult(std.heap.page_allocator)) {
-            .picked => |path| std.heap.page_allocator.free(path),
-            .none, .canceled => {},
-        }
+        task.Task.drain();
         mod.FileDialog.setBackend(null);
     }
 
@@ -171,9 +170,9 @@ test "the fake refuses a panel when told to, and answers only the panel up" {
     try std.testing.expect(!mod.FileDialog.shared().openFile(&.{}, null));
     try std.testing.expectEqual(@as(usize, 0), fake.shown);
     fake.refuse_show = false;
-    // No panel: an answer lands nowhere.
+    // No panel: an answer lands nowhere, and leaves nothing to drain.
     fake.answer("/tmp/ignored");
-    try std.testing.expect(mod.FileDialog.shared().takeResult(std.testing.allocator) == .none);
+    try std.testing.expect(!task.Task.pending());
 }
 
 test "uninstalling the fake frees the shared dialog for the next panel" {

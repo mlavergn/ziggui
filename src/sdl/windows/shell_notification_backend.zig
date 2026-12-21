@@ -11,7 +11,6 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_shell_notification_backend);
 const mod = @import("module.zig");
-const events = @import("events");
 const views = @import("views");
 
 /// The notification area's balloons.
@@ -104,7 +103,6 @@ pub const ShellNotificationBackend = struct {
                     const identifier = std.mem.sliceTo(&current, 0);
                     if (identifier.len > 0) views.UserNotifications.respond(identifier, views.UserNotifications.default_action);
                     Self.withdraw();
-                    events.RunLoop.main.wake(.notification);
                 },
                 NIN_BALLOONTIMEOUT, NIN_BALLOONHIDE => Self.withdraw(),
                 else => {},

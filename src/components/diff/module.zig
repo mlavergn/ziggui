@@ -26,12 +26,16 @@ pub const DiffAnchor = @import("diff_line.zig").DiffAnchor;
 pub const DiffSelection = @import("diff_selection.zig").DiffSelection;
 /// A link on a `SelectableDiffViewWithActions`' hunk headers, called with its hunk's index.
 pub const HunkAction = @import("hunk_action.zig").HunkAction;
+/// A run of a diff's rows a `SelectableDiffViewWithBlocks` outlines, with a label chip (`at`, `wrap`).
+pub const DiffBlock = @import("diff_block.zig").DiffBlock;
 /// A unified diff over a `VirtualList`.
 pub const DiffView = @import("diff_view.zig").DiffView;
 /// A `DiffView` whose lines can be selected and copied (`DiffSelection`).
 pub const SelectableDiffView = @import("diff_view.zig").SelectableDiffView;
 /// A `SelectableDiffView` with links on every hunk header, pinned to the pane's right edge (`HunkAction`).
 pub const SelectableDiffViewWithActions = @import("diff_view.zig").SelectableDiffViewWithActions;
+/// A `SelectableDiffViewWithActions` with runs of rows outlined, each with a label chip (`DiffBlock`).
+pub const SelectableDiffViewWithBlocks = @import("diff_view.zig").SelectableDiffViewWithBlocks;
 /// A `SelectableDiffViewWithActions` with a find bar and its matches marked (`DiffFindState`).
 pub const FindableDiffView = @import("diff_view.zig").FindableDiffView;
 

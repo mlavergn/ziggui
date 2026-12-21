@@ -1,3 +1,35 @@
+# Streams and zigtask (7.0.0)
+
+ziggui now depends on zigrx (`../zigrx`, ReactiveX streams between threads) and runs it as `ziggui.rx`, on one shared runtime, `ziggui.Rx`, whose default scheduler is the main run loop's (`RunLoop.main.scheduler()`, over zigtask's main queue, on the frame's clock) and whose subjects deliver synchronously. What a service or the loop used to hand over through a polled mailbox or a handler setter is now a publisher (Combine's naming, `…Publisher()`), sent on the thread that made it; `.onReceive(publisher, callback)` (SwiftUI's) hears one on the UI thread while a view is drawn.
+
+| Before | After |
+|---|---|
+| `App.shared().run(allocator, AppState, state, config, body, popover)` | `App.shared().run(allocator, io, AppState, state, config, body, popover)`: `io` the app's `std.Io` (`std.Io.Threaded`), which the shared zigrx runtime and ziggui's own tasks run on; the allocator must be thread-safe |
+| `app.setKeyHandler(fn (keycode, modifiers) bool)` | `(try app.keyPublisher()).forEach(fn (event: KeyDownEvent) void)`, calling `event.reply.handle()` to consume the key (reply on the UI thread, with no `observeOn`); keep the `Subscription` and `unsubscribe` it after `run` |
+| `app.setKeyUpHandler(fn (keycode, modifiers) void)` | `app.keyUpPublisher()`, each a `KeyUpEvent` |
+| `app.setQuitHandler(fn () bool)` (false keeps running) | `app.quitPublisher()`: `request.cancel()` keeps running; subscribe before SDL starts, as before |
+| `app.setTextHandler(fn (typed) bool)` | `app.textPublisher()`, `TextInputEvent` (`text`, `reply`) |
+| `app.setMouseHandler(fn (MouseEvent) bool)` | `app.mousePublisher()`, `MouseInputEvent` (`mouse`, `reply`) |
+| `app.setFocusHandler(fn (gained) void)` | `app.focusPublisher()`, a `bool` |
+| `app.setDisplayHandler(fn () void)` | `app.displaysPublisher()`, a `void` tick |
+| `app.setDropHandler(fn (path) void)` | `app.dropsPublisher()`, the path borrowed for the delivery (documents macOS opens come this way too) |
+| `app.setFrameHook(fn () void)` | `app.framePublisher()`, a `void` tick each pass |
+| subscribing before `App.run` | start the runtime first, on the loop's thread: `try ziggui.Rx.shared().start(allocator, io)`, `defer ziggui.Rx.shared().stop()` after `run` (the loop leaves a runtime it did not start running) |
+| `AppHooks` | gone: the quit question and key-ups are `quitPublisher` and `keyUpPublisher` |
+| `App.nextEvent().contains(.app)`, `.isEmpty()` | `App.nextEvent()` is a `bool`: whether anything woke the loop |
+| `RunLoop.main.wake(.source)`, `RunLoopSource`, `RunLoopSources` | `RunLoop.main.wake()` (exported as `ziggui.RunLoop`); `wakeForWork()` is zigtask's, a pass that draws only when its drain ran something |
+| `FileDialog.shared().takeResult(allocator)` each frame | `.onReceive(FileDialog.shared().resultsPublisher(), callback)` (or a subscription): each outcome on the UI thread at the pass after the panel closes; `FileDialogResult` has no `.none`, and `.picked` is a path borrowed for the delivery (copy it to keep it) |
+| `UserNotifications.takeResponse()` each frame | `UserNotifications.responsesPublisher()` (a click no one heard, the one that launched the app, is sent at the pass after the first call); the authorization's changes are `authorizationPublisher()` (a backend calls `authorizationChanged()`) |
+| `AuthenticationContext.poll()` each frame | `context.resultsPublisher()` (each answer, on the UI thread), or `context.status()`; a backend's reply calls `AuthenticationContext.noteReply()` |
+| `FileBrowserState.poll()` | gone: a listing lands by itself (zigtask), at the next pass, or at once for an `Io` without concurrency; `wait()` drains zigtask's queue |
+| a platform player's backend waking `.player` | `Player.noteChanged()`; `Player.statePublisher()` sends `PlayerState` (`status`, `time_control`) as it changes |
+| `StatusItem.takeLinuxClick()` from a loop | gone: the click is handed to the UI thread by zigtask |
+| `App.takeQuitSignal`, `takeActivationRequest` polled each pass | the loop no longer polls them: `App.noteSystemRequest()` queues `handleSystemRequests` on zigtask |
+| `FrameClock.beginFrame(ms)` (an internal call) | returns whether it met a frame a view asked for |
+| `App.beforeSdlInit()` on a `*const App` | on a `*App` |
+
+New: `ziggui.rx` (zigrx), `ziggui.Rx`, `ziggui.RunLoop` (`RunLoop.main.scheduler()`, Combine's `.receive(on: RunLoop.main)`), `PassthroughSubject(T)`, `CurrentValueSubject(T)`, `ReplySubject(Event)` with `EventReply`, `View.onReceive` with `ReceiveTable`/`ReceiveCall` (`ReceiveTable.shared().forget(self)` in an owner's `deinit` ends its subscriptions), `FollowedList`/`FollowedLink`, `FrameClock.frameWaitAt`, `PassthroughSubject.deinit`/`CurrentValueSubject.deinit`/`ReplySubject.deinit` (an app's own per-object subject lets its zigrx subject go), `Observable(T).publisher()` (a plain value: the value then each change; a pointer: a `void` tick), `App.reduceMotionPublisher()`, `WebPage.messagesPublisher()`, `.openRequestsPublisher()` (a listener keeps an address from loading in the page) and `.downloadsPublisher()`, `CaptureSession.statePublisher()`, `AudioOutputs.changesPublisher()`.
+
 # Sidebars are `List`s (the release after 6.2.0)
 
 `Sidebar`, `SidebarStyled`, `SidebarItem` and `SidebarStyle` are gone: a window's source list is a `List` in the `.sidebar` style, as SwiftUI's is `List(selection:) { … }.listStyle(.sidebar)`. Its rows are at least a `SelectableRow` tall (`SelectableRowStyle.height()`, 28 at the default size, grown with the interface size; `Sidebar`'s were a fixed 32) and grow for two lines; it insets itself 10 points from its pane, scrolls itself, and takes the keyboard on a press or Tab, its keys those of every list (↑↓, Page Up/Down, Home/End, Return).

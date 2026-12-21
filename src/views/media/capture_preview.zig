@@ -70,8 +70,8 @@ test "an idle CapturePreview asks for no frames" {
     var session = mod.CaptureSession.init(std.testing.allocator);
     defer session.deinit();
     const clock = views.FrameClock.shared();
-    clock.beginFrame(1_000);
-    defer clock.beginFrame(0);
+    _ = clock.beginFrame(1_000);
+    defer _ = clock.beginFrame(0);
     const idle = CapturePreview(&session);
     try std.testing.expect(idle.kind.nativeView.handle == null);
     try std.testing.expectEqual(@as(?u64, null), clock.earliestFrame());

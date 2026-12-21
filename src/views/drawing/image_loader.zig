@@ -84,12 +84,14 @@ const ImageLoaderBatch = struct {
     /// loader going), marks it finished, then wakes the UI thread to take it.
     /// Never dereferences the loader: `landed` only carries its address.
     ///
+    /// - `handle`: the task's own handle, which the hand-back is tagged with,
+    ///   so a canceled task's is dropped on any `Io` (a fiber one too).
     /// - `self`: the batch.
     /// - `io`: the task's IO, asked whether it was canceled.
     /// - `fetch`: the app's fetch.
     /// - `max_side`: the largest side kept.
     /// - `landed`: the loader's callback taking the batch, run on the UI thread.
-    fn work(self: *Self, io: std.Io, fetch: ImageLoaderFetch, max_side: u32, landed: views.Callback) void {
+    fn work(handle: task.Task, self: *Self, io: std.Io, fetch: ImageLoaderFetch, max_side: u32, landed: views.Callback) void {
         // Nothing to decode with (headless, in tests): nothing fetched.
         const decodes = mod.ImageDecoder.hasBackend();
         for (self.keys, self.images) |key, *slot| {
@@ -103,7 +105,7 @@ const ImageLoaderBatch = struct {
         self.finished.store(true, .release);
         // Dropped when the loader is forgotten (its context), with nothing to
         // free; dropped for want of room, the loader's next ask takes the batch.
-        task.Task.main(landed);
+        task.Task.main(.{ .callback = landed, .task = handle });
     }
 };
 

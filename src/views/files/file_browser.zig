@@ -235,9 +235,8 @@ const FilePathBar = struct {
 /// - `state`: the folder and selection; app-owned, at a stable address.
 /// - Returns: the browser, filling what it is given.
 pub fn FileBrowser(state: *mod.FileBrowserState) views.View {
-    // A listing that landed since the last frame shows in this one; a path
-    // field that lost the keyboard (Esc, a press elsewhere) is a label again.
-    _ = state.poll();
+    // A path field that lost the keyboard (Esc, a press elsewhere) is a label
+    // again. A listing lands by itself, at the pass after it is read.
     state.syncPathEntry();
     const tokens = views.BuildScope.shared().tokens();
     const allocator = views.BuildScope.shared().allocator();

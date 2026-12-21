@@ -271,18 +271,21 @@ pub const TaskDemo = struct {
 
     /// The task: sleeps a step at a time, handing each step to the UI thread.
     /// It holds nothing of the card: a detached run may outlive it, and its
-    /// steps find the card through `shown`.
+    /// steps find the card through `shown`. It takes its own handle (zigtask
+    /// passes it, the caller leaving it out) and tags each step with it, so a
+    /// canceled run's steps are dropped on any `Io`, a fiber one too.
     ///
+    /// - `handle`: the task's own handle.
     /// - `io`: the scheduler it sleeps on.
     /// - `run`: the run it counts for.
     /// - Returns: nothing; `error.Canceled` once canceled.
-    fn count(io: std.Io, run: u32) !void {
+    fn count(handle: ziggui.Task, io: std.Io, run: u32) !void {
         for (1..Self.steps + 1) |step| {
             try io.sleep(std.Io.Duration.fromMilliseconds(Self.step_ms), .awake);
             try io.checkCancel();
             const payload = try TaskDemoStep.allocator.create(TaskDemoStep);
             payload.* = .{ .run = run, .step = @intCast(step) };
-            ziggui.Task.main(.{ .payload = payload, .function = Self.reached });
+            ziggui.Task.main(.{ .payload = payload, .function = Self.reached, .task = handle });
         }
     }
 

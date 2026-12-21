@@ -6,20 +6,6 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_gallery_platform);
 const ziggui = @import("ziggui");
 
-/// What a system file dialog left: nothing yet, a cancel, or the path picked.
-pub const FileDialogOutcome = union(enum) {
-    const Self = @This();
-
-    /// No dialog finished since the last take (still up, or none shown).
-    none,
-
-    /// The user cancelled (or the dialog failed).
-    canceled,
-
-    /// The path the user picked; the taker owns it.
-    picked: []u8,
-};
-
 /// What the gallery asks of the window it runs in: the window buttons, the
 /// quit, the animator, and the system's open and save panels. `main.zig`
 /// fills the hooks with `ziggui.App`'s and `ziggui.FileDialog`'s calls;
@@ -65,12 +51,6 @@ pub const Platform = struct {
     /// - Returns: false when a dialog is already up.
     save_file_fn: ?*const fn (location: [:0]const u8) bool = null,
 
-    /// Takes the outcome of the dialog last shown, once.
-    ///
-    /// - `allocator`: owns a picked path's copy.
-    /// - Returns: the outcome, `.none` while the dialog is still up.
-    take_file_fn: ?*const fn (allocator: std.mem.Allocator) FileDialogOutcome = null,
-
     /// Opens another window beside the gallery's (`App.openWindow`).
     open_window_fn: ?*const fn () void = null,
 
@@ -85,7 +65,7 @@ pub const Platform = struct {
     /// - Returns: the areas, a prefix of `buffer`.
     displays_fn: ?*const fn (buffer: []ziggui.WindowPlace) []ziggui.WindowPlace = null,
 
-    /// How many display changes the app heard (`App.setDisplayHandler`).
+    /// How many display changes the app heard (`App.displaysPublisher`).
     ///
     /// - Returns: the count.
     display_changes_fn: ?*const fn () u32 = null,
@@ -159,16 +139,6 @@ pub const Platform = struct {
         return hook(location);
     }
 
-    /// Takes the outcome of the dialog last shown, once.
-    ///
-    /// - `self`: the platform.
-    /// - `allocator`: owns a picked path's copy.
-    /// - Returns: the outcome; `.none` headless or while it is still up.
-    pub fn takeFile(self: *const Self, allocator: std.mem.Allocator) FileDialogOutcome {
-        const hook = self.take_file_fn orelse return .none;
-        return hook(allocator);
-    }
-
     /// Opens another window beside the gallery's; nothing headless.
     ///
     /// - `self`: the platform.
@@ -232,7 +202,6 @@ test "an empty platform does what a missing window would" {
     try std.testing.expectEqual(@as(?*ziggui.Animator, null), platform.animator());
     try std.testing.expect(!platform.openFile("/"));
     try std.testing.expect(!platform.saveFile("/Untitled.txt"));
-    try std.testing.expect(platform.takeFile(std.testing.allocator) == .none);
     var buffer: [Platform.max_displays]ziggui.WindowPlace = undefined;
     try std.testing.expectEqual(@as(usize, 0), platform.displays(&buffer).len);
     try std.testing.expectEqual(@as(u32, 0), platform.displayChanges());

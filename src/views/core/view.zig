@@ -16,7 +16,6 @@ const log = std.log.scoped(.ziggui_view);
 const mod = @import("module.zig");
 const views = @import("../module.zig");
 const renderer = @import("renderer");
-
 /// The width or height a filling frame asks for.
 const infinity = std.math.inf(f32);
 
@@ -786,6 +785,55 @@ pub const View = struct {
         var view = self.*;
         view.modifiers.on_hover = callback;
         return view;
+    }
+
+    /// Runs `callback` with each value `publisher` sends, on the UI thread,
+    /// while this view is drawn: SwiftUI's `.onReceive(_:perform:)`.
+    ///
+    /// The subscription is made the first frame the view asks for it and kept
+    /// while each frame of its window asks again (`ReceiveTable`, keyed by the
+    /// publisher, the callback's context and function), so a view drawn every
+    /// frame subscribes once; the first frame that no longer asks ends it,
+    /// as it is painted. An owner the callback's context points at ends its
+    /// own from its `deinit` (`ReceiveTable.shared().forget(self)`).
+    /// A value sent on the UI thread reaches the callback at once, inside the
+    /// send (so data it borrows is still there); one sent on another thread
+    /// arrives at the next pass (`ReceiveCall`), which draws a frame. Give a
+    /// publisher kept in state (a service's `…Publisher()`, a subject's
+    /// `publisher()`), never a chain built in the body: each build would make
+    /// a new definition, and so a new key. `callback`'s context points at app
+    /// state, never the build arena, as it outlives the frame. With no
+    /// runtime (`Rx`, headless without one) or a publisher that failed, it
+    /// does nothing.
+    ///
+    /// - `self`: the view.
+    /// - `publisher`: a `ziggui.rx.Observable(T, E)`, or an error union of one
+    ///   (`subject.publisher()`, unwrapped here: an error does nothing).
+    /// - `callback`: any value with `context: ?*anyopaque` and
+    ///   `function: *const fn (?*anyopaque, T) void`.
+    /// - Returns: the view, unchanged.
+    pub fn onReceive(self: *const Self, publisher: anytype, callback: anytype) Self {
+        const stream = switch (@typeInfo(@TypeOf(publisher))) {
+            .error_union => publisher catch return self.*,
+            else => publisher,
+        };
+        const Stream = @TypeOf(stream);
+        if (!@hasDecl(Stream, "is_observable")) @compileError("onReceive: " ++ @typeName(Stream) ++ " is no publisher (a `ziggui.rx.Observable`)");
+        const delegate = stream.delegate orelse return self.*;
+        // A function or a pointer to one, as the callback holds it.
+        const function: *const fn (?*anyopaque, Stream.Value) void = callback.function;
+        const scope = mod.BuildScope.shared();
+        const stamp = scope.stamp();
+        const table = mod.ReceiveTable.shared();
+        const entry_key = mod.ReceiveTable.key(stamp.window, stamp.popover_window, @intFromPtr(delegate), @intFromPtr(callback.context), @intFromPtr(function));
+        if (table.keep(entry_key, stamp)) return self.*;
+        const receiver = mod.ReceiveCall(Stream.Value){ .context = callback.context, .function = function, .key = entry_key };
+        const subscription = stream.forEach(receiver) catch |err| {
+            log.warn("onReceive could not subscribe: {s}", .{@errorName(err)});
+            return self.*;
+        };
+        table.insert(entry_key, stamp, @intFromPtr(callback.context), subscription);
+        return self.*;
     }
 
     /// Lets a press and a drag carry this view onto a `.dropDestination` that

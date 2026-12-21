@@ -6,6 +6,8 @@ const log = std.log.scoped(.ziggui_view_engine_test);
 const mod = @import("module.zig");
 const renderer = @import("renderer");
 const scenes = @import("scenes");
+const events = @import("events");
+const task = @import("task");
 
 /// Every theme family's light and dark themes, macOS in both its looks: what
 /// the painter tests run each control in.
@@ -4363,3 +4365,77 @@ test "an offset view paints and takes taps where it is moved, and leaves its sib
     try std.testing.expect(window.tap(.{ .x = 70, .y = 10 }));
     try std.testing.expectEqual(@as(u32, 1), tapped.count);
 }
+
+/// Counts the values an `.onReceive` callback got, and the last.
+const Received = struct {
+    const Self = @This();
+
+    /// How many values arrived.
+    count: usize = 0,
+    /// The last value.
+    last: u32 = 0,
+
+    /// The callback: records `value`.
+    ///
+    /// - `context`: the counter.
+    /// - `value`: the value.
+    fn receive(context: ?*anyopaque, value: u32) void {
+        const self: *Self = @ptrCast(@alignCast(context.?));
+        self.count += 1;
+        self.last = value;
+    }
+};
+
+test "view: onReceive subscribes once while drawn, delivers on the UI thread, and ends when no frame asks" {
+    const rx = events.Rx.shared();
+    try rx.start(std.testing.allocator, std.testing.io);
+    defer rx.stop();
+    defer mod.ReceiveTable.shared().clear();
+    var subject: events.PassthroughSubject(u32) = .{};
+    var received: Received = .{};
+    const window = try mod.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const callback = .{ .context = @as(?*anyopaque, &received), .function = Received.receive };
+
+    for (0..3) |_| {
+        window.begin(renderer.MacosTheme.light);
+        _ = mod.Empty().onReceive(subject.publisher(), callback);
+        window.end();
+    }
+    // Asked by three frames: one subscription.
+    try std.testing.expectEqual(@as(usize, 1), mod.ReceiveTable.shared().count());
+    // Sent on the UI thread: at once, inside the send.
+    subject.send(5);
+    try std.testing.expectEqual(@as(usize, 1), received.count);
+    try std.testing.expectEqual(@as(u32, 5), received.last);
+    // Sent on another thread: at the next pass.
+    const thread = try std.Thread.spawn(.{}, OffThreadSend.run, .{ &subject, 9 });
+    thread.join();
+    try std.testing.expectEqual(@as(usize, 1), received.count);
+    task.Task.drain();
+    try std.testing.expectEqual(@as(usize, 2), received.count);
+    try std.testing.expectEqual(@as(u32, 9), received.last);
+
+    // A frame that no longer asks: the next frame's start ends it.
+    window.begin(renderer.MacosTheme.light);
+    window.end();
+    window.begin(renderer.MacosTheme.light);
+    window.end();
+    try std.testing.expectEqual(@as(usize, 0), mod.ReceiveTable.shared().count());
+    subject.send(6);
+    task.Task.drain();
+    try std.testing.expectEqual(@as(usize, 2), received.count);
+}
+
+/// Sends from a thread of its own.
+const OffThreadSend = struct {
+    const Self = @This();
+
+    /// Sends `value` into `subject`.
+    ///
+    /// - `subject`: the subject.
+    /// - `value`: the value.
+    fn run(subject: anytype, value: u32) void {
+        subject.send(value);
+    }
+};

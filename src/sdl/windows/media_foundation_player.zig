@@ -20,7 +20,6 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_media_foundation_player);
 const mod = @import("module.zig");
 const sdl = @import("../module.zig");
-const events = @import("events");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
 
@@ -248,7 +247,7 @@ const Notify = extern struct {
         _ = event;
         _ = first;
         _ = second;
-        events.RunLoop.main.wake(.player);
+        views.Player.noteChanged();
         return mod.Com.ok;
     }
 };

@@ -8,7 +8,7 @@
 //! ```zig
 //! // Load: a missing file is an empty list; one that will not parse is left
 //! // as it is (`readZon` returns `error.ParseZon` and keeps the list).
-//! const source = std.Io.Dir.cwd().readFileAllocOptions(io, path, allocator, .limited(1 << 20), .of(u8), 0) catch |err| switch (err) {
+//! const source = std.Io.Dir.cwd().readFileAllocOptions(io, path, allocator, std.Io.Limit.limited(1 << 20), std.mem.Alignment.of(u8), 0) catch |err| switch (err) {
 //!     error.FileNotFound => return,
 //!     else => return err,
 //! };
@@ -17,7 +17,7 @@
 //!
 //! // Save after each change, through an atomic replace, so a crash
 //! // mid-write leaves the old file whole.
-//! var text: std.Io.Writer.Allocating = .init(allocator);
+//! var text = std.Io.Writer.Allocating.init(allocator);
 //! defer text.deinit();
 //! try bookmarks.writeZon(&text.writer);
 //! var file = try std.Io.Dir.cwd().createFileAtomic(io, path, .{ .make_path = true, .replace = true });

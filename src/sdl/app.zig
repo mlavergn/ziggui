@@ -11,13 +11,14 @@
 //! test suite, so `zig build test` stays headless and works in Docker.
 //!
 //! An app sets its handlers on `App.shared()` and then calls
-//! `App.shared().run(allocator, AppState, state, config, body, popover window)`, which
+//! `App.shared().run(allocator, io, AppState, state, config, body, popover window)`, which
 //! returns when the loop ends.
 
 const std = @import("std");
 const log = std.log.scoped(.ziggui_app);
 const mod = @import("module.zig");
 const events = @import("events");
+const task = @import("task");
 const renderer = @import("renderer");
 const views = @import("views");
 const sdl_c = @import("sdl_c");
@@ -63,43 +64,32 @@ pub const App = struct {
     /// - Returns: the theme to draw with.
     theme_provider: ?*const fn () renderer.Theme = null,
 
-    /// An optional per-frame hook (see `setFrameHook`).
-    frame_hook: ?*const fn () void = null,
+    /// Each pass, before its frames are drawn (`framePublisher`).
+    frames: events.PassthroughSubject(void) = .{},
 
-    /// An optional key-down handler (see `setKeyHandler`).
-    ///
-    /// - `keycode`: the SDL keycode (`SDLK_*`).
-    /// - `modifiers`: the modifier mask (`SDL_KMOD_*`).
-    /// - Returns: true when the app consumed the key.
-    key_handler: ?*const fn (keycode: u32, modifiers: u16) bool = null,
+    /// Each main-window key-down, asking whether it was consumed (`keyPublisher`).
+    key_downs: events.ReplySubject(mod.KeyDownEvent) = .{},
 
-    /// The key-up and quit handlers (see `views.AppHooks`).
-    hooks: views.AppHooks = .{},
+    /// Each main-window key-up (`keyUpPublisher`).
+    key_ups: events.PassthroughSubject(mod.KeyUpEvent) = .{},
 
-    /// An optional focus handler (see `setFocusHandler`).
-    ///
-    /// - `gained`: true when the window gained focus, false when it lost it.
-    focus_handler: ?*const fn (gained: bool) void = null,
+    /// Each quit asked for, asking whether it is refused (`quitPublisher`).
+    quit_requests: events.ReplySubject(mod.QuitRequest) = .{},
 
-    /// An optional display handler (see `setDisplayHandler`).
-    display_handler: ?*const fn () void = null,
+    /// Each time the main window gains (true) or loses (false) the keyboard (`focusPublisher`).
+    focus_changes: events.PassthroughSubject(bool) = .{},
 
-    /// An optional typed-text handler (see `setTextHandler`).
-    ///
-    /// - `typed`: the UTF-8 text typed.
-    /// - Returns: true when the app consumed the text.
-    text_handler: ?*const fn (typed: []const u8) bool = null,
+    /// Each change of the displays (`displaysPublisher`).
+    display_changes: events.PassthroughSubject(void) = .{},
 
-    /// An optional mouse handler (see `setMouseHandler`).
-    ///
-    /// - `event`: the press, release, motion or wheel.
-    /// - Returns: true when the app consumed the event.
-    mouse_handler: ?*const fn (event: mod.MouseEvent) bool = null,
+    /// Each piece of typed text, asking whether it was consumed (`textPublisher`).
+    text_inputs: events.ReplySubject(mod.TextInputEvent) = .{},
 
-    /// Called with the path of each file dropped onto the window.
-    ///
-    /// - `path`: the dropped file's path.
-    drop_handler: ?*const fn (path: []const u8) void = null,
+    /// Each main-window mouse event, asking whether it was consumed (`mousePublisher`).
+    mouse_inputs: events.ReplySubject(mod.MouseInputEvent) = .{},
+
+    /// Each file dropped onto a window, or handed to the app to open (`dropsPublisher`).
+    drops: events.PassthroughSubject([]const u8) = .{},
 
     /// The body `runMain` hands UIKit's launch to run (tvOS), until it runs.
     ///
@@ -247,10 +237,10 @@ pub const App = struct {
         return mod.AppRuntime.waker(Hook);
     }
 
-    /// Takes who woke the loop since the last take, for a test (`AppRuntime.nextEvent`).
+    /// Takes the loop's wakes since the last take, for a test (`AppRuntime.nextEvent`).
     ///
-    /// - Returns: the sources (`contains(.app)`, `isEmpty()`).
-    pub fn nextEvent() events.RunLoopSources {
+    /// - Returns: whether anything woke it.
+    pub fn nextEvent() bool {
         return mod.AppRuntime.nextEvent();
     }
 
@@ -278,6 +268,15 @@ pub const App = struct {
         mod.AppRuntime.setAccessibilityReduceMotion(reduce);
     }
 
+    /// The system's Reduce Motion setting, then each change of it
+    /// (`AppRuntime.reduceMotionPublisher`).
+    ///
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn reduceMotionPublisher() error{ RuntimeClosed, OutOfMemory }!events.CurrentValueSubject(bool).Publisher {
+        return mod.AppRuntime.reduceMotionPublisher();
+    }
+
     /// Runs the app until the loop ends. `body` is invoked each frame to
     /// (re)build the view tree from the current application state; state
     /// mutations triggered by events cause the next frame to reflect the change.
@@ -286,7 +285,11 @@ pub const App = struct {
     /// click is the usual trigger).
     ///
     /// - `self`: the app.
-    /// - `allocator`: allocator for the loop's resources.
+    /// - `allocator`: allocator for the loop's resources and the shared zigrx
+    ///   runtime (`Rx`); thread-safe, as streams allocate on any thread.
+    /// - `io`: the app's `std.Io`, which the shared zigrx runtime (`Rx`) and
+    ///   ziggui's own tasks run on; it must support concurrency
+    ///   (`std.Io.Threaded`).
     /// - `AppState`: the app's state type.
     /// - `state`: the app's state, handed to `body`.
     /// - `config`: the window and rendering configuration.
@@ -297,6 +300,7 @@ pub const App = struct {
     pub fn run(
         self: *Self,
         allocator: std.mem.Allocator,
+        io: std.Io,
         comptime AppState: type,
         state: *AppState,
         config: mod.AppConfig,
@@ -305,7 +309,7 @@ pub const App = struct {
     ) !void {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
         _ = self;
-        const event_loop = try mod.EventLoop(AppState).create(allocator, state, config, body, popover_window);
+        const event_loop = try mod.EventLoop(AppState).create(allocator, io, state, config, body, popover_window);
         defer event_loop.destroy();
         event_loop.run();
     }
@@ -385,7 +389,7 @@ pub const App = struct {
     /// - `self`: the app.
     pub fn terminate(self: *Self) void {
         self.running.store(false, .release);
-        events.RunLoop.main.wake(.tray);
+        events.RunLoop.main.wake();
     }
 
     /// Whether the loop runs (AppKit's `isRunning`; `AppRuntime.isRunning`
@@ -402,7 +406,7 @@ pub const App = struct {
     /// were there no quit handler: the loop wakes at once (`SignalPipe`), the
     /// quit handler, if any, is told (it may save) but cannot refuse, and the
     /// loop ends. For an app with a quit handler, which turns SDL's own signal
-    /// handling off (`setQuitHandler`); call it before `run`. Windows has no
+    /// handling off (`quitPublisher`); call it before `run`. Windows has no
     /// such signals: it does nothing there.
     ///
     /// - `self`: the app.
@@ -434,6 +438,37 @@ pub const App = struct {
         return self.activation_requested.swap(false, .acq_rel);
     }
 
+    /// Asks the UI thread to act on what the system asked for (a quit
+    /// signal, another launch coming forward, documents to open), from any
+    /// thread but a signal handler: queues `handleSystemRequests` on zigtask,
+    /// which wakes the loop.
+    pub fn noteSystemRequest() void {
+        task.Task.main(.{ .context = null, .function = Self.handleSystemRequests });
+    }
+
+    /// Acts, on the UI thread, on what the system asked for since the last
+    /// time: another launch's activation brings the main window forward
+    /// (restored when minimized); a quit signal (`quitOnSignals`) tells the
+    /// quit handler, then ends the loop; documents macOS handed the app
+    /// (`OpenDocuments`) go to the drop handler. Queued by `noteSystemRequest`.
+    ///
+    /// - `context`: unused.
+    pub fn handleSystemRequests(context: ?*anyopaque) void {
+        _ = context;
+        const self = Self.shared();
+        if (!Self.isRunning()) return;
+        if (self.takeActivationRequest()) self.mainWindow().makeKeyAndOrderFront();
+        if (self.takeQuitSignal()) {
+            // Told, so it may save; a signal's quit is not refused.
+            _ = self.quit_requests.ask(.{});
+            self.terminate();
+            // No documents handed over after the quit.
+            return;
+        }
+        // With no subscriber the documents are dropped, and `deliver` logs it.
+        if (mod.os_tag == .macos) mod.macos.OpenDocuments.shared().deliver(if (self.drops.hasSubscribers()) Self.sendDrop else null);
+    }
+
     /// Swaps the entries of a native menu-bar submenu built `replaceable`
     /// (`views.CommandItem.replaceable`), as a recent list changes; macOS
     /// only, since the bar elsewhere is the app's own drawn `MenuBar`.
@@ -462,7 +497,7 @@ pub const App = struct {
     /// command, the frame hook; once `run` has started): its own `body` drawn
     /// from its own `state`, with its own sheets, alerts, popovers, focus,
     /// hover, scroll and frames. The app runs while any of its windows is
-    /// open; closing the last one quits (`setQuitHandler` asked), unless the
+    /// open; closing the last one quits (`quitPublisher` asked), unless the
     /// app hides to the tray. The main window's close button only hides it
     /// while others are open (`mainWindow().makeKeyAndOrderFront()` brings it back).
     ///
@@ -660,7 +695,7 @@ pub const App = struct {
             reaped = true;
         }
         if (reaped and !self.hide_on_close and self.keyWindow() == null) {
-            self.hooks.requestQuit(&self.running);
+            self.requestQuit();
             // Refused (the app asks first, in the main window): bring that
             // window back, or the app runs on with nothing on screen.
             if (Self.isRunning()) self.mainWindow().makeKeyAndOrderFront();
@@ -726,114 +761,140 @@ pub const App = struct {
         self.theme_provider = provider;
     }
 
-    /// Sets an optional per-frame hook, invoked once each main-loop iteration
-    /// (before the frame is drawn). Use it to push app state into retained OS
-    /// surfaces that live outside the view tree, e.g. refreshing a system-tray
-    /// menu's labels/icon. Runs on the main thread, so it is safe to call SDL
-    /// tray setters from here.
+    /// Each pass of the loop, before its frames are drawn: push app state
+    /// into retained OS surfaces that live outside the view tree (a tray
+    /// menu's labels or icon). Sent on the UI thread, whether or not a window
+    /// shows, so the tray follows the app while it is hidden. Subscribe on
+    /// the UI thread; before `App.run`, start the runtime first (`ziggui.Rx`).
     ///
     /// - `self`: the app.
-    /// - `hook`: the hook, or null for none.
-    pub fn setFrameHook(self: *Self, hook: ?*const fn () void) void {
-        self.frame_hook = hook;
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn framePublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.PassthroughSubject(void).Publisher {
+        return self.frames.publisher();
     }
 
-    /// Sets an optional application key handler, called first on every key-down
-    /// with the SDL keycode (`SDLK_*`) and modifier mask (`SDL_KMOD_*`, both
-    /// reachable via `ziggui.sdl.sdl_c`). Returning true marks the key consumed: the
-    /// loop then skips its default text-field editing for that event. Use it for
-    /// app shortcuts and clipboard (e.g. ⌘S / ⌘O / ⌘C / ⌘V).
+    /// Each main-window key-down (`KeyDownEvent`): an app's shortcuts and
+    /// clipboard (⌘S, ⌘O, ⌘C, ⌘V). `reply.handle()` consumes the key, so the
+    /// loop skips its own handling (a field's editing); reply on the UI
+    /// thread, from a subscriber with no `observeOn`.
     ///
     /// - `self`: the app.
-    /// - `handler`: the handler, or null for none.
-    pub fn setKeyHandler(self: *Self, handler: ?*const fn (keycode: u32, modifiers: u16) bool) void {
-        self.key_handler = handler;
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn keyPublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.ReplySubject(mod.KeyDownEvent).Publisher {
+        return self.key_downs.publisher();
     }
 
-    /// Sets an optional handler called on every main-window key-up with the SDL
-    /// keycode and modifier mask, beside `setKeyHandler`'s key-downs (which it
-    /// leaves alone). An app tells an Alt tap from the Alt of Alt+Tab or Alt+F4
-    /// with it.
+    /// Each main-window key-up (`KeyUpEvent`), beside the key-downs: an app
+    /// tells an Alt tap from the Alt of Alt+Tab or Alt+F4 with it.
     ///
     /// - `self`: the app.
-    /// - `handler`: the handler, or null for none.
-    pub fn setKeyUpHandler(self: *Self, handler: ?*const fn (keycode: u32, modifiers: u16) void) void {
-        self.hooks.key_up = handler;
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn keyUpPublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.PassthroughSubject(mod.KeyUpEvent).Publisher {
+        return self.key_ups.publisher();
     }
 
-    /// Sets an optional handler asked before a quit: on `SDL_EVENT_QUIT` (⌘Q,
-    /// the app menu's Quit, a logout) and on the main window's close button.
-    /// Returning false keeps the loop running (an app with unsaved work asks
-    /// first); unset, both quit as before. `quit()` never asks, so the app's own
-    /// Quit, after its question, always ends the loop. The tray's hide-on-close
-    /// is not a quit and is not asked about. Set it before SDL starts (`run`,
-    /// `MenuBarExtra.init` or `StatusItem.create`, whichever comes first): while
-    /// one is set, SDL's signal handlers are turned off
-    /// (`SDL_HINT_NO_SIGNAL_HANDLERS`), so SIGINT and SIGTERM end the process as
-    /// usual rather than becoming a quit the handler could refuse.
+    /// Each quit asked for (`QuitRequest`): on `SDL_EVENT_QUIT` (⌘Q, the app
+    /// menu's Quit, a logout), the main window's close button, the last
+    /// window closing, or a quit signal. `cancel()` keeps the loop running
+    /// (an app with unsaved work asks first); with no one cancelling, it
+    /// quits. `terminate()` never asks, so the app's own Quit, after its
+    /// question, always ends the loop. The tray's hide-on-close is not a quit.
+    /// Subscribe before SDL starts (`run`, `MenuBarExtra.init` or
+    /// `StatusItem.create`, whichever comes first, the runtime started
+    /// first): while one listens, SDL's signal handlers are off
+    /// (`SDL_HINT_NO_SIGNAL_HANDLERS`), so SIGINT and SIGTERM end the process
+    /// as usual unless `quitOnSignals` makes them a quit.
     ///
     /// - `self`: the app.
-    /// - `handler`: the handler, or null for none.
-    pub fn setQuitHandler(self: *Self, handler: ?*const fn () bool) void {
-        self.hooks.quit = handler;
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn quitPublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.ReplySubject(mod.QuitRequest).Publisher {
+        return self.quit_requests.publisher();
     }
 
-    /// Sets an optional handler for the main window gaining (true) or losing
-    /// (false) keyboard focus: an app re-reads state that may have changed while
-    /// another app was in front.
+    /// Each time the main window gains (true) or loses (false) the keyboard:
+    /// an app re-reads state that may have changed while another app was in
+    /// front.
     ///
     /// - `self`: the app.
-    /// - `handler`: the handler, or null for none.
-    pub fn setFocusHandler(self: *Self, handler: ?*const fn (gained: bool) void) void {
-        self.focus_handler = handler;
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn focusPublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.PassthroughSubject(bool).Publisher {
+        return self.focus_changes.publisher();
     }
 
-    /// Sets an optional handler told when the displays change: one added,
-    /// removed, moved, its mode, scale or orientation changed, or its usable
-    /// area (a Dock or taskbar moved). The app re-reads
-    /// `displayUsableBounds` and refits its windows.
+    /// Each change of the displays: one added, removed, moved, its mode,
+    /// scale or orientation changed, or its usable area (a Dock or taskbar
+    /// moved). The app re-reads `displayUsableBounds` and refits its windows.
     ///
     /// - `self`: the app.
-    /// - `handler`: the handler, or null for none.
-    pub fn setDisplayHandler(self: *Self, handler: ?*const fn () void) void {
-        self.display_handler = handler;
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn displaysPublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.PassthroughSubject(void).Publisher {
+        return self.display_changes.publisher();
     }
 
-    /// Tells the display handler the displays changed. The event loop calls
-    /// it for each of SDL's display events.
+    /// Sends that the displays changed (`displaysPublisher`). The event loop
+    /// calls it for each of SDL's display events.
     ///
     /// - `self`: the app.
-    pub fn noteDisplaysChanged(self: *const Self) void {
-        if (self.display_handler) |handler| handler();
+    pub fn noteDisplaysChanged(self: *Self) void {
+        self.display_changes.send({});
     }
 
-    /// Sets an optional handler for typed text (after IME composition), called
-    /// before the focused field gets it. Returning true consumes it: a terminal
-    /// view takes typing this way while it has the keyboard.
+    /// Each piece of typed text, after IME composition (`TextInputEvent`),
+    /// before the focused field gets it. `reply.handle()` consumes it: a
+    /// terminal view takes typing this way while it has the keyboard.
     ///
     /// - `self`: the app.
-    /// - `handler`: the handler, or null for none.
-    pub fn setTextHandler(self: *Self, handler: ?*const fn (typed: []const u8) bool) void {
-        self.text_handler = handler;
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn textPublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.ReplySubject(mod.TextInputEvent).Publisher {
+        return self.text_inputs.publisher();
     }
 
-    /// Sets an optional handler that sees main-window mouse events first;
-    /// returning true consumes one (the default hit-testing then skips it). A
-    /// terminal view uses it for selection, the wheel and the program's own
-    /// mouse reporting.
+    /// Each main-window mouse event (`MouseInputEvent`), before the window's
+    /// own hit-testing. `reply.handle()` consumes it: a terminal view uses it
+    /// for selection, the wheel and the program's own mouse reporting.
     ///
     /// - `self`: the app.
-    /// - `handler`: the handler, or null for none.
-    pub fn setMouseHandler(self: *Self, handler: ?*const fn (event: mod.MouseEvent) bool) void {
-        self.mouse_handler = handler;
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn mousePublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.ReplySubject(mod.MouseInputEvent).Publisher {
+        return self.mouse_inputs.publisher();
     }
 
-    /// Sets the handler called with the path of each file dropped onto the window.
+    /// The path of each file dropped onto a window (one `openWindow` opened
+    /// and did not take it, too), or handed to the app to open (macOS's
+    /// open-documents event); borrowed for the delivery only.
     ///
     /// - `self`: the app.
-    /// - `handler`: the handler, or null for none.
-    pub fn setDropHandler(self: *Self, handler: ?*const fn (path: []const u8) void) void {
-        self.drop_handler = handler;
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn dropsPublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.PassthroughSubject([]const u8).Publisher {
+        return self.drops.publisher();
+    }
+
+    /// Sends a dropped or opened file's path (`dropsPublisher`).
+    ///
+    /// - `path`: the path, borrowed for the call.
+    pub fn sendDrop(path: []const u8) void {
+        Self.shared().drops.send(path);
+    }
+
+    /// Asks whether to quit (`quitPublisher`) and ends the loop unless a
+    /// subscriber refuses.
+    ///
+    /// - `self`: the app.
+    pub fn requestQuit(self: *Self) void {
+        // Quitting already (the close button, then SDL's own quit for the
+        // last window): asked once.
+        if (!Self.isRunning()) return;
+        if (self.quit_requests.ask(.{})) return;
+        self.running.store(false, .release);
     }
 
     /// Turns the rolling frame-time log on or off (see `frame_log`).
@@ -872,7 +933,7 @@ pub const App = struct {
     /// Prepares what every `SDL_Init` here needs first, since SDL reads it only
     /// when it starts (a tray or status item may start it before `run`): with a
     /// quit handler, SDL's signal handlers stay off, as a handler may refuse a
-    /// quit (see `setQuitHandler`); on macOS a Ctrl-click is a right click, as
+    /// quit (see `quitPublisher`); on macOS a Ctrl-click is a right click, as
     /// everywhere on the Mac, so it opens context menus (`onSecondaryTap`) and
     /// never reaches a tap with Ctrl held; the Mac's own look, which the macOS
     /// theme family's automatic look follows (`MacosSystemLook`); the
@@ -884,8 +945,8 @@ pub const App = struct {
     /// `PowerAssertions`); and a UTF-8 locale (see `useUtf8Locale`).
     ///
     /// - `self`: the app.
-    pub fn beforeSdlInit(self: *const Self) void {
-        if (self.hooks.quit != null) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+    pub fn beforeSdlInit(self: *Self) void {
+        if (self.quit_requests.hasSubscribers()) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_NO_SIGNAL_HANDLERS, "1");
         // The Siri Remote as keys (arrows, Return, Escape, Pause), never a joystick.
         if (mod.os_tag == .tvos) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_TV_REMOTE_AS_JOYSTICK, "0");
         if (mod.os_tag == .macos) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "1");
@@ -1078,19 +1139,21 @@ test "quit on signals: SIGTERM becomes a quit the loop takes, woken at once" {
     const app = App.shared();
     app.quitOnSignals();
     _ = app.takeQuitSignal();
-    _ = events.RunLoop.main.take();
+    task.Task.drain();
     try std.posix.raise(.TERM);
     try std.testing.expect(app.takeQuitSignal());
     try std.testing.expect(!app.takeQuitSignal());
-    // The pipe's wake reaches the loop's signal; on Linux the loop's own wait
-    // reads it (the `SignalPipe` test drains it there), elsewhere its thread.
+    // The pipe's wake asks the UI thread to act (`noteSystemRequest`); on
+    // Linux the loop's own wait reads it (the `SignalPipe` test drains it
+    // there), elsewhere its thread.
     if (comptime mod.os_tag == .linux) return;
     var tries: usize = 0;
-    while (!events.RunLoop.main.isPending()) : (tries += 1) {
+    while (!task.Task.pending()) : (tries += 1) {
         if (tries > 2000) return error.Timeout;
         try std.testing.io.sleep(std.Io.Duration.fromMilliseconds(1), .awake);
     }
-    try std.testing.expect(events.RunLoop.main.take().contains(.window));
+    // No loop runs: acting on it does nothing.
+    task.Task.drain();
 }
 
 test "isRunning: false with no loop, true while it runs, false once a quit from any thread ends it" {
@@ -1099,9 +1162,9 @@ test "isRunning: false with no loop, true while it runs, false once a quit from 
 
         /// Refuses the quit, as an app with unsaved work asks first.
         ///
-        /// - Returns: false.
-        fn refuse() bool {
-            return false;
+        /// - `request`: the quit asked for; cancelled.
+        fn refuse(request: mod.QuitRequest) void {
+            request.cancel();
         }
 
         /// Quits the app, from a thread of its own.
@@ -1111,6 +1174,8 @@ test "isRunning: false with no loop, true while it runs, false once a quit from 
             app.terminate();
         }
     };
+    try events.Rx.shared().start(std.testing.allocator, std.testing.io);
+    defer events.Rx.shared().stop();
     const app = App.shared();
     try std.testing.expect(!App.isRunning());
     // As `run`'s loop starts.
@@ -1118,9 +1183,9 @@ test "isRunning: false with no loop, true while it runs, false once a quit from 
     defer app.running.store(false, .release);
     try std.testing.expect(App.isRunning());
 
-    // A close the quit handler refuses keeps the loop running.
-    app.setQuitHandler(Asker.refuse);
-    defer app.setQuitHandler(null);
+    // A close a subscriber refuses keeps the loop running.
+    var refusing = try (try app.quitPublisher()).forEach(Asker.refuse);
+    defer refusing.release();
     app.mainWindow().performClose();
     try std.testing.expect(App.isRunning());
 
@@ -1129,7 +1194,7 @@ test "isRunning: false with no loop, true while it runs, false once a quit from 
     const thread = try std.Thread.spawn(.{}, Asker.quitFrom, .{app});
     thread.join();
     try std.testing.expect(!App.isRunning());
-    try std.testing.expect(events.RunLoop.main.take().contains(.tray));
+    try std.testing.expect(events.RunLoop.main.take());
 }
 
 test "a window opened outside the loop is refused, and none shows without a loop" {

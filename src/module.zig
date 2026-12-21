@@ -7,7 +7,7 @@
 //! the core one (`config.with_sdl = false`, for tests and libraries) and the
 //! app one `linkApp` returns, which adds the SDL runtime as `ziggui.sdl` and
 //! its app-facing types (`App`, `AppConfig`, `MenuBarExtra`, ...) at the top
-//! level (`void` in the core build). Both sit on the same `events`, `task`, `observable`,
+//! level (`void` in the core build). Both sit on the same `events`, `task`, `zigrx`, `observable`,
 //! `renderer`, `scenes`, `views`, `charts`, `components` and `window` modules, so their types agree.
 //!
 //! Every public name of the two is re-exported here flat, each from the module
@@ -20,6 +20,8 @@ const log = std.log.scoped(.ziggui_module);
 const builtin = @import("builtin");
 const config = @import("config");
 const task = @import("task");
+const zigrx = @import("zigrx");
+const events = @import("events");
 const app = @import("app");
 const observable = @import("observable");
 const renderer = @import("renderer");
@@ -463,6 +465,10 @@ pub const AnnotationSegment = views.AnnotationSegment;
 pub const ZoomGeometry = views.ZoomGeometry;
 /// Which window's frame drew a view (`BuildScope.stamp`, `isLatest`).
 pub const FrameStamp = views.FrameStamp;
+/// The subscriptions `.onReceive` keeps, per window (`ReceiveTable.shared()`; `clear()` ends them all, as a test ends).
+pub const ReceiveTable = views.ReceiveTable;
+/// What an `.onReceive` subscription calls with each value: the view's callback.
+pub const ReceiveCall = views.ReceiveCall;
 /// What a frame's views ask of their window's width (`BuildScope.requestWindowWidth`).
 pub const WindowWidthRequest = views.WindowWidthRequest;
 /// Whether a part of a view shows (`.automatic`, `.visible`, `.hidden`), as SwiftUI's `Visibility`.
@@ -543,6 +549,16 @@ pub const FocusInteractions = views.FocusInteractions;
 pub const Task = task.Task;
 /// A value the UI reads that any thread may set, the latest one kept, a change waking the loop: `Observable(u32).init(0)`, `set`, `get`; over data that owns memory, `Observable(*Lines)` with `set` and `borrow`.
 pub const Observable = observable.Observable;
+/// zigrx, ReactiveX streams between threads (RxJS 7's API), as ziggui runs it: `ziggui.rx.Observable(T, E)`, `ziggui.rx.Subject`, `ziggui.rx.Scheduler`.
+pub const rx = zigrx;
+/// The process's zigrx runtime (`Rx.shared().runtime()`), which `App.run` starts from the app's `std.Io`; its subjects deliver synchronously and its default scheduler is the main run loop's.
+pub const Rx = events.Rx;
+/// The main run loop (`RunLoop.main`): `RunLoop.main.scheduler()` delivers a stream on the UI thread (`.observeOn(ziggui.RunLoop.main.scheduler(), .{})`), Combine's `.receive(on: RunLoop.main)`.
+pub const RunLoop = events.RunLoop;
+/// A stream any thread sends values into (`send`), subscribers taking `publisher()`: Combine's `PassthroughSubject`.
+pub const PassthroughSubject = events.PassthroughSubject;
+/// A value any thread sets (`send`) and anyone reads (`value`) or follows (`publisher()`): Combine's `CurrentValueSubject`.
+pub const CurrentValueSubject = events.CurrentValueSubject;
 /// The live selection in selectable rich text: `TextSelection.shared().selectedText()`.
 pub const TextSelection = views.TextSelection;
 /// A selection's byte range in a selectable view.
@@ -1120,8 +1136,6 @@ pub const TextMatch = views.TextMatch;
 // -----------------------------------------------------------------------------
 // Window
 
-/// The key-up and quit handlers the SDL runtime forwards SDL's events to (pure).
-pub const AppHooks = views.AppHooks;
 /// What a press in a window does for the window manager (pure; `WindowHitTest` maps it to SDL).
 pub const WindowHit = views.WindowHit;
 /// The window state a `WindowHit` is found from.
@@ -1167,10 +1181,24 @@ pub const AppInstanceClaim = if (config.with_sdl) sdl.AppInstanceClaim else void
 pub const WindowIcon = if (config.with_sdl) sdl.window.WindowIcon else void;
 /// The main window's position and size, in points (app build only).
 pub const WindowFrame = if (config.with_sdl) sdl.window.WindowFrame else void;
-/// A main-window mouse event in points, as `App.setMouseHandler` sees it (app build only).
+/// A main-window mouse event in points, as `App.mousePublisher` sees it (app build only).
 pub const MouseEvent = if (config.with_sdl) sdl.MouseEvent else void;
 /// What a `MouseEvent` reports: a press, a release, a move or a wheel turn (app build only).
 pub const MouseEventKind = if (config.with_sdl) sdl.MouseEventKind else void;
+/// A key going down in the main window, as `App.keyPublisher` sends it; `reply.handle()` consumes it (app build only).
+pub const KeyDownEvent = if (config.with_sdl) sdl.KeyDownEvent else void;
+/// A key coming up in the main window, as `App.keyUpPublisher` sends it (app build only).
+pub const KeyUpEvent = if (config.with_sdl) sdl.KeyUpEvent else void;
+/// Text typed into the main window, as `App.textPublisher` sends it; `reply.handle()` consumes it (app build only).
+pub const TextInputEvent = if (config.with_sdl) sdl.TextInputEvent else void;
+/// A main-window mouse event, as `App.mousePublisher` sends it; `reply.handle()` consumes it (app build only).
+pub const MouseInputEvent = if (config.with_sdl) sdl.MouseInputEvent else void;
+/// A quit asked for, as `App.quitPublisher` sends it; `cancel()` keeps the loop running (app build only).
+pub const QuitRequest = if (config.with_sdl) sdl.QuitRequest else void;
+/// The answer an event asks of whoever hears it (`handle`, `isHandled`), carried in a key, text, mouse or quit event.
+pub const EventReply = events.EventReply;
+/// A stream of events that ask for an answer (`ask`, `publisher`).
+pub const ReplySubject = events.ReplySubject;
 /// The OS light/dark preference (app build only).
 pub const SystemTheme = if (config.with_sdl) sdl.backends.SystemTheme else void;
 /// The popover window a status-item click opens (app build only).
@@ -1279,6 +1307,10 @@ pub const SelectableDiffView = components.diff.SelectableDiffView;
 pub const SelectableDiffViewWithActions = components.diff.SelectableDiffViewWithActions;
 /// A link on a `SelectableDiffViewWithActions`' hunk headers, called with its hunk's index.
 pub const HunkAction = components.diff.HunkAction;
+/// A `SelectableDiffViewWithActions` with runs of rows outlined, each with a label chip (`DiffBlock`).
+pub const SelectableDiffViewWithBlocks = components.diff.SelectableDiffViewWithBlocks;
+/// A run of a diff's rows a `SelectableDiffViewWithBlocks` outlines (`at` finds a row's, `wrap` follows `DiffLine.wrap`).
+pub const DiffBlock = components.diff.DiffBlock;
 /// The lines selected in a `SelectableDiffView`, kept by the app beside the diff's `ScrollState`.
 pub const DiffSelection = components.diff.DiffSelection;
 /// A `SelectableDiffViewWithActions` with a find bar and its matches marked (`DiffFindState`).
@@ -1551,7 +1583,7 @@ pub const FileDialogOptions = views.FileDialogOptions;
 pub const FileSaveOptions = views.FileSaveOptions;
 /// What a finished `FileDialog` returned.
 pub const FileDialogResult = views.FileDialogResult;
-/// The system's open and save panels, one at a time, polled with `takeResult` (none shown headless).
+/// The system's open and save panels, one at a time, each outcome sent on the UI thread by `resultsPublisher()` (none shown headless).
 pub const FileDialog = views.FileDialog;
 /// A fake file dialog backend for tests.
 pub const TestFileDialog = views.TestFileDialog;

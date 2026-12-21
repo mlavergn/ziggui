@@ -13,7 +13,6 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_un_user_notification_backend);
 const mod = @import("module.zig");
 const sdl = @import("../module.zig");
-const events = @import("events");
 const views = @import("views");
 
 /// The macOS notification center.
@@ -140,7 +139,7 @@ pub const UnUserNotificationBackend = struct {
             else => .notDetermined,
         };
         const before = authorization.swap(@backingInt(known), .acq_rel);
-        if (before != @backingInt(known)) events.RunLoop.main.wake(.notification);
+        if (before != @backingInt(known)) views.UserNotifications.authorizationChanged();
     }
 
     /// The person answered the prompt: learn the settings again.
@@ -152,7 +151,7 @@ pub const UnUserNotificationBackend = struct {
         _ = block;
         _ = failure;
         if (was_granted != 0) authorization.store(@backingInt(views.UserNotificationAuthorization.authorized), .release);
-        events.RunLoop.main.wake(.notification);
+        views.UserNotifications.authorizationChanged();
     }
 
     /// `-[ZigguiNotificationDelegate userNotificationCenter:willPresentNotification:withCompletionHandler:]`:
@@ -189,7 +188,6 @@ pub const UnUserNotificationBackend = struct {
         const identifier = mod.ObjectiveC.utf8(mod.ObjectiveC.send(mod.Id, request, "identifier", .{}));
         if (!std.mem.eql(u8, action, dismiss_identifier)) {
             views.UserNotifications.respond(identifier, if (std.mem.eql(u8, action, default_identifier)) views.UserNotifications.default_action else action);
-            events.RunLoop.main.wake(.notification);
         }
         mod.ObjectiveCBlock(DoneInvoke).invokerOf(completion)(completion);
     }

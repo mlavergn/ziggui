@@ -15,6 +15,8 @@ pub const PlayerStatus = @import("player_observation.zig").PlayerStatus;
 pub const PlayerTimeControl = @import("player_observation.zig").PlayerTimeControl;
 /// One sample of a player's state (`Player.observe`).
 pub const PlayerObservation = @import("player_observation.zig").PlayerObservation;
+/// What a player is doing, as `Player.statePublisher` sends each change.
+pub const PlayerState = @import("player_state.zig").PlayerState;
 /// Audio or subtitles, for `Player.tracks` and `selectTrack`.
 pub const PlayerTrackKind = @import("player_track.zig").PlayerTrackKind;
 /// One audio or subtitle track of a player's item.

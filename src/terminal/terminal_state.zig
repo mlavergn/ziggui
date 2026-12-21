@@ -34,7 +34,7 @@ const MouseReport = enum {
 /// history, the selection, and whether the view holds the keyboard
 /// (`focus`, a `views.KeyResponder`).
 ///
-/// Keys: the app's key handler (`App.setKeyHandler`) sees each key first;
+/// Keys: the app's key handler (`App.keyPublisher`) sees each key first;
 /// what it leaves, the terminal encodes (`TerminalKeys`), apart from its own
 /// shortcuts: ⌘C / ⌘V / ⌘A on macOS, Ctrl+Shift+C / V / A elsewhere, copy,
 /// paste and select all, Shift+Insert pastes, and Shift+Page Up / Down scroll

@@ -6,6 +6,8 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_capture_session);
 const mod = @import("module.zig");
+const views = @import("../module.zig");
+const events = @import("events");
 
 /// How `CaptureSession.start` starts.
 pub const CaptureStartOptions = struct {
@@ -43,6 +45,14 @@ pub const CaptureSession = struct {
     muted: bool = false,
     /// The last sample (`observe`).
     sample: mod.CaptureObservation = .{},
+    /// What it is doing, and each change (`statePublisher`).
+    states: events.CurrentValueSubject(mod.CaptureState) = events.CurrentValueSubject(mod.CaptureState).init(.idle),
+    /// Its place among the sessions sampled as the platform signals
+    /// (`noteChanged`), once its publisher was asked for.
+    followed: views.FollowedLink(Self) = .{},
+
+    /// The sessions whose state is followed.
+    var followed_sessions: views.FollowedList(Self, "followed", Self.resample) = .{};
 
     /// Constructs an idle session.
     ///
@@ -59,7 +69,9 @@ pub const CaptureSession = struct {
     /// - `self`: the session.
     pub fn deinit(self: *Self) void {
         log.debug("{s}:{d} :: {s}", .{ @src().file, @src().line, @src().fn_name });
+        followed_sessions.remove(self);
         self.stop();
+        self.states.deinit();
     }
 
     /// Installs the backend sessions are made with and sources are listed
@@ -101,17 +113,20 @@ pub const CaptureSession = struct {
         self.source_id = copy;
         const backend = installed_backend orelse {
             self.sample = .{ .state = .unsupported };
+            self.states.send(self.sample.state);
             return;
         };
         var failure: []const u8 = "The source cannot be captured.";
         const handle = backend.create(copy, options.audio, &failure) orelse {
             self.sample = .{ .state = .failed, .failure = failure };
+            self.states.send(self.sample.state);
             return;
         };
         self.handle = handle;
         self.backend = backend;
         if (self.muted) backend.set_muted(handle, true);
         self.sample = .{ .state = .starting };
+        self.states.send(self.sample.state);
     }
 
     /// Stops the session and takes its picture off screen; idle afterwards.
@@ -124,6 +139,7 @@ pub const CaptureSession = struct {
         self.backend = null;
         self.source_id = null;
         self.sample = .{};
+        self.states.send(self.sample.state);
     }
 
     /// Mutes or unmutes the source's sound; kept for the next start.
@@ -151,13 +167,37 @@ pub const CaptureSession = struct {
         return if (self.source_id) |id| id else null;
     }
 
-    /// Samples the session now; the last sample stays in `sample`.
+    /// Samples the session now; the last sample stays in `sample`, and its
+    /// state is sent when it changed (`statePublisher`).
     ///
     /// - `self`: the session.
     /// - Returns: the sample.
     pub fn observe(self: *Self) mod.CaptureObservation {
         if (self.handle) |handle| self.sample = self.backend.?.observe(handle);
+        self.states.send(self.sample.state);
         return self.sample;
+    }
+
+    /// What the session is doing, then each change: starting, running,
+    /// interrupted (unplugged, taken by another app), failed, refused access.
+    /// Sent on the UI thread as the platform signals a change (`noteChanged`)
+    /// and as the session is observed. The session is followed from the
+    /// first call on, so keep it at a stable address from then.
+    ///
+    /// - `self`: the session.
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime
+    ///   (`ziggui.Rx`); `error.OutOfMemory`.
+    pub fn statePublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.CurrentValueSubject(mod.CaptureState).Publisher {
+        followed_sessions.add(self);
+        return self.states.publisher();
+    }
+
+    /// Tells the sessions the platform's capture changed (a session started
+    /// or stopped running), from any thread: the followed sessions are
+    /// sampled on the UI thread at the next pass (a zigtask callback, which
+    /// wakes the loop).
+    pub fn noteChanged() void {
+        followed_sessions.requestWalk();
     }
 
     /// The platform view showing the picture, for `CapturePreview`.
@@ -167,6 +207,13 @@ pub const CaptureSession = struct {
     pub fn nativeView(self: *const Self) ?*anyopaque {
         const handle = self.handle orelse return null;
         return self.backend.?.view(handle);
+    }
+
+    /// Samples a followed session (`noteChanged`), on the UI thread.
+    ///
+    /// - `self`: the session.
+    fn resample(self: *Self) void {
+        _ = self.observe();
     }
 };
 

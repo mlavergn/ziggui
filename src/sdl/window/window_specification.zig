@@ -69,7 +69,7 @@ pub fn WindowSpecification(comptime AppState: type) type {
         focus_changed: ?*const fn (state: *AppState, window: views.WindowId, gained: bool) void = null,
 
         /// Told the path of each file dropped onto the window; null hands it
-        /// to the app's drop handler (`App.setDropHandler`).
+        /// to the app's drop handler (`App.dropsPublisher`).
         ///
         /// - `state`: the window's state.
         /// - `window`: the window.

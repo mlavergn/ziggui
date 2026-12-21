@@ -35,14 +35,13 @@ pub const NotificationsDemo = struct {
     /// The last click, until another.
     last_response: ?ziggui.UserNotificationResponse = null,
 
-    /// Takes the clicks that came back: call it every frame.
+    /// Hears the clicks that come back: call it every frame, whatever
+    /// section shows, as the frame keeps its `.onReceive` subscription only
+    /// while each frame asks for it.
     ///
     /// - `self`: the demo.
     pub fn update(self: *Self) void {
-        while (ziggui.UserNotifications.takeResponse()) |response| {
-            self.last_response = response;
-            if (std.mem.eql(u8, response.identifier(), sample_identifier)) self.showing = false;
-        }
+        _ = ziggui.Empty().onReceive(ziggui.UserNotifications.responsesPublisher(), .{ .context = @as(?*anyopaque, self), .function = Self.receive });
     }
 
     /// The card.
@@ -72,6 +71,16 @@ pub const NotificationsDemo = struct {
             ziggui.Text(clicked).font(.callout).foregroundStyle(tokens.secondary_label),
         }).spacing(12).alignment(.leading).frameMaxWidth();
         return gallery.Card.view(theme, "System notifications", "ziggui.UserNotifications · ziggui.UserNotification · ziggui.UserNotificationAction · ziggui.UserNotificationResponse", content);
+    }
+
+    /// A click that came back, on the UI thread.
+    ///
+    /// - `context`: the demo.
+    /// - `response`: the click.
+    fn receive(context: ?*anyopaque, response: ziggui.UserNotificationResponse) void {
+        const self: *Self = @ptrCast(@alignCast(context.?));
+        self.last_response = response;
+        if (std.mem.eql(u8, response.identifier(), sample_identifier)) self.showing = false;
     }
 
     /// The Ask to Allow button: the system's prompt.
@@ -145,8 +154,14 @@ test {
 }
 
 test "notifications demo: asks, posts with buttons, hears a click, takes back" {
+    const rx = ziggui.Rx.shared();
+    try rx.start(std.testing.allocator, std.testing.io);
+    defer rx.stop();
+    defer ziggui.ReceiveTable.shared().clear();
     const fake = ziggui.TestUserNotifications.install();
     defer fake.uninstall();
+    const window = try ziggui.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
     var demo: NotificationsDemo = .{};
 
     // Not allowed yet: the post is refused.
@@ -160,9 +175,11 @@ test "notifications demo: asks, posts with buttons, hears a click, takes back" {
     try std.testing.expectEqual(sample_actions.len, fake.last_actions);
     try std.testing.expectEqualStrings("Build 2 finished: every test passed.", fake.lastBody());
 
-    // A click on a button, from the platform's thread, taken on the next frame.
-    ziggui.UserNotifications.respond(sample_identifier, "later");
+    // A frame listens; a click on a button is heard as it is sent.
+    window.begin(ziggui.MacosTheme.light);
     demo.update();
+    window.end();
+    ziggui.UserNotifications.respond(sample_identifier, "later");
     try std.testing.expect(!demo.showing);
     try std.testing.expectEqualStrings("Remind Me Later", NotificationsDemo.actionTitle(demo.last_response.?.action()));
     try std.testing.expectEqualStrings("the banner", NotificationsDemo.actionTitle(ziggui.UserNotifications.default_action));

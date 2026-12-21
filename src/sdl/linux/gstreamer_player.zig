@@ -6,7 +6,7 @@
 //!
 //! The picture is drawn by ziggui, in the window's surface: `playbin`'s video
 //! sink is an `appsink` taking RGBA at square pixels, whose each new frame
-//! wakes the window (`RunLoop.main.wake(.app)`, from GStreamer's streaming thread);
+//! wakes the window (`RunLoop.main.wake()`, from GStreamer's streaming thread);
 //! `VideoPlayer` asks for the latest (`frame`) as it paints and draws it with
 //! `DisplayList.drawVideoFrame`, uploaded to a texture of its own each frame. So
 //! what an app stacks over the player (the controls, a sheet) draws on top,
@@ -646,7 +646,7 @@ pub const GstreamerPlayer = struct {
         _ = bus;
         _ = message;
         _ = data;
-        events.RunLoop.main.wake(.player);
+        views.Player.noteChanged();
         return 1;
     }
 
@@ -659,7 +659,7 @@ pub const GstreamerPlayer = struct {
     fn onFrame(sink: *anyopaque, data: ?*anyopaque) callconv(.c) c_int {
         _ = sink;
         _ = data;
-        events.RunLoop.main.wake(.player);
+        events.RunLoop.main.wake();
         return 0;
     }
 

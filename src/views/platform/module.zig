@@ -8,8 +8,6 @@
 const std = @import("std");
 const log = std.log.scoped(.ziggui_platform_module);
 
-/// The key-up and quit handlers the SDL runtime's `App` forwards SDL's events to.
-pub const AppHooks = @import("app_hooks.zig").AppHooks;
 /// What a press in a window does for the window manager.
 pub const WindowHit = @import("window_hit.zig").WindowHit;
 /// The window state a `WindowHit` is found from.

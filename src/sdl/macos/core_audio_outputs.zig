@@ -10,7 +10,6 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_core_audio_outputs);
 const mod = @import("module.zig");
 const sdl = @import("../module.zig");
-const events = @import("events");
 const views = @import("views");
 
 /// Core Audio's `AudioObjectPropertyAddress`: which property of an object.
@@ -181,7 +180,7 @@ pub const CoreAudioOutputs = struct {
         _ = count;
         _ = addresses;
         _ = client;
-        events.RunLoop.main.wake(.sound);
+        views.AudioOutputs.noteChanged();
         return 0;
     }
 

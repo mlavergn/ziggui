@@ -1536,7 +1536,7 @@ pub const Showcase = struct {
             "Press and release a key."
         else
             ziggui.BuildScope.shared().allocator().print("Last key-up: keycode 0x{x}", .{self.last_key_up.get()}) catch @panic("oom");
-        return gallery.Card.view(theme, "Key-ups and quitting", "ziggui.App.setKeyUpHandler · ziggui.Toggle", ziggui.VStack(.{
+        return gallery.Card.view(theme, "Key-ups and quitting", "ziggui.App.keyUpPublisher · ziggui.Toggle", ziggui.VStack(.{
             ziggui.Text(key_up_text).foregroundStyle(theme.colors.secondary_label).frameMaxWidth().frameAlign(.leading),
             Self.row("Ask before quitting (close button, ⌘Q)", ziggui.Toggle("", self.ask_quit.binding())),
         }).spacing(10));

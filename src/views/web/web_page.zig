@@ -138,6 +138,15 @@ pub const WebPage = struct {
     /// What each report on the page's downloads calls; null for none.
     on_download: ?mod.WebPageDownloadCallback = null,
 
+    /// Each bridge message, sent as it arrives (`messagesPublisher`).
+    messages: events.PassthroughSubject(WebPageMessage) = .{},
+
+    /// Each request to open an address in a new window (`openRequestsPublisher`).
+    open_requests: events.PassthroughSubject([]const u8) = .{},
+
+    /// Each report on the page's downloads (`downloadsPublisher`).
+    downloads: events.PassthroughSubject(mod.WebPageDownload) = .{},
+
     /// The address showing, as the platform last reported it.
     current_url: []u8 = &.{},
 
@@ -202,6 +211,9 @@ pub const WebPage = struct {
         self.allocator.free(self.current_url);
         self.allocator.free(self.current_title);
         self.allocator.free(self.current_failure);
+        self.messages.deinit();
+        self.open_requests.deinit();
+        self.downloads.deinit();
         self.* = .{ .allocator = self.allocator };
     }
 
@@ -506,6 +518,38 @@ pub const WebPage = struct {
         self.on_download = callback;
     }
 
+    /// Each message the page posts to a bridge, sent as the platform reports
+    /// it (on the UI thread, with `onMessage`'s callback); its text is
+    /// borrowed for the delivery only.
+    ///
+    /// - `self`: the page.
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime
+    ///   (`ziggui.Rx`); `error.OutOfMemory`.
+    pub fn messagesPublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.PassthroughSubject(WebPageMessage).Publisher {
+        return self.messages.publisher();
+    }
+
+    /// Each address the page asks to open in a new window (a `target="_blank"`
+    /// link, `window.open`), sent as the platform reports it, with
+    /// `onOpenRequest`'s callback; borrowed for the delivery only.
+    ///
+    /// - `self`: the page.
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn openRequestsPublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.PassthroughSubject([]const u8).Publisher {
+        return self.open_requests.publisher();
+    }
+
+    /// Each report on the page's downloads, sent as the platform reports it,
+    /// with `onDownload`'s callback; its text borrowed for the delivery only.
+    ///
+    /// - `self`: the page.
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime;
+    ///   `error.OutOfMemory`.
+    pub fn downloadsPublisher(self: *Self) error{ RuntimeClosed, OutOfMemory }!events.PassthroughSubject(mod.WebPageDownload).Publisher {
+        return self.downloads.publisher();
+    }
+
     /// Takes the platform's report on one of the page's downloads (for
     /// backends): hands it to `onDownload`'s callback and wakes the window.
     ///
@@ -513,20 +557,23 @@ pub const WebPage = struct {
     /// - `report`: the report, borrowed for the call.
     pub fn reportDownload(self: *Self, report: mod.WebPageDownload) void {
         if (self.on_download) |callback| callback.call(report);
-        events.RunLoop.main.wake(.web);
+        self.downloads.send(report);
+        events.RunLoop.main.wake();
     }
 
     /// Takes the platform's report that the page asked to open `url` in a new
-    /// window (for backends): hands `address` to `onOpenRequest`'s callback,
-    /// else loads it here, and wakes the window.
+    /// window (for backends): hands `address` to `onOpenRequest`'s callback
+    /// and sends it (`openRequestsPublisher`); with neither listening, loads
+    /// it here. Wakes the window.
     ///
     /// - `self`: the page.
     /// - `address`: the address, borrowed for the call.
     pub fn requestOpen(self: *Self, address: []const u8) void {
         if (self.on_open_request) |callback| {
             callback.call(address);
-        } else self.load(address) catch |err| log.warn("the address asked for was not loaded [{t}]", .{err});
-        events.RunLoop.main.wake(.web);
+        } else if (!self.open_requests.hasSubscribers()) self.load(address) catch |err| log.warn("the address asked for was not loaded [{t}]", .{err});
+        self.open_requests.send(address);
+        events.RunLoop.main.wake();
     }
 
     /// The address of the page showing now; before the platform reports one,
@@ -629,7 +676,8 @@ pub const WebPage = struct {
     /// - `message`: the message, borrowed for the call.
     pub fn receive(self: *Self, message: WebPageMessage) void {
         if (self.on_message) |callback| callback.call(message);
-        events.RunLoop.main.wake(.web);
+        self.messages.send(message);
+        events.RunLoop.main.wake();
     }
 
     /// Asks the platform page to load `url`; a refusal becomes the failure
@@ -661,7 +709,7 @@ pub const WebPage = struct {
     /// - `self`: the page.
     fn notify(self: *Self) void {
         if (self.on_change) |callback| callback.function(callback.context);
-        events.RunLoop.main.wake(.web);
+        events.RunLoop.main.wake();
     }
 
     /// Replaces `slot`'s text with a copy of `text`, unless it is the same; a
@@ -1123,6 +1171,62 @@ test "web page: a request for a new window goes to its handler, else loads here"
     try std.testing.expectEqualStrings("https://example.net/", opened.address[0..opened.length]);
     // Handed off, not loaded here.
     try std.testing.expectEqualStrings("https://example.org/", page.url());
+}
+
+test "web page: requests to open, and messages, are sent to their publishers; a listener keeps an address from loading here" {
+    const rx = events.Rx.shared();
+    try rx.start(std.testing.allocator, std.testing.io);
+    defer rx.stop();
+    TestBackend.reset();
+    WebPage.setBackend(&TestBackend.backend);
+    defer WebPage.setBackend(null);
+    var page = WebPage.init(std.testing.allocator);
+    defer page.deinit();
+    try page.load("https://example.com/");
+    _ = page.nativeView();
+    const Heard = struct {
+        const Self = @This();
+
+        /// How many addresses were heard.
+        addresses: usize = 0,
+        /// How many messages were heard.
+        messages: usize = 0,
+
+        /// Counts an address.
+        ///
+        /// - `self`: the record.
+        /// - `address`: the address.
+        pub fn call(self: *Self, address: []const u8) void {
+            _ = address;
+            self.addresses += 1;
+        }
+    };
+    const Messages = struct {
+        const Self = @This();
+
+        /// The record the messages count into.
+        heard: *Heard,
+
+        /// Counts a message.
+        ///
+        /// - `self`: the counter.
+        /// - `message`: the message.
+        pub fn call(self: *const Self, message: WebPageMessage) void {
+            _ = message;
+            self.heard.messages += 1;
+        }
+    };
+    var heard: Heard = .{};
+    var requests = try (try page.openRequestsPublisher()).forEach(&heard);
+    defer requests.release();
+    var messages = try (try page.messagesPublisher()).forEach(Messages{ .heard = &heard });
+    defer messages.release();
+    page.requestOpen("https://example.org/");
+    try std.testing.expectEqual(@as(usize, 1), heard.addresses);
+    // Someone listened: not loaded here.
+    try std.testing.expectEqualStrings("https://example.com/", page.url());
+    page.receive(.{ .bridge = "app", .body = "hello" });
+    try std.testing.expectEqual(@as(usize, 1), heard.messages);
 }
 
 test "web page: inspectable is kept and given to a page made later" {

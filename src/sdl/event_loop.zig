@@ -44,8 +44,6 @@ const PopoverMouse = struct {
 const EventRouter = struct {
     const Self = @This();
 
-    /// The loop's run flag, cleared by a quit (`App.running` in the loop).
-    running: *std.atomic.Value(bool),
     /// Set when a wait stopped at a press (`endsBatch`), which wants its frame at once.
     pressed: *bool,
     /// The main window's hit regions from the last frame.
@@ -55,6 +53,9 @@ const EventRouter = struct {
     /// The popover window's mouse handler (`PopoverWindowSpecification.mouse`),
     /// type-erased, or null for none.
     popover_mouse: ?PopoverMouse = null,
+    /// Set when an event came that can change what is drawn, so the next
+    /// pass draws (`EventLoop.input_since_draw`); null for none kept.
+    input: ?*bool = null,
 
     /// Waits up to `timeout_ms` for an event, then handles it and every event
     /// already queued (draining the queue even after a timeout).
@@ -138,6 +139,18 @@ const EventRouter = struct {
         return sdl_c.SDL_WaitEventTimeout(event, capped);
     }
 
+    /// Whether `event` is a pointer move the next queued event supersedes:
+    /// another move in the same window with the same buttons held.
+    ///
+    /// - `event`: the event, before it is handled.
+    /// - Returns: true when it can be skipped.
+    fn supersededMotion(event: *const sdl_c.SDL_Event) bool {
+        if (event.type != sdl_c.SDL_EVENT_MOUSE_MOTION) return false;
+        var next: sdl_c.SDL_Event = undefined;
+        if (sdl_c.SDL_PeepEvents(&next, 1, sdl_c.SDL_PEEKEVENT, sdl_c.SDL_EVENT_FIRST, sdl_c.SDL_EVENT_LAST) != 1) return false;
+        return next.type == sdl_c.SDL_EVENT_MOUSE_MOTION and next.motion.windowID == event.motion.windowID and next.motion.state == event.motion.state;
+    }
+
     /// Reports whether `event` changes nothing ziggui draws: a key only a
     /// placed platform view takes (`nativeKeyOnly`), the toolkit's wake, or
     /// `RunLoop`'s wake, which only ends a wait: whether a frame follows
@@ -199,7 +212,7 @@ const EventRouter = struct {
                     // to the view, which has no Edit menu to take it from;
                     // any other a native menu has (⌘Q) goes to that menu,
                     // which the view would otherwise keep it from.
-                    const consumed = if (app.key_handler) |handler| handler(event.key.key, @intCast(event.key.mod)) else false;
+                    const consumed = app.key_downs.ask(.{ .keycode = event.key.key, .modifiers = @intCast(event.key.mod) });
                     if (!consumed and !mod.backends.NativeBackend.performEdit(event.key.key, @intCast(event.key.mod))) {
                         _ = mod.backends.NativeBackend.performMenuKey(event.key.key, @intCast(event.key.mod));
                     }
@@ -247,6 +260,14 @@ const EventRouter = struct {
     fn handle(self: *const Self, event: *sdl_c.SDL_Event) void {
         // The toolkit's wake only cut the wait short; `wait` runs its work.
         if (mod.backends.NativeBackend.isWake(event.type)) return;
+        if (self.input) |input| if (!Self.drawsNothing(event)) {
+            input.* = true;
+        };
+        // A move the next queued event supersedes (another move in the same
+        // window, the same buttons held) changes nothing the last one won't:
+        // hover, the pointer's style and a drag follow the pointer to where
+        // it is, once a batch.
+        if (Self.supersededMotion(event)) return;
         const app = mod.App.shared();
         const popover_window = mod.window.PopoverWindow.shared();
         // With frame logging on, also log which events wake the loop (each wake
@@ -270,7 +291,7 @@ const EventRouter = struct {
         if (!views.TextContextMenu.shared().isOpenIn(views.WindowId.main.number())) {
             if (on_popover_window) {
                 if (self.popover_mouse) |handler| if (mod.MouseEvent.fromSdl(event, popover_window.event_scale, popover_window.hover)) |mouse| if (handler.function(handler.context, mouse)) return;
-            } else if (app.mouse_handler) |handler| if (mod.MouseEvent.fromSdl(event, app.event_scale, app.hover_point)) |mouse| if (handler(mouse)) return;
+            } else if (mod.MouseEvent.fromSdl(event, app.event_scale, app.hover_point)) |mouse| if (app.mouse_inputs.ask(.{ .mouse = mouse })) return;
         }
         // A platform view holding the keyboard, or under the pointer, owns the event.
         if (!on_popover_window and Self.nativeOwns(event)) return;
@@ -281,20 +302,20 @@ const EventRouter = struct {
             else => {},
         }
         switch (event.type) {
-            // A quit handler may refuse (see `App.setQuitHandler`).
-            sdl_c.SDL_EVENT_QUIT => app.hooks.requestQuit(self.running),
+            // A subscriber may refuse (see `App.quitPublisher`).
+            sdl_c.SDL_EVENT_QUIT => app.requestQuit(),
             // Clicking anywhere else dismisses the popover, like a native popover window.
             sdl_c.SDL_EVENT_WINDOW_FOCUS_LOST => if (on_popover_window) popover_window.hide() else {
                 // A release outside a window that lost focus may never arrive:
                 // end what the press armed (a drag, a slider's edit) as one would.
                 app.press_point = null;
                 views.PointerInput.shared().endDrag();
-                if (app.focus_handler) |handler| handler(false);
+                app.focus_changes.send(false);
             },
             sdl_c.SDL_EVENT_WINDOW_FOCUS_GAINED => if (event.window.windowID != popover_window.id) {
                 // Back from another of the app's windows: the main window's focus comes back.
                 app.noteFocusedWindow(.main);
-                if (app.focus_handler) |handler| handler(true);
+                app.focus_changes.send(true);
             },
             // The flags are read as the event is handled, after a maximize's
             // own resize has set them, so only a restored frame is kept.
@@ -369,9 +390,9 @@ const EventRouter = struct {
                 _ = views.PointerInput.shared().hover(app.hover_regions.items, app.hover_point, null);
                 app.hover_point = null;
             },
-            sdl_c.SDL_EVENT_KEY_UP => if (!on_popover_window) app.hooks.keyUp(event.key.key, @intCast(event.key.mod)),
+            sdl_c.SDL_EVENT_KEY_UP => if (!on_popover_window) app.key_ups.send(.{ .keycode = event.key.key, .modifiers = @intCast(event.key.mod) }),
             sdl_c.SDL_EVENT_DROP_FILE => {
-                if (app.drop_handler) |handler| if (event.drop.data != null) handler(std.mem.span(event.drop.data));
+                if (event.drop.data != null) app.drops.send(std.mem.span(event.drop.data));
             },
             sdl_c.SDL_EVENT_MOUSE_WHEEL => {
                 const delta = Self.wheelDeltas(event.wheel.x, event.wheel.y, @intCast(sdl_c.SDL_GetModState()));
@@ -407,7 +428,7 @@ const EventRouter = struct {
         const app = mod.App.shared();
         if (views.PickerMenu.shared().takesText()) return;
         const typed = std.mem.span(event.text.text);
-        if (app.text_handler) |handler| if (handler(typed)) return;
+        if (app.text_inputs.ask(.{ .text = typed })) return;
         if (views.Focus.shared().responder()) |responder| if (responder.typeText(typed)) return;
         if (views.Focus.shared().focused()) |field| {
             field.insert(typed) catch |err| log.debug("typed text not inserted [{t}]", .{err});
@@ -460,9 +481,7 @@ const EventRouter = struct {
         };
         // App shortcuts/clipboard get first refusal; a true return consumes
         // the key so default editing below is skipped.
-        if (app.key_handler) |handler| {
-            if (handler(event.key.key, @intCast(event.key.mod))) return;
-        }
+        if (app.key_downs.ask(.{ .keycode = event.key.key, .modifiers = @intCast(event.key.mod) })) return;
         // A ⌘ key the app left goes to the focused view and the views around
         // it, as AppKit's responder chain takes one (⌘A selects a table's rows).
         if (command_held) if (focus_regions) |regions| if (views.Key.fromSdl(event.key.key, @intCast(event.key.mod), mod.os_tag == .macos)) |key| {
@@ -665,10 +684,10 @@ const EventRouter = struct {
                 _ = input.hover(window.hover_regions.items, window.hover_point, null);
                 window.hover_point = null;
             },
-            sdl_c.SDL_EVENT_KEY_UP => app.hooks.keyUp(event.key.key, @intCast(event.key.mod)),
+            sdl_c.SDL_EVENT_KEY_UP => app.key_ups.send(.{ .keycode = event.key.key, .modifiers = @intCast(event.key.mod) }),
             sdl_c.SDL_EVENT_DROP_FILE => if (event.drop.data != null) {
                 const path = std.mem.span(event.drop.data);
-                if (!window.vtable.dropped(window.binding, window.id, path)) if (app.drop_handler) |handler| handler(path);
+                if (!window.vtable.dropped(window.binding, window.id, path)) app.drops.send(path);
             },
             sdl_c.SDL_EVENT_MOUSE_WHEEL => {
                 const delta = Self.wheelDeltas(event.wheel.x, event.wheel.y, @intCast(sdl_c.SDL_GetModState()));
@@ -828,20 +847,34 @@ pub fn EventLoop(comptime AppState: type) type {
         /// What the windows `App.openWindow` opens draw with, lent to `App`
         /// for the loop's duration (`App.window_resources`).
         window_resources: mod.window.WindowResources = undefined,
+        /// Whether the loop started the shared zigrx runtime (`Rx`), and so
+        /// stops it; false when the app started it before `App.run`.
+        owns_rx: bool = false,
+        /// Whether an event came since the last pass that drew which can
+        /// change what is drawn; true for the first pass.
+        input_since_draw: bool = true,
+        /// The main window's hit regions from the last frame drawn, which a
+        /// pass that draws nothing keeps routing against.
+        last_hits: []const views.HitRegion = &.{},
+        /// The main window's scroll regions from the last frame drawn.
+        last_scrolls: []const views.ScrollRegion = &.{},
 
         /// Starts SDL, opens the main window (and the hidden popover window when
         /// `popover_window` is set), and readies the renderer, fonts and buffers. On
         /// failure everything started so far is torn down again.
         ///
-        /// - `allocator`: owns the loop and its resources.
+        /// - `allocator`: owns the loop and its resources, and the shared
+        ///   zigrx runtime's (`Rx`); thread-safe.
+        /// - `io`: the app's `std.Io`, the shared zigrx runtime's.
         /// - `state`: the app's state, handed to the bodies.
         /// - `config`: the window and rendering configuration.
         /// - `body`: builds the main window's tree.
         /// - `popover_window`: the popover window, or null for none.
-        /// - Returns: the loop, which `destroy` frees; propagates SDL start-up
-        ///   and allocation failure.
+        /// - Returns: the loop, which `destroy` frees; propagates SDL start-up,
+        ///   the zigrx runtime's start-up and allocation failure.
         pub fn create(
             allocator: std.mem.Allocator,
+            io: std.Io,
             state: *AppState,
             config: mod.AppConfig,
             body: *const fn (*AppState) views.View,
@@ -852,6 +885,15 @@ pub fn EventLoop(comptime AppState: type) type {
             errdefer allocator.destroy(self);
             self.* = .{ .allocator = allocator, .state = state, .config = config, .body = body, .popover_window = popover_window };
             const app = mod.App.shared();
+            // The shared zigrx runtime first, as it needs no SDL: its default
+            // scheduler the run loop's (`RunLoop.main.scheduler()`, over
+            // zigtask's queue), this thread its UI thread, which never waits
+            // for room in a stream. An app that started it itself (to
+            // subscribe before the loop, on this thread) keeps it.
+            self.owns_rx = !events.Rx.shared().isRunning();
+            if (self.owns_rx) try events.Rx.shared().start(allocator, io);
+            errdefer if (self.owns_rx) events.Rx.shared().stop();
+            if (!self.owns_rx and !events.RunLoopScheduler.isMainThread()) log.warn("the shared zigrx runtime was started on another thread than the loop's: start it on the thread that runs App.run", .{});
 
             // A hide-to-tray app must not quit when its last visible window is closed:
             // SDL would send SDL_EVENT_QUIT itself, before our close handler hides it.
@@ -1079,6 +1121,11 @@ pub fn EventLoop(comptime AppState: type) type {
             mod.backends.SystemPowerAssertions.uninstall();
             // And the app's platform views leave it; the app still owns them.
             mod.backends.NativeBackend.detachAll();
+            // Once nothing on another thread sends into a stream: the shared
+            // zigrx runtime ends, cancelling every subscription still live,
+            // and the work queued on the run loop's scheduler is released.
+            views.ReceiveTable.shared().clear();
+            if (self.owns_rx) events.Rx.shared().stop();
             app.window = null;
             app.running.store(false, .release);
             self.resize_arena.deinit();
@@ -1117,46 +1164,59 @@ pub fn EventLoop(comptime AppState: type) type {
             const app = mod.App.shared();
             const popover_window = mod.window.PopoverWindow.shared();
             while (mod.App.isRunning()) {
-                // What signalled since the last pass (`RunLoop`); each source's
-                // state is read as this pass builds.
-                const signalled = events.RunLoop.main.take();
-                if (app.frame_log and !signalled.isEmpty()) mod.FrameStatistics.print("[ziggui] signal {f}\n", .{signalled});
+                // What woke the loop since the last pass (`RunLoop`): a change
+                // draws; work draws only when the drain runs some. What
+                // changed is read as this pass builds.
+                const wakes = events.RunLoop.main.takeWakes();
+                if (app.frame_log and (wakes.changed or wakes.work)) mod.FrameStatistics.print("[ziggui] woken: change {}, work {}\n", .{ wakes.changed, wakes.work });
                 // One frame for every window drawn in this pass: the requests it
                 // meets are cleared once. First, so the work below and the frame
                 // hook read this pass's time, and a frame they ask for
                 // (`FrameClock.requestFrameAt(time() + interval)`, an animation's
                 // next) is not taken as met and cleared before it comes.
-                views.FrameClock.shared().beginFrame(sdl_c.SDL_GetTicks());
+                const frame_due = views.FrameClock.shared().beginFrame(sdl_c.SDL_GetTicks());
                 // What turns on wall-clock time (`TimelineSchedule.everyMinute`) reads it through the offset.
                 var wall_ns: sdl_c.SDL_Time = 0;
                 if (sdl_c.SDL_GetCurrentTime(&wall_ns)) views.FrameClock.shared().setWallClockOffset(@divTrunc(wall_ns, std.time.ns_per_ms) - @as(i64, @intCast(sdl_c.SDL_GetTicks())));
                 // Work tasks scheduled back on the UI thread (`Task.main`), before
                 // the frame hook and the build, so this frame shows it.
                 task.Task.drain();
+                const drained = task.Task.ranInLastDrain();
                 // Per-frame hook (e.g. refresh the system-tray menu). Runs whether or not
                 // the window is visible, so the tray tracks status even when hidden.
-                if (app.frame_hook) |hook| hook();
-                mod.window.StatusItem.shared().takeLinuxClick();
+                app.frames.send({});
                 // The on-screen keyboard follows the focused field (tvOS).
                 mod.ScreenKeyboard.shared().follow(self.window);
-                // Another launch of the app asked this one to come forward
-                // (`AppInstance`): the main window shows, restored when minimized.
-                if (app.takeActivationRequest()) app.mainWindow().makeKeyAndOrderFront();
-                // SIGINT or SIGTERM (`App.quitOnSignals`): the quit handler is told, then the loop ends.
-                if (app.takeQuitSignal()) {
-                    if (app.hooks.quit) |handler| _ = handler();
-                    app.terminate();
-                    // The pass ends here: no documents handed over and no
-                    // window reaped after the quit, whose reap would ask the
-                    // quit handler a second time.
-                    break;
-                }
-                // Documents macOS handed the app since the last pass (`OpenDocuments`), as drops.
-                if (mod.os_tag == .macos) mod.macos.OpenDocuments.shared().deliver(app.drop_handler);
-                // Windows closed since the last pass go, before anything draws.
+                // A quit signal acted on in the drain (`App.handleSystemRequests`)
+                // ends the pass here: no window reaped after the quit, whose reap
+                // would ask the quit handler a second time.
+                if (!mod.App.isRunning()) break;
+                // Windows closed since the last pass go, before anything draws;
+                // one gone changes what shows (its `closed` handler may too).
+                const windows_before = app.opened_windows.items.len;
                 app.reapClosedWindows();
                 if (!mod.App.isRunning()) break;
+                const reaped = app.opened_windows.items.len != windows_before;
+                const pressed = self.pressed;
                 self.pressed = false;
+
+                // A pass draws only when something can have changed what the
+                // windows show: a change woke it, its drain ran work, an event
+                // came, a frame a view asked for fell due, the caret flipped,
+                // or an animation runs. One woken only for work that ran
+                // nothing (a task returned and reaped, a canceled timer's
+                // drain) builds nothing, and routes against the last frame.
+                const now_ms = sdl_c.SDL_GetTicks();
+                const animating = self.animator.active() or views.FrameClock.shared().scrollbarsAnimating(now_ms);
+                const caret_flipped = app.caretShown(now_ms) != app.caret_drawn;
+                const needs_frame = wakes.changed or drained != 0 or self.input_since_draw or frame_due or caret_flipped or animating or pressed or reaped;
+                if (!needs_frame) {
+                    const idle_router = self.routerFor(self.last_hits, self.last_scrolls);
+                    if (app.frame_log) mod.FrameStatistics.print("[ziggui] pass drew nothing: nothing changed\n", .{});
+                    self.waitIdle(&idle_router);
+                    continue;
+                }
+                self.input_since_draw = false;
 
                 // Fresh per-frame region lists (arena-backed via `draw`); discarded at
                 // the next arena reset. The main window is skipped while
@@ -1166,7 +1226,11 @@ pub fn EventLoop(comptime AppState: type) type {
                 var scrolls: std.ArrayList(views.ScrollRegion) = .empty;
                 const main_hidden = (sdl_c.SDL_GetWindowFlags(self.window) & sdl_c.SDL_WINDOW_HIDDEN) != 0;
                 const drew_main = if (main_hidden) false else self.frame.draw(&self.frame_arena, &hits, &scrolls);
-                mod.window.WindowHitTest.shared().hits = if (drew_main) hits.items else &.{};
+                // What the frame built, presented or not (a frame the GPU had no
+                // image for was still built): empty when nothing was built.
+                mod.window.WindowHitTest.shared().hits = hits.items;
+                self.last_hits = hits.items;
+                self.last_scrolls = scrolls.items;
 
                 self.popover_hits = .empty;
                 self.popover_scrolls = .empty;
@@ -1192,13 +1256,7 @@ pub fn EventLoop(comptime AppState: type) type {
                 // (renderScaled leaves them unscaled); SDL reports mouse coordinates
                 // in logical window points, so the router converts via
                 // `App.eventPoint` before dispatch (a no-op on macOS).
-                const router = EventRouter{
-                    .running = &app.running,
-                    .pressed = &self.pressed,
-                    .hits = hits.items,
-                    .scrolls = scrolls.items,
-                    .popover_mouse = if (self.popover_window) |specification| (if (specification.mouse != null) .{ .context = self, .function = Self.popoverMouse } else null) else null,
-                };
+                const router = self.routerFor(hits.items, scrolls.items);
                 if (!drew_main and !drew_popover_window and !drew_windows) {
                     // Nothing drew: sleep until an event, a signal (a tray Quit with the
                     // window hidden posts one) or a frame a view asked for. A frame the
@@ -1210,6 +1268,17 @@ pub fn EventLoop(comptime AppState: type) type {
                 }
                 self.waitAfterFrame(&router);
             }
+        }
+
+        /// The router for a pass's events, against a frame's regions.
+        ///
+        /// - `self`: the loop.
+        /// - `hits`: the frame's hit regions.
+        /// - `scrolls`: the frame's scroll regions.
+        /// - Returns: the router.
+        fn routerFor(self: *Self, hits: []const views.HitRegion, scrolls: []const views.ScrollRegion) EventRouter {
+            const popover_mouse: ?PopoverMouse = if (self.popover_window) |specification| (if (specification.mouse != null) .{ .context = self, .function = Self.popoverMouse } else null) else null;
+            return .{ .pressed = &self.pressed, .hits = hits, .scrolls = scrolls, .popover_mouse = popover_mouse, .input = &self.input_since_draw };
         }
 
         /// Waits for the next frame after one drew: a ~60fps tick while
@@ -1266,7 +1335,8 @@ pub fn EventLoop(comptime AppState: type) type {
         fn requestedWait(wait_ms: u32) u32 {
             // Work queued for the UI thread for later (`Task.main` with `.after_ms`) comes as a frame then.
             if (task.Task.nextDue()) |at| views.FrameClock.shared().requestFrameAt(at);
-            const due = views.FrameClock.shared().frameDueIn(sdl_c.SDL_GetTicks()) orelse return wait_ms;
+            // Read, not cleared: the pass the wait ends meets it (`beginFrame`) and draws.
+            const due = views.FrameClock.shared().frameWaitAt(sdl_c.SDL_GetTicks()) orelse return wait_ms;
             const requested: u32 = @intCast(@max(@min(due, std.math.maxInt(i32)), 1));
             return if (wait_ms == 0) requested else @min(wait_ms, requested);
         }
@@ -1280,9 +1350,23 @@ pub fn EventLoop(comptime AppState: type) type {
         fn idleLimit() c_int {
             const caret = mod.App.shared().idleWaitMs();
             const requested = Self.requestedWait(0);
-            if (requested == 0) return caret;
-            const requested_ms: c_int = @intCast(requested);
-            return if (caret < 0) requested_ms else @min(caret, requested_ms);
+            const waited: c_int = if (requested == 0) caret else limit: {
+                const requested_ms: c_int = @intCast(requested);
+                break :limit if (caret < 0) requested_ms else @min(caret, requested_ms);
+            };
+            return Self.cappedForPump(waited);
+        }
+
+        /// Caps a wait so SDL's pump runs often enough to keep X's screensaver
+        /// reset while it is held off (`X11ScreensaverPump`); any other wait as
+        /// it is.
+        ///
+        /// - `waited`: the wait in milliseconds, -1 for no limit.
+        /// - Returns: the wait, capped.
+        fn cappedForPump(waited: c_int) c_int {
+            const pump_cap: c_int = if (comptime mod.os_tag == .linux) mod.linux.X11ScreensaverPump.waitCapMs() else -1;
+            if (pump_cap < 0) return waited;
+            return if (waited < 0) pump_cap else @min(waited, pump_cap);
         }
 
         /// Idle: sleeps until an event or a signal (`RunLoop`, whose poster
@@ -1309,10 +1393,14 @@ pub fn EventLoop(comptime AppState: type) type {
                 const now = sdl_c.SDL_GetTicks();
                 if (deadline) |due| if (now >= due) break;
                 const caret = app.idleWaitMs();
-                const limit: c_int = if (deadline) |due| limit: {
+                const waited: c_int = if (deadline) |due| limit: {
                     const left: c_int = @intCast(@min(due - now, std.math.maxInt(i32)));
                     break :limit if (caret < 0) left else @min(caret, left);
                 } else caret;
+                // On X11 with the screensaver held off, SDL's wait returns
+                // often enough for its pump to keep resetting it; the loop
+                // then sleeps again, drawing nothing.
+                const limit = Self.cappedForPump(waited);
                 if (router.waitForEvent(limit)) break;
                 // A source signalled (its wake event wants no redraw by itself): the outer loop takes it.
                 if (events.RunLoop.main.isPending()) break;
@@ -1478,9 +1566,10 @@ pub fn EventLoop(comptime AppState: type) type {
         }
 
         /// zigtask's waker while the loop runs: work queued for the UI thread
-        /// (`Task.main`, a timer set) wakes the loop as an app's own (`.app`).
+        /// (`Task.main`, a timer set) or a task returned wakes the loop for
+        /// work, which draws only when the drain runs some.
         fn wakeForTasks() void {
-            events.RunLoop.main.wake(.app);
+            events.RunLoop.main.wakeForWork();
         }
     };
 }
@@ -1624,9 +1713,8 @@ test "a window opened at run time draws, takes its own events, asks before closi
     try std.testing.expect(window.draw());
     try std.testing.expect(window.hits.items.len >= 2);
 
-    var running = std.atomic.Value(bool).init(true);
     var pressed = false;
-    const router: EventRouter = .{ .running = &running, .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
+    const router: EventRouter = .{ .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
     // The window takes the keyboard: it is the one in front.
     var event = std.mem.zeroes(sdl_c.SDL_Event);
     event.type = sdl_c.SDL_EVENT_WINDOW_FOCUS_GAINED;
@@ -1930,6 +2018,8 @@ test "displays report their usable areas, a display event reaches the app, and a
     if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
     defer sdl_c.SDL_Quit();
     const allocator = std.testing.allocator;
+    try events.Rx.shared().start(allocator, std.testing.io);
+    defer events.Rx.shared().stop();
     var font = renderer.FontFile.default();
     var cache = renderer.GlyphCache.init(allocator, &font.face);
     defer cache.deinit();
@@ -1965,19 +2055,21 @@ test "displays report their usable areas, a display event reaches the app, and a
     const Watcher = struct {
         const Self = @This();
 
-        /// How many display changes the handler heard.
+        /// How many display changes the subscriber heard.
         var changes: u32 = 0;
 
         /// Counts a display change.
-        fn changed() void {
+        ///
+        /// - `change`: nothing.
+        fn changed(change: void) void {
+            _ = change;
             Self.changes += 1;
         }
     };
-    app.setDisplayHandler(Watcher.changed);
-    defer app.setDisplayHandler(null);
-    var running = std.atomic.Value(bool).init(true);
+    var watching = try (try app.displaysPublisher()).forEach(Watcher.changed);
+    defer watching.release();
     var pressed = false;
-    const router: EventRouter = .{ .running = &running, .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
+    const router: EventRouter = .{ .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
     var event = std.mem.zeroes(sdl_c.SDL_Event);
     for ([_]u32{ sdl_c.SDL_EVENT_DISPLAY_ADDED, sdl_c.SDL_EVENT_DISPLAY_REMOVED, sdl_c.SDL_EVENT_DISPLAY_USABLE_BOUNDS_CHANGED }) |kind| {
         event.type = kind;
@@ -2012,6 +2104,8 @@ test "a window dismissed mid-drag ends the drag, and a refused quit shows the ma
     if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
     defer sdl_c.SDL_Quit();
     const allocator = std.testing.allocator;
+    try events.Rx.shared().start(allocator, std.testing.io);
+    defer events.Rx.shared().stop();
     var font = renderer.FontFile.default();
     var cache = renderer.GlyphCache.init(allocator, &font.face);
     defer cache.deinit();
@@ -2050,15 +2144,14 @@ test "a window dismissed mid-drag ends the drag, and a refused quit shows the ma
 
         /// Counts the question and refuses to quit.
         ///
-        /// - Returns: false, so the app keeps running.
-        fn ask() bool {
+        /// - `request`: the quit asked for; cancelled, so the app keeps running.
+        fn ask(request: mod.QuitRequest) void {
             Self.asked += 1;
-            return false;
+            request.cancel();
         }
     };
-    const saved_quit = app.hooks.quit;
-    app.hooks.quit = Asker.ask;
-    defer app.hooks.quit = saved_quit;
+    var asking = try (try app.quitPublisher()).forEach(Asker.ask);
+    defer asking.release();
 
     const Document = struct {
         const Self = @This();
@@ -2153,9 +2246,8 @@ test "a view that reads the keys itself takes key-downs and typing before the fi
     defer field.deinit();
     views.Focus.shared().setResponder(views.KeyResponder.init(Probe, &probe, Probe.key, Probe.text));
     defer views.Focus.shared().clear();
-    var running = std.atomic.Value(bool).init(true);
     var pressed = false;
-    const router: EventRouter = .{ .running = &running, .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
+    const router: EventRouter = .{ .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
     var event = std.mem.zeroes(sdl_c.SDL_Event);
     event.type = sdl_c.SDL_EVENT_KEY_DOWN;
     event.key.key = sdl_c.SDLK_RETURN;
@@ -2191,23 +2283,20 @@ test "a press focuses the view under it, which hears a plain key before the app;
             moves += 1;
         }
 
-        /// The app's key handler: takes every key.
+        /// The app's key subscriber: takes every key.
         ///
-        /// - `keycode`: the key.
-        /// - `modifiers`: its modifiers.
-        /// - Returns: true.
-        fn appKey(keycode: u32, modifiers: u16) bool {
-            _ = keycode;
-            _ = modifiers;
+        /// - `key`: the key-down.
+        fn appKey(key: mod.KeyDownEvent) void {
             app_keys += 1;
-            return true;
+            key.reply.handle();
         }
     };
+    try events.Rx.shared().start(std.testing.allocator, std.testing.io);
+    defer events.Rx.shared().stop();
     var probe: Probe = .{};
     const app = mod.App.shared();
-    const saved_handler = app.key_handler;
-    defer app.key_handler = saved_handler;
-    app.key_handler = Probe.appKey;
+    var keys = try (try app.keyPublisher()).forEach(Probe.appKey);
+    defer keys.release();
     const region: views.FocusRegion = .{
         .rect = .{ .x = 0, .y = 0, .width = 100, .height = 50 },
         .id = 42,
@@ -2221,9 +2310,8 @@ test "a press focuses the view under it, which hears a plain key before the app;
         app.focus_regions = .empty;
     }
     defer views.Focus.shared().clear();
-    var running = std.atomic.Value(bool).init(true);
     var pressed = false;
-    const router: EventRouter = .{ .running = &running, .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
+    const router: EventRouter = .{ .pressed = &pressed, .hits = &.{}, .scrolls = &.{} };
     var event = std.mem.zeroes(sdl_c.SDL_Event);
     event.type = sdl_c.SDL_EVENT_MOUSE_BUTTON_DOWN;
     event.button.button = sdl_c.SDL_BUTTON_LEFT;

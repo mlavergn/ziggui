@@ -141,8 +141,8 @@ pub const AuthenticationResult = union(enum) {
 };
 
 /// One platform's authentication. Every pointer runs on the UI thread; a
-/// request's reply lands on the platform's own thread, and the backend wakes
-/// the window (`RunLoop.main.wake(.app)`) once it has.
+/// request's reply lands on the platform's own thread, and the backend tells
+/// the contexts (`AuthenticationContext.noteReply`) once it has.
 pub const AuthenticationBackend = struct {
     const Self = @This();
 

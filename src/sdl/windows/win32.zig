@@ -114,6 +114,36 @@ const ICONINFO = extern struct {
     hbmColor: ?*anyopaque,
 };
 
+/// Win32's `WNDCLASSEXW`, which `Win32.RegisterClassExW` and `Win32.registerClass` take.
+const WNDCLASSEXW = extern struct {
+    const Self = @This();
+
+    /// `cbSize`.
+    cbSize: u32 = @sizeOf(WNDCLASSEXW),
+    /// `style`.
+    style: u32 = 0,
+    /// `lpfnWndProc`.
+    lpfnWndProc: Win32.WndProc,
+    /// `cbClsExtra`.
+    cbClsExtra: i32 = 0,
+    /// `cbWndExtra`.
+    cbWndExtra: i32 = 0,
+    /// `hInstance`.
+    hInstance: ?*anyopaque,
+    /// `hIcon`.
+    hIcon: ?*anyopaque = null,
+    /// `hCursor`.
+    hCursor: ?*anyopaque = null,
+    /// `hbrBackground`.
+    hbrBackground: ?*anyopaque = null,
+    /// `lpszMenuName`.
+    lpszMenuName: ?[*:0]const u16 = null,
+    /// `lpszClassName`.
+    lpszClassName: [*:0]const u16,
+    /// `hIconSm`.
+    hIconSm: ?*anyopaque = null,
+};
+
 /// The notification-area icon and the message-only window it talks to (on
 /// the UI thread; SDL's event pump dispatches its messages). One per process
 /// (`shared`).
@@ -122,36 +152,6 @@ pub const Win32 = struct {
 
     /// A window procedure, shared by the Windows files.
     pub const WndProc = *const fn (HWND, u32, WPARAM, LPARAM) callconv(.winapi) LRESULT;
-
-    /// Win32's `WNDCLASSEXW`, shared by the Windows files.
-    pub const WNDCLASSEXW = extern struct {
-        const Self = @This();
-
-        /// `cbSize`.
-        cbSize: u32 = @sizeOf(WNDCLASSEXW),
-        /// `style`.
-        style: u32 = 0,
-        /// `lpfnWndProc`.
-        lpfnWndProc: WndProc,
-        /// `cbClsExtra`.
-        cbClsExtra: i32 = 0,
-        /// `cbWndExtra`.
-        cbWndExtra: i32 = 0,
-        /// `hInstance`.
-        hInstance: ?*anyopaque,
-        /// `hIcon`.
-        hIcon: ?*anyopaque = null,
-        /// `hCursor`.
-        hCursor: ?*anyopaque = null,
-        /// `hbrBackground`.
-        hbrBackground: ?*anyopaque = null,
-        /// `lpszMenuName`.
-        lpszMenuName: ?[*:0]const u16 = null,
-        /// `lpszClassName`.
-        lpszClassName: [*:0]const u16,
-        /// `hIconSm`.
-        hIconSm: ?*anyopaque = null,
-    };
 
     /// `GetModuleHandleW`, shared by the Windows files.
     pub extern "kernel32" fn GetModuleHandleW(name: ?[*:0]const u16) callconv(.winapi) ?*anyopaque;
@@ -325,7 +325,7 @@ pub const Win32 = struct {
                 Self.NIN_SELECT, Self.NIN_KEYSELECT, Self.WM_CONTEXTMENU => if (self.status_callback) |callback| {
                     if (!sdl.window.PopoverWindow.shared().statusClickCounts()) return 0;
                     callback.call();
-                    events.RunLoop.main.wake(.tray);
+                    events.RunLoop.main.wake();
                 },
                 else => {},
             }

@@ -80,15 +80,19 @@ pub const FrameClock = struct {
     ///
     /// - `self`: the clock.
     /// - `milliseconds`: the frame's time.
-    pub fn beginFrame(self: *Self, milliseconds: u64) void {
+    /// - Returns: whether it met a frame a view asked for.
+    pub fn beginFrame(self: *Self, milliseconds: u64) bool {
         var frame_ms = @max(milliseconds, self.time_ms);
+        var met = false;
         if (self.frame_at_ms != 0 and self.frame_at_ms <= milliseconds + self.frame_interval_ms / 2) {
             frame_ms = @max(frame_ms, self.frame_at_ms);
             self.frame_at_ms = 0;
+            met = true;
         }
         self.time_ms = frame_ms;
         // Timers queued for the UI thread are due by the same clock.
         task.Task.setTime(frame_ms);
+        return met;
     }
 
     /// Sets the display's refresh interval, for views animating every frame.
@@ -174,11 +178,21 @@ pub const FrameClock = struct {
     /// - `now_ms`: the app's clock now.
     /// - Returns: the wait in ms (0 when it is due now), or null when none was asked for.
     pub fn frameDueIn(self: *Self, now_ms: u64) ?u64 {
+        const due = self.frameWaitAt(now_ms) orelse return null;
+        if (due == 0) self.frame_at_ms = 0;
+        return due;
+    }
+
+    /// How long until the frame asked for, leaving the request standing: what
+    /// the loop's wait reads, so the pass that follows still meets it
+    /// (`beginFrame`) and draws.
+    ///
+    /// - `self`: the clock.
+    /// - `now_ms`: the time now, on the frame's clock.
+    /// - Returns: the wait in milliseconds (0 when due), or null for none.
+    pub fn frameWaitAt(self: *const Self, now_ms: u64) ?u64 {
         if (self.frame_at_ms == 0) return null;
-        if (now_ms >= self.frame_at_ms) {
-            self.frame_at_ms = 0;
-            return 0;
-        }
+        if (now_ms >= self.frame_at_ms) return 0;
         return self.frame_at_ms - now_ms;
     }
 
@@ -247,15 +261,15 @@ test "view: a frame clears the request it satisfies, so an animating view keeps 
     var clock = FrameClock{};
     clock.setFrameInterval(8);
     clock.setFrameRateLimit(30);
-    clock.beginFrame(1000);
+    _ = clock.beginFrame(1000);
     clock.requestFrameAt(clock.time() + clock.frameInterval());
     try std.testing.expectEqual(@as(?u64, 1033), clock.earliestFrame());
     // The wait woke a millisecond early: this frame meets the request, and no second frame follows at once.
-    clock.beginFrame(1032);
+    _ = clock.beginFrame(1032);
     try std.testing.expectEqual(@as(?u64, null), clock.frameDueIn(1033));
     // A request further off than half a refresh stands.
     clock.requestFrameAt(1500);
-    clock.beginFrame(1100);
+    _ = clock.beginFrame(1100);
     try std.testing.expectEqual(@as(?u64, 400), clock.frameDueIn(1100));
     clock.setFrameRateLimit(0);
     try std.testing.expectEqual(@as(?u64, null), clock.earliestFrame());
@@ -263,14 +277,14 @@ test "view: a frame clears the request it satisfies, so an animating view keeps 
 
 test "frame clock: a frame asked for after the pass begins is kept; one asked from the last pass's time is taken as met" {
     var clock: FrameClock = .{};
-    clock.beginFrame(1000);
+    _ = clock.beginFrame(1000);
     // A pass begins at 1016: asked after `beginFrame`, from this pass's time, the next frame stands.
-    clock.beginFrame(1016);
+    _ = clock.beginFrame(1016);
     clock.requestFrameAt(clock.time() + 16);
     try std.testing.expectEqual(@as(?u64, 16), clock.frameDueIn(1016));
     // Asked before `beginFrame`, from the last pass's time (1016 + 16), it is met by the pass at 1032 and cleared.
     clock.requestFrameAt(clock.time() + 16);
-    clock.beginFrame(1032);
+    _ = clock.beginFrame(1032);
     try std.testing.expectEqual(@as(?u64, null), clock.frameDueIn(1032));
 }
 
@@ -278,15 +292,15 @@ test "frame clock: a request met early moves the frame's time up to it, and the 
     var clock = FrameClock{};
     defer task.Task.setTime(0);
     clock.setFrameInterval(16);
-    clock.beginFrame(1000);
+    _ = clock.beginFrame(1000);
     clock.requestFrameAt(1016);
     // Woken 6 ms early: the frame is the one asked for, so its views draw 1016's moment.
-    clock.beginFrame(1010);
+    _ = clock.beginFrame(1010);
     try std.testing.expectEqual(@as(u64, 1016), clock.time());
     try std.testing.expectEqual(@as(?u64, null), clock.frameDueIn(1016));
     // A press a moment later: the clock stays put rather than going back.
-    clock.beginFrame(1012);
+    _ = clock.beginFrame(1012);
     try std.testing.expectEqual(@as(u64, 1016), clock.time());
-    clock.beginFrame(1030);
+    _ = clock.beginFrame(1030);
     try std.testing.expectEqual(@as(u64, 1030), clock.time());
 }

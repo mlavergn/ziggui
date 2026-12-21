@@ -4,7 +4,7 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_sdl_key);
 
 /// The SDL3 keycodes and modifier bits ziggui's key handlers pass
-/// (`setKeyHandler`, `setKeyUpHandler`): `SDLK_*` and `SDL_KMOD_*`, which are
+/// (`keyPublisher`, `keyUpPublisher`): `SDLK_*` and `SDL_KMOD_*`, which are
 /// stable ABI. Mirrored here so the code that reads key events (the menu
 /// bar, an app's key map) stays headless, with no SDL import.
 pub const SdlKey = struct {

@@ -4,7 +4,7 @@
 //! context and returns a heap request, which the reply (an `ObjectiveCBlock`
 //! capturing it, copied by LocalAuthentication into memory of its own)
 //! reaches on LocalAuthentication's own queue. The reply only stores its
-//! result and wakes the window (`RunLoop.main.wake(.app)`); the UI thread reads it
+//! result and wakes the contexts (`AuthenticationContext.noteReply`); the UI thread reads it
 //! with `take`. A request `cancel` lets go of is freed by whichever side
 //! finishes with it last: the reply, or `cancel` when the reply came first.
 //! Works unsigned and ad-hoc signed; macOS needs no usage string for Touch ID.
@@ -13,7 +13,6 @@ const std = @import("std");
 const log = std.log.scoped(.ziggui_la_context_backend);
 const mod = @import("module.zig");
 const sdl = @import("../module.zig");
-const events = @import("events");
 const views = @import("views");
 
 /// The reply block's function: the block, `success`, the `NSError`.
@@ -193,7 +192,7 @@ pub const LaContextBackend = struct {
             request.destroy();
             return;
         }
-        events.RunLoop.main.wake(.authentication);
+        views.AuthenticationContext.noteReply();
     }
 
     /// `LAPolicy`'s value for a policy.

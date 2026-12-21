@@ -627,7 +627,7 @@ pub const Cocoa = struct {
         // Copied out first: the action may replace the submenu that holds it.
         const found = self.actionFor(mod.ObjectiveC.send(i64, sender, "tag", .{}));
         if (found) |action| if (action.allowed()) if (action.callback) |callback| callback.function(callback.context);
-        events.RunLoop.main.wake(.app);
+        events.RunLoop.main.wake();
     }
 
     /// `validateMenuItem:` on the one target object, which AppKit asks for
@@ -662,7 +662,7 @@ pub const Cocoa = struct {
     /// The status item's `click:`: runs its callback and wakes the loop.
     fn statusClick(_: mod.Id, _: mod.Id, _: mod.Id) callconv(.c) void {
         if (Self.shared().status_callback) |callback| callback.call();
-        events.RunLoop.main.wake(.tray);
+        events.RunLoop.main.wake();
     }
 
     /// `initWithBitmapDataPlanes:...` takes eleven arguments; `ObjectiveC.send`

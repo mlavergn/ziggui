@@ -258,7 +258,7 @@ pub const MenuBarExtra = struct {
         _ = entry;
         const callback: *views.Callback = @ptrCast(@alignCast(userdata orelse return));
         callback.call();
-        events.RunLoop.main.wake(.tray);
+        events.RunLoop.main.wake();
     }
 };
 

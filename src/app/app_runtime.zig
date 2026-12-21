@@ -10,15 +10,16 @@ const views = @import("views");
 
 /// What an app asks of the running loop and its clock, as static calls:
 /// `timestamp`, `setWindowsNeedUpdate`, `setFrameRateLimit`, `postEvent`, `waker`, `isRunning`,
-/// `accessibilityReduceMotion`, and for tests `setTimestamp`, `frameDueIn`, `nextEvent` and
+/// `accessibilityReduceMotion`, `reduceMotionPublisher`, and for tests `setTimestamp`, `frameDueIn`, `nextEvent` and
 /// `setAccessibilityReduceMotion`. The core build exports it as `ziggui.App`; the SDL `App` forwards
 /// each call, so the same app code compiles in both.
 pub const AppRuntime = struct {
     const Self = @This();
 
     /// Whether the person asked the system to reduce motion, as last read
-    /// (`accessibilityReduceMotion`).
-    var reduce_motion = std.atomic.Value(bool).init(false);
+    /// (`accessibilityReduceMotion`), and each change of it
+    /// (`reduceMotionPublisher`).
+    var reduce_motion = events.CurrentValueSubject(bool).init(false);
 
     /// The frame's time in milliseconds, as the pass began (0 headless until
     /// a test sets it): what an app stamps and compares against. After
@@ -77,7 +78,7 @@ pub const AppRuntime = struct {
     /// NSApplication's `postEvent`, its way to wake its loop from another
     /// thread.
     pub fn postEvent() void {
-        events.RunLoop.main.wake(.app);
+        events.RunLoop.main.wake();
     }
 
     /// A library's change hook that wakes the loop, for state a library
@@ -90,12 +91,12 @@ pub const AppRuntime = struct {
         return events.RunLoop.waker(Hook);
     }
 
-    /// Takes who woke the loop since the last take, leaving none: for a test
-    /// that checks what woke it, or that nothing did (after NSApplication's
-    /// `nextEvent`).
+    /// Takes the loop's wakes since the last take, leaving none: for a test
+    /// that checks something woke it, or that nothing did (after
+    /// NSApplication's `nextEvent`).
     ///
-    /// - Returns: the sources (`contains(.app)`, `isEmpty()`).
-    pub fn nextEvent() events.RunLoopSources {
+    /// - Returns: whether anything woke it.
+    pub fn nextEvent() bool {
         return events.RunLoop.main.take();
     }
 
@@ -109,16 +110,29 @@ pub const AppRuntime = struct {
     ///
     /// - Returns: true while motion should be reduced.
     pub fn accessibilityReduceMotion() bool {
-        return reduce_motion.load(.acquire);
+        return reduce_motion.value();
+    }
+
+    /// The system's Reduce Motion setting, then each change of it, sent on
+    /// the thread that read the change (`.onReceive` brings it to the UI
+    /// thread).
+    ///
+    /// - Returns: the stream; `error.RuntimeClosed` with no runtime
+    ///   (`ziggui.Rx`); `error.OutOfMemory`.
+    pub fn reduceMotionPublisher() error{ RuntimeClosed, OutOfMemory }!events.CurrentValueSubject(bool).Publisher {
+        return reduce_motion.publisher();
     }
 
     /// Sets what `accessibilityReduceMotion` answers: the SDL runtime as the
-    /// system's setting is read or changes, or a test. A change wakes the
-    /// loop (`.accessibility`), so the next pass builds with it.
+    /// system's setting is read or changes, or a test. A change is sent
+    /// (`reduceMotionPublisher`) and wakes the loop (`.accessibility`), so
+    /// the next pass builds with it.
     ///
     /// - `reduce`: true when motion should be reduced.
     pub fn setAccessibilityReduceMotion(reduce: bool) void {
-        if (reduce_motion.swap(reduce, .acq_rel) != reduce) events.RunLoop.main.wake(.accessibility);
+        if (reduce_motion.value() == reduce) return;
+        reduce_motion.send(reduce);
+        events.RunLoop.main.wake();
     }
 
     /// Whether the loop runs (AppKit's `isRunning`): never in the core
@@ -142,8 +156,8 @@ test {
 test "app runtime: a wake is taken, and the clock is the frame's" {
     _ = AppRuntime.nextEvent();
     AppRuntime.postEvent();
-    try std.testing.expect(AppRuntime.nextEvent().contains(.app));
-    try std.testing.expect(AppRuntime.nextEvent().isEmpty());
+    try std.testing.expect(AppRuntime.nextEvent());
+    try std.testing.expect(!AppRuntime.nextEvent());
     AppRuntime.setTimestamp(250);
     defer AppRuntime.setTimestamp(0);
     try std.testing.expectEqual(@as(u64, 250), AppRuntime.timestamp());
@@ -158,8 +172,8 @@ test "app runtime: reduce motion is off until set, and a change wakes the loop" 
     AppRuntime.setAccessibilityReduceMotion(true);
     defer AppRuntime.setAccessibilityReduceMotion(false);
     try std.testing.expect(AppRuntime.accessibilityReduceMotion());
-    try std.testing.expect(AppRuntime.nextEvent().contains(.accessibility));
+    try std.testing.expect(AppRuntime.nextEvent());
     // Set again to what it is, nothing wakes.
     AppRuntime.setAccessibilityReduceMotion(true);
-    try std.testing.expect(AppRuntime.nextEvent().isEmpty());
+    try std.testing.expect(!AppRuntime.nextEvent());
 }

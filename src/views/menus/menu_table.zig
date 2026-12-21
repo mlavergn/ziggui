@@ -53,6 +53,171 @@ const MenuKeyText = struct {
     }
 };
 
+/// One entry; a separator when `title` is empty.
+///
+/// - `Context`: what the table's entries act on (the app).
+/// - `Action`: what choosing an entry does.
+/// - Returns: the type.
+fn MenuTableEntry(comptime Context: type, comptime Action: type) type {
+    return struct {
+        const Self = @This();
+
+        /// The menu it is in, as the titles name it.
+        menu: []const u8,
+        /// Its title, or empty for a separator.
+        title: []const u8 = "",
+        /// The key the app's status line names for it, shown beside the title, or empty.
+        hint: []const u8 = "",
+        /// The ⌘ (Ctrl off macOS) shortcut, one character, or empty.
+        shortcut: [:0]const u8 = "",
+        /// Shift is part of the shortcut (⇧⌘U; Ctrl+Shift+U off macOS).
+        shift: bool = false,
+        /// Option is part of the shortcut (⌥⌘O; Ctrl+Alt+O off macOS).
+        option: bool = false,
+        /// Control is part of the shortcut (⌃⌘M). Off macOS, where Ctrl
+        /// is the command key already, the entry has no shortcut.
+        control: bool = false,
+        /// What choosing it does; null for a separator.
+        does: ?Action = null,
+        /// Where it shows.
+        only: MenuOnly = .all,
+        /// Makes it a list the app fills as it runs (Open Recent): on
+        /// macOS a submenu titled `title`, swapped by the app through
+        /// `App.replaceSubmenu` with `listedCommands`' entries; in the
+        /// drawn bar a heading titled `title` over the entries, built
+        /// again with the bar. `does` is unused.
+        ///
+        /// - `context`: what the listing reads (the app).
+        /// - `allocator`: the menus' allocator, which owns what it returns.
+        /// - Returns: the entries listed now; propagates allocation failure.
+        listing: ?*const fn (context: *Context, allocator: std.mem.Allocator) std.mem.Allocator.Error![]const ListedMenuItem = null,
+        /// Whether it can be chosen now, asked as its menu opens and
+        /// before its shortcut or its choice acts (SwiftUI's `.disabled`,
+        /// inverted); null is always. A listing's greys its submenu (on
+        /// macOS) or its entries (in the drawn bar).
+        ///
+        /// - `context`: what the question reads (the app).
+        /// - Returns: true when it can be chosen.
+        enabled: ?*const fn (context: *Context) bool = null,
+
+        /// Whether the entry can be chosen now: its `enabled`, or always.
+        ///
+        /// - `self`: the entry.
+        /// - `context`: what the question reads.
+        /// - Returns: true when it can be chosen.
+        pub fn isEnabled(self: *const Self, context: *Context) bool {
+            const enabled = self.enabled orelse return true;
+            return enabled(context);
+        }
+
+        /// Whether the entry shows on this system.
+        ///
+        /// - `self`: the entry.
+        /// - `mac`: this is macOS.
+        /// - Returns: true when it shows.
+        pub fn shows(self: *const Self, mac: bool) bool {
+            return switch (self.only) {
+                .all => true,
+                .mac => mac,
+                .other => !mac,
+            };
+        }
+
+        /// Whether the entry has a shortcut on this system: one character,
+        /// and no Control off macOS.
+        ///
+        /// - `self`: the entry.
+        /// - `mac`: this is macOS.
+        /// - Returns: true when it has one.
+        pub fn hasShortcut(self: *const Self, mac: bool) bool {
+            return self.shortcut.len == 1 and (mac or !self.control);
+        }
+
+        /// How a drawn menu bar spells its key: `ctrl+shift+U`, `ctrl+alt+O`,
+        /// else as `MenuKeyText.plain` spells a plain one.
+        ///
+        /// - `self`: the entry.
+        /// - `allocator`: owns the text.
+        /// - Returns: the text, or empty; propagates allocation failure.
+        fn keyText(self: *const Self, allocator: std.mem.Allocator) ![]const u8 {
+            if (!self.hasShortcut(false)) return if (self.hint.len > 0) MenuKeyText.plain(allocator, self.hint, "") else "";
+            if (self.hint.len > 0 or (!self.shift and !self.option)) return MenuKeyText.plain(allocator, self.hint, self.shortcut);
+            const key = try std.ascii.allocUpperString(allocator, self.shortcut);
+            return allocator.print("ctrl+{s}{s}{s}", .{ if (self.shift) "shift+" else "", if (self.option) "alt+" else "", key });
+        }
+    };
+}
+
+/// What a built menu's entry calls: the table, the context and the entry, in the menus' allocator.
+///
+/// - `Context`: what the table's entries act on (the app).
+/// - `Action`: what choosing an entry does.
+/// - Returns: the type.
+fn MenuTableChoice(comptime Context: type, comptime Action: type) type {
+    return struct {
+        const Self = @This();
+
+        /// The table.
+        table: *const MenuTable(Context, Action),
+        /// What the entry acts on.
+        context: *Context,
+        /// The entry.
+        entry: *const MenuTableEntry(Context, Action),
+
+        /// Chooses the entry.
+        ///
+        /// - `self`: the choice.
+        fn fire(self: *Self) void {
+            self.table.choose(self.context, self.entry);
+        }
+
+        /// Whether the entry can be chosen now.
+        ///
+        /// - `self`: the choice.
+        /// - Returns: the entry's `enabled` answer.
+        fn allowed(self: *Self) bool {
+            return self.entry.isEnabled(self.context);
+        }
+
+        /// What a built entry asks as its menu opens: null for an entry
+        /// that is always enabled.
+        ///
+        /// - `self`: the choice.
+        /// - Returns: the callback, or null.
+        fn enabledWhen(self: *Self) ?mod.EnabledCallback {
+            if (self.entry.enabled == null) return null;
+            return mod.EnabledCallback.init(Self, self, Self.allowed);
+        }
+    };
+}
+
+/// What a built macOS menu asks to know whether it shows: the table,
+/// the context and the menu's title, in the menus' allocator.
+///
+/// - `Context`: what the table's entries act on (the app).
+/// - `Action`: what choosing an entry does.
+/// - Returns: the type.
+fn MenuTableShown(comptime Context: type, comptime Action: type) type {
+    return struct {
+        const Self = @This();
+
+        /// The table.
+        table: *const MenuTable(Context, Action),
+        /// What the question reads.
+        context: *Context,
+        /// The menu's title.
+        title: []const u8,
+
+        /// Whether the menu shows now.
+        ///
+        /// - `self`: the question.
+        /// - Returns: the table's `menu_shown` answer.
+        fn shown(self: *Self) bool {
+            return self.table.shows(self.context, self.title);
+        }
+    };
+}
+
 /// An app's menus, as a table of entries that each name one of the app's `Action`s.
 ///
 /// The app writes its entries once, menu by menu (an entry with no title is a
@@ -72,153 +237,6 @@ const MenuKeyText = struct {
 pub fn MenuTable(comptime Context: type, comptime Action: type) type {
     return struct {
         const Self = @This();
-
-        /// One entry; a separator when `title` is empty.
-        pub const Entry = struct {
-            const Self = @This();
-
-            /// The menu it is in, as the titles name it.
-            menu: []const u8,
-            /// Its title, or empty for a separator.
-            title: []const u8 = "",
-            /// The key the app's status line names for it, shown beside the title, or empty.
-            hint: []const u8 = "",
-            /// The ⌘ (Ctrl off macOS) shortcut, one character, or empty.
-            shortcut: [:0]const u8 = "",
-            /// Shift is part of the shortcut (⇧⌘U; Ctrl+Shift+U off macOS).
-            shift: bool = false,
-            /// Option is part of the shortcut (⌥⌘O; Ctrl+Alt+O off macOS).
-            option: bool = false,
-            /// Control is part of the shortcut (⌃⌘M). Off macOS, where Ctrl
-            /// is the command key already, the entry has no shortcut.
-            control: bool = false,
-            /// What choosing it does; null for a separator.
-            does: ?Action = null,
-            /// Where it shows.
-            only: MenuOnly = .all,
-            /// Makes it a list the app fills as it runs (Open Recent): on
-            /// macOS a submenu titled `title`, swapped by the app through
-            /// `App.replaceSubmenu` with `listedCommands`' entries; in the
-            /// drawn bar a heading titled `title` over the entries, built
-            /// again with the bar. `does` is unused.
-            ///
-            /// - `context`: what the listing reads (the app).
-            /// - `allocator`: the menus' allocator, which owns what it returns.
-            /// - Returns: the entries listed now; propagates allocation failure.
-            listing: ?*const fn (context: *Context, allocator: std.mem.Allocator) std.mem.Allocator.Error![]const ListedMenuItem = null,
-            /// Whether it can be chosen now, asked as its menu opens and
-            /// before its shortcut or its choice acts (SwiftUI's `.disabled`,
-            /// inverted); null is always. A listing's greys its submenu (on
-            /// macOS) or its entries (in the drawn bar).
-            ///
-            /// - `context`: what the question reads (the app).
-            /// - Returns: true when it can be chosen.
-            enabled: ?*const fn (context: *Context) bool = null,
-
-            /// Whether the entry can be chosen now: its `enabled`, or always.
-            ///
-            /// - `self`: the entry.
-            /// - `context`: what the question reads.
-            /// - Returns: true when it can be chosen.
-            pub fn isEnabled(self: *const Entry, context: *Context) bool {
-                const enabled = self.enabled orelse return true;
-                return enabled(context);
-            }
-
-            /// Whether the entry shows on this system.
-            ///
-            /// - `self`: the entry.
-            /// - `mac`: this is macOS.
-            /// - Returns: true when it shows.
-            pub fn shows(self: *const Entry, mac: bool) bool {
-                return switch (self.only) {
-                    .all => true,
-                    .mac => mac,
-                    .other => !mac,
-                };
-            }
-
-            /// Whether the entry has a shortcut on this system: one character,
-            /// and no Control off macOS.
-            ///
-            /// - `self`: the entry.
-            /// - `mac`: this is macOS.
-            /// - Returns: true when it has one.
-            pub fn hasShortcut(self: *const Entry, mac: bool) bool {
-                return self.shortcut.len == 1 and (mac or !self.control);
-            }
-
-            /// How a drawn menu bar spells its key: `ctrl+shift+U`, `ctrl+alt+O`,
-            /// else as `MenuKeyText.plain` spells a plain one.
-            ///
-            /// - `self`: the entry.
-            /// - `allocator`: owns the text.
-            /// - Returns: the text, or empty; propagates allocation failure.
-            fn keyText(self: *const Entry, allocator: std.mem.Allocator) ![]const u8 {
-                if (!self.hasShortcut(false)) return if (self.hint.len > 0) MenuKeyText.plain(allocator, self.hint, "") else "";
-                if (self.hint.len > 0 or (!self.shift and !self.option)) return MenuKeyText.plain(allocator, self.hint, self.shortcut);
-                const key = try std.ascii.allocUpperString(allocator, self.shortcut);
-                return allocator.print("ctrl+{s}{s}{s}", .{ if (self.shift) "shift+" else "", if (self.option) "alt+" else "", key });
-            }
-        };
-
-        /// What a built menu's entry calls: the table, the context and the entry, in the menus' allocator.
-        const Choice = struct {
-            const Self = @This();
-
-            /// The table.
-            table: *const MenuTable(Context, Action),
-            /// What the entry acts on.
-            context: *Context,
-            /// The entry.
-            entry: *const Entry,
-
-            /// Chooses the entry.
-            ///
-            /// - `self`: the choice.
-            fn fire(self: *Choice) void {
-                self.table.choose(self.context, self.entry);
-            }
-
-            /// Whether the entry can be chosen now.
-            ///
-            /// - `self`: the choice.
-            /// - Returns: the entry's `enabled` answer.
-            fn allowed(self: *Choice) bool {
-                return self.entry.isEnabled(self.context);
-            }
-
-            /// What a built entry asks as its menu opens: null for an entry
-            /// that is always enabled.
-            ///
-            /// - `self`: the choice.
-            /// - Returns: the callback, or null.
-            fn enabledWhen(self: *Choice) ?mod.EnabledCallback {
-                if (self.entry.enabled == null) return null;
-                return mod.EnabledCallback.init(Choice, self, Choice.allowed);
-            }
-        };
-
-        /// What a built macOS menu asks to know whether it shows: the table,
-        /// the context and the menu's title, in the menus' allocator.
-        const MenuShown = struct {
-            const Self = @This();
-
-            /// The table.
-            table: *const MenuTable(Context, Action),
-            /// What the question reads.
-            context: *Context,
-            /// The menu's title.
-            title: []const u8,
-
-            /// Whether the menu shows now.
-            ///
-            /// - `self`: the question.
-            /// - Returns: the table's `menu_shown` answer.
-            fn shown(self: *MenuShown) bool {
-                return self.table.shows(self.context, self.title);
-            }
-        };
 
         /// Every entry, menu by menu, in order.
         entries: []const Entry,
@@ -245,6 +263,9 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
         /// - `title`: the menu's title.
         /// - Returns: true when it shows.
         menu_shown: ?*const fn (context: *Context, title: []const u8) bool = null,
+
+        /// One entry; a separator when `title` is empty (`MenuTableEntry`).
+        pub const Entry = MenuTableEntry(Context, Action);
 
         /// Whether a menu shows now: `menu_shown`'s answer, or always.
         ///
@@ -360,7 +381,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                         try items.append(allocator, .{});
                         continue;
                     }
-                    const choice = try allocator.create(Choice);
+                    const choice = try allocator.create(MenuTableChoice(Context, Action));
                     choice.* = .{ .table = self, .context = context, .entry = entry };
                     if (entry.listing) |listing| {
                         try items.append(allocator, .{ .title = entry.title, .heading = true });
@@ -371,7 +392,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                         .title = entry.title,
                         .key_text = try entry.keyText(allocator),
                         .enabled_when = choice.enabledWhen(),
-                        .action = views.Callback.init(Choice, choice, Choice.fire),
+                        .action = views.Callback.init(MenuTableChoice(Context, Action), choice, MenuTableChoice(Context, Action).fire),
                     });
                 }
                 menu.* = .{ .title = title, .items = try items.toOwnedSlice(allocator), .width = self.width };
@@ -399,7 +420,7 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                         try items.append(allocator, .{});
                         continue;
                     }
-                    const choice = try allocator.create(Choice);
+                    const choice = try allocator.create(MenuTableChoice(Context, Action));
                     choice.* = .{ .table = self, .context = context, .entry = entry };
                     if (entry.listing != null) {
                         try items.append(allocator, .{ .title = try allocator.dupeSentinel(u8, entry.title, 0), .submenu = try Self.listedCommands(entry, allocator, context), .replaceable = true, .enabled_when = choice.enabledWhen() });
@@ -413,13 +434,13 @@ pub fn MenuTable(comptime Context: type, comptime Action: type) type {
                         .control = entry.control,
                         .option = entry.option,
                         .enabled_when = choice.enabledWhen(),
-                        .action = views.Callback.init(Choice, choice, Choice.fire),
+                        .action = views.Callback.init(MenuTableChoice(Context, Action), choice, MenuTableChoice(Context, Action).fire),
                     });
                 }
                 const shown_when: ?mod.EnabledCallback = if (self.menu_shown == null) null else shown: {
-                    const question = try allocator.create(MenuShown);
+                    const question = try allocator.create(MenuTableShown(Context, Action));
                     question.* = .{ .table = self, .context = context, .title = title };
-                    break :shown mod.EnabledCallback.init(MenuShown, question, MenuShown.shown);
+                    break :shown mod.EnabledCallback.init(MenuTableShown(Context, Action), question, MenuTableShown(Context, Action).shown);
                 };
                 menu.* = .{ .title = try allocator.dupeSentinel(u8, title, 0), .items = try items.toOwnedSlice(allocator), .shown_when = shown_when };
             }

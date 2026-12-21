@@ -46,23 +46,13 @@ pub const AuthenticationDemo = struct {
         self.context.deinit();
     }
 
-    /// Takes the prompt's answer once it lands: call it every frame.
+    /// Hears the prompt's answer: call it every frame, whatever section
+    /// shows, as the frame keeps its `.onReceive` subscription only while
+    /// each frame asks for it.
     ///
     /// - `self`: the demo.
     pub fn update(self: *Self) void {
-        switch (self.context.poll()) {
-            .idle, .waiting => return,
-            .succeeded => {
-                self.outcome = "Succeeded: the owner is here.";
-                self.succeeded = true;
-            },
-            .failed => |failure| {
-                self.outcome = failure.message();
-                self.succeeded = false;
-            },
-        }
-        self.context.reset();
-        self.checked = false;
+        _ = ziggui.Empty().onReceive(self.context.resultsPublisher(), .{ .context = @as(?*anyopaque, self), .function = Self.receive });
     }
 
     /// The card.
@@ -89,6 +79,35 @@ pub const AuthenticationDemo = struct {
             ziggui.Text(status).font(.callout).foregroundStyle(status_color),
         }).spacing(12).alignment(.leading).frameMaxWidth();
         return gallery.Card.view(theme, "Touch ID", "ziggui.AuthenticationContext · ziggui.AuthenticationPolicy · ziggui.BiometryType", content);
+    }
+
+    /// The prompt's answer, on the UI thread.
+    ///
+    /// - `context`: the demo.
+    /// - `answer`: the answer.
+    fn receive(context: ?*anyopaque, answer: ziggui.AuthenticationStatus) void {
+        const self: *Self = @ptrCast(@alignCast(context.?));
+        self.take(answer);
+    }
+
+    /// Takes an answer into the card.
+    ///
+    /// - `self`: the demo.
+    /// - `answer`: the answer.
+    fn take(self: *Self, answer: ziggui.AuthenticationStatus) void {
+        switch (answer) {
+            .idle, .waiting => return,
+            .succeeded => {
+                self.outcome = "Succeeded: the owner is here.";
+                self.succeeded = true;
+            },
+            .failed => |failure| {
+                self.outcome = failure.message();
+                self.succeeded = false;
+            },
+        }
+        self.context.reset();
+        self.checked = false;
     }
 
     /// The Touch ID button: the prompt, Touch ID alone.
@@ -138,10 +157,19 @@ test {
 }
 
 test "authentication demo: asks, shows the answer, and reads again" {
+    const rx = ziggui.Rx.shared();
+    try rx.start(std.testing.allocator, std.testing.io);
+    defer rx.stop();
+    defer ziggui.ReceiveTable.shared().clear();
     const fake = ziggui.TestAuthentication.install();
     defer fake.uninstall();
+    const window = try ziggui.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
     var demo = AuthenticationDemo.init();
     defer demo.deinit();
+    window.begin(ziggui.MacosTheme.light);
+    demo.update();
+    window.end();
     demo.check();
     try std.testing.expectEqual(ziggui.AuthenticationAvailability.available, demo.availability);
 
@@ -150,7 +178,8 @@ test "authentication demo: asks, shows the answer, and reads again" {
     try std.testing.expectEqual(ziggui.AuthenticationPolicy.biometrics, fake.policy);
     try std.testing.expectEqualStrings("", fake.fallbackTitle().?);
     fake.answer(.succeeded);
-    demo.update();
+    // The answer is taken and heard at the next pass.
+    ziggui.Task.drain();
     try std.testing.expect(demo.succeeded and !demo.checked);
 
     demo.askOwner();

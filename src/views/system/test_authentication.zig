@@ -72,7 +72,9 @@ pub const TestAuthentication = struct {
     /// - `self`: the fake.
     /// - `result`: the answer.
     pub fn answer(self: *Self, result: mod.AuthenticationResult) void {
-        if (self.up) self.landed = result;
+        if (!self.up) return;
+        self.landed = result;
+        mod.AuthenticationContext.noteReply();
     }
 
     /// Whether a prompt is up.
@@ -178,6 +180,6 @@ test "the fake refuses a prompt when told to" {
     var context = mod.AuthenticationContext.init();
     defer context.deinit();
     context.evaluate(.biometrics, "unlock");
-    try std.testing.expectEqual(mod.AuthenticationStatus{ .failed = .other }, context.poll());
+    try std.testing.expectEqual(mod.AuthenticationStatus{ .failed = .other }, context.status());
     try std.testing.expectEqual(@as(usize, 0), fake.begun);
 }

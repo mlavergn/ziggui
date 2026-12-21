@@ -46,7 +46,7 @@ pub const FileDialogOptions = @import("file_dialog.zig").FileDialogOptions;
 pub const FileSaveOptions = @import("file_dialog.zig").FileSaveOptions;
 /// What a finished `FileDialog` returned.
 pub const FileDialogResult = @import("file_dialog.zig").FileDialogResult;
-/// The system's open and save panels, one at a time, polled with `takeResult`.
+/// The system's open and save panels, one at a time, each outcome sent on the UI thread by `resultsPublisher()`.
 pub const FileDialog = @import("file_dialog.zig").FileDialog;
 /// A fake file dialog backend for tests.
 pub const TestFileDialog = @import("test_file_dialog.zig").TestFileDialog;
@@ -78,7 +78,7 @@ pub const UserNotification = @import("user_notification_backend.zig").UserNotifi
 pub const UserNotificationBackend = @import("user_notification_backend.zig").UserNotificationBackend;
 /// A click on a notification or one of its buttons.
 pub const UserNotificationResponse = @import("user_notifications.zig").UserNotificationResponse;
-/// The system's notification banners, and the clicks on them, polled with `takeResponse`.
+/// The system's notification banners, and the clicks on them, sent by `responsesPublisher()`.
 pub const UserNotifications = @import("user_notifications.zig").UserNotifications;
 /// A fake notifications backend for tests.
 pub const TestUserNotifications = @import("test_user_notifications.zig").TestUserNotifications;
