@@ -1,7 +1,7 @@
 .{
     .name = .ziggui,
     .description = "Zig GUI Module",
-    .version = "7.0.0",
+    .version = "7.1.0",
     .fingerprint = 0x216dc68257d008b,
     .minimum_zig_version = "0.17.1",
     .paths = .{
@@ -13,8 +13,8 @@
     },
     .dependencies = .{
         .zigbuildx = .{
-            .url = "git+https://github.com/mlavergn/zigbuildx?ref=v7.7.0#34bd9674d04ca7e98383c207b52392bc707b96d5",
-            .hash = "zigbuildx-7.7.0-9koPhIOqCgBhdefeZnLNaduRqt-vMOCqPgxYDsa7BR01",
+            .url = "git+https://github.com/mlavergn/zigbuildx?ref=v8.1.0#11a7426c094530402de031d7a46a8e77ec8c7db8",
+            .hash = "zigbuildx-8.1.0-9koPhGP-DAAB1-3MLP3dgDqMd3euoJa0ri-rFU0ho0Pp",
         },
         .sdl = .{
             .url = "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz",

@@ -165,8 +165,9 @@ const DiffModel = struct {
     blocks: []const mod.DiffBlock = &.{},
 
     /// How far from the row's leading edge a block's chip ends, so it stays
-    /// at the pane's right edge however far the diff scrolled sideways; null
-    /// while the pane's width is unknown, the chip then ending at the row's.
+    /// at the pane's right edge however far the diff scrolled sideways (on a
+    /// hunk header with links, before them: `chipEnd`); null while the
+    /// pane's width is unknown, the chip then ending at the row's.
     chip_pin: ?f32 = null,
 
     /// How wide a hunk header's text is drawn before its links, so they end
@@ -266,7 +267,7 @@ const DiffModel = struct {
         if (self.selection) |selection| if (selection.contains(index)) {
             row_view = row_view.replacingBackground(tokens.selection.withAlpha(0.28));
         };
-        if (mod.DiffBlock.at(self.blocks, index)) |block| row_view = self.outlined(row_view, self.blocks[block], index);
+        if (mod.DiffBlock.at(self.blocks, index)) |block_index| row_view = self.outlined(row_view, self.blocks[block_index], index);
         const selection = self.selection orelse return row_view;
         // Beneath the row's own tap, so a press both picks the hunk and starts the selection.
         return views.HStack(.{row_view}).spacing(0).frameMaxWidth().onDrag(selection.dragCallback(index));
@@ -284,30 +285,51 @@ const DiffModel = struct {
     fn outlined(self: *const Self, row_view: views.View, block: mod.DiffBlock, index: usize) views.View {
         const color = if (block.checked) block.color.withAlpha(mod.DiffBlock.checked_alpha) else block.color;
         const width = if (block.emphasized) mod.DiffBlock.emphasized_width else mod.DiffBlock.outline_width;
-        const clear = renderer.Color.transparent;
+        const outline = if (block.outlines()) color else renderer.Color.transparent;
         const across = views.VStack(.{
-            views.Rectangle(if (index == block.first_row) color else clear).frameHeight(width),
+            views.Rectangle(if (index == block.first_row) outline else renderer.Color.transparent).frameHeight(width),
             views.Spacer(),
-            views.Rectangle(if (index == block.last_row) color else clear).frameHeight(width),
+            views.Rectangle(if (index == block.last_row) outline else renderer.Color.transparent).frameHeight(width),
         }).spacing(0).frameMaxWidth().frameMaxHeight();
         const down = views.HStack(.{
-            views.Rectangle(color).frameWidth(width),
+            views.Rectangle(outline).frameWidth(width),
             views.Spacer(),
-            views.Rectangle(color).frameWidth(width),
+            views.Rectangle(outline).frameWidth(width),
         }).spacing(0).frameMaxWidth().frameMaxHeight();
         if (index != block.first_row or block.label.len == 0) return views.ZStack(.{ row_view, across, down }).frameMaxWidth();
         const text = if (block.checked) views.BuildScope.shared().allocator().print("✓ {s}", .{block.label}) catch @panic("oom") else block.label;
-        const chip = views.Text(text).font(.caption2).fontWeight(.semibold).foregroundStyle(color)
-            .paddingInsets(.{ .leading = 5, .trailing = 5 })
-            .background(color.withAlpha(0.14))
-            .cornerRadius(3)
-            .padding(width + 1);
-        const placed = views.HStack(.{ views.Spacer(), chip }).spacing(0);
-        const pinned = if (self.chip_pin) |pin|
+        // The theme's caption size scaled as the rows are, by the monospaced size, not the interface's.
+        const text_size = views.BuildScope.shared().theme().typography.caption2.size * self.metrics.font_size / mod.DiffLayout.font_size;
+        // From just below the top edge to just above the row's end, so it never spills onto the next row.
+        const chip_height = @max(0, self.metrics.row_height - width - 2 * mod.DiffBlock.chip_inset);
+        const chip = views.Text(text).font(views.Font.system(text_size)).fontWeight(.semibold).foregroundStyle(color)
+            .paddingInsets(.{ .leading = mod.DiffBlock.chip_padding, .trailing = mod.DiffBlock.chip_padding })
+            .frameHeight(chip_height)
+            .background(color.withAlpha(mod.DiffBlock.chip_fill_alpha))
+            .cornerRadius(mod.DiffBlock.chip_corner_radius);
+        // A modifier is a slot, so the space clear of the edges is a wrapper's.
+        const inset = width + mod.DiffBlock.chip_inset;
+        const placed = views.HStack(.{ views.Spacer(), views.HStack(.{chip}).spacing(0).paddingInsets(.{ .top = inset, .trailing = inset }) }).spacing(0);
+        const pinned = if (self.chipEnd(index)) |pin|
             views.HStack(.{ placed.frameWidth(pin), views.Spacer() }).spacing(0).frameMaxWidth().frameMaxHeight()
         else
             placed.frameMaxWidth().frameMaxHeight();
         return views.ZStack(.{ row_view, across, down, pinned.frameAlign(.top) }).frameMaxWidth();
+    }
+
+    /// Where row `index`'s chip ends, from the row's leading edge: at the
+    /// pane's right edge (`chip_pin`), or, on a hunk header carrying links,
+    /// a link's spacing before them, so it never covers them.
+    ///
+    /// - `self`: the model.
+    /// - `index`: the row.
+    /// - Returns: the chip's end; null while the pane's width is unknown.
+    fn chipEnd(self: *const Self, index: usize) ?f32 {
+        const pin = self.chip_pin orelse return null;
+        const line = self.lines[index];
+        if (line.kind != .hunkHeader or line.continued or self.actions.len == 0) return pin;
+        // The links start `groupWidth` before the pane's edge, which lies `trailing` past `chip_pin`.
+        return @max(0, pin + mod.HunkAction.trailing - mod.HunkAction.groupWidth(self.actions) - mod.HunkAction.spacing);
     }
 
     /// A row's text, tabs expanded: a plain `Text`, or, while a find's bar
@@ -500,11 +522,12 @@ pub fn SelectableDiffViewWithActions(lines: []const mod.DiffLine, selected: ?usi
 
 /// A `SelectableDiffViewWithActions` with runs of rows outlined (`DiffBlock`):
 /// each block's rows framed in its color, its label in a chip on its first
-/// row at the pane's right edge, faded once `checked`, wider while
-/// `emphasized` (a code review's blocks, the one being read). The outline
-/// takes no taps, so a row still picks its hunk and starts a selection. Wrap
-/// the blocks with the lines (`DiffBlock.wrap`). No blocks draws as
-/// `SelectableDiffViewWithActions`.
+/// row at the pane's right edge (before a hunk header's links), sized with
+/// the rows by the monospaced size and kept inside its row; once `checked`, the chip alone, faded; the
+/// frame wider while `emphasized` (a code review's blocks, the one being
+/// read). The outline takes no taps, so a row still picks its hunk and starts
+/// a selection. Wrap the blocks with the lines (`DiffBlock.wrap`). No blocks
+/// draws as `SelectableDiffViewWithActions`.
 ///
 /// - `lines`: the diff.
 /// - `selected`: the hunk to mark, if any.
@@ -824,6 +847,129 @@ test "a SelectableDiffViewWithBlocks outlines its blocks, and a tap inside one s
     views.PointerInput.shared().endDrag();
     try std.testing.expectEqual(@as(?usize, 0), probe.hunk);
     try std.testing.expect(selection.contains(2));
+}
+
+/// A hunk action's target for tests whose links are only drawn or built.
+const TestIdleAction = struct {
+    const Self = @This();
+
+    /// Does nothing: the link is never tapped.
+    ///
+    /// - `self`: the target.
+    /// - `index`: the hunk.
+    fn nothing(self: *Self, index: usize) void {
+        _ = self;
+        _ = index;
+    }
+};
+
+/// A `SelectableDiffViewWithBlocks` drawn for the block tests, under the
+/// app's fonts as an app draws it.
+const TestBlockFrame = struct {
+    const Self = @This();
+
+    /// Draws `lines` with `blocks` and `actions` twice, the pane's width
+    /// known from the first, and returns the second frame.
+    ///
+    /// - `window`: the test window.
+    /// - `lines`: the diff.
+    /// - `blocks`: the blocks outlined; empty for none.
+    /// - `actions`: the links on every hunk header; empty for none.
+    /// - `width`: the pane's width, in pixels.
+    /// - `height`: the pane's height, in pixels.
+    /// - Returns: the frame; propagates a render failure.
+    fn draw(window: *views.TestWindow, lines: []const mod.DiffLine, blocks: []const mod.DiffBlock, actions: []const mod.HunkAction, width: u32, height: u32) !renderer.Framebuffer {
+        var selection: mod.DiffSelection = .{};
+        defer selection.clear();
+        var scroll: views.ScrollState = .{ .viewport_height = @floatFromInt(height), .viewport_width = @floatFromInt(width) };
+        var first = try Self.drawOnce(window, lines, blocks, actions, &scroll, &selection, width, height);
+        defer first.deinit();
+        return Self.drawOnce(window, lines, blocks, actions, &scroll, &selection, width, height);
+    }
+
+    /// Draws one frame of the diff.
+    ///
+    /// - `window`: the test window.
+    /// - `lines`: the diff.
+    /// - `blocks`: the blocks outlined; empty for none.
+    /// - `actions`: the links on every hunk header; empty for none.
+    /// - `scroll`: the diff's scroll position.
+    /// - `selection`: the selected lines.
+    /// - `width`: the pane's width, in pixels.
+    /// - `height`: the pane's height, in pixels.
+    /// - Returns: the frame; propagates a render failure.
+    fn drawOnce(window: *views.TestWindow, lines: []const mod.DiffLine, blocks: []const mod.DiffBlock, actions: []const mod.HunkAction, scroll: *views.ScrollState, selection: *mod.DiffSelection, width: u32, height: u32) !renderer.Framebuffer {
+        window.begin(renderer.MacosTheme.light);
+        const view = SelectableDiffViewWithBlocks(lines, null, scroll, null, selection, actions, blocks).appFonts();
+        window.end();
+        return window.render(view, width, height);
+    }
+
+    /// Whether two frames agree over a rectangle of pixels.
+    ///
+    /// - `first`: one frame.
+    /// - `second`: the other, as large.
+    /// - `x_range`: the columns compared.
+    /// - `y_range`: the rows compared.
+    /// - Returns: true when every pixel there is the same.
+    fn agree(first: *const renderer.Framebuffer, second: *const renderer.Framebuffer, x_range: [2]u32, y_range: [2]u32) bool {
+        for (y_range[0]..y_range[1]) |y| {
+            for (x_range[0]..x_range[1]) |x| {
+                const pixel = y * first.width + x;
+                if (!std.meta.eql(first.pixels[pixel], second.pixels[pixel])) return false;
+            }
+        }
+        return true;
+    }
+};
+
+test "a block's chip stays in its row at any interface size: the row below draws as without the block" {
+    const window = try views.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    const scope = views.BuildScope.shared();
+    defer scope.setFonts(.{});
+    const lines = [_]mod.DiffLine{
+        .{ .kind = .context, .text = "one", .old = 1, .new = 1 },
+        .{ .kind = .context, .text = "two", .old = 2, .new = 2 },
+    };
+    const blocks = [_]mod.DiffBlock{.{ .first_row = 0, .last_row = 0, .color = renderer.Color.fromRgb8(255, 0, 0), .label = "Edit · High", .emphasized = true }};
+    const width: u32 = 300;
+    const height: u32 = @intFromFloat(2 * mod.diff_row_height);
+    for ([_]f32{ views.FontSettings.default_ui_size, 2 * views.FontSettings.default_ui_size }) |ui_size| {
+        scope.setFonts(.{ .ui_size = ui_size });
+        var outlined = try TestBlockFrame.draw(window, &lines, &blocks, &.{}, width, height);
+        defer outlined.deinit();
+        var plain = try TestBlockFrame.draw(window, &lines, &.{}, &.{}, width, height);
+        defer plain.deinit();
+        // The chip is drawn on the first row,
+        try std.testing.expect(!TestBlockFrame.agree(&outlined, &plain, .{ width / 2, width }, .{ 4, @intFromFloat(mod.diff_row_height - 2) }));
+        // and none of it on the second.
+        try std.testing.expect(TestBlockFrame.agree(&outlined, &plain, .{ 0, width }, .{ @intFromFloat(mod.diff_row_height), height }));
+    }
+}
+
+test "a block's chip on a hunk header sits clear of the header's links" {
+    const window = try views.TestWindow.create(std.testing.allocator);
+    defer window.destroy();
+    var idle: TestIdleAction = .{};
+    const long: [120]u8 = @splat('x');
+    const lines = [_]mod.DiffLine{
+        .{ .kind = .hunkHeader, .text = "@@ -1 +1 @@ " ++ long },
+        .{ .kind = .added, .text = "one", .new = 1 },
+    };
+    const actions = [_]mod.HunkAction{.{ .label = "Stage", .callback = views.IndexCallback.init(TestIdleAction, &idle, TestIdleAction.nothing) }};
+    const blocks = [_]mod.DiffBlock{.{ .first_row = 0, .last_row = 1, .color = renderer.Color.fromRgb8(255, 0, 0), .label = "Moved · Low" }};
+    const width: u32 = 300;
+    const height: u32 = @intFromFloat(2 * mod.diff_row_height);
+    var outlined = try TestBlockFrame.draw(window, &lines, &blocks, &actions, width, height);
+    defer outlined.deinit();
+    var plain = try TestBlockFrame.draw(window, &lines, &.{}, &actions, width, height);
+    defer plain.deinit();
+    // The links' span, below the block's top edge: as drawn without the block.
+    const links_start: u32 = @intFromFloat(@floor(@as(f32, @floatFromInt(width)) - mod.HunkAction.groupWidth(&actions)));
+    try std.testing.expect(TestBlockFrame.agree(&outlined, &plain, .{ links_start, width }, .{ 3, @intFromFloat(mod.diff_row_height - 1) }));
+    // The chip is drawn, left of them.
+    try std.testing.expect(!TestBlockFrame.agree(&outlined, &plain, .{ width / 3, links_start }, .{ 3, @intFromFloat(mod.diff_row_height - 1) }));
 }
 
 test "a SelectableDiffViewWithActions pins its links to the pane's right edge, and a tap calls the header's hunk" {
@@ -1292,26 +1438,14 @@ test "a DiffView whose rows just grew keeps every row in view on its hunk, the b
 }
 
 test "a disabled hunk action takes the theme's disabled color when it sets one, high contrast's grey" {
-    const Idle = struct {
-        const Self = @This();
-
-        /// Does nothing: the link is only built.
-        ///
-        /// - `self`: the probe.
-        /// - `index`: the hunk.
-        fn nothing(self: *Self, index: usize) void {
-            _ = self;
-            _ = index;
-        }
-    };
-    var idle: Idle = .{};
+    var idle: TestIdleAction = .{};
     const window = try views.TestWindow.create(std.testing.allocator);
     defer window.destroy();
     window.begin(renderer.MacosTheme.light);
     defer window.end();
     const grey = renderer.Color.fromRgb8(128, 128, 128);
     var tokens = views.BuildScope.shared().tokens().*;
-    const action: mod.HunkAction = .{ .label = "Stage", .callback = views.IndexCallback.init(Idle, &idle, Idle.nothing), .disabled = true };
+    const action: mod.HunkAction = .{ .label = "Stage", .callback = views.IndexCallback.init(TestIdleAction, &idle, TestIdleAction.nothing), .disabled = true };
     try std.testing.expectEqual(@as(?renderer.Color, tokens.secondary_label), DiffModel.actionLink(action, 0, &tokens, mod.DiffMetrics.default).modifiers.foreground);
     tokens.disabled_label = grey;
     try std.testing.expectEqual(@as(?renderer.Color, grey), DiffModel.actionLink(action, 0, &tokens, mod.DiffMetrics.default).modifiers.foreground);
