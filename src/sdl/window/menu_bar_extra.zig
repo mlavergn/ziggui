@@ -161,7 +161,7 @@ pub const MenuBarExtra = struct {
         const surface = pixels.surface() orelse return sdl.AppError.TrayInit;
         const handle = sdl_c.SDL_CreateTray(surface, tooltip.ptr) orelse {
             // On Linux this is usually a missing libayatana-appindicator3 / libappindicator3.
-            std.log.warn("SDL_CreateTray failed: {s}", .{sdl_c.SDL_GetError()});
+            log.warn("SDL_CreateTray failed: {s}", .{sdl_c.SDL_GetError()});
             sdl_c.SDL_DestroySurface(surface);
             return sdl.AppError.TrayInit;
         };

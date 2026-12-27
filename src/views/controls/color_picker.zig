@@ -28,7 +28,7 @@ const ColorSwatches = struct {
         renderer.Color.fromRgb8(0x6E, 0x6E, 0x73),
         renderer.Color.fromRgb8(0xAE, 0xAE, 0xB2),
         renderer.Color.fromRgb8(0xE5, 0xE5, 0xEA),
-    } ++ accents();
+    } ++ Self.accents();
 
     /// The binding a tap sets and the color it sets it to, in the build arena.
     selection: renderer.Binding(renderer.Color),

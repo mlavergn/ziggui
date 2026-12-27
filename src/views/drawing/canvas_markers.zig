@@ -27,8 +27,8 @@ pub const CanvasMarkers = struct {
     /// - `outline`: the wider strokes under them.
     /// - Returns: nothing; propagates allocation failure.
     pub fn crosshair(graphics: *mod.GraphicsContext, at: renderer.Point, radius: f32, color: renderer.Color, outline: renderer.Color) std.mem.Allocator.Error!void {
-        try crossStrokes(graphics, at, radius, 3.5, outline.withAlpha(0.75));
-        try crossStrokes(graphics, at, radius, 1.75, color);
+        try Self.crossStrokes(graphics, at, radius, 3.5, outline.withAlpha(0.75));
+        try Self.crossStrokes(graphics, at, radius, 1.75, color);
     }
 
     /// A circle's outline: one stroke of a rounded square whose corner radius
@@ -160,8 +160,8 @@ pub const CanvasMarkers = struct {
     /// - `color`: their color.
     /// - Returns: nothing; propagates allocation failure.
     fn crossStrokes(graphics: *mod.GraphicsContext, at: renderer.Point, radius: f32, width: f32, color: renderer.Color) std.mem.Allocator.Error!void {
-        try ring(graphics, at, radius, width, color);
-        try ring(graphics, at, radius * 0.55, width, color);
+        try Self.ring(graphics, at, radius, width, color);
+        try Self.ring(graphics, at, radius * 0.55, width, color);
         const inner = radius * 0.22;
         const outer = radius * 1.3;
         try graphics.line(.{ .x = at.x - outer, .y = at.y }, .{ .x = at.x - inner, .y = at.y }, width, color);

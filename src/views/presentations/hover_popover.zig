@@ -77,7 +77,9 @@ pub fn HoverPopover(content: views.View, state: *mod.HoverState, id: usize, deta
     row.* = .{ .state = state, .id = id };
     const hovering = content.onHover(.{ .context = row, .function = HoverRow.hovered });
     if (!state.shows(id, views.FrameClock.shared().time())) return hovering;
-    return hovering.popover(.{ .context = row, .get_fn = HoverRow.presented, .set_fn = HoverRow.setPresented }, details);
+    var shown = details;
+    shown.modifiers.opened_by_hover = true;
+    return hovering.popover(.{ .context = row, .get_fn = HoverRow.presented, .set_fn = HoverRow.setPresented }, shown);
 }
 
 // -----------------------------------------------------------------------------
@@ -121,6 +123,7 @@ test "a hover popover opens on its row after the delay and a dismissal closes it
     window.end();
     try std.testing.expectEqual(@as(usize, 1), view.modifiers.overlay.len);
     try std.testing.expect(view.modifiers.overlay[0].presented.get());
+    try std.testing.expect(view.modifiers.overlay[0].content.modifiers.opened_by_hover);
 
     // A tap outside dismisses it.
     view.modifiers.overlay[0].presented.set(false);

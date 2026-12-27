@@ -840,6 +840,8 @@ pub fn EventLoop(comptime AppState: type) type {
         frame: mod.window.WindowPainter(AppState) = undefined,
         /// The popover window's frame, when there is a popover window.
         popover_frame: ?mod.window.WindowPainter(AppState) = null,
+        /// Lets a press that brings a window forward reach a menu open in it.
+        click_through: mod.window.ClickThrough = .{},
         /// The popover window's hit regions from its last frame.
         popover_hits: std.ArrayList(views.HitRegion) = .empty,
         /// The popover window's scroll regions from its last frame.
@@ -900,7 +902,7 @@ pub fn EventLoop(comptime AppState: type) type {
             if (config.hide_on_close) _ = sdl_c.SDL_SetHint(sdl_c.SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
             app.beforeSdlInit();
             if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) {
-                std.log.err("SDL_Init failed: {s}", .{sdl_c.SDL_GetError()});
+                log.err("SDL_Init failed: {s}", .{sdl_c.SDL_GetError()});
                 return mod.AppError.SdlInit;
             }
             errdefer sdl_c.SDL_Quit();
@@ -917,10 +919,10 @@ pub fn EventLoop(comptime AppState: type) type {
             const want_gpu = config.gpu and sdl_c.SDL_getenv("ZIGGUI_SOFTWARE") == null;
             self.gpu_backend = if (want_gpu) (mod.gpu.Gpu.init(allocator, self.window) orelse if (config.warp_fallback) mod.gpu.Gpu.initOnWarp(allocator, self.window) else null) else null;
             errdefer if (self.gpu_backend) |*gpu| gpu.deinit();
-            if (self.gpu_backend) |*gpu| std.log.info("ziggui: rendering via SDL_GPU ({s})", .{gpu.driverName()});
+            if (self.gpu_backend) |*gpu| log.info("rendering via SDL_GPU ({s})", .{gpu.driverName()});
 
             self.sdl_renderer = if (self.gpu_backend != null) null else sdl_c.SDL_CreateRenderer(self.window, null) orelse {
-                std.log.err("SDL_CreateRenderer failed: {s}", .{sdl_c.SDL_GetError()});
+                log.err("SDL_CreateRenderer failed: {s}", .{sdl_c.SDL_GetError()});
                 return mod.AppError.SdlInit;
             };
             errdefer if (self.sdl_renderer) |sdl_renderer| sdl_c.SDL_DestroyRenderer(sdl_renderer);
@@ -1103,6 +1105,8 @@ pub fn EventLoop(comptime AppState: type) type {
             app.closeAllWindows(self.allocator);
             app.window_resources = null;
             sdl_c.SDL_RemoveEventWatch(mod.window.WindowPainter(AppState).resizeWatch, &self.frame);
+            // SDL's click-through setting goes back to what it was.
+            self.click_through.set(false);
             // Before the window goes: the pictures leave it, players live on.
             mod.backends.VideoBackend.uninstall();
             mod.backends.AudioBackend.uninstall();
@@ -1211,6 +1215,7 @@ pub fn EventLoop(comptime AppState: type) type {
                 const caret_flipped = app.caretShown(now_ms) != app.caret_drawn;
                 const needs_frame = wakes.changed or drained != 0 or self.input_since_draw or frame_due or caret_flipped or animating or pressed or reaped;
                 if (!needs_frame) {
+                    self.click_through.follow(self.frame.pops_up);
                     const idle_router = self.routerFor(self.last_hits, self.last_scrolls);
                     if (app.frame_log) mod.FrameStatistics.print("[ziggui] pass drew nothing: nothing changed\n", .{});
                     self.waitIdle(&idle_router);
@@ -1248,6 +1253,9 @@ pub fn EventLoop(comptime AppState: type) type {
                 while (index < app.opened_windows.items.len) : (index += 1) {
                     if (app.opened_windows.items[index].draw()) drew_windows = true;
                 }
+                // Before the wait: the press it may bring is let through, or
+                // dropped, before it becomes an event.
+                self.click_through.follow(self.frame.pops_up);
                 // The native menu bar follows what the app's state says now
                 // (`CommandMenu.shown_when`), before this pass's keys reach it.
                 if (mod.os_tag == .macos) mod.macos.Cocoa.shared().followMenus();
@@ -1328,7 +1336,8 @@ pub fn EventLoop(comptime AppState: type) type {
 
         /// A wait capped by the frame a view asked for (`FrameClock.requestFrameAt`:
         /// an animating `SceneView`, a hover hint's delay, an app's periodic
-        /// duty), at least 1 ms, however far ahead; a request that is due is cleared.
+        /// duty), at least 1 ms, however far ahead; the request is left standing for the
+        /// pass that meets it (`FrameClock.beginFrame`).
         ///
         /// - `wait_ms`: the wait otherwise, 0 for none (wait for input).
         /// - Returns: the wait in ms, 0 when there is none and no frame was asked for.
@@ -1432,7 +1441,7 @@ pub fn EventLoop(comptime AppState: type) type {
                     // A television shows one window over the whole screen.
                     (if (mod.os_tag == .tvos) sdl_c.SDL_WINDOW_FULLSCREEN else 0),
             ) orelse {
-                std.log.err("SDL_CreateWindow failed: {s}", .{sdl_c.SDL_GetError()});
+                log.err("SDL_CreateWindow failed: {s}", .{sdl_c.SDL_GetError()});
                 return mod.AppError.SdlInit;
             };
         }
@@ -1481,14 +1490,14 @@ pub fn EventLoop(comptime AppState: type) type {
                 @intCast(specification.height),
                 sdl_c.SDL_WINDOW_BORDERLESS | sdl_c.SDL_WINDOW_UTILITY | sdl_c.SDL_WINDOW_ALWAYS_ON_TOP | sdl_c.SDL_WINDOW_HIGH_PIXEL_DENSITY | sdl_c.SDL_WINDOW_TRANSPARENT,
             ) orelse {
-                std.log.warn("ziggui: popover window failed: {s}", .{sdl_c.SDL_GetError()});
+                log.warn("popover window failed: {s}", .{sdl_c.SDL_GetError()});
                 return;
             };
             self.popover_sdl_window = window;
             popover_window.window = window;
             popover_window.id = sdl_c.SDL_GetWindowID(window);
             self.popover_renderer = sdl_c.SDL_CreateRenderer(window, null) orelse sdl_c.SDL_CreateRenderer(window, "software") orelse {
-                std.log.warn("ziggui: popover window renderer failed: {s}", .{sdl_c.SDL_GetError()});
+                log.warn("popover window renderer failed: {s}", .{sdl_c.SDL_GetError()});
                 sdl_c.SDL_DestroyWindow(window);
                 self.popover_sdl_window = null;
                 popover_window.window = null;
@@ -1529,7 +1538,7 @@ pub fn EventLoop(comptime AppState: type) type {
                 log.warn("rasterizing on the UI thread alone: no worker pool: {s}", .{@errorName(err)});
                 return null;
             };
-            std.log.info("ziggui: software rasterizer on {d} workers", .{pool.workerCount()});
+            log.info("software rasterizer on {d} workers", .{pool.workerCount()});
             return pool;
         }
 
@@ -1598,35 +1607,11 @@ test "a press, its release and a pinch belong to the window they happened in" {
 }
 
 test "a window opened at run time draws, takes its own events, asks before closing, and goes" {
-    // SDL's dummy video: real windows and software renderers, none shown.
-    if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
-    defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
-    if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
-    defer sdl_c.SDL_Quit();
     const allocator = std.testing.allocator;
-    var font = renderer.FontFile.default();
-    var cache = renderer.GlyphCache.init(allocator, &font.face);
-    defer cache.deinit();
-    var icon_font = renderer.FontFile.icons();
-    var icon_cache = renderer.GlyphCache.init(allocator, &icon_font.face);
-    defer icon_cache.deinit();
-    var statistics: mod.FrameStatistics = .{};
-    var resources: mod.window.WindowResources = .{
-        .allocator = allocator,
-        .cache = &cache,
-        .icon_cache = &icon_cache,
-        .config = .{ .gpu = false },
-        .raster_pool = null,
-        .perf_frequency = sdl_c.SDL_GetPerformanceFrequency(),
-        .statistics = &statistics,
-        .gpu = false,
-    };
+    // SDL's dummy video: real windows and software renderers, none shown.
+    const test_resources = try mod.window.TestWindowResources.create(allocator);
+    defer test_resources.destroy();
     const app = mod.App.shared();
-    app.window_resources = &resources;
-    defer {
-        app.closeAllWindows(allocator);
-        app.window_resources = null;
-    }
 
     const Project = struct {
         const Self = @This();
@@ -1804,35 +1789,11 @@ test "a window opened at run time draws, takes its own events, asks before closi
 }
 
 test "a sidebar opened in a window too narrow widens it, and the window's minimum counts it" {
-    // SDL's dummy video: real windows and software renderers, none shown.
-    if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
-    defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
-    if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
-    defer sdl_c.SDL_Quit();
     const allocator = std.testing.allocator;
-    var font = renderer.FontFile.default();
-    var cache = renderer.GlyphCache.init(allocator, &font.face);
-    defer cache.deinit();
-    var icon_font = renderer.FontFile.icons();
-    var icon_cache = renderer.GlyphCache.init(allocator, &icon_font.face);
-    defer icon_cache.deinit();
-    var statistics: mod.FrameStatistics = .{};
-    var resources: mod.window.WindowResources = .{
-        .allocator = allocator,
-        .cache = &cache,
-        .icon_cache = &icon_cache,
-        .config = .{ .gpu = false },
-        .raster_pool = null,
-        .perf_frequency = sdl_c.SDL_GetPerformanceFrequency(),
-        .statistics = &statistics,
-        .gpu = false,
-    };
+    // SDL's dummy video: real windows and software renderers, none shown.
+    const test_resources = try mod.window.TestWindowResources.create(allocator);
+    defer test_resources.destroy();
     const app = mod.App.shared();
-    app.window_resources = &resources;
-    defer {
-        app.closeAllWindows(allocator);
-        app.window_resources = null;
-    }
 
     const Mail = struct {
         const Self = @This();
@@ -1882,35 +1843,11 @@ test "a sidebar opened in a window too narrow widens it, and the window's minimu
 }
 
 test "a frame drawn during a live resize keeps its focus regions apart from the loop frame's" {
-    // SDL's dummy video: real windows and software renderers, none shown.
-    if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
-    defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
-    if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
-    defer sdl_c.SDL_Quit();
     const allocator = std.testing.allocator;
-    var font = renderer.FontFile.default();
-    var cache = renderer.GlyphCache.init(allocator, &font.face);
-    defer cache.deinit();
-    var icon_font = renderer.FontFile.icons();
-    var icon_cache = renderer.GlyphCache.init(allocator, &icon_font.face);
-    defer icon_cache.deinit();
-    var statistics: mod.FrameStatistics = .{};
-    var resources: mod.window.WindowResources = .{
-        .allocator = allocator,
-        .cache = &cache,
-        .icon_cache = &icon_cache,
-        .config = .{ .gpu = false },
-        .raster_pool = null,
-        .perf_frequency = sdl_c.SDL_GetPerformanceFrequency(),
-        .statistics = &statistics,
-        .gpu = false,
-    };
+    // SDL's dummy video: real windows and software renderers, none shown.
+    const test_resources = try mod.window.TestWindowResources.create(allocator);
+    defer test_resources.destroy();
     const app = mod.App.shared();
-    app.window_resources = &resources;
-    defer {
-        app.closeAllWindows(allocator);
-        app.window_resources = null;
-    }
 
     const Panes = struct {
         const Self = @This();
@@ -1942,31 +1879,10 @@ test "a frame drawn during a live resize keeps its focus regions apart from the 
 }
 
 test "windows open as the loop ends are each told once and freed, and none opens then" {
-    if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
-    defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
-    if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
-    defer sdl_c.SDL_Quit();
     const allocator = std.testing.allocator;
-    var font = renderer.FontFile.default();
-    var cache = renderer.GlyphCache.init(allocator, &font.face);
-    defer cache.deinit();
-    var icon_font = renderer.FontFile.icons();
-    var icon_cache = renderer.GlyphCache.init(allocator, &icon_font.face);
-    defer icon_cache.deinit();
-    var statistics: mod.FrameStatistics = .{};
-    var resources: mod.window.WindowResources = .{
-        .allocator = allocator,
-        .cache = &cache,
-        .icon_cache = &icon_cache,
-        .config = .{ .gpu = false },
-        .raster_pool = null,
-        .perf_frequency = sdl_c.SDL_GetPerformanceFrequency(),
-        .statistics = &statistics,
-        .gpu = false,
-    };
+    const test_resources = try mod.window.TestWindowResources.create(allocator);
+    defer test_resources.destroy();
     const app = mod.App.shared();
-    app.window_resources = &resources;
-    defer app.window_resources = null;
 
     // A document whose close reopens a launcher, as an app might when its
     // last document goes.
@@ -2012,37 +1928,13 @@ test "windows open as the loop ends are each told once and freed, and none opens
 }
 
 test "displays report their usable areas, a display event reaches the app, and a window refits" {
-    // SDL's dummy video: one display, real windows, none shown.
-    if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
-    defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
-    if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
-    defer sdl_c.SDL_Quit();
     const allocator = std.testing.allocator;
     try events.Rx.shared().start(allocator, std.testing.io);
     defer events.Rx.shared().stop();
-    var font = renderer.FontFile.default();
-    var cache = renderer.GlyphCache.init(allocator, &font.face);
-    defer cache.deinit();
-    var icon_font = renderer.FontFile.icons();
-    var icon_cache = renderer.GlyphCache.init(allocator, &icon_font.face);
-    defer icon_cache.deinit();
-    var statistics: mod.FrameStatistics = .{};
-    var resources: mod.window.WindowResources = .{
-        .allocator = allocator,
-        .cache = &cache,
-        .icon_cache = &icon_cache,
-        .config = .{ .gpu = false },
-        .raster_pool = null,
-        .perf_frequency = sdl_c.SDL_GetPerformanceFrequency(),
-        .statistics = &statistics,
-        .gpu = false,
-    };
+    // SDL's dummy video: one display, real windows, none shown.
+    const test_resources = try mod.window.TestWindowResources.create(allocator);
+    defer test_resources.destroy();
     const app = mod.App.shared();
-    app.window_resources = &resources;
-    defer {
-        app.closeAllWindows(allocator);
-        app.window_resources = null;
-    }
 
     var buffer: [4]mod.window.WindowFrame = undefined;
     const displays = app.displayUsableBounds(&buffer);
@@ -2099,36 +1991,12 @@ test "displays report their usable areas, a display event reaches the app, and a
 }
 
 test "a window dismissed mid-drag ends the drag, and a refused quit shows the main window again" {
-    if (!sdl_c.SDL_SetHint(sdl_c.SDL_HINT_VIDEO_DRIVER, "dummy")) return error.SkipZigTest;
-    defer _ = sdl_c.SDL_ResetHint(sdl_c.SDL_HINT_VIDEO_DRIVER);
-    if (!sdl_c.SDL_Init(sdl_c.SDL_INIT_VIDEO)) return error.SkipZigTest;
-    defer sdl_c.SDL_Quit();
     const allocator = std.testing.allocator;
     try events.Rx.shared().start(allocator, std.testing.io);
     defer events.Rx.shared().stop();
-    var font = renderer.FontFile.default();
-    var cache = renderer.GlyphCache.init(allocator, &font.face);
-    defer cache.deinit();
-    var icon_font = renderer.FontFile.icons();
-    var icon_cache = renderer.GlyphCache.init(allocator, &icon_font.face);
-    defer icon_cache.deinit();
-    var statistics: mod.FrameStatistics = .{};
-    var resources: mod.window.WindowResources = .{
-        .allocator = allocator,
-        .cache = &cache,
-        .icon_cache = &icon_cache,
-        .config = .{ .gpu = false },
-        .raster_pool = null,
-        .perf_frequency = sdl_c.SDL_GetPerformanceFrequency(),
-        .statistics = &statistics,
-        .gpu = false,
-    };
+    const test_resources = try mod.window.TestWindowResources.create(allocator);
+    defer test_resources.destroy();
     const app = mod.App.shared();
-    app.window_resources = &resources;
-    defer {
-        app.closeAllWindows(allocator);
-        app.window_resources = null;
-    }
     // The main window, hidden as its close hides it while another is open.
     const main = sdl_c.SDL_CreateWindow("Main", 200, 100, sdl_c.SDL_WINDOW_HIDDEN) orelse return error.SkipZigTest;
     defer sdl_c.SDL_DestroyWindow(main);

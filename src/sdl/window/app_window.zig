@@ -283,7 +283,7 @@ pub const AppWindow = struct {
         const size = Self.openingSize(shape);
         const flags = sdl_c.SDL_WINDOW_HIGH_PIXEL_DENSITY | (if (shape.resizable) sdl_c.SDL_WINDOW_RESIZABLE else 0) | (if (custom) sdl_c.SDL_WINDOW_BORDERLESS else 0);
         const window = sdl_c.SDL_CreateWindow(title.ptr, @intCast(size[0]), @intCast(size[1]), flags) orelse {
-            std.log.err("SDL_CreateWindow failed: {s}", .{sdl_c.SDL_GetError()});
+            log.err("SDL_CreateWindow failed: {s}", .{sdl_c.SDL_GetError()});
             return sdl.AppError.SdlInit;
         };
         errdefer sdl_c.SDL_DestroyWindow(window);
@@ -306,7 +306,7 @@ pub const AppWindow = struct {
         errdefer if (self.gpu_backend) |*gpu| gpu.deinit();
         if (self.gpu_backend == null) {
             self.sdl_renderer = sdl_c.SDL_CreateRenderer(window, null) orelse {
-                std.log.err("SDL_CreateRenderer failed: {s}", .{sdl_c.SDL_GetError()});
+                log.err("SDL_CreateRenderer failed: {s}", .{sdl_c.SDL_GetError()});
                 return sdl.AppError.SdlInit;
             };
         }

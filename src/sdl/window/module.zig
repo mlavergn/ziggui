@@ -29,6 +29,10 @@ pub const WindowHitTest = @import("window_hit_test.zig").WindowHitTest;
 pub const WindowPlacement = @import("window_placement.zig").WindowPlacement;
 /// A window or tray icon as RGBA8 pixels.
 pub const WindowIcon = @import("window_icon.zig").WindowIcon;
+/// Lets the click that brings a window forward through to a pop-up menu open in it.
+pub const ClickThrough = @import("click_through.zig").ClickThrough;
+/// Real windows for tests, on SDL's dummy video driver.
+pub const TestWindowResources = @import("test_window_resources.zig").TestWindowResources;
 /// The popover window a status-item click opens.
 pub const PopoverWindow = @import("popover_window.zig").PopoverWindow;
 /// What the popover window shows and how big it is.

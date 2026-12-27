@@ -146,7 +146,7 @@ const HlslCompiler = struct {
     /// - Returns: the compiler, or null when the DLL or its entry point is missing.
     fn load() ?Self {
         const library = sdl_c.SDL_LoadObject("d3dcompiler_47.dll") orelse {
-            std.log.info("ziggui: d3dcompiler_47.dll not found ({s})", .{sdl_c.SDL_GetError()});
+            log.info("d3dcompiler_47.dll not found ({s})", .{sdl_c.SDL_GetError()});
             return null;
         };
         const function = sdl_c.SDL_LoadFunction(library, "D3DCompile") orelse {
@@ -177,7 +177,7 @@ const HlslCompiler = struct {
         var errors: ?*HlslBlob = null;
         const result = self.compile(source.ptr, source.len, entry.ptr, null, null, entry.ptr, target, Self.optimization_level3, 0, &code, &errors);
         if (errors) |messages| {
-            if (result < 0) std.log.err("ziggui: HLSL {s}: {s}", .{ entry, messages.bytes() });
+            if (result < 0) log.err("HLSL {s}: {s}", .{ entry, messages.bytes() });
             messages.release();
         }
         if (result < 0) {
@@ -676,7 +676,7 @@ pub const Gpu = struct {
         // failed to compile on this machine), try again without DXBC so a
         // working Vulkan driver still gets used before the software fallback.
         if (is_windows) {
-            std.log.info("ziggui: retrying the GPU backend without Direct3D 12", .{});
+            log.info("retrying the GPU backend without Direct3D 12", .{});
             return Self.initWith(allocator, window, shader_formats & ~@as(sdl_c.SDL_GPUShaderFormat, sdl_c.SDL_GPU_SHADERFORMAT_DXBC));
         }
         return null;
@@ -692,7 +692,7 @@ pub const Gpu = struct {
     ///   another device: only Direct3D 12 is asked for).
     pub fn initOnWarp(allocator: std.mem.Allocator, window: ?*sdl_c.SDL_Window) ?Self {
         if (!sdl.windows.D3d12Interop.available) return null;
-        std.log.info("ziggui: trying Direct3D 12 on WARP (the CPU)", .{});
+        log.info("trying Direct3D 12 on WARP (the CPU)", .{});
         sdl.windows.D3d12Interop.useWarp(true);
         defer sdl.windows.D3d12Interop.useWarp(false);
         // Direct3D's shaders only: offered SPIR-V too, SDL would fall through
@@ -912,7 +912,7 @@ pub const Gpu = struct {
     /// - Returns: the device, or null when SDL_GPU cannot make one (logged).
     fn initWith(allocator: std.mem.Allocator, window: ?*sdl_c.SDL_Window, formats: sdl_c.SDL_GPUShaderFormat) ?Self {
         const device = sdl_c.SDL_CreateGPUDevice(formats, false, null) orelse {
-            std.log.info("ziggui: no GPU backend ({s}); using the software rasterizer", .{sdl_c.SDL_GetError()});
+            log.info("no GPU backend ({s}); using the software rasterizer", .{sdl_c.SDL_GetError()});
             return null;
         };
         // SDL's Direct3D 12 blits (the swapchain's, every frame) are DXIL
@@ -921,14 +921,14 @@ pub const Gpu = struct {
         // frame fails an SDL assertion (crashes in a release build). Such a
         // device is refused, and the caller tries the next backend.
         if (is_windows and Self.lacksBlits(device)) {
-            std.log.info("ziggui: Direct3D 12 here takes no DXIL, which SDL's blits need; trying another GPU backend", .{});
+            log.info("Direct3D 12 here takes no DXIL, which SDL's blits need; trying another GPU backend", .{});
             sdl_c.SDL_DestroyGPUDevice(device);
             return null;
         }
         var target_format: sdl_c.SDL_GPUTextureFormat = sdl_c.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
         if (window) |claimed| {
             if (!sdl_c.SDL_ClaimWindowForGPUDevice(device, claimed)) {
-                std.log.info("ziggui: GPU swapchain unavailable ({s}); using the software rasterizer", .{sdl_c.SDL_GetError()});
+                log.info("GPU swapchain unavailable ({s}); using the software rasterizer", .{sdl_c.SDL_GetError()});
                 sdl_c.SDL_DestroyGPUDevice(device);
                 return null;
             }

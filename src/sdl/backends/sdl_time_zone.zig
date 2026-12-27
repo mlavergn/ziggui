@@ -11,12 +11,14 @@ const sdl_c = @import("sdl_c");
 pub const SdlTimeZone = struct {
     const Self = @This();
 
-    /// How long a clock style read from Foundation (macOS) is kept before it
+    /// Apple's systems: the clock style is Foundation's.
+    const reads_foundation = sdl.os_tag == .macos or sdl.os_tag == .tvos;
+    /// How long a clock style read from Foundation (macOS, tvOS) is kept before it
     /// is read again, so a change in System Settings shows within a second
     /// while a guide labelling many times a frame asks Foundation once.
     const clock_style_keep_ms: u64 = 1000;
 
-    /// The clock style last read from Foundation (macOS): true for 24-hour.
+    /// The clock style last read from Foundation (macOS, tvOS): true for 24-hour.
     var clock_style_24_hour: bool = true;
     /// When it was read (`SDL_GetTicks`); null before the first read.
     var clock_style_read_ms: ?u64 = null;
@@ -55,15 +57,15 @@ pub const SdlTimeZone = struct {
         return date_time.utc_offset;
     }
 
-    /// Whether the user reads times on a 24-hour clock: on macOS the clock
-    /// Foundation formats with (System Settings' 24-hour time, which the POSIX
+    /// Whether the user reads times on a 24-hour clock: on macOS and tvOS the clock
+    /// Foundation formats with (Settings' 24-hour time, which the POSIX
     /// locale SDL reads never carries), elsewhere SDL's locale preferences
     /// (the user's locale on Windows; `LC_TIME`, which the runtime sets from
     /// the environment, on Linux).
     ///
     /// - Returns: true for 24-hour (and when it cannot be read), false for am and pm.
     fn uses24HourClock() bool {
-        if (comptime sdl.os_tag == .macos) return Self.foundationUses24HourClock();
+        if (comptime reads_foundation) return Self.foundationUses24HourClock();
         var time_format: sdl_c.SDL_TimeFormat = sdl_c.SDL_TIME_FORMAT_24HR;
         if (!sdl_c.SDL_GetDateTimeLocalePreferences(null, &time_format)) {
             log.warn("clock style not read: {s}", .{sdl_c.SDL_GetError()});
@@ -73,7 +75,7 @@ pub const SdlTimeZone = struct {
     }
 
     /// Whether Foundation formats times on a 24-hour clock for the user
-    /// (macOS): the hour format its "j" template gives has no am/pm field
+    /// (macOS, tvOS): the hour format its "j" template gives has no am/pm field
     /// ("a"). Kept for `clock_style_keep_ms`.
     ///
     /// - Returns: true for 24-hour, and when Foundation cannot say.
@@ -107,7 +109,7 @@ test "sdl time zone answers an offset within a day of UTC" {
 
 test "sdl time zone: the clock style is read once and kept a while" {
     const first = SdlTimeZone.uses24HourClock();
-    // Asked again at once: the same answer, from what was kept on macOS.
+    // Asked again at once: the same answer, from what was kept on Apple's systems.
     try std.testing.expectEqual(first, SdlTimeZone.uses24HourClock());
-    if (comptime sdl.os_tag == .macos) try std.testing.expect(SdlTimeZone.clock_style_read_ms != null);
+    if (comptime SdlTimeZone.reads_foundation) try std.testing.expect(SdlTimeZone.clock_style_read_ms != null);
 }

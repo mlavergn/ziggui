@@ -18,7 +18,7 @@ pub const SceneRayTracerStub = struct {
     pub const reads_planes = false;
 
     /// Never anything.
-    primitives: std.ArrayList(void) = .empty,
+    primitives: std.ArrayList(mod.SceneRayPrimitive(?*anyopaque, void)) = .empty,
     /// Never anything.
     sets: std.ArrayList(void) = .empty,
     /// Never anything.

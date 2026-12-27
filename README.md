@@ -29,7 +29,7 @@ Three things set it apart:
 - **Themes:** five native-looking families (macOS, Windows 10, Windows 2000, KDE Plasma, Material), macOS in the look of the Mac it runs on by default (macOS 26's Liquid Glass, or macOS 27's flat controls) or in either one chosen, each light and dark with an accent color; an app with its own design system can recolor every widget.
 - **Rendering:** SDL_GPU on Metal, Vulkan or Direct3D 12, falling back automatically to a multi-core software rasterizer.
 - **The app's frame:** the macOS top band, or a drawn title bar (Windows', GNOME's or macOS's window buttons, the system's or the theme family's) and in-window menu bar elsewhere, both built from one menu table whose entries grey out when the app says so; a notice strip, confirm alerts, empty states, a key-hint status line, and a window that reopens where it was left.
-- **Several windows:** windows opened at run time beside the main one (one per document or project, a settings or usage window), each drawn from its own state with its own sheets, alerts, popovers, focus and scroll, its own close question, and a place to save and reopen it at. Windows can be moved, and the app hears when displays come and go. The app runs while any window is open.
+- **Several windows:** windows opened at run time beside the main one (one per document or project, a settings or usage window), each drawn from its own state with its own sheets, alerts, popovers, focus and scroll, its own close question, and a place to save and reopen it at. Windows can be moved, and the app hears when displays come and go. A click that brings a window forward only does that, unless a menu or popover is open on top in it (one that opened by hovering aside): then it lands there, as on a platform menu. The app runs while any window is open.
 - **Terminal:** `TerminalView` draws a zigtty `VtScreen`: 256-colour and 24-bit colour, bold, italic, underline, inverse, the cursor's shapes, scrollback, selection and copy, bracketed paste, keys encoded as xterm sends them, Option or AltGr typing a layout's characters, and mouse reporting. The app owns the process and its pseudo-terminal and feeds the terminal its output. Built only with the `terminal` option (see Configuration).
 - **Markdown:** `MarkdownView` draws a `MarkdownDocument`, GitHub Flavored Markdown parsed once by zigmarkgfm (pure Zig): headings, styled prose with links, code, quotes, lists and tables (on a `Grid`, columns aligned as the table says), in the theme's colors, and a paragraph of images (a logo, a row of badges) from pixels the app supplies, @2x ones at their size in points, scaled down to the width the view is given. Markdown is treated as untrusted: a `javascript:`, `vbscript:` or `file:` link, or a `data:` link other than a picture, keeps its text but opens nothing, and no nesting can overflow the stack. `MarkdownInlineParser` reads inline-only Markdown as Apple's `AttributedString(markdown:)` does with `.inlineOnlyPreservingWhitespace` (no block syntax, every space and newline kept, GitHub's autolinks and strikethrough) and `MarkdownInlineText` draws it. Built only with the `markdown` option (see Configuration).
 - **Timelines:** `TimelineView`, after SwiftUI's, redraws its content on a schedule (periodic, every minute, every frame, or at given times) while it is drawn: a clock, a live count, an animation, with no timer in the app.
@@ -269,12 +269,17 @@ fn list(io: std.Io, folder: *Folder, path: []const u8) !void {
 ## Architecture
 
 ```
-src/events/     pure Zig: the event loop's signal, which any thread posts
-src/task/       background work started from the UI and its results scheduled back (`Task`)
+src/events/     pure Zig: the run loop's signal, which any thread posts, and the streams' runtime and subjects
+src/observable/ pure Zig: `Observable`, a value any thread sets and the UI reads
 src/renderer/   pure Zig: geometry, layout, color, rasterizer, GPU scene, text, themes, state
 src/scenes/     pure Zig: the 3D scene graph (math, nodes, geometry, materials, lights, cameras)
 src/views/      the views: the engine, controls, drawing, layout, lists, text, media, web, and the widget groups
 src/charts/     line and bar charts, after Swift Charts, composed on the views
+src/components/ several views assembled: chat transcript, time grid, diff, Settings panes, system info
+src/window/     the frame around the content: title bar, window buttons, tab bar, notices, the Settings window
+src/terminal/   `TerminalView`, over zigtty (the `terminal` option)
+src/markdown/   `MarkdownView`, over zigmarkgfm (the `markdown` option)
+src/app/        the half of `App` both builds have: the loop and its clock
 src/sdl/        the SDL3 runtime (ziggui.sdl, each directory below a namespace: ziggui.sdl.gpu, …)
   window/       each window's drawing, windows opened at run time, the popover, the tray
   backends/     the platform services each OS's code backs: video, audio, web and native views, clipboard, dialogs
@@ -292,7 +297,7 @@ tools/icon/     icon generation for app icons
 How it works, in brief:
 
 - **Views are values, rebuilt each frame** from the app's state: built into a layout tree, painted into a renderer-agnostic display list, and drawn by the GPU or the software rasterizer. What a frame builds lives in that frame's arena, so a view constructor never fails and never needs freeing.
-- **The app owns its state.** Players, selections, scroll positions, drawers and prompts are values the app keeps; ziggui reads and polls them as it builds, so nothing calls into the app from another thread.
+- **The app owns its state.** Players, selections, scroll positions, drawers and prompts are values the app keeps; ziggui reads them as it builds, and what happens to them comes as streams, which `.onReceive` hears on the UI thread.
 - **Platform services are pluggable.** Clipboard, file dialogs, keychain, notifications, Touch ID, audio, video and web pages go through backends the runtime installs. Headless and in tests they do nothing, or a test fake stands in, so no test touches the real system.
 - **Layered modules.** The renderer knows nothing of views; the views know nothing of SDL; only the runtime links C.
 

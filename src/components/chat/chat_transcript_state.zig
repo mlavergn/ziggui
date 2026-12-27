@@ -78,8 +78,6 @@ pub const ChatTranscriptState = struct {
 
 test {
     std.testing.refAllDecls(@This());
-    // Nothing here does I/O to trace.
-    _ = log;
 }
 
 test "a new state follows and has measured nothing" {

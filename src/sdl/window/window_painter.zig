@@ -121,6 +121,10 @@ pub fn WindowPainter(comptime AppState: type) type {
         /// which its frames are built under (`BuildScope.beginWindow`); 0 for
         /// the main window and the popover window.
         window_number: u32 = 0,
+        /// Whether the last frame ended with a pop-up over it
+        /// (`ClickThrough.popsUp`), which a press on the window reaches even
+        /// when it also brings the window forward.
+        pops_up: bool = false,
         /// The window's own minimum width, in points (`AppConfig.min_width`,
         /// `WindowSpecification.min_width`), which a drawer's request only raises.
         minimum_width: u32 = 0,
@@ -335,6 +339,7 @@ pub fn WindowPainter(comptime AppState: type) type {
             // What this frame no longer asked `.onReceive` for ends now, so a
             // view gone from it hears nothing at the next pass.
             views.ReceiveTable.shared().sweep(views.BuildScope.shared(), self.window_number, self.popover_body != null);
+            self.pops_up = mod.ClickThrough.popsUp(overlays.items, views.TextContextMenu.shared().isOpenIn(self.window_number));
             self.region_counts = .{
                 hits.items.len,
                 scrolls.items.len,

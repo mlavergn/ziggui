@@ -166,6 +166,10 @@ pub const Modifiers = struct {
     /// view can stack more than one — chaining `.sheet(...).alert(...)` appends
     /// rather than overwriting.
     overlay: []const OverlayModifier = &.{},
+    /// As an overlay's content: the overlay opened because the pointer rested
+    /// on its anchor (`HoverPopover`), not because it was asked for, so a
+    /// press that brings its window forward is not meant for it.
+    opened_by_hover: bool = false,
     /// Overrides the auto-derived accessibility label for this view.
     a11y_label: ?[]const u8 = null,
     /// Hides this view (and its subtree) from the accessibility tree.
